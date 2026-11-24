@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import ExcelJS from 'exceljs';
@@ -6,8 +8,9 @@ import { openDb, closeDb } from '../src/db/connection.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { runSeed } from '../src/db/seed.js';
 import { createApp } from '../src/app.js';
+import { SERVER_ROOT, config } from '../src/config/index.js';
 import { rebuildStockBalances } from '../src/core/posting/index.js';
-import { documentsUploadDir, importsUploadDir } from '../src/modules/inventory/attachments.js';
+import { documentsUploadDir, importsUploadDir, uploadRootDir } from '../src/modules/inventory/attachments.js';
 
 let app;
 let db;
@@ -210,9 +213,13 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
+  const dir = uploadRootDir();
   closeDb();
-  fs.rmSync(documentsUploadDir(), { recursive: true, force: true });
-  fs.rmSync(importsUploadDir(), { recursive: true, force: true });
+  // L1: Chỉ xóa thư mục tạm của tiến trình test, tuyệt đối không đụng server/data
+  const realDataDir = path.resolve(SERVER_ROOT, 'data');
+  if (!path.resolve(dir).startsWith(realDataDir)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 describe('phiếu nhập kho, duyệt 2 cấp, ghi sổ, quy đổi đơn vị và A3 / A3-a', () => {
@@ -564,14 +571,24 @@ describe('B8 (hai ngày, không sửa số chứng từ, trường thông tin, �
     expect(xkOk.contactName).toBe('Trần Thị Nhận');
   });
 
-  it('B8 đính kèm: tải lên đúng định dạng, chặn định dạng lạ, kiểm tra quyền kho khi tải về, phiếu đã ghi sổ chỉ thêm không xóa', async () => {
+  it('L1: khi chạy DB :memory:, thư mục upload nằm trong thư mục tạm os.tmpdir(), không nằm trong server/data', () => {
+    const realDataDir = path.resolve(SERVER_ROOT, 'data');
+    const tmpDir = path.resolve(os.tmpdir());
+    for (const p of [config.uploadDir, uploadRootDir(), documentsUploadDir(), importsUploadDir()]) {
+      const resolved = path.resolve(p);
+      expect(resolved.startsWith(realDataDir), `${resolved} không được nằm trong server/data`).toBe(false);
+      expect(resolved.startsWith(tmpDir), `${resolved} phải nằm trong os.tmpdir()`).toBe(true);
+    }
+  });
+
+  it('B8 & L2–L4 đính kèm: chữ ký tệp (BR-F1), phân quyền theo trạng thái (L3), gỡ tệp giữ file trên đĩa và lưu lịch sử (L4)', async () => {
     const draft = (
       await staff.post('/api/inventory-documents').send({
         docType: 'NK',
         docDate: '2026-05-12',
         reason: 'other',
         warehouseId: ids.wh1,
-        note: 'Kiểm thử đính kèm',
+        note: 'Kiểm thử đính kèm L2-L4',
         lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 2, binId: ids.binFree, unitCost: 15000 }],
       })
     ).body.data;
@@ -582,31 +599,110 @@ describe('B8 (hai ngày, không sửa số chứng từ, trường thông tin, �
       .attach('file', Buffer.from('hello'), { filename: 'note.txt', contentType: 'text/plain' });
     expect(badType.status).toBe(400);
 
-    // Tải lên PDF hợp lệ trên phiếu Nháp → thành công và lưu trên đĩa
+    // L2: Chặn tệp giả mạo đuôi/MIME (.pdf nhưng nội dung là MZ executable, .png/.jpg/.xlsx sai chữ ký)
+    const fakePdf = await staff
+      .post(`/api/inventory-documents/${draft.id}/attachments`)
+      .attach('file', Buffer.from('MZ\x90\x00fake-exe'), { filename: 'malware.pdf', contentType: 'application/pdf' });
+    expect(fakePdf.status).toBe(422);
+    expect(fakePdf.body.error.code).toBe('BR-F1_FILE_CONTENT_MISMATCH');
+
+    const fakePng = await staff
+      .post(`/api/inventory-documents/${draft.id}/attachments`)
+      .attach('file', Buffer.from('not-a-png'), { filename: 'fake.png', contentType: 'image/png' });
+    expect(fakePng.status).toBe(422);
+    expect(fakePng.body.error.code).toBe('BR-F1_FILE_CONTENT_MISMATCH');
+
+    const fakeJpg = await staff
+      .post(`/api/inventory-documents/${draft.id}/attachments`)
+      .attach('file', Buffer.from('not-a-jpg'), { filename: 'fake.jpg', contentType: 'image/jpeg' });
+    expect(fakeJpg.status).toBe(422);
+    expect(fakeJpg.body.error.code).toBe('BR-F1_FILE_CONTENT_MISMATCH');
+
+    const fakeXlsx = await staff
+      .post(`/api/inventory-documents/${draft.id}/attachments`)
+      .attach('file', Buffer.from('not-a-zip'), {
+        filename: 'fake.xlsx',
+        contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+    expect(fakeXlsx.status).toBe(422);
+    expect(fakeXlsx.body.error.code).toBe('BR-F1_FILE_CONTENT_MISMATCH');
+
+    // L3: Người KHÔNG phải người lập (thủ kho / nv2) không được thêm tệp vào phiếu nháp của nv1
     const pdfBuf = Buffer.from('%PDF-1.4\n%test\n');
+    const keeperAddDraft = await keeper
+      .post(`/api/inventory-documents/${draft.id}/attachments`)
+      .attach('file', pdfBuf, { filename: 'thu-kho.pdf', contentType: 'application/pdf' });
+    expect(keeperAddDraft.status).toBe(422);
+    expect(keeperAddDraft.body.error.code).toBe('BR-D7_NOT_CREATOR');
+
+    // Tải lên PDF hợp lệ + JPG hợp lệ + XLSX hợp lệ bởi chính người lập → thành công
     const up1 = await staff
       .post(`/api/inventory-documents/${draft.id}/attachments`)
       .attach('file', pdfBuf, { filename: 'chung-tu.pdf', contentType: 'application/pdf' });
     expect(up1.status).toBe(201);
     const att1Id = up1.body.data.id;
 
-    // Người có quyền kho tải về thành công
+    const jpgBuf = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    const upJpg = await staff
+      .post(`/api/inventory-documents/${draft.id}/attachments`)
+      .attach('file', jpgBuf, { filename: 'anh.jpg', contentType: 'image/jpeg' });
+    expect(upJpg.status).toBe(201);
+
+    const zipBuf = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]);
+    const upXlsx = await staff
+      .post(`/api/inventory-documents/${draft.id}/attachments`)
+      .attach('file', zipBuf, {
+        filename: 'bang-ke.xlsx',
+        contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+    expect(upXlsx.status).toBe(201);
+
+    // Người có quyền kho tải về thành công; người khác kho bị chặn 403
     const dlOk = await keeper
       .get(`/api/inventory-documents/${draft.id}/attachments/${att1Id}/download`)
       .buffer()
       .parse(binaryParser);
     expect(dlOk.status).toBe(200);
     expect(dlOk.body.toString()).toBe(pdfBuf.toString());
+    expect((await otherWhUser.get(`/api/inventory-documents/${draft.id}/attachments/${att1Id}/download`)).status).toBe(403);
 
-    // Người KHÔNG có quyền kho (otherWhUser) bị chặn 403 khi tải đính kèm
-    const dlDenied = await otherWhUser.get(`/api/inventory-documents/${draft.id}/attachments/${att1Id}/download`);
-    expect(dlDenied.status).toBe(403);
+    // L4: Gỡ tệp trên phiếu Nháp không có lý do → BR-D2_REASON_REQUIRED
+    const delNoReason = await staff.delete(`/api/inventory-documents/${draft.id}/attachments/${att1Id}`).send({});
+    expect(delNoReason.status).toBe(422);
+    expect(delNoReason.body.error.code).toBe('BR-D2_REASON_REQUIRED');
 
-    // Xóa đính kèm trên phiếu Nháp → được phép
-    const delDraft = await staff.delete(`/api/inventory-documents/${draft.id}/attachments/${att1Id}`);
+    // L3: Người khác không được gỡ tệp trên phiếu Nháp
+    const delOther = await staff2
+      .delete(`/api/inventory-documents/${draft.id}/attachments/${att1Id}`)
+      .send({ reason: 'Gỡ hộ' });
+    expect(delOther.status).toBe(422);
+    expect(delOther.body.error.code).toBe('BR-D7_NOT_CREATOR');
+
+    // L4: Gỡ tệp có lý do → ẩn khỏi danh sách thường, NHƯNG tệp vẫn còn trên đĩa, hiện trong Lịch sử chứng từ và vẫn tải được
+    const storedFile = db.prepare('SELECT stored_file FROM document_attachments WHERE id = ?').pluck().get(att1Id);
+    const diskPath = path.join(documentsUploadDir(), storedFile);
+    const delDraft = await staff
+      .delete(`/api/inventory-documents/${draft.id}/attachments/${att1Id}`)
+      .send({ reason: 'Tải nhầm bản nháp cũ' });
     expect(delDraft.status).toBe(200);
+    expect(fs.existsSync(diskPath)).toBe(true);
 
-    // Tải lên 1 ảnh PNG rồi ghi sổ phiếu
+    const activeAtts = (await staff.get(`/api/inventory-documents/${draft.id}/attachments`)).body.data;
+    expect(activeAtts.some((a) => a.id === att1Id)).toBe(false);
+
+    const hist = (await keeper.get(`/api/inventory-documents/${draft.id}/history`)).body.data;
+    expect(hist.removedAttachments).toHaveLength(1);
+    expect(hist.removedAttachments[0]).toMatchObject({ id: att1Id, removeReason: 'Tải nhầm bản nháp cũ' });
+
+    // Người có quyền xem phiếu vẫn tải lại được tệp đã gỡ để đối chiếu
+    const dlRemoved = await keeper
+      .get(`/api/inventory-documents/${draft.id}/attachments/${att1Id}/download`)
+      .buffer()
+      .parse(binaryParser);
+    expect(dlRemoved.status).toBe(200);
+    expect(dlRemoved.body.toString()).toBe(pdfBuf.toString());
+
+    // Tải lên 1 ảnh PNG rồi gửi duyệt → kiểm tra L3 trên phiếu chờ duyệt → ghi sổ
     const pngBuf = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const up2 = await staff
       .post(`/api/inventory-documents/${draft.id}/attachments`)
@@ -615,17 +711,31 @@ describe('B8 (hai ngày, không sửa số chứng từ, trường thông tin, �
     const att2Id = up2.body.data.id;
 
     const s = (await staff.post(`/api/inventory-documents/${draft.id}/submit`).send({ version: draft.version })).body.data;
+    // L3: Phiếu đang chờ duyệt → người không phải người lập vẫn không được thêm tệp
+    const keeperAddPending = await keeper
+      .post(`/api/inventory-documents/${draft.id}/attachments`)
+      .attach('file', pdfBuf, { filename: 'them-luc-cho.pdf', contentType: 'application/pdf' });
+    expect(keeperAddPending.status).toBe(422);
+    expect(keeperAddPending.body.error.code).toBe('BR-D7_NOT_CREATOR');
+
     const a1 = (await keeper.post(`/api/inventory-documents/${draft.id}/approve`).send({ version: s.version })).body.data;
     await accountant.post(`/api/inventory-documents/${draft.id}/approve`).send({ version: a1.version });
 
-    // Phiếu đã ghi sổ: ĐƯỢC thêm đính kèm mới
-    const upAfterPost = await staff
+    // L3: Phiếu đã ghi sổ: người có quyền update (staff) hoặc approve (accountant) cùng kho ĐƯỢC thêm; người chỉ có view (BOD không có INV_RECEIPT:update/approve) bị chặn 403
+    const upByAcc = await accountant
       .post(`/api/inventory-documents/${draft.id}/attachments`)
-      .attach('file', pdfBuf, { filename: 'bo-sung.pdf', contentType: 'application/pdf' });
-    expect(upAfterPost.status).toBe(201);
+      .attach('file', pdfBuf, { filename: 'bo-sung-kt.pdf', contentType: 'application/pdf' });
+    expect(upByAcc.status).toBe(201);
 
-    // Phiếu đã ghi sổ: KHÔNG ĐƯỢC xóa đính kèm
-    const delPosted = await staff.delete(`/api/inventory-documents/${draft.id}/attachments/${att2Id}`);
+    const upByOtherWh = await otherWhUser
+      .post(`/api/inventory-documents/${draft.id}/attachments`)
+      .attach('file', pdfBuf, { filename: 'khac-kho.pdf', contentType: 'application/pdf' });
+    expect(upByOtherWh.status).toBe(403);
+
+    // Phiếu đã ghi sổ: KHÔNG ĐƯỢC gỡ/xóa đính kèm
+    const delPosted = await staff
+      .delete(`/api/inventory-documents/${draft.id}/attachments/${att2Id}`)
+      .send({ reason: 'Thử xóa sau ghi sổ' });
     expect(delPosted.status).toBe(422);
     expect(delPosted.body.error.code).toBe('BR07_POSTED_ATTACHMENT_IMMUTABLE');
   });

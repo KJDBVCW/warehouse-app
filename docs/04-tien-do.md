@@ -19,6 +19,12 @@ Mẫu:
 
 ## GĐ3 – Lõi kho (25/11/2026, Gemini, nhánh `gd3-loi-kho`)
 
+### Sửa L1–L4 theo `docs/review/gd3-lan3.md` (lần 3 → gửi kiểm tra lần 4)
+- **L1 (Cách ly thư mục upload khi test):** khi `DB_PATH=:memory:` (hoặc chạy Vitest), `uploadDir` / `uploadRootDir()` tự động dùng thư mục tạm riêng trong `os.tmpdir()` theo tiến trình, tuyệt đối không đụng vào `server/data/uploads`. Test chỉ dọn thư mục tạm của chính nó (có test xác nhận).
+- **L2 (Chữ ký đầu tệp đính kèm):** kiểm tra magic bytes cho `.pdf` (`%PDF`), `.png` (`89 50 4E 47`), `.jpg`/`.jpeg` (`FF D8 FF`), `.xlsx`/`.docx` (`50 4B 03 04`); không khớp báo `BR-F1_FILE_CONTENT_MISMATCH`.
+- **L3 (Phân quyền thêm/gỡ tệp theo trạng thái phiếu):** phiếu nháp / chờ duyệt chỉ người lập được thêm/gỡ tệp (`BR-D7_NOT_CREATOR`); phiếu đã ghi sổ chỉ người có quyền kho + quyền `update` hoặc `approve` của loại phiếu được thêm (không được gỡ); phiếu đã hủy không cho thêm/gỡ.
+- **L4 (Gỡ tệp giữ nguyên file trên đĩa để truy vết):** thêm migration `007_attachment_soft_remove.sql` (`removed_at`, `removed_by`, `remove_reason`); gỡ tệp trên phiếu nháp/chờ duyệt bắt buộc nhập lý do (`BR-D2_REASON_REQUIRED`), chỉ đánh dấu đã gỡ (ẩn khỏi danh sách hiện hành, giữ tệp trên đĩa), hiển thị mục **"Tệp đính kèm đã gỡ"** trong Lịch sử chứng từ và người có quyền xem vẫn tải lại được.
+
 ### Bổ sung theo `docs/review/gd3-b8-truong-du-lieu.md` (B8, B5-a, A3-a, TV1–TV8 → gửi kiểm tra lần 3)
 - **Migration mới `006_doc_fields_and_traceability.sql`:** thêm `posting_date`, `contact_partner_id`, `contact_name`, `attached_doc_count`, `external_doc_no`, `external_doc_date`, `posting_count`, `adjusted_document_id`, `import_run_id` trên `inventory_documents` và các bảng `import_runs`, `document_attachments`, `stock_ledger_archives`, `document_posting_snapshots`.
 - **B8 – Trường dữ liệu phiếu nhập/xuất:**
@@ -90,7 +96,7 @@ Mẫu:
 8. Vào **Số dư ban đầu** → **Nhập từ Excel** → tải file mẫu, điền dữ liệu, kiểm tra & nhập → gửi duyệt → thấy báo chưa cấu hình duyệt → vào **Quản trị → Cấu hình duyệt** chọn vai trò cho Số dư đầu kỳ rồi duyệt 2 cấp.
 
 ### Kiểm thử tự động
-67 ca đạt (`server/tests/auth.test.js`: 7, `admin.test.js`: 19, `catalog.test.js`: 15, `inventory.test.js`: 26).
+68 ca đạt (`server/tests/auth.test.js`: 7, `admin.test.js`: 19, `catalog.test.js`: 15, `inventory.test.js`: 27).
 
 ### Việc chờ làm sau khi GĐ3 đạt
 - **Cài đặt trường theo lý do phiếu** (mức 1, người dùng đã chốt 25/11/2026): ẩn/hiện, sắp xếp, độ rộng cột của phiếu nhập/xuất, cấu hình **chung cả công ty theo từng lý do phiếu**, chỉ ADMIN chỉnh. Trường bắt buộc không ẩn được; màn hình xem/duyệt luôn hiện mọi trường có dữ liệu; phiếu in và Excel vẫn đủ theo 01-VT/02-VT.
