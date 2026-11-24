@@ -58,3 +58,8 @@ body {
   justify-content: center;
   background: linear-gradient(160deg, #d9ecef 0%, #f0f5f6 60%);
 }
+
+/* Dòng tiêu đề nhóm phân hệ trong ma trận quyền */
+.perm-group-row > td {
+  background: #f0f7f8 !important;
+}

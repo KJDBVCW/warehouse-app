@@ -5,6 +5,8 @@ import cookieParser from 'cookie-parser';
 import { config } from './config/index.js';
 import { errorHandler, apiNotFound } from './middlewares/errorHandler.js';
 import authRoutes from './modules/auth/routes.js';
+import adminRoutes from './modules/admin/routes.js';
+import periodRoutes from './modules/periods/routes.js';
 
 export function createApp() {
   const app = express();
@@ -14,7 +16,9 @@ export function createApp() {
 
   app.get('/api/health', (req, res) => res.json({ data: { ok: true } }));
   app.use('/api/auth', authRoutes);
-  // Các module GĐ1+ sẽ được gắn tại đây.
+  app.use('/api/periods', periodRoutes);
+  // Quản trị: /api/users, /api/roles, /api/approval-configs, /api/audit-logs, /api/backups, /api/company-info
+  app.use('/api', adminRoutes);
 
   app.use('/api', apiNotFound);
 

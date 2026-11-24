@@ -1,0 +1,218 @@
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { App, Button, Card, Form, Input, Modal, Select, Space, Table, Tag } from 'antd';
+import { EditOutlined, KeyOutlined, PlusOutlined } from '@ant-design/icons';
+import dayjs from 'dayjs';
+import { adminApi } from '../../api/admin.js';
+import { toFormErrors } from '../../api/client.js';
+import { useCan } from '../../auth/usePermission.js';
+
+const STATUS = {
+  active: <Tag color="green">Hoạt động</Tag>,
+  locked: <Tag color="red">Đã khóa</Tag>,
+};
+
+export default function UsersTab() {
+  const { can } = useCan();
+  const queryClient = useQueryClient();
+  const [filters, setFilters] = useState({ q: '', status: undefined, roleCode: undefined, page: 1, pageSize: 20 });
+  const [editing, setEditing] = useState(null); // null | {} (tạo mới) | user
+  const [resetting, setResetting] = useState(null);
+
+  const users = useQuery({ queryKey: ['users', filters], queryFn: () => adminApi.listUsers(filters) });
+  const roles = useQuery({ queryKey: ['roles'], queryFn: adminApi.listRoles });
+  const roleOptions = (roles.data ?? []).map((r) => ({ value: r.code, label: r.name }));
+
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ['users'] });
+    queryClient.invalidateQueries({ queryKey: ['roles'] });
+  };
+
+  const columns = [
+    { title: 'Tên đăng nhập', dataIndex: 'username', width: 160 },
+    { title: 'Họ tên', dataIndex: 'fullName' },
+    {
+      title: 'Vai trò',
+      dataIndex: 'roles',
+      render: (rs) => (rs.length ? rs.map((r) => <Tag key={r.code}>{r.name}</Tag>) : <Tag>Chưa có vai trò</Tag>),
+    },
+    { title: 'Trạng thái', dataIndex: 'status', width: 120, render: (s) => STATUS[s] },
+    { title: 'Ngày tạo', dataIndex: 'createdAt', width: 120, render: (v) => dayjs(v).format('DD/MM/YYYY') },
+    {
+      title: '',
+      key: 'actions',
+      width: 200,
+      render: (_, u) =>
+        can('SYS_USER', 'update') && (
+          <Space>
+            <Button size="small" icon={<EditOutlined />} onClick={() => setEditing(u)}>
+              Sửa
+            </Button>
+            <Button size="small" icon={<KeyOutlined />} onClick={() => setResetting(u)}>
+              Đặt lại mật khẩu
+            </Button>
+          </Space>
+        ),
+    },
+  ];
+
+  return (
+    <Card
+      title="Người dùng"
+      extra={
+        can('SYS_USER', 'create') && (
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing({})}>
+            Thêm người dùng
+          </Button>
+        )
+      }
+    >
+      <Space wrap style={{ marginBottom: 16 }}>
+        <Input.Search
+          allowClear
+          placeholder="Tìm tên đăng nhập, họ tên"
+          style={{ width: 260 }}
+          onSearch={(q) => setFilters((f) => ({ ...f, q, page: 1 }))}
+        />
+        <Select
+          allowClear
+          placeholder="Vai trò"
+          style={{ width: 220 }}
+          options={roleOptions}
+          onChange={(roleCode) => setFilters((f) => ({ ...f, roleCode, page: 1 }))}
+        />
+        <Select
+          allowClear
+          placeholder="Trạng thái"
+          style={{ width: 150 }}
+          options={[
+            { value: 'active', label: 'Hoạt động' },
+            { value: 'locked', label: 'Đã khóa' },
+          ]}
+          onChange={(status) => setFilters((f) => ({ ...f, status, page: 1 }))}
+        />
+      </Space>
+      <Table
+        rowKey="id"
+        size="middle"
+        loading={users.isLoading}
+        columns={columns}
+        dataSource={users.data?.data ?? []}
+        pagination={{
+          current: filters.page,
+          pageSize: filters.pageSize,
+          total: users.data?.total ?? 0,
+          showTotal: (t) => `${t} người dùng`,
+          onChange: (page, pageSize) => setFilters((f) => ({ ...f, page, pageSize })),
+        }}
+      />
+      {editing && (
+        <UserFormModal user={editing} roleOptions={roleOptions} onClose={() => setEditing(null)} onSaved={refresh} />
+      )}
+      {resetting && <ResetPasswordModal user={resetting} onClose={() => setResetting(null)} />}
+    </Card>
+  );
+}
+
+function UserFormModal({ user, roleOptions, onClose, onSaved }) {
+  const isNew = !user.id;
+  const [form] = Form.useForm();
+  const [saving, setSaving] = useState(false);
+  const { message } = App.useApp();
+
+  const submit = async () => {
+    const v = await form.validateFields();
+    setSaving(true);
+    try {
+      if (isNew) await adminApi.createUser({ ...v, roleCodes: v.roleCodes ?? [] });
+      else await adminApi.updateUser(user.id, { fullName: v.fullName, roleCodes: v.roleCodes ?? [], status: v.status });
+      message.success(isNew ? 'Đã thêm người dùng.' : 'Đã lưu người dùng.');
+      onSaved();
+      onClose();
+    } catch (err) {
+      const fe = toFormErrors(err);
+      if (fe.length) form.setFields(fe);
+      else message.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      title={isNew ? 'Thêm người dùng' : `Sửa người dùng: ${user.username}`}
+      okText="Lưu"
+      cancelText="Hủy"
+      onOk={submit}
+      onCancel={onClose}
+      confirmLoading={saving}
+      width={560}
+    >
+      <Form
+        form={form}
+        layout="vertical"
+        requiredMark={false}
+        initialValues={{
+          username: user.username,
+          fullName: user.fullName,
+          roleCodes: user.roles?.map((r) => r.code) ?? [],
+          status: user.status ?? 'active',
+        }}
+      >
+        <Form.Item name="username" label="Tên đăng nhập" rules={[{ required: true, message: 'Nhập tên đăng nhập.' }]}>
+          <Input disabled={!isNew} autoComplete="off" />
+        </Form.Item>
+        <Form.Item name="fullName" label="Họ tên" rules={[{ required: true, message: 'Nhập họ tên.' }]}>
+          <Input />
+        </Form.Item>
+        {isNew && (
+          <Form.Item name="password" label="Mật khẩu ban đầu" rules={[{ required: true, message: 'Nhập mật khẩu.' }]}>
+            <Input.Password autoComplete="new-password" />
+          </Form.Item>
+        )}
+        <Form.Item name="roleCodes" label="Vai trò" extra="Một người có thể giữ nhiều vai trò. Để trống thì người dùng không có quyền gì.">
+          <Select mode="multiple" options={roleOptions} placeholder="Chọn vai trò" />
+        </Form.Item>
+        <Form.Item name="status" label="Trạng thái">
+          <Select
+            options={[
+              { value: 'active', label: 'Hoạt động' },
+              { value: 'locked', label: 'Khóa (không đăng nhập được)' },
+            ]}
+          />
+        </Form.Item>
+      </Form>
+    </Modal>
+  );
+}
+
+function ResetPasswordModal({ user, onClose }) {
+  const [form] = Form.useForm();
+  const [saving, setSaving] = useState(false);
+  const { message } = App.useApp();
+
+  const submit = async () => {
+    const { newPassword } = await form.validateFields();
+    setSaving(true);
+    try {
+      await adminApi.resetPassword(user.id, newPassword);
+      message.success(`Đã đặt lại mật khẩu cho ${user.username}.`);
+      onClose();
+    } catch (err) {
+      message.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal open title={`Đặt lại mật khẩu: ${user.username}`} okText="Lưu" cancelText="Hủy" onOk={submit} onCancel={onClose} confirmLoading={saving}>
+      <Form form={form} layout="vertical" requiredMark={false}>
+        <Form.Item name="newPassword" label="Mật khẩu mới" rules={[{ required: true, message: 'Nhập mật khẩu mới.' }]}>
+          <Input.Password autoComplete="new-password" />
+        </Form.Item>
+      </Form>
+    </Modal>
+  );
+}

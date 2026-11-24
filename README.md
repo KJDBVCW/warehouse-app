@@ -3,11 +3,11 @@
 Ứng dụng web quản lý kho cho doanh nghiệp sản xuất nhựa (giả lập).
 Frontend React + Vite + Ant Design, backend Node.js + Express, database SQLite (better-sqlite3).
 
-**Trạng thái: Giai đoạn 0 – Khung dự án.** Xem mục "Phạm vi GĐ0" bên dưới.
+**Trạng thái: đã xong GĐ0 (khung dự án) và GĐ1 (quản trị, phân quyền).** Xem các mục "Phạm vi" bên dưới.
 
 ## Yêu cầu
 
-- Node.js 20 trở lên (đã thử với Node 22).
+- Node.js 22 hoặc 24 (bản LTS). Hai bản này có sẵn thư viện SQLite dựng sẵn cho Windows, không cần cài Visual Studio.
 - Windows, macOS hoặc Linux. `better-sqlite3` tải bản dựng sẵn khi cài; nếu máy không tải được thì cần công cụ build C++ (Windows: "Desktop development with C++" của Visual Studio Build Tools).
 
 ## Cài đặt và chạy
@@ -90,6 +90,26 @@ Chưa có (theo kế hoạch):
 - Chính sách mật khẩu: để trống theo SRS, hiện chỉ yêu cầu không rỗng và khác mật khẩu cũ.
 
 Điều kiện hoàn thành GĐ0: đăng nhập bằng `admin` và thấy đủ menu 10 phân hệ.
+
+## Phạm vi GĐ1 – Quản trị và nền tảng chung
+
+Menu **Quản trị hệ thống**:
+
+- **Người dùng:** thêm, sửa, khóa, gán nhiều vai trò, đặt lại mật khẩu. Không tự khóa được mình, luôn phải còn ít nhất một Quản trị hệ thống đang hoạt động. Khóa tài khoản thì phiên đang mở bị chặn ngay.
+- **Vai trò và quyền:** ma trận quyền theo mã chức năng × hành động (Xem, Thêm, Sửa, Hủy, Duyệt, Bỏ ghi sổ, In, Xuất file, Nhập Excel, Chạy nghiệp vụ). Chỉ Quản trị hệ thống có sẵn toàn quyền; các vai trò khác để trống để tự gán.
+- **Cấu hình duyệt 2 cấp:** chọn vai trò duyệt từng cấp cho từng loại chứng từ. Lệnh sản xuất, Đơn mua hàng, Đơn bán hàng, Số dư đầu kỳ để trống.
+- **Nhật ký thao tác:** lọc theo người, hành động, ngày; xem dữ liệu trước/sau.
+- **Sao lưu và doanh nghiệp:** sao lưu ngay, phục hồi (tự sao lưu bản hiện tại trước), thông tin doanh nghiệp in trên mẫu biểu.
+
+Menu **Tổng hợp → Kỳ và khóa sổ:** danh sách 12 kỳ tháng của năm. Khóa sổ làm ở GĐ6.
+
+Nền tảng dùng cho các giai đoạn sau: kiểm tra kỳ đã khóa (BR08), cấp số chứng từ dạng `NK2026-00001`.
+
+Menu và trang tự ẩn / chặn theo quyền; server kiểm tra lại quyền ở mọi API (trả 403).
+
+Chưa có: quyền theo kho (cần danh mục kho, làm ở GĐ2).
+
+Điều kiện hoàn thành GĐ1: tạo người dùng không có vai trò → đăng nhập thấy "Tài khoản chưa được phân quyền", vào thẳng `/admin/users` bị chặn; gán quyền Xem người dùng cho một vai trò → người đó xem được danh sách nhưng không thêm được.
 
 ## Ghi chú kỹ thuật
 

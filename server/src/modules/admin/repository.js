@@ -1,0 +1,214 @@
+import { getDb } from '../../db/connection.js';
+
+const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
+
+// ---------- Người dùng ----------
+
+function rolesByUser(ids) {
+  if (!ids.length) return new Map();
+  const rows = getDb()
+    .prepare(
+      `SELECT ur.user_id, r.id, r.code, r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+       WHERE ur.user_id IN (${ids.map(() => '?').join(',')}) ORDER BY r.id`,
+    )
+    .all(...ids);
+  const map = new Map(ids.map((id) => [id, []]));
+  for (const r of rows) map.get(r.user_id).push({ id: r.id, code: r.code, name: r.name });
+  return map;
+}
+
+function mapUser(row, roles) {
+  return {
+    id: row.id,
+    username: row.username,
+    fullName: row.full_name,
+    status: row.status,
+    roles,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function listUsers({ q, status, roleCode }, { limit, offset }) {
+  const where = [];
+  const params = [];
+  if (q) {
+    where.push('(u.username LIKE ? OR u.full_name LIKE ?)');
+    params.push(`%${q}%`, `%${q}%`);
+  }
+  if (status) {
+    where.push('u.status = ?');
+    params.push(status);
+  }
+  if (roleCode) {
+    where.push('EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.code = ?)');
+    params.push(roleCode);
+  }
+  const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const db = getDb();
+  const total = db.prepare(`SELECT COUNT(*) FROM users u ${w}`).pluck().get(...params);
+  const rows = db.prepare(`SELECT * FROM users u ${w} ORDER BY u.username LIMIT ? OFFSET ?`).all(...params, limit, offset);
+  const roles = rolesByUser(rows.map((r) => r.id));
+  return { rows: rows.map((r) => mapUser(r, roles.get(r.id))), total };
+}
+
+export function getUser(id) {
+  const row = getDb().prepare('SELECT * FROM users WHERE id = ?').get(id);
+  if (!row) return null;
+  return mapUser(row, rolesByUser([id]).get(id));
+}
+
+export function usernameExists(username) {
+  return !!getDb().prepare('SELECT 1 FROM users WHERE username = ?').get(username);
+}
+
+export function insertUser({ username, fullName, passwordHash, status }, actorId) {
+  return Number(
+    getDb()
+      .prepare('INSERT INTO users (username, full_name, password_hash, status, created_by) VALUES (?, ?, ?, ?, ?)')
+      .run(username, fullName, passwordHash, status, actorId).lastInsertRowid,
+  );
+}
+
+export function updateUser(id, { fullName, status }, actorId) {
+  getDb()
+    .prepare(`UPDATE users SET full_name = ?, status = ?, updated_at = ${NOW}, updated_by = ? WHERE id = ?`)
+    .run(fullName, status, actorId, id);
+}
+
+export function setUserPassword(id, passwordHash, actorId) {
+  getDb()
+    .prepare(`UPDATE users SET password_hash = ?, updated_at = ${NOW}, updated_by = ? WHERE id = ?`)
+    .run(passwordHash, actorId, id);
+}
+
+export function setUserRoles(userId, roleCodes) {
+  const db = getDb();
+  db.prepare('DELETE FROM user_roles WHERE user_id = ?').run(userId);
+  const insert = db.prepare('INSERT INTO user_roles (user_id, role_id) SELECT ?, id FROM roles WHERE code = ?');
+  for (const code of roleCodes) insert.run(userId, code);
+}
+
+/** Số admin đang hoạt động, không tính user `exceptUserId`. */
+export function countActiveAdmins(exceptUserId = 0) {
+  return getDb()
+    .prepare(
+      `SELECT COUNT(DISTINCT u.id) FROM users u
+       JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
+       WHERE r.code = 'ADMIN' AND u.status = 'active' AND u.id <> ?`,
+    )
+    .pluck()
+    .get(exceptUserId);
+}
+
+// ---------- Vai trò và quyền ----------
+
+export function listRoles() {
+  return getDb()
+    .prepare(
+      `SELECT r.id, r.code, r.name,
+        (SELECT COUNT(*) FROM user_roles ur JOIN users u ON u.id = ur.user_id
+          WHERE ur.role_id = r.id AND u.status = 'active') AS user_count,
+        (SELECT COUNT(*) FROM role_permissions rp WHERE rp.role_id = r.id) AS permission_count
+       FROM roles r ORDER BY r.id`,
+    )
+    .all()
+    .map((r) => ({ id: r.id, code: r.code, name: r.name, userCount: r.user_count, permissionCount: r.permission_count }));
+}
+
+export function getRole(id) {
+  return getDb().prepare('SELECT id, code, name FROM roles WHERE id = ?').get(id) ?? null;
+}
+
+export function getRolePermissions(roleId) {
+  return getDb()
+    .prepare('SELECT function_code AS functionCode, action FROM role_permissions WHERE role_id = ? ORDER BY 1, 2')
+    .all(roleId);
+}
+
+export function replaceRolePermissions(roleId, permissions) {
+  const db = getDb();
+  db.prepare('DELETE FROM role_permissions WHERE role_id = ?').run(roleId);
+  const insert = db.prepare('INSERT OR IGNORE INTO role_permissions (role_id, function_code, action) VALUES (?, ?, ?)');
+  for (const p of permissions) insert.run(roleId, p.functionCode, p.action);
+}
+
+// ---------- Cấu hình duyệt ----------
+
+export function listApprovalConfigs() {
+  return getDb()
+    .prepare(
+      `SELECT ac.doc_type AS docType, ac.level, ac.role_id AS roleId, r.name AS roleName,
+              ac.updated_at AS updatedAt
+       FROM approval_configs ac LEFT JOIN roles r ON r.id = ac.role_id`,
+    )
+    .all();
+}
+
+export function setApprovalConfig(docType, level, roleId, actorId) {
+  getDb()
+    .prepare(
+      `INSERT INTO approval_configs (doc_type, level, role_id, updated_at, updated_by) VALUES (?, ?, ?, ${NOW}, ?)
+       ON CONFLICT (doc_type, level) DO UPDATE SET role_id = excluded.role_id,
+         updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+    )
+    .run(docType, level, roleId, actorId);
+}
+
+// ---------- Nhật ký ----------
+
+export function listAuditLogs({ userId, action, entity, from, to }, { limit, offset }) {
+  const where = [];
+  const params = [];
+  if (userId) {
+    where.push('a.user_id = ?');
+    params.push(userId);
+  }
+  if (action) {
+    where.push('a.action = ?');
+    params.push(action);
+  }
+  if (entity) {
+    where.push('a.entity = ?');
+    params.push(entity);
+  }
+  // Ngày lọc theo giờ Việt Nam (UTC+7)
+  if (from) {
+    where.push("a.occurred_at >= strftime('%Y-%m-%dT%H:%M:%fZ', ?, '-7 hours')");
+    params.push(from);
+  }
+  if (to) {
+    where.push("a.occurred_at < strftime('%Y-%m-%dT%H:%M:%fZ', ?, '+1 day', '-7 hours')");
+    params.push(to);
+  }
+  const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const db = getDb();
+  const total = db.prepare(`SELECT COUNT(*) FROM audit_logs a ${w}`).pluck().get(...params);
+  const rows = db
+    .prepare(
+      `SELECT a.id, a.occurred_at AS occurredAt, a.user_id AS userId, u.username, u.full_name AS fullName,
+              a.action, a.entity, a.entity_id AS entityId, a.before_json AS beforeJson,
+              a.after_json AS afterJson, a.ip
+       FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id ${w}
+       ORDER BY a.id DESC LIMIT ? OFFSET ?`,
+    )
+    .all(...params, limit, offset);
+  return { rows, total };
+}
+
+export function listAuditActions() {
+  return getDb().prepare('SELECT DISTINCT action FROM audit_logs ORDER BY action').pluck().all();
+}
+
+// ---------- Thông tin doanh nghiệp ----------
+
+export function getCompany() {
+  const r = getDb().prepare('SELECT name, address, tax_code, updated_at FROM company_info WHERE id = 1').get();
+  return { name: r.name, address: r.address, taxCode: r.tax_code, updatedAt: r.updated_at };
+}
+
+export function updateCompany({ name, address, taxCode }, actorId) {
+  getDb()
+    .prepare(`UPDATE company_info SET name = ?, address = ?, tax_code = ?, updated_at = ${NOW}, updated_by = ? WHERE id = 1`)
+    .run(name, address, taxCode, actorId);
+}

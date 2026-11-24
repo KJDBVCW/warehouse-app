@@ -1,0 +1,203 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import request from 'supertest';
+import { openDb, closeDb } from '../src/db/connection.js';
+import { runMigrations } from '../src/db/migrate.js';
+import { runSeed } from '../src/db/seed.js';
+import { createApp } from '../src/app.js';
+import { nextDocNumber } from '../src/core/numbering.js';
+import { assertPeriodOpen, getPeriodByDate } from '../src/core/periods.js';
+import { backupDir } from '../src/core/backup.js';
+
+let app;
+let db;
+let admin;
+
+async function loginAs(username, password) {
+  const agent = request.agent(app);
+  const res = await agent.post('/api/auth/login').send({ username, password });
+  expect(res.status).toBe(200);
+  return agent;
+}
+
+beforeAll(async () => {
+  db = openDb(':memory:');
+  runMigrations(db);
+  runSeed(db, { adminPassword: 'admin-pass' });
+  app = createApp();
+  admin = await loginAs('admin', 'admin-pass');
+});
+
+afterAll(() => {
+  closeDb();
+  fs.rmSync(backupDir(), { recursive: true, force: true });
+});
+
+const roleId = (code) => db.prepare('SELECT id FROM roles WHERE code = ?').pluck().get(code);
+
+describe('điều kiện hoàn thành GĐ1: người dùng không có quyền bị chặn đúng chỗ', () => {
+  it('admin tạo người dùng không có vai trò', async () => {
+    const res = await admin.post('/api/users').send({ username: 'khongquyen', fullName: 'Không Quyền', password: 'p1' });
+    expect(res.status).toBe(201);
+    expect(res.body.data.roles).toEqual([]);
+  });
+
+  it('người đó đăng nhập được nhưng không có quyền nào và bị chặn 403', async () => {
+    const u = await loginAs('khongquyen', 'p1');
+    const me = await u.get('/api/auth/me');
+    expect(me.body.data.permissions).toEqual([]);
+    expect(me.body.data.isAdmin).toBe(false);
+
+    for (const url of ['/api/users', '/api/roles', '/api/approval-configs', '/api/audit-logs', '/api/backups', '/api/company-info', '/api/periods']) {
+      const res = await u.get(url);
+      expect(res.status, url).toBe(403);
+      expect(res.body.error.code).toBe('FORBIDDEN');
+    }
+  });
+
+  it('cấp quyền Xem người dùng cho vai trò Thủ kho rồi gán vai trò: được xem nhưng vẫn không được thêm', async () => {
+    const r = await admin
+      .put(`/api/roles/${roleId('STOREKEEPER')}/permissions`)
+      .send({ permissions: [{ functionCode: 'SYS_USER', action: 'view' }] });
+    expect(r.status).toBe(200);
+
+    const list = await admin.get('/api/users?q=khongquyen');
+    const id = list.body.data[0].id;
+    const upd = await admin.put(`/api/users/${id}`).send({ fullName: 'Không Quyền', roleCodes: ['STOREKEEPER'], status: 'active' });
+    expect(upd.status).toBe(200);
+
+    const u = await loginAs('khongquyen', 'p1');
+    expect((await u.get('/api/users')).status).toBe(200);
+    const create = await u.post('/api/users').send({ username: 'x', fullName: 'X', password: 'x' });
+    expect(create.status).toBe(403);
+  });
+
+  it('khóa tài khoản thì phiên đang mở bị chặn ngay', async () => {
+    const u = await loginAs('khongquyen', 'p1');
+    const id = (await admin.get('/api/users?q=khongquyen')).body.data[0].id;
+    await admin.put(`/api/users/${id}`).send({ fullName: 'Không Quyền', roleCodes: [], status: 'locked' });
+    expect((await u.get('/api/auth/me')).status).toBe(401);
+    const relogin = await request(app).post('/api/auth/login').send({ username: 'khongquyen', password: 'p1' });
+    expect(relogin.body.error.code).toBe('ACCOUNT_LOCKED');
+  });
+});
+
+describe('người dùng', () => {
+  it('trùng tên đăng nhập trả 409', async () => {
+    const res = await admin.post('/api/users').send({ username: 'ADMIN', fullName: 'Trùng', password: 'x' });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('USERNAME_TAKEN');
+  });
+
+  it('tên đăng nhập có dấu bị từ chối theo trường', async () => {
+    const res = await admin.post('/api/users').send({ username: 'thủ kho', fullName: 'A', password: 'x' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.details[0].field).toBe('username');
+  });
+
+  it('không tự khóa mình, không bỏ admin cuối cùng', async () => {
+    const meId = (await admin.get('/api/auth/me')).body.data.id;
+    const lock = await admin.put(`/api/users/${meId}`).send({ fullName: 'QT', roleCodes: ['ADMIN'], status: 'locked' });
+    expect(lock.body.error.code).toBe('SELF_LOCK');
+    const drop = await admin.put(`/api/users/${meId}`).send({ fullName: 'QT', roleCodes: [], status: 'active' });
+    expect(drop.body.error.code).toBe('LAST_ADMIN');
+  });
+
+  it('đặt lại mật khẩu cho người khác', async () => {
+    const c = await admin.post('/api/users').send({ username: 'kt1', fullName: 'Kế toán 1', password: 'cu', roleCodes: ['WH_ACCOUNTANT'] });
+    const r = await admin.post(`/api/users/${c.body.data.id}/reset-password`).send({ newPassword: 'moi' });
+    expect(r.status).toBe(200);
+    await loginAs('kt1', 'moi');
+  });
+});
+
+describe('vai trò và quyền', () => {
+  it('có đủ 9 vai trò, ADMIN không chỉnh quyền được', async () => {
+    const roles = (await admin.get('/api/roles')).body.data;
+    expect(roles).toHaveLength(9);
+    const r = await admin.put(`/api/roles/${roleId('ADMIN')}/permissions`).send({ permissions: [] });
+    expect(r.body.error.code).toBe('ADMIN_FULL_ACCESS');
+  });
+
+  it('từ chối quyền không có trong danh mục', async () => {
+    const r = await admin
+      .put(`/api/roles/${roleId('SALES')}/permissions`)
+      .send({ permissions: [{ functionCode: 'SYS_AUDIT', action: 'approve' }] });
+    expect(r.status).toBe(400);
+  });
+});
+
+describe('cấu hình duyệt', () => {
+  it('mặc định theo SRS, 3 loại chưa chốt để trống', async () => {
+    const list = (await admin.get('/api/approval-configs')).body.data;
+    const nk = list.find((x) => x.docType === 'INV_RECEIPT');
+    expect(nk.level1.roleId).toBe(roleId('STOREKEEPER'));
+    expect(nk.level2.roleId).toBe(roleId('WH_ACCOUNTANT'));
+    for (const t of ['PRODUCTION_ORDER', 'PURCHASE_ORDER', 'SALES_ORDER']) {
+      const row = list.find((x) => x.docType === t);
+      expect(row.level1.roleId).toBeNull();
+      expect(row.level2.roleId).toBeNull();
+    }
+  });
+
+  it('lưu và xóa trắng một cấp', async () => {
+    const r = await admin.put('/api/approval-configs').send({
+      items: [
+        { docType: 'PURCHASE_ORDER', level: 1, roleId: roleId('PURCHASER') },
+        { docType: 'INV_RECEIPT', level: 1, roleId: null },
+      ],
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.data.find((x) => x.docType === 'PURCHASE_ORDER').level1.roleId).toBe(roleId('PURCHASER'));
+    expect(r.body.data.find((x) => x.docType === 'INV_RECEIPT').level1.roleId).toBeNull();
+  });
+});
+
+describe('kỳ, số chứng từ', () => {
+  it('tự tạo 12 kỳ của năm', async () => {
+    const r = await admin.get('/api/periods?year=2026');
+    expect(r.body.data).toHaveLength(12);
+    expect(r.body.data[0]).toMatchObject({ month: 1, lockStatus: 'open', costingStatus: 'not_costed' });
+  });
+
+  it('BR08: chặn ngày thuộc kỳ đã khóa', () => {
+    expect(assertPeriodOpen('2026-03-15').month).toBe(3);
+    db.prepare("UPDATE periods SET lock_status = 'locked' WHERE year = 2026 AND month = 3").run();
+    expect(() => assertPeriodOpen('2026-03-15')).toThrow(/đã khóa sổ/);
+    expect(getPeriodByDate('2026-04-01').lockStatus).toBe('open');
+  });
+
+  it('số chứng từ tăng dần theo tiền tố và năm', () => {
+    expect(nextDocNumber('NK', '2026-01-05')).toBe('NK2026-00001');
+    expect(nextDocNumber('NK', '2026-12-31')).toBe('NK2026-00002');
+    expect(nextDocNumber('XK', '2026-01-05')).toBe('XK2026-00001');
+    expect(nextDocNumber('NK', '2027-01-01')).toBe('NK2027-00001');
+  });
+});
+
+describe('nhật ký, doanh nghiệp, sao lưu', () => {
+  it('nhật ký có thao tác tạo người dùng, lọc được theo hành động', async () => {
+    const r = await admin.get('/api/audit-logs?action=USER_CREATE');
+    expect(r.body.total).toBeGreaterThanOrEqual(2);
+    expect(r.body.data.every((x) => x.action === 'USER_CREATE')).toBe(true);
+  });
+
+  it('cập nhật thông tin doanh nghiệp', async () => {
+    const r = await admin.put('/api/company-info').send({ name: 'Công ty Nhựa ABC', address: 'Hà Nội', taxCode: '0101234567' });
+    expect(r.body.data.name).toBe('Công ty Nhựa ABC');
+  });
+
+  it('tạo và liệt kê bản sao lưu', async () => {
+    const c = await admin.post('/api/backups');
+    expect(c.status).toBe(201);
+    expect(fs.existsSync(path.join(backupDir(), c.body.data.name))).toBe(true);
+    const list = (await admin.get('/api/backups')).body.data;
+    expect(list.map((b) => b.name)).toContain(c.body.data.name);
+  });
+
+  it('chặn tên file sao lưu lạ khi phục hồi', async () => {
+    const r = await admin.post('/api/backups/..%2F..%2Fetc/restore');
+    expect([400, 404]).toContain(r.status);
+  });
+});

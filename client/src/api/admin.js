@@ -1,0 +1,50 @@
+import { apiFetch, ApiError } from './client.js';
+
+/** Ghép query string, bỏ giá trị rỗng. */
+export function qs(params = {}) {
+  const s = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== '') s.set(k, v);
+  }
+  const str = s.toString();
+  return str ? `?${str}` : '';
+}
+
+/** apiFetch cho API danh sách: trả nguyên { data, page, pageSize, total }. */
+async function listFetch(path) {
+  const res = await fetch(`/api${path}`, { credentials: 'include' });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    const e = json?.error;
+    throw new ApiError(res.status, e?.code ?? 'HTTP_' + res.status, e?.message ?? 'Lỗi tải dữ liệu.', e?.details ?? []);
+  }
+  return json;
+}
+
+export const adminApi = {
+  permissionCatalog: () => apiFetch('/permission-catalog'),
+
+  listUsers: (params) => listFetch(`/users${qs(params)}`),
+  createUser: (body) => apiFetch('/users', { method: 'POST', body }),
+  updateUser: (id, body) => apiFetch(`/users/${id}`, { method: 'PUT', body }),
+  resetPassword: (id, newPassword) => apiFetch(`/users/${id}/reset-password`, { method: 'POST', body: { newPassword } }),
+
+  listRoles: () => apiFetch('/roles'),
+  getRole: (id) => apiFetch(`/roles/${id}`),
+  setRolePermissions: (id, permissions) => apiFetch(`/roles/${id}/permissions`, { method: 'PUT', body: { permissions } }),
+
+  approvalConfigs: () => apiFetch('/approval-configs'),
+  saveApprovalConfigs: (items) => apiFetch('/approval-configs', { method: 'PUT', body: { items } }),
+
+  auditLogs: (params) => listFetch(`/audit-logs${qs(params)}`),
+  auditActions: () => apiFetch('/audit-logs/actions'),
+
+  company: () => apiFetch('/company-info'),
+  saveCompany: (body) => apiFetch('/company-info', { method: 'PUT', body }),
+
+  backups: () => apiFetch('/backups'),
+  createBackup: () => apiFetch('/backups', { method: 'POST' }),
+  restoreBackup: (name) => apiFetch(`/backups/${encodeURIComponent(name)}/restore`, { method: 'POST' }),
+
+  periods: (year) => apiFetch(`/periods${qs({ year })}`),
+};

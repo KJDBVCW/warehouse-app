@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { App, Avatar, Dropdown, Input, Layout, Menu, Space, Typography } from 'antd';
 import { HomeOutlined, KeyOutlined, LogoutOutlined, ScanOutlined, UserOutlined } from '@ant-design/icons';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { useCan } from '../auth/usePermission.js';
 import { MODULES } from '../modules/registry.jsx';
 import ChangePasswordModal from './ChangePasswordModal.jsx';
 
@@ -10,6 +11,7 @@ const { Sider, Header, Content } = Layout;
 
 export default function MainLayout() {
   const { user, logout } = useAuth();
+  const { canViewModule } = useCan();
   const navigate = useNavigate();
   const location = useLocation();
   const { message } = App.useApp();
@@ -53,7 +55,7 @@ export default function MainLayout() {
           theme="light"
           mode="inline"
           selectedKeys={selected ? [selected] : []}
-          items={MODULES.map((m) => ({ key: m.key, icon: m.icon, label: m.label }))}
+          items={MODULES.filter((m) => canViewModule(m.key)).map((m) => ({ key: m.key, icon: m.icon, label: m.label }))}
           onClick={({ key }) => navigate(MODULES.find((m) => m.key === key).path)}
         />
       </Sider>

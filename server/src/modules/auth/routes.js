@@ -3,6 +3,7 @@ import { config } from '../../config/index.js';
 import { requireAuth } from '../../middlewares/auth.js';
 import { loginSchema, changePasswordSchema } from './schema.js';
 import * as service from './service.js';
+import { getUserPermissions, isAdmin } from '../../core/permissions/index.js';
 
 const router = Router();
 
@@ -17,7 +18,7 @@ router.post('/login', (req, res) => {
   const input = loginSchema.parse(req.body);
   const { token, user } = service.login(input, req.ip);
   res.cookie(config.cookieName, token, cookieOptions());
-  res.json({ data: user });
+  res.json({ data: { ...user, isAdmin: isAdmin(user), permissions: getUserPermissions(user) } });
 });
 
 router.post('/logout', requireAuth, (req, res) => {
@@ -27,7 +28,7 @@ router.post('/logout', requireAuth, (req, res) => {
 });
 
 router.get('/me', requireAuth, (req, res) => {
-  res.json({ data: req.user });
+  res.json({ data: { ...req.user, isAdmin: isAdmin(req.user), permissions: getUserPermissions(req.user) } });
 });
 
 router.post('/change-password', requireAuth, (req, res) => {

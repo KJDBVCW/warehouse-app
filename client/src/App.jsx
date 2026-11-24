@@ -1,11 +1,15 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Spin } from 'antd';
 import { useAuth } from './auth/AuthContext.jsx';
+import { useCan } from './auth/usePermission.js';
 import LoginPage from './pages/LoginPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 import MainLayout from './layouts/MainLayout.jsx';
 import WarehousePage from './modules/warehouse/WarehousePage.jsx';
+import AdminPage from './modules/admin/AdminPage.jsx';
+import GeneralPage from './modules/general/GeneralPage.jsx';
 import PhasePlaceholder from './components/PhasePlaceholder.jsx';
+import Forbidden from './components/Forbidden.jsx';
 import { MODULES } from './modules/registry.jsx';
 
 function RequireAuth({ children }) {
@@ -22,6 +26,30 @@ function RequireAuth({ children }) {
   return children;
 }
 
+/** Chặn trang của phân hệ người dùng không có quyền xem. */
+function ModuleGuard({ moduleKey, children }) {
+  const { canViewModule } = useCan();
+  return canViewModule(moduleKey) ? children : <Forbidden />;
+}
+
+/** Trang chính: ưu tiên phân hệ Kho (trung tâm), nếu không thì phân hệ đầu tiên được xem. */
+function Home() {
+  const { canViewModule } = useCan();
+  const first = canViewModule('warehouse')
+    ? MODULES.find((m) => m.key === 'warehouse')
+    : MODULES.find((m) => canViewModule(m.key));
+  if (!first) {
+    return <Forbidden title="Tài khoản chưa được phân quyền" subTitle="Liên hệ Quản trị hệ thống để được gán vai trò." />;
+  }
+  return <Navigate to={first.path} replace />;
+}
+
+const PAGES = {
+  warehouse: { path: '/warehouse/:tab?', element: <WarehousePage /> },
+  admin: { path: '/admin/:tab?', element: <AdminPage /> },
+  general: { path: '/general/:tab?', element: <GeneralPage /> },
+};
+
 export default function App() {
   return (
     <Routes>
@@ -33,12 +61,21 @@ export default function App() {
           </RequireAuth>
         }
       >
-        <Route index element={<Navigate to="/warehouse" replace />} />
-        <Route path="/warehouse" element={<Navigate to="/warehouse/process" replace />} />
-        <Route path="/warehouse/:tab" element={<WarehousePage />} />
-        {MODULES.filter((m) => m.key !== 'warehouse').map((m) => (
-          <Route key={m.key} path={`${m.path}/*`} element={<PhasePlaceholder title={m.label} phase={m.phase} />} />
-        ))}
+        <Route index element={<Home />} />
+        {MODULES.map((m) => {
+          const page = PAGES[m.key];
+          return (
+            <Route
+              key={m.key}
+              path={page ? page.path : `${m.path}/*`}
+              element={
+                <ModuleGuard moduleKey={m.key}>
+                  {page ? page.element : <PhasePlaceholder title={m.label} phase={m.phase} />}
+                </ModuleGuard>
+              }
+            />
+          );
+        })}
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

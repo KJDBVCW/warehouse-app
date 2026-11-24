@@ -74,7 +74,9 @@ describe('đăng nhập', () => {
   });
 
   it('API không tồn tại trả 404 định dạng chuẩn', async () => {
-    const res = await request(app).get('/api/khong-co');
+    const agent = request.agent(app);
+    await agent.post('/api/auth/login').send({ username: 'admin', password: 'moi' });
+    const res = await agent.get('/api/khong-co');
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('NOT_FOUND');
   });
