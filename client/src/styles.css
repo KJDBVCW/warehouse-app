@@ -1,0 +1,60 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #f0f5f6;
+}
+
+/* Thanh menu bên trái màu sáng */
+.app-sider {
+  border-right: 1px solid #e4ecee;
+}
+
+.app-sider .ant-layout-sider-trigger {
+  border-right: 1px solid #e4ecee;
+  border-top: 1px solid #e4ecee;
+}
+
+.app-sider .ant-menu-light {
+  border-inline-end: none !important;
+}
+
+.app-logo {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 20px;
+  color: #2a8c9c;
+  border-bottom: 1px solid #e4ecee;
+  font-weight: 600;
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 20px !important;
+  background: #fff !important;
+  border-bottom: 1px solid #e4ecee;
+}
+
+.app-content {
+  padding: 20px;
+  min-height: calc(100vh - 64px);
+}
+
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(160deg, #d9ecef 0%, #f0f5f6 60%);
+}

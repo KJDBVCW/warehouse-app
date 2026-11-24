@@ -1,0 +1,24 @@
+{
+  "name": "warehouse-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Hệ thống quản lý tập trung và điều hành kho - doanh nghiệp sản xuất nhựa",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "concurrently -n server,client -c blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "start": "npm run start -w server",
+    "migrate": "npm run migrate -w server",
+    "seed": "npm run seed -w server",
+    "test": "npm test -w server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
