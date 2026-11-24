@@ -3,7 +3,7 @@
 Ứng dụng web quản lý kho cho doanh nghiệp sản xuất nhựa (giả lập).
 Frontend React + Vite + Ant Design, backend Node.js + Express, database SQLite (better-sqlite3).
 
-**Trạng thái: đã xong GĐ0 (khung dự án), GĐ1 (quản trị, phân quyền), GĐ2 (danh mục), GĐ3 (lõi kho).** Xem các mục "Phạm vi" bên dưới.
+**Trạng thái: đã xong GĐ0 (khung dự án), GĐ1 (quản trị, phân quyền), GĐ2 (danh mục), GĐ3 (lõi kho), GĐ4 (chuyển kho, lắp ráp, lệnh SX, kiểm kê, trang Quy trình).** Xem các mục "Phạm vi" bên dưới.
 
 ## Tài liệu
 
@@ -151,6 +151,15 @@ Menu **Hàng hóa và kho**:
 - **Ràng buộc GĐ2 tự kích hoạt:** ô có tồn hiện "Đang dùng" và không khóa/ngừng được (BR-V3); mặt hàng đã phát sinh không đổi được ĐVT chính (BR12).
 
 Điều kiện hoàn thành GĐ3: lập phiếu nhập có lô → duyệt 2 cấp → tồn tăng; xuất qua 2 cấp → tồn giảm, thẻ kho đúng; xuất âm và xuất bán lô hết hạn bị chặn; bỏ ghi sổ hoàn tồn đúng; số dư đầu kỳ nhập Excel ghi sổ đúng.
+
+## Phạm vi GĐ4 – Chuyển kho, lắp ráp, lệnh sản xuất, kiểm kê, trang Quy trình
+
+- **Chuyển kho (MH18, `CK`):** chuyển 2 bước giữa hai kho (duyệt 2 cấp ghi xuất kho đi → trạng thái Đang vận chuyển → Thủ kho kho đến nhận hàng, mở được bằng `DOC:<số phiếu>`, giá nhập = giá xuất kho đi BR15, không bỏ ghi sổ được sau khi nhận), tra cứu **Hàng đang vận chuyển** dựng từ sổ kho, tự tạo **Biên bản chênh lệch** khi nhận thiếu/thừa và xử lý bằng xuất hao hụt (`transfer_loss`) hoặc chuyển kho ngược; kèm chuyển vị trí 1 bước trong cùng kho (`relocate`).
+- **Lắp ráp / tháo dỡ (MH20, `LR`):** gợi ý thành phần từ định mức loại `assembly`; xuất thành phần và nhập bộ (hoặc ngược lại) trong cùng 1 transaction, giá bộ = tổng giá trị thành phần, chặn thiếu thành phần (BR03).
+- **Lệnh sản xuất (MH19, `LSX`):** tính NVL theo định mức hiệu lực, duyệt 2 cấp theo `approval_configs` (cần cấu hình trước khi dùng); lập phiếu xuất NVL (cho phép xuất phế liệu nghiền lại từ kho phế liệu; xuất vượt định mức cảnh báo + bắt buộc lý do vượt), nhập TP tự sinh lô `<số LSX>-01` theo giá kế hoạch, nhập phế liệu, trả NVL thừa; đóng lệnh (chặn khi còn phiếu mở, sau khi đóng không lập thêm phiếu BR16); báo cáo **Định mức – Thực tế**; **Truy xuất nguồn gốc lô** TP → LSX → lô NVL trong màn hình Lô hàng và từ quét `LOT:`.
+- **Kiểm kê kho (MH21, `KK`):** lập theo phạm vi (toàn kho / nhóm hàng / khu / ô) và thời điểm chốt → chụp tồn sổ sách → khóa ghi sổ mọi phiếu ngày HT ≤ ngày chốt chạm phạm vi (`BR-K1`) → nhập số đếm tay / QR / Excel mẫu `stocktake-counts` → bắt buộc nguyên nhân & hướng xử lý khi lệch → duyệt 2 cấp (`Hội đồng kiểm kê` → `Ban giám đốc`) tự sinh và tự ghi sổ phiếu NK `stocktake_surplus` / XK `stocktake_shortage` đúng ngày chốt.
+- **Trang Quy trình (MH14):** sơ đồ 7 bước trong **Kho → Quy trình** mở trực tiếp biểu mẫu lập mới dùng chung; bước Tính giá xuất kho hiển thị "Sẽ có ở GĐ6" (không bấm được); các bước thiếu quyền `create` bị làm mờ.
+- **Mở rộng chung:** áp dụng toàn bộ quy tắc GĐ3 (hai ngày, bắt buộc version, chỉ người lập sửa/gửi/hủy, ADMIN không duyệt, lý do bắt buộc khi từ chối/hủy/bỏ ghi sổ, truy vết TV1–TV8, đính kèm, chờ duyệt và quét QR `DOC:`) cho mọi loại phiếu mới.
 
 ## Ghi chú kỹ thuật
 
