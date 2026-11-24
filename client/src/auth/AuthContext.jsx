@@ -31,8 +31,11 @@ export function AuthProvider({ children }) {
       try {
         await authApi.logout();
       } finally {
-        queryClient.clear();
+        // Đặt người dùng = null TRƯỚC, rồi mới xóa các dữ liệu khác.
+        // (queryClient.clear() xóa luôn truy vấn 'me' đang được theo dõi, khiến giao diện
+        //  không nhận được trạng thái đã đăng xuất cho tới khi tải lại trang.)
         queryClient.setQueryData(['me'], null);
+        queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
       }
     },
   };
