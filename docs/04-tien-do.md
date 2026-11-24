@@ -19,6 +19,19 @@ Mẫu:
 
 ## GĐ3 – Lõi kho (25/11/2026, Gemini, nhánh `gd3-loi-kho`)
 
+### Sửa theo `docs/review/gd3-lan1.md` (lần 1 → gửi kiểm tra lần 2)
+- **A1 (Xuất lùi ngày & bỏ ghi sổ làm âm thẻ kho):** kiểm tra tồn lũy kế không âm trên `stock_ledger` tại mọi ngày từ `doc_date` trở về sau (nhập trước, xuất sau trong cùng ngày) cho từng khóa `(kho, ô, mặt hàng, lô)` khi lưu/gửi duyệt/ghi sổ phiếu xuất và khi bỏ ghi sổ phiếu nhập/đầu kỳ; lỗi `BR03_NEGATIVE_STOCK` nêu rõ ngày bị âm. Thẻ kho cũng sắp xếp nhập trước, xuất sau trong cùng ngày.
+- **A2 (Bắt buộc `version`):** bắt buộc truyền `version` trên `submit`, `approve`, `reject`, `cancel`, `unpost` (thiếu → 400, sai → 409 `VERSION_CONFLICT`). Client gửi `version` ở mọi thao tác.
+- **A3 (Không tạo lô lúc nháp):** thêm migration `005_pending_lot_and_editors.sql` lưu `new_lot_no`, `new_lot_mfg_date`, `new_lot_exp_date` trên dòng phiếu; chỉ tạo bản ghi `lots` khi ghi sổ (kể cả nhập Excel số dư đầu kỳ). Nếu khi ghi sổ đã có lô cùng số với cùng mặt hàng mà NSX/HSD khác → báo `BR-L1_LOT_MISMATCH`.
+- **B1 (Đơn giá nhập & đầu kỳ):** bắt buộc đơn giá > 0 (`BR-C1_UNIT_COST_REQUIRED`) cho `NK` (`purchase`, `sales_return`, `material_return`, `other`) và `DK` (cả tay và Excel); `NK` (`production_finished`, `production_scrap`) để trống thì tự lấy giá kế hoạch, thiếu giá kế hoạch thì chặn (`BR-C2_PLANNED_COST_MISSING`), kiểm tra cả khi lưu và khi ghi sổ.
+- **B2 (ADMIN không duyệt):** chặn mọi tài khoản có vai trò `ADMIN` duyệt chứng từ kể cả khi được gán thêm vai trò duyệt (`BR-D6_ADMIN_CANNOT_APPROVE`), danh sách chờ duyệt của ADMIN luôn rỗng; ADMIN vẫn xem được.
+- **B3 (Chỉ người lập sửa & người từng sửa không duyệt):** chỉ người lập mới được sửa / gửi duyệt / hủy phiếu nháp (`BR-D7_NOT_CREATOR`); lưu vết bảng `document_editors` (và kiểm tra cả `audit_logs`) để chặn mọi người từng lập/sửa duyệt ở cả 2 cấp (`BR-D1_SELF_APPROVAL`).
+- **B4 (Lô cách ly `quarantine`):** chặn mọi phiếu xuất dùng lô `quarantine`, `locked` (`BR-L2_LOT_NOT_AVAILABLE`) hoặc `expired` (`BR-L2_LOT_EXPIRED`), chỉ trừ `supplier_return` và `disposal`, kiểm tra khi lưu, gửi duyệt và ghi sổ; gợi ý FEFO cũng loại các lô này.
+- **B5 (Ghi chú khi không có chứng từ gốc):** bắt buộc nhập `note` khi chứng từ không có `sourceId` (lỗi 400 tại trường `note`).
+- **B6 (Khóa số dư đầu kỳ):** khi kho đã có bất kỳ phiếu `NK`/`XK` nào đã ghi sổ, chặn lập mới, sửa, gửi duyệt, bỏ ghi sổ `DK` và nhập Excel `opening-balance` vào kho đó (`BR-OB1_WAREHOUSE_HAS_TRANSACTIONS`).
+- **B7 (Chặn cứng xuất vượt tồn):** xuất vượt tồn chặn cứng cả khi lưu, gửi duyệt và ghi sổ (`BR03_NEGATIVE_STOCK`); giữ quyền `cancel/approve/unpost` cho `OPENING_BALANCE` và cảnh báo sức chứa kg/pallet.
+- **C (Tài liệu):** cập nhật `docs/01-srs.md` với toàn bộ quy tắc B1–B7 và mã lỗi mới.
+
 ### Đã làm
 - Migration `004_inventory.sql`: tạo 5 bảng `inventory_documents` (có `version`), `inventory_document_lines`, `approval_histories`, `stock_ledger`, `stock_balances` (chỉ mục duy nhất xử lý được `lot_id IS NULL`).
 - Máy trạng thái duyệt 2 cấp dùng chung (`server/src/core/approval/`): `Nháp → Chờ duyệt cấp 1 → Chờ duyệt cấp 2 → Đã ghi sổ`, từ chối về Nháp (bắt buộc lý do), Hủy từ Nháp, Bỏ ghi sổ → Nháp; kiểm tra `version` (409 khi lệch), lưu `approval_histories` và nhật ký; áp dụng đầy đủ BR-D1…BR-D7.
@@ -47,9 +60,7 @@ Mẫu:
 - **Lý do lập tay ở GĐ3**: cho phép lập `NK` (mua hàng, TP sản xuất, phế liệu SX, hàng bán trả lại, NVL thừa trả về, khác) và `XK` (bán hàng, NVL cho SX, trả NCC, hủy/thanh lý, khác) không cần chứng từ nguồn; bắt buộc chọn đối tác phù hợp với các lý do mua hàng, trả NCC (NCC) và bán hàng, hàng bán trả lại (Khách hàng).
 
 ### Câu hỏi cho chủ dự án
-1. Lô ở trạng thái **Chờ kiểm tra (`quarantine`)** có bị chặn xuất bán giống lô hết hạn / khóa (BR-L2) không, hay chỉ chặn `expired` và `locked` như hiện tại?
-2. Khi đã có GĐ4–GĐ5, các lý do `Mua hàng`, `Bán hàng`, `TP sản xuất`, `Xuất NVL cho SX` có bắt buộc phải gắn chứng từ nguồn (đơn mua/đơn bán/lệnh SX) không, hay vẫn cho phép lập trực tiếp không có nguồn?
-3. Với **Số dư ban đầu (MH26)**, yêu cầu SRS ghi *"khóa khi đã có phát sinh"* nên hiểu là khóa theo từng `(Kho, Mặt hàng)` khi mặt hàng đã có phiếu nhập/xuất khác trong kho đó, hay khóa toàn bộ chức năng nhập số dư đầu kỳ khi hệ thống đã có chứng từ phát sinh?
+*(Các câu hỏi đợt 1 đã được chốt và áp dụng trong `docs/review/gd3-lan1.md`.)*
 
 ### Cách kiểm tra thủ công
 1. Chạy `npm run dev`, đăng nhập `admin`. Tạo kho `K-NVL` (khu lưu trữ, vài ô có sức chứa theo `kg`), đơn vị `KG` và `BAO`, mặt hàng `PP-01` (quản lý lô, ĐVT chính `KG`, quy đổi `1 BAO = 25 KG`, gán POG), nhà cung cấp, khách hàng.
@@ -62,7 +73,7 @@ Mẫu:
 8. Vào **Số dư ban đầu** → **Nhập từ Excel** → tải file mẫu, điền dữ liệu, kiểm tra & nhập → gửi duyệt → thấy báo chưa cấu hình duyệt → vào **Quản trị → Cấu hình duyệt** chọn vai trò cho Số dư đầu kỳ rồi duyệt 2 cấp.
 
 ### Kiểm thử tự động
-53 ca đạt (`server/tests/auth.test.js`: 7, `admin.test.js`: 19, `catalog.test.js`: 15, `inventory.test.js`: 12).
+61 ca đạt (`server/tests/auth.test.js`: 7, `admin.test.js`: 19, `catalog.test.js`: 15, `inventory.test.js`: 20).
 
 ## GĐ2 – Danh mục (25/11/2026, Claude, `main` commit fcfe4e6)
 

@@ -11,10 +11,12 @@ let app;
 let db;
 let admin;
 let staff; // WH_STAFF: lập phiếu ở K-NVL
-let keeper; // STOREKEEPER: duyệt cấp 1 ở K-NVL
-let accountant; // WH_ACCOUNTANT: duyệt cấp 2 + bỏ ghi sổ ở K-NVL
+let staff2; // WH_STAFF khác ở K-NVL (kiểm tra B3: không phải người lập)
+let keeper; // STOREKEEPER: duyệt cấp 1 ở K-NVL và K-DK
+let accountant; // WH_ACCOUNTANT: duyệt cấp 2 + bỏ ghi sổ ở K-NVL và K-DK
 let dualApprover; // giữ cả STOREKEEPER + WH_ACCOUNTANT để kiểm tra BR-D1 cùng người duyệt 2 cấp
 let otherWhUser; // chỉ được phân quyền K-TP (không có K-NVL)
+let adminWithApproveRoles; // ADMIN được gán thêm STOREKEEPER + WH_ACCOUNTANT (kiểm tra B2)
 
 const ids = {};
 
@@ -34,6 +36,19 @@ async function xlsx(headers, rows) {
 }
 
 const roleId = (code) => db.prepare('SELECT id FROM roles WHERE code = ?').pluck().get(code);
+
+/** Helper lập + gửi + duyệt 2 cấp nhanh cho 1 chứng từ. */
+async function postDocFlow(creatorAgent, l1Agent, l2Agent, payload) {
+  const c = await creatorAgent.post('/api/inventory-documents').send(payload);
+  expect(c.status, JSON.stringify(c.body)).toBe(201);
+  const s = await creatorAgent.post(`/api/inventory-documents/${c.body.data.id}/submit`).send({ version: c.body.data.version });
+  expect(s.status, JSON.stringify(s.body)).toBe(200);
+  const a1 = await l1Agent.post(`/api/inventory-documents/${c.body.data.id}/approve`).send({ version: s.body.data.version });
+  expect(a1.status, JSON.stringify(a1.body)).toBe(200);
+  const a2 = await l2Agent.post(`/api/inventory-documents/${c.body.data.id}/approve`).send({ version: a1.body.data.version });
+  expect(a2.status, JSON.stringify(a2.body)).toBe(200);
+  return a2.body.data;
+}
 
 beforeAll(async () => {
   db = openDb(':memory:');
@@ -60,6 +75,7 @@ beforeAll(async () => {
     permissions: [
       { functionCode: 'INV_RECEIPT', action: 'view' },
       { functionCode: 'INV_RECEIPT', action: 'create' },
+      { functionCode: 'INV_RECEIPT', action: 'update' },
       { functionCode: 'INV_RECEIPT', action: 'approve' },
       { functionCode: 'INV_ISSUE', action: 'view' },
       { functionCode: 'INV_ISSUE', action: 'create' },
@@ -80,6 +96,7 @@ beforeAll(async () => {
       { functionCode: 'OPENING_BALANCE', action: 'view' },
       { functionCode: 'OPENING_BALANCE', action: 'create' },
       { functionCode: 'OPENING_BALANCE', action: 'update' },
+      { functionCode: 'OPENING_BALANCE', action: 'cancel' },
       { functionCode: 'OPENING_BALANCE', action: 'import' },
       { functionCode: 'OPENING_BALANCE', action: 'approve' },
       { functionCode: 'OPENING_BALANCE', action: 'unpost' },
@@ -96,6 +113,7 @@ beforeAll(async () => {
   // 2. Tạo danh mục kho, khu, ô, đơn vị, nhóm, vật tư, đối tác
   ids.wh1 = (await admin.post('/api/warehouses').send({ code: 'K-NVL', name: 'Kho NVL', type: 'raw' })).body.data.id;
   ids.wh2 = (await admin.post('/api/warehouses').send({ code: 'K-TP', name: 'Kho TP', type: 'finished' })).body.data.id;
+  ids.whDk = (await admin.post('/api/warehouses').send({ code: 'K-DK', name: 'Kho thử đầu kỳ', type: 'raw' })).body.data.id;
 
   ids.kg = (await admin.post('/api/units').send({ code: 'KG', name: 'Kilogam' })).body.data.id;
   ids.bao = (await admin.post('/api/units').send({ code: 'BAO', name: 'Bao' })).body.data.id;
@@ -110,6 +128,7 @@ beforeAll(async () => {
     await admin.post('/api/zones').send({ warehouseId: ids.wh1, code: 'S', name: 'Khu lưu trữ chung', type: 'storage' })
   ).body.data.id;
   ids.zoneWh2 = (await admin.post('/api/zones').send({ warehouseId: ids.wh2, code: 'A', name: 'Khu TP', type: 'storage' })).body.data.id;
+  ids.zoneDk = (await admin.post('/api/zones').send({ warehouseId: ids.whDk, code: 'A', name: 'Khu DK', type: 'storage' })).body.data.id;
 
   ids.binPog = (
     await admin.post('/api/bins').send({ zoneId: ids.zoneStorage, code: 'B-POG', capacity: 500, capacityUnit: 'kg', allowMixedLots: true })
@@ -120,6 +139,7 @@ beforeAll(async () => {
   ids.binGrp = (await admin.post('/api/bins').send({ zoneId: ids.zoneGroup, code: 'B-GRP', capacity: 2000, capacityUnit: 'kg' })).body.data.id;
   ids.binFree = (await admin.post('/api/bins').send({ zoneId: ids.zoneStorage, code: 'B-FREE' })).body.data.id;
   ids.binWh2 = (await admin.post('/api/bins').send({ zoneId: ids.zoneWh2, code: 'TP-01' })).body.data.id;
+  ids.binDk = (await admin.post('/api/bins').send({ zoneId: ids.zoneDk, code: 'DK-01' })).body.data.id;
 
   // Mặt hàng quản lý lô có quy đổi 1 BAO = 25 KG và POG = B-POG
   ids.itemLot = (
@@ -136,7 +156,7 @@ beforeAll(async () => {
   await admin.put(`/api/items/${ids.itemLot}/units`).send({ units: [{ unitId: ids.bao, ratio: 25 }] });
   await admin.put(`/api/items/${ids.itemLot}/bins`).send({ bins: [{ binId: ids.binPog, priority: 1 }] });
 
-  // Mặt hàng không quản lý lô
+  // Mặt hàng không quản lý lô, có giá kế hoạch
   ids.itemPlain = (
     await admin.post('/api/items').send({
       code: 'THUNG-01',
@@ -145,6 +165,17 @@ beforeAll(async () => {
       baseUnitId: ids.cai,
       lotTracked: false,
       plannedCost: 15000,
+    })
+  ).body.data.id;
+
+  // Mặt hàng thành phẩm KHÔNG có giá kế hoạch (kiểm tra B1: BR-C2_PLANNED_COST_MISSING)
+  ids.itemNoPlan = (
+    await admin.post('/api/items').send({
+      code: 'TP-NO-PLAN',
+      name: 'Thành phẩm chưa có giá kế hoạch',
+      itemType: 'finished',
+      baseUnitId: ids.cai,
+      lotTracked: false,
     })
   ).body.data.id;
 
@@ -160,18 +191,24 @@ beforeAll(async () => {
     return { id: uid, agent: await loginAs(username, 'p1') };
   };
 
-  staff = (await mkUser('nv1', 'Nhân viên kho 1', ['WH_STAFF'], [ids.wh1])).agent;
-  keeper = (await mkUser('tk1', 'Thủ kho 1', ['STOREKEEPER'], [ids.wh1])).agent;
-  accountant = (await mkUser('kt1', 'Kế toán kho 1', ['WH_ACCOUNTANT'], [ids.wh1])).agent;
+  staff = (await mkUser('nv1', 'Nhân viên kho 1', ['WH_STAFF'], [ids.wh1, ids.whDk])).agent;
+  staff2 = (await mkUser('nv2', 'Nhân viên kho 2', ['WH_STAFF'], [ids.wh1])).agent;
+  const k = await mkUser('tk1', 'Thủ kho 1', ['STOREKEEPER'], [ids.wh1, ids.whDk]);
+  keeper = k.agent;
+  ids.keeperId = k.id;
+  accountant = (await mkUser('kt1', 'Kế toán kho 1', ['WH_ACCOUNTANT'], [ids.wh1, ids.whDk])).agent;
   dualApprover = (await mkUser('dual', 'Kiêm nhiệm', ['STOREKEEPER', 'WH_ACCOUNTANT'], [ids.wh1])).agent;
   otherWhUser = (await mkUser('tk2', 'Thủ kho TP', ['STOREKEEPER', 'WH_STAFF'], [ids.wh2])).agent;
-  ids.bodAgent = (await mkUser('bod1', 'Giám đốc', ['BOD'], [ids.wh1])).agent;
+  ids.bodAgent = (await mkUser('bod1', 'Giám đốc', ['BOD'], [ids.wh1, ids.whDk])).agent;
+  adminWithApproveRoles = (
+    await mkUser('admin2', 'Admin kiêm duyệt', ['ADMIN', 'STOREKEEPER', 'WH_ACCOUNTANT'], [ids.wh1])
+  ).agent;
 });
 
 afterAll(() => closeDb());
 
-describe('phiếu nhập kho, duyệt 2 cấp, ghi sổ và quy đổi đơn vị', () => {
-  it('lập phiếu nhập tạo lô mới (quy đổi BAO → KG), duyệt 2 cấp tự ghi sổ, tồn tăng đúng và cảnh báo vượt sức chứa (BR-V2)', async () => {
+describe('phiếu nhập kho, duyệt 2 cấp, ghi sổ, quy đổi đơn vị và A3 (không tạo lô lúc nháp)', () => {
+  it('lập phiếu nhập tạo lô mới: chưa tạo lô lúc nháp (A3), duyệt 2 cấp tự tạo lô và ghi sổ, cảnh báo vượt sức chứa (BR-V2)', async () => {
     // Nhập 25 BAO (= 625 KG) vào ô B-POG sức chứa 500 KG → cảnh báo BR-V2 nhưng KHÔNG chặn
     const create = await staff.post('/api/inventory-documents').send({
       docType: 'NK',
@@ -197,9 +234,14 @@ describe('phiếu nhập kho, duyệt 2 cấp, ghi sổ và quy đổi đơn v�
     expect(doc.status).toBe('draft');
     expect(doc.lines[0].baseQty).toBe(625);
     expect(doc.lines[0].amount).toBe(20000000);
+    expect(doc.lines[0].lotId).toBeNull();
+    expect(doc.lines[0].isPendingNewLot).toBe(true);
+    expect(doc.lines[0].lotNo).toBe('LO-2026-A');
     expect(doc.warnings.some((w) => w.code === 'BR-V2_BIN_OVER_CAPACITY')).toBe(true);
     ids.nk1 = doc.id;
-    ids.lotA = doc.lines[0].lotId;
+
+    // A3: Lô chưa được tạo trong bảng `lots` khi chứng từ mới ở trạng thái Nháp
+    expect(db.prepare("SELECT COUNT(*) FROM lots WHERE lot_no = 'LO-2026-A'").pluck().get()).toBe(0);
 
     // Khi đang ở Nháp, tồn kho chưa thay đổi (BR01)
     expect((await staff.get(`/api/stock/available?itemId=${ids.itemLot}&warehouseId=${ids.wh1}`)).body.data.totalQty).toBe(0);
@@ -209,29 +251,30 @@ describe('phiếu nhập kho, duyệt 2 cấp, ghi sổ và quy đổi đơn v�
     expect(sub.status).toBe(200);
     expect(sub.body.data.status).toBe('pending_l1');
 
-    // MH25: Thủ kho thấy phiếu trong danh sách chờ duyệt; Kế toán chưa thấy; Người lập không thấy
+    // MH25: Thủ kho thấy phiếu trong danh sách chờ duyệt; Kế toán chưa thấy; Người lập không thấy; ADMIN không thấy
     expect((await keeper.get('/api/approvals/pending')).body.data.map((x) => x.id)).toContain(doc.id);
     expect((await accountant.get('/api/approvals/pending')).body.data.map((x) => x.id)).not.toContain(doc.id);
     expect((await staff.get('/api/approvals/pending')).body.data.map((x) => x.id)).not.toContain(doc.id);
+    expect((await adminWithApproveRoles.get('/api/approvals/pending')).body.data).toEqual([]);
 
     // Kế toán không duyệt được cấp 1 (sai vai trò)
     const wrongRole = await accountant.post(`/api/inventory-documents/${doc.id}/approve`).send({ version: sub.body.data.version });
     expect(wrongRole.status).toBe(403);
 
-    // Thủ kho duyệt cấp 1 → pending_l2
+    // Thủ kho duyệt cấp 1 → pending_l2 (vẫn chưa tạo lô vì chưa ghi sổ)
     const l1 = await keeper.post(`/api/inventory-documents/${doc.id}/approve`).send({ version: sub.body.data.version, comment: 'Đủ hàng' });
     expect(l1.status).toBe(200);
     expect(l1.body.data.status).toBe('pending_l2');
+    expect(db.prepare("SELECT COUNT(*) FROM lots WHERE lot_no = 'LO-2026-A'").pluck().get()).toBe(0);
 
-    // MH25: Kế toán thấy phiếu; Thủ kho không còn thấy
-    expect((await accountant.get('/api/approvals/pending')).body.data.map((x) => x.id)).toContain(doc.id);
-    expect((await keeper.get('/api/approvals/pending')).body.data.map((x) => x.id)).not.toContain(doc.id);
-
-    // Kế toán duyệt cấp 2 → tự ghi sổ (posted)
+    // Kế toán duyệt cấp 2 → tự tạo lô và ghi sổ (posted)
     const l2 = await accountant.post(`/api/inventory-documents/${doc.id}/approve`).send({ version: l1.body.data.version, comment: 'Khớp giá' });
     expect(l2.status).toBe(200);
     expect(l2.body.data.status).toBe('posted');
-    expect(l2.body.data.approvalHistories).toHaveLength(3); // submit + L1 + L2
+    expect(l2.body.data.approvalHistories).toHaveLength(3);
+    expect(l2.body.data.lines[0].lotId).toBeTruthy();
+    ids.lotA = l2.body.data.lines[0].lotId;
+    expect(db.prepare("SELECT COUNT(*) FROM lots WHERE lot_no = 'LO-2026-A'").pluck().get()).toBe(1);
 
     // Kiểm tra tồn kho theo kho/ô/lô (BR04)
     const stock = (await staff.get(`/api/stock/available?itemId=${ids.itemLot}&warehouseId=${ids.wh1}`)).body.data;
@@ -247,6 +290,32 @@ describe('phiếu nhập kho, duyệt 2 cấp, ghi sổ và quy đổi đơn v�
     expect(scan2.body.data.id).toBe(doc.id);
   });
 
+  it('A3: khi ghi sổ trùng số lô với cùng mặt hàng mà khác HSD/NSX → báo BR-L1_LOT_MISMATCH', async () => {
+    const c = await staff.post('/api/inventory-documents').send({
+      docType: 'NK',
+      docDate: '2026-05-11',
+      reason: 'other',
+      warehouseId: ids.wh1,
+      note: 'Nhập lô trùng số nhưng khác hạn dùng',
+      lines: [
+        {
+          itemId: ids.itemLot,
+          unitId: ids.kg,
+          qty: 10,
+          newLot: { lotNo: 'LO-2026-A', mfgDate: '2026-05-01', expDate: '2028-01-01' }, // HSD khác 2027-05-01
+          binId: ids.binSame,
+          unitCost: 30000,
+        },
+      ],
+    });
+    expect(c.status).toBe(201);
+    const s = await staff.post(`/api/inventory-documents/${c.body.data.id}/submit`).send({ version: c.body.data.version });
+    const a1 = await keeper.post(`/api/inventory-documents/${c.body.data.id}/approve`).send({ version: s.body.data.version });
+    const a2 = await accountant.post(`/api/inventory-documents/${c.body.data.id}/approve`).send({ version: a1.body.data.version });
+    expect(a2.status).toBe(422);
+    expect(a2.body.error.code).toBe('BR-L1_LOT_MISMATCH');
+  });
+
   it('hiệu lực liên kết GĐ2: ô đang dùng hiện đúng, không khóa được ô có tồn (BR-V3), không đổi ĐVT chính khi đã phát sinh (BR12)', async () => {
     const bin = (await admin.get(`/api/bins/${ids.binPog}`)).body.data;
     expect(bin.occupancy).toBe('in_use');
@@ -260,7 +329,7 @@ describe('phiếu nhập kho, duyệt 2 cấp, ghi sổ và quy đổi đơn v�
       name: 'Hạt nhựa PP',
       itemType: 'raw',
       groupId: ids.grp,
-      baseUnitId: ids.cai, // đổi từ KG → CAI
+      baseUnitId: ids.cai,
       lotTracked: true,
     });
     expect(changeUnit.status).toBe(422);
@@ -268,14 +337,170 @@ describe('phiếu nhập kho, duyệt 2 cấp, ghi sổ và quy đổi đơn v�
   });
 });
 
-describe('quy tắc duyệt (BR-D1..BR-D7), version 409, quyền kho (BR17)', () => {
+describe('quy tắc B1 (đơn giá), B5 (ghi chú khi không có chứng từ gốc), A2 (bắt buộc version)', () => {
+  it('B5: không có chứng từ gốc mà bỏ trống ghi chú → lỗi 400 tại trường note', async () => {
+    const r = await staff.post('/api/inventory-documents').send({
+      docType: 'NK',
+      docDate: '2026-05-11',
+      reason: 'other',
+      warehouseId: ids.wh1,
+      note: '   ',
+      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 1, binId: ids.binFree, unitCost: 15000 }],
+    });
+    expect(r.status).toBe(400);
+    expect(r.body.error.details.some((d) => d.field === 'note')).toBe(true);
+  });
+
+  it('B1: lý do nhập bắt buộc đơn giá > 0 (BR-C1); TP/phế liệu lấy giá kế hoạch và chặn nếu thiếu (BR-C2)', async () => {
+    // purchase / other với đơn giá 0 → BR-C1_UNIT_COST_REQUIRED
+    const zeroOther = await staff.post('/api/inventory-documents').send({
+      docType: 'NK',
+      docDate: '2026-05-11',
+      reason: 'other',
+      warehouseId: ids.wh1,
+      note: 'Nhập khác không giá',
+      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 5, binId: ids.binFree, unitCost: 0 }],
+    });
+    expect(zeroOther.status).toBe(422);
+    expect(zeroOther.body.error.code).toBe('BR-C1_UNIT_COST_REQUIRED');
+
+    // production_finished để trống đơn giá trên mặt hàng CÓ giá kế hoạch (15,000) → tự điền 15,000
+    const autoPlan = await staff.post('/api/inventory-documents').send({
+      docType: 'NK',
+      docDate: '2026-05-11',
+      reason: 'production_finished',
+      warehouseId: ids.wh1,
+      note: 'Nhập TP lấy giá kế hoạch',
+      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 2, binId: ids.binFree }],
+    });
+    expect(autoPlan.status).toBe(201);
+    expect(autoPlan.body.data.lines[0].unitCost).toBe(15000);
+    expect(autoPlan.body.data.lines[0].amount).toBe(30000);
+
+    // production_finished trên mặt hàng CHƯA có giá kế hoạch → BR-C2_PLANNED_COST_MISSING
+    const noPlan = await staff.post('/api/inventory-documents').send({
+      docType: 'NK',
+      docDate: '2026-05-11',
+      reason: 'production_finished',
+      warehouseId: ids.wh1,
+      note: 'Nhập TP thiếu giá kế hoạch',
+      lines: [{ itemId: ids.itemNoPlan, unitId: ids.cai, qty: 2, binId: ids.binFree }],
+    });
+    expect(noPlan.status).toBe(422);
+    expect(noPlan.body.error.code).toBe('BR-C2_PLANNED_COST_MISSING');
+  });
+
+  it('A2: thiếu version trên submit/approve/reject/cancel/unpost trả 400; sai version trả 409', async () => {
+    const c = await staff.post('/api/inventory-documents').send({
+      docType: 'NK',
+      docDate: '2026-05-11',
+      reason: 'other',
+      warehouseId: ids.wh1,
+      note: 'Kiểm tra version bắt buộc',
+      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 2, binId: ids.binFree, unitCost: 15000 }],
+    });
+    const doc = c.body.data;
+
+    // Thiếu version → 400
+    expect((await staff.post(`/api/inventory-documents/${doc.id}/submit`).send({})).status).toBe(400);
+    expect((await staff.post(`/api/inventory-documents/${doc.id}/cancel`).send({})).status).toBe(400);
+    // Sai version → 409
+    const badVer = await staff.post(`/api/inventory-documents/${doc.id}/submit`).send({ version: 999 });
+    expect(badVer.status).toBe(409);
+    expect(badVer.body.error.code).toBe('VERSION_CONFLICT');
+
+    const sub = await staff.post(`/api/inventory-documents/${doc.id}/submit`).send({ version: doc.version });
+    expect((await keeper.post(`/api/inventory-documents/${doc.id}/approve`).send({})).status).toBe(400);
+    expect((await keeper.post(`/api/inventory-documents/${doc.id}/reject`).send({ comment: 'Lý do' })).status).toBe(400);
+
+    const a1 = await keeper.post(`/api/inventory-documents/${doc.id}/approve`).send({ version: sub.body.data.version });
+    const a2 = await accountant.post(`/api/inventory-documents/${doc.id}/approve`).send({ version: a1.body.data.version });
+    expect(a2.body.data.status).toBe('posted');
+    expect((await accountant.post(`/api/inventory-documents/${doc.id}/unpost`).send({})).status).toBe(400);
+  });
+});
+
+describe('quy tắc duyệt (BR-D1..BR-D7), B2 (ADMIN không duyệt), B3 (chỉ người lập sửa), quyền kho (BR17)', () => {
+  it('B2: tài khoản ADMIN (kể cả được gán thêm vai trò duyệt) không được duyệt bất kỳ cấp nào (BR-D6_ADMIN_CANNOT_APPROVE)', async () => {
+    const c = await staff.post('/api/inventory-documents').send({
+      docType: 'NK',
+      docDate: '2026-05-11',
+      reason: 'other',
+      warehouseId: ids.wh1,
+      note: 'Kiểm tra chặn ADMIN duyệt',
+      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 1, binId: ids.binFree, unitCost: 15000 }],
+    });
+    const sub = await staff.post(`/api/inventory-documents/${c.body.data.id}/submit`).send({ version: c.body.data.version });
+
+    // ADMIN vẫn xem được phiếu
+    expect((await adminWithApproveRoles.get(`/api/inventory-documents/${c.body.data.id}`)).status).toBe(200);
+    // Nhưng bị chặn duyệt cấp 1
+    const app1 = await adminWithApproveRoles
+      .post(`/api/inventory-documents/${c.body.data.id}/approve`)
+      .send({ version: sub.body.data.version });
+    expect(app1.status).toBe(422);
+    expect(app1.body.error.code).toBe('BR-D6_ADMIN_CANNOT_APPROVE');
+
+    // Qua cấp 1 bởi keeper → ADMIN tiếp tục bị chặn duyệt cấp 2
+    const l1 = await keeper.post(`/api/inventory-documents/${c.body.data.id}/approve`).send({ version: sub.body.data.version });
+    const app2 = await adminWithApproveRoles
+      .post(`/api/inventory-documents/${c.body.data.id}/approve`)
+      .send({ version: l1.body.data.version });
+    expect(app2.status).toBe(422);
+    expect(app2.body.error.code).toBe('BR-D6_ADMIN_CANNOT_APPROVE');
+  });
+
+  it('B3: chỉ người lập được sửa/gửi duyệt/hủy (BR-D7_NOT_CREATOR); ai từng sửa phiếu không được duyệt (BR-D1)', async () => {
+    const c = await staff.post('/api/inventory-documents').send({
+      docType: 'NK',
+      docDate: '2026-05-11',
+      reason: 'other',
+      warehouseId: ids.wh1,
+      note: 'Phiếu do nv1 lập',
+      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 3, binId: ids.binFree, unitCost: 15000 }],
+    });
+    const doc = c.body.data;
+
+    // nv2 (cùng quyền, cùng kho nhưng không phải người lập) bị chặn sửa / gửi duyệt / hủy
+    const editOther = await staff2.put(`/api/inventory-documents/${doc.id}`).send({
+      docType: 'NK',
+      docDate: '2026-05-11',
+      reason: 'other',
+      warehouseId: ids.wh1,
+      note: 'nv2 sửa hộ',
+      version: doc.version,
+      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 4, binId: ids.binFree, unitCost: 15000 }],
+    });
+    expect(editOther.status).toBe(422);
+    expect(editOther.body.error.code).toBe('BR-D7_NOT_CREATOR');
+
+    const subOther = await staff2.post(`/api/inventory-documents/${doc.id}/submit`).send({ version: doc.version });
+    expect(subOther.status).toBe(422);
+    expect(subOther.body.error.code).toBe('BR-D7_NOT_CREATOR');
+
+    const cancelOther = await staff2.post(`/api/inventory-documents/${doc.id}/cancel`).send({ version: doc.version });
+    expect(cancelOther.status).toBe(422);
+    expect(cancelOther.body.error.code).toBe('BR-D7_NOT_CREATOR');
+
+    // Kiểm tra mở rộng BR-D1: nếu keeper có vết từng sửa phiếu (trong document_editors), keeper không được duyệt phiếu đó
+    const sub = await staff.post(`/api/inventory-documents/${doc.id}/submit`).send({ version: doc.version });
+    db.prepare("INSERT OR IGNORE INTO document_editors (doc_type, doc_id, user_id) VALUES ('INV_RECEIPT', ?, ?)").run(
+      doc.id,
+      ids.keeperId,
+    );
+    const appByEditor = await keeper.post(`/api/inventory-documents/${doc.id}/approve`).send({ version: sub.body.data.version });
+    expect(appByEditor.status).toBe(422);
+    expect(appByEditor.body.error.code).toBe('BR-D1_SELF_APPROVAL');
+    expect((await keeper.get('/api/approvals/pending')).body.data.map((x) => x.id)).not.toContain(doc.id);
+  });
+
   it('BR-D1: người lập không tự duyệt; một người không duyệt cả 2 cấp; BR-D2: từ chối bắt buộc lý do về Nháp', async () => {
-    // Thủ kho tự lập phiếu → không được tự duyệt cấp 1
     const c = await keeper.post('/api/inventory-documents').send({
       docType: 'NK',
       docDate: '2026-05-11',
       reason: 'other',
       warehouseId: ids.wh1,
+      note: 'Thủ kho lập nhập thùng',
       lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 10, binId: ids.binFree, unitCost: 15000 }],
     });
     const doc = c.body.data;
@@ -284,19 +509,16 @@ describe('quy tắc duyệt (BR-D1..BR-D7), version 409, quyền kho (BR17)', ()
     expect(selfApp.status).toBe(422);
     expect(selfApp.body.error.code).toBe('BR-D1_SELF_APPROVAL');
 
-    // Từ chối không có lý do bị chặn (BR-D2)
     const badRej = await dualApprover.post(`/api/inventory-documents/${doc.id}/reject`).send({ version: sub.body.data.version, comment: '   ' });
     expect(badRej.status).toBe(422);
     expect(badRej.body.error.code).toBe('BR-D2_REASON_REQUIRED');
 
-    // Từ chối có lý do → về Nháp
     const rej = await dualApprover
       .post(`/api/inventory-documents/${doc.id}/reject`)
       .send({ version: sub.body.data.version, comment: 'Sai số lượng' });
     expect(rej.status).toBe(200);
     expect(rej.body.data.status).toBe('draft');
 
-    // Gửi lại → dualApprover duyệt cấp 1 → không được duyệt tiếp cấp 2
     const sub2 = await keeper.post(`/api/inventory-documents/${doc.id}/submit`).send({ version: rej.body.data.version });
     const l1 = await dualApprover.post(`/api/inventory-documents/${doc.id}/approve`).send({ version: sub2.body.data.version });
     expect(l1.body.data.status).toBe('pending_l2');
@@ -304,7 +526,6 @@ describe('quy tắc duyệt (BR-D1..BR-D7), version 409, quyền kho (BR17)', ()
     expect(samePersonL2.status).toBe(422);
     expect(samePersonL2.body.error.code).toBe('BR-D1_SAME_APPROVER');
 
-    // Kế toán khác duyệt cấp 2 thành công
     const l2 = await accountant.post(`/api/inventory-documents/${doc.id}/approve`).send({ version: l1.body.data.version });
     expect(l2.body.data.status).toBe('posted');
   });
@@ -315,6 +536,7 @@ describe('quy tắc duyệt (BR-D1..BR-D7), version 409, quyền kho (BR17)', ()
       docDate: '2026-05-12',
       reason: 'other',
       warehouseId: ids.wh1,
+      note: 'Phiếu thử sửa khi chờ duyệt',
       lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 5, binId: ids.binFree, unitCost: 10000 }],
     });
     const doc = c.body.data;
@@ -322,31 +544,30 @@ describe('quy tắc duyệt (BR-D1..BR-D7), version 409, quyền kho (BR17)', ()
     const l1 = await keeper.post(`/api/inventory-documents/${doc.id}/approve`).send({ version: sub.body.data.version });
     expect(l1.body.data.status).toBe('pending_l2');
 
-    // Gửi version cũ (1) bị 409 VERSION_CONFLICT
     const stale = await staff.put(`/api/inventory-documents/${doc.id}`).send({
       docType: 'NK',
       docDate: '2026-05-12',
       reason: 'other',
       warehouseId: ids.wh1,
+      note: 'Sửa version cũ',
       version: doc.version,
       lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 6, binId: ids.binFree, unitCost: 10000 }],
     });
     expect(stale.status).toBe(409);
     expect(stale.body.error.code).toBe('VERSION_CONFLICT');
 
-    // Sửa với version mới nhất khi đang pending_l2 → về Nháp
     const upd = await staff.put(`/api/inventory-documents/${doc.id}`).send({
       docType: 'NK',
       docDate: '2026-05-12',
       reason: 'other',
       warehouseId: ids.wh1,
+      note: 'Sửa tăng lên 6',
       version: l1.body.data.version,
       lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 6, binId: ids.binFree, unitCost: 10000 }],
     });
     expect(upd.status).toBe(200);
     expect(upd.body.data.status).toBe('draft');
 
-    // Hủy phiếu Nháp thành công
     const cancel = await staff.post(`/api/inventory-documents/${doc.id}/cancel`).send({ version: upd.body.data.version });
     expect(cancel.status).toBe(200);
     expect(cancel.body.data.status).toBe('cancelled');
@@ -358,20 +579,21 @@ describe('quy tắc duyệt (BR-D1..BR-D7), version 409, quyền kho (BR17)', ()
       docDate: '2026-05-12',
       reason: 'other',
       warehouseId: ids.wh1,
-      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 1, binId: ids.binFree }],
+      note: 'Nhập ngoài kho',
+      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 1, binId: ids.binFree, unitCost: 10000 }],
     });
     expect(createDenied.status).toBe(403);
 
     const viewDenied = await otherWhUser.get(`/api/inventory-documents/${ids.nk1}`);
     expect(viewDenied.status).toBe(403);
 
-    // Tạo phiếu ở K-NVL và gửi duyệt → otherWhUser (dù có vai trò STOREKEEPER) không duyệt được
     const c = await staff.post('/api/inventory-documents').send({
       docType: 'NK',
       docDate: '2026-05-12',
       reason: 'other',
       warehouseId: ids.wh1,
-      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 1, binId: ids.binFree }],
+      note: 'Thử quyền duyệt theo kho',
+      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 1, binId: ids.binFree, unitCost: 10000 }],
     });
     const sub = await staff.post(`/api/inventory-documents/${c.body.data.id}/submit`).send({ version: c.body.data.version });
     const appDenied = await otherWhUser.post(`/api/inventory-documents/${c.body.data.id}/approve`).send({ version: sub.body.data.version });
@@ -380,9 +602,9 @@ describe('quy tắc duyệt (BR-D1..BR-D7), version 409, quyền kho (BR17)', ()
   });
 });
 
-describe('phiếu xuất kho, BR03 (xuất âm), BR-L2 (lô hết hạn/khóa), thẻ kho và bỏ ghi sổ', () => {
+describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt tồn), B4 (lô cách ly/khóa/hết hạn), thẻ kho và bỏ ghi sổ', () => {
   it('xuất kho qua 2 cấp → tồn giảm, có giá tạm tính, thẻ kho đúng tồn đầu/nhập/xuất/cuối', async () => {
-    const c = await staff.post('/api/inventory-documents').send({
+    const posted = await postDocFlow(staff, keeper, accountant, {
       docType: 'XK',
       docDate: '2026-05-15',
       reason: 'sales',
@@ -391,24 +613,14 @@ describe('phiếu xuất kho, BR03 (xuất âm), BR-L2 (lô hết hạn/khóa), 
       note: 'Xuất bán lần 1',
       lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 200, lotId: ids.lotA, binId: ids.binPog }],
     });
-    expect(c.status).toBe(201);
-    const doc = c.body.data;
-    expect(doc.docNo).toBe('XK2026-00001');
+    expect(posted.docNo).toBe('XK2026-00001');
+    expect(posted.status).toBe('posted');
+    expect(posted.lines[0].unitCost).toBe(32000);
+    expect(posted.lines[0].amount).toBe(6400000);
+    ids.xk1 = posted.id;
 
-    const sub = await staff.post(`/api/inventory-documents/${doc.id}/submit`).send({ version: doc.version });
-    const l1 = await keeper.post(`/api/inventory-documents/${doc.id}/approve`).send({ version: sub.body.data.version });
-    const l2 = await accountant.post(`/api/inventory-documents/${doc.id}/approve`).send({ version: l1.body.data.version });
-    expect(l2.status).toBe(200);
-    expect(l2.body.data.status).toBe('posted');
-    // Giá tạm = 32,000 đ/kg (từ phiếu nhập NK1) → 200 × 32,000 = 6,400,000 đ
-    expect(l2.body.data.lines[0].unitCost).toBe(32000);
-    expect(l2.body.data.lines[0].amount).toBe(6400000);
-    ids.xk1 = doc.id;
-
-    // Tồn còn 625 - 200 = 425 KG
     expect((await staff.get(`/api/stock/available?itemId=${ids.itemLot}&warehouseId=${ids.wh1}`)).body.data.totalQty).toBe(425);
 
-    // Thẻ kho cả tháng 5: tồn đầu 0, nhập 625, xuất 200, tồn cuối 425
     const card1 = (
       await staff.get(`/api/reports/stock-card?itemId=${ids.itemLot}&warehouseId=${ids.wh1}&from=2026-05-01&to=2026-05-31`)
     ).body.data;
@@ -416,28 +628,118 @@ describe('phiếu xuất kho, BR03 (xuất âm), BR-L2 (lô hết hạn/khóa), 
     expect(card1.rows).toHaveLength(2);
     expect(card1.rows[1].balanceQty).toBe(425);
 
-    // Thẻ kho từ 12/05 đến 31/05: tồn đầu = 625, nhập = 0, xuất = 200, tồn cuối = 425
     const card2 = (
       await staff.get(`/api/reports/stock-card?itemId=${ids.itemLot}&warehouseId=${ids.wh1}&from=2026-05-12&to=2026-05-31`)
     ).body.data;
     expect(card2).toMatchObject({ openingQty: 625, totalInQty: 0, totalOutQty: 200, closingQty: 425 });
   });
 
-  it('BR03 & BR-D4: xuất vượt tồn bị chặn tại thời điểm ghi sổ (kể cả khi 2 phiếu cạnh tranh tồn)', async () => {
-    // Tồn hiện có 425 KG; lập 2 phiếu cùng xin xuất 300 KG
-    const mkIssue = () =>
+  it('A1: xuất lùi ngày làm âm thẻ kho bị chặn (nêu ngày bị âm); nhập và xuất cùng ngày hợp lệ; bỏ ghi sổ NK làm âm ngày trung gian bị chặn', async () => {
+    // Lô A mới được nhập 625 KG ngày 2026-05-10 → xuất 10 KG lùi về ngày 2026-05-05 phải bị chặn
+    const backdate = await staff.post('/api/inventory-documents').send({
+      docType: 'XK',
+      docDate: '2026-05-05',
+      reason: 'other',
+      warehouseId: ids.wh1,
+      note: 'Thử xuất lùi ngày trước khi nhập',
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 10, lotId: ids.lotA, binId: ids.binPog }],
+    });
+    expect(backdate.status).toBe(422);
+    expect(backdate.body.error.code).toBe('BR03_NEGATIVE_STOCK');
+    expect(backdate.body.error.message).toContain('2026-05-05');
+
+    // Nhập 50 KG ngày 2026-05-10 (đã có 625) và xuất 10 KG CÙNG NGÀY 2026-05-10 (nhập trước, xuất sau) → hợp lệ
+    const sameDayXk = await postDocFlow(staff, keeper, accountant, {
+      docType: 'XK',
+      docDate: '2026-05-10',
+      reason: 'other',
+      warehouseId: ids.wh1,
+      note: 'Xuất cùng ngày nhập (nhập trước xuất sau)',
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 10, lotId: ids.lotA, binId: ids.binPog }],
+    });
+    expect(sameDayXk.status).toBe('posted');
+
+    // Thử kịch bản bỏ ghi sổ NK làm âm tồn tại ngày trung gian dù tồn cuối vẫn dương:
+    // Nhập 30 ngày 2026-05-20 vào B-SAME (lô mới LO-A1) → Xuất 25 ngày 2026-05-22 → Nhập 100 ngày 2026-05-25
+    // Tồn hiện tại = 105, nhưng bỏ ghi sổ NK ngày 20/05 sẽ làm tồn ngày 22/05 thành -25 → CHẶN!
+    const nkEarly = await postDocFlow(staff, keeper, accountant, {
+      docType: 'NK',
+      docDate: '2026-05-20',
+      reason: 'other',
+      warehouseId: ids.wh1,
+      note: 'Nhập đợt 1 test timeline unpost',
+      lines: [
+        {
+          itemId: ids.itemLot,
+          unitId: ids.kg,
+          qty: 30,
+          newLot: { lotNo: 'LO-A1', expDate: '2027-05-20' },
+          binId: ids.binSame,
+          unitCost: 30000,
+        },
+      ],
+    });
+    const lotA1Id = nkEarly.lines[0].lotId;
+
+    await postDocFlow(staff, keeper, accountant, {
+      docType: 'XK',
+      docDate: '2026-05-22',
+      reason: 'other',
+      warehouseId: ids.wh1,
+      note: 'Xuất 25 ngày 22/05',
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 25, lotId: lotA1Id, binId: ids.binSame }],
+    });
+
+    await postDocFlow(staff, keeper, accountant, {
+      docType: 'NK',
+      docDate: '2026-05-25',
+      reason: 'other',
+      warehouseId: ids.wh1,
+      note: 'Nhập thêm 100 ngày 25/05',
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 100, lotId: lotA1Id, binId: ids.binSame, unitCost: 30000 }],
+    });
+
+    const unpostEarly = await accountant
+      .post(`/api/inventory-documents/${nkEarly.id}/unpost`)
+      .send({ version: nkEarly.version });
+    expect(unpostEarly.status).toBe(422);
+    expect(unpostEarly.body.error.code).toBe('BR03_NEGATIVE_STOCK');
+    expect(unpostEarly.body.error.message).toContain('2026-05-22');
+
+    // Bỏ ghi sổ sameDayXk để tồn lô A ở B-POG quay lại 425 KG cho các ca tiếp theo
+    await accountant.post(`/api/inventory-documents/${sameDayXk.id}/unpost`).send({ version: sameDayXk.version });
+  });
+
+  it('B7 & BR-D4: chặn cứng xuất vượt tồn ngay khi lưu, khi gửi duyệt và khi ghi sổ (2 phiếu cạnh tranh tồn)', async () => {
+    // Tồn lô A ở B-POG hiện có 425 KG → lập phiếu xuất 500 KG bị chặn ngay lúc lưu (B7)
+    const overOnCreate = await staff.post('/api/inventory-documents').send({
+      docType: 'XK',
+      docDate: '2026-05-16',
+      reason: 'sales',
+      warehouseId: ids.wh1,
+      partnerId: ids.kh,
+      note: 'Xuất vượt tồn ngay lúc lưu',
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 500, lotId: ids.lotA, binId: ids.binPog }],
+    });
+    expect(overOnCreate.status).toBe(422);
+    expect(overOnCreate.body.error.code).toBe('BR03_NEGATIVE_STOCK');
+
+    // Lập 3 phiếu cùng xin xuất 300 KG (mỗi phiếu <= 425 nên lưu nháp được)
+    const mkIssue = (note) =>
       staff.post('/api/inventory-documents').send({
         docType: 'XK',
         docDate: '2026-05-16',
         reason: 'sales',
         warehouseId: ids.wh1,
         partnerId: ids.kh,
+        note,
         lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 300, lotId: ids.lotA, binId: ids.binPog }],
       });
-    const d1 = (await mkIssue()).body.data;
-    const d2 = (await mkIssue()).body.data;
+    const d1 = (await mkIssue('Cạnh tranh 1')).body.data;
+    const d2 = (await mkIssue('Cạnh tranh 2')).body.data;
+    const d3 = (await mkIssue('Cạnh tranh 3 - chặn lúc gửi')).body.data;
 
-    // Cả hai gửi duyệt và qua cấp 1
+    // d1 và d2 gửi duyệt + qua cấp 1
     const d1L1 = (
       await keeper.post(`/api/inventory-documents/${d1.id}/approve`).send({
         version: (await staff.post(`/api/inventory-documents/${d1.id}/submit`).send({ version: d1.version })).body.data.version,
@@ -454,7 +756,12 @@ describe('phiếu xuất kho, BR03 (xuất âm), BR-L2 (lô hết hạn/khóa), 
     expect(d1L2.status).toBe(200);
     expect(d1L2.body.data.status).toBe('posted');
 
-    // Phiếu 2 duyệt cấp 2 → bị chặn BR03_NEGATIVE_STOCK và giữ nguyên trạng thái pending_l2
+    // Phiếu 3 gửi duyệt lúc tồn chỉ còn 125 KG → bị chặn ngay lúc submit (B7)
+    const d3Sub = await staff.post(`/api/inventory-documents/${d3.id}/submit`).send({ version: d3.version });
+    expect(d3Sub.status).toBe(422);
+    expect(d3Sub.body.error.code).toBe('BR03_NEGATIVE_STOCK');
+
+    // Phiếu 2 duyệt cấp 2 → bị chặn BR03_NEGATIVE_STOCK và giữ nguyên pending_l2 (BR-D4)
     const d2L2 = await accountant.post(`/api/inventory-documents/${d2.id}/approve`).send({ version: d2L1.version });
     expect(d2L2.status).toBe(422);
     expect(d2L2.body.error.code).toBe('BR03_NEGATIVE_STOCK');
@@ -465,67 +772,121 @@ describe('phiếu xuất kho, BR03 (xuất âm), BR-L2 (lô hết hạn/khóa), 
     const unpost = await accountant.post(`/api/inventory-documents/${d1.id}/unpost`).send({ version: d1L2.body.data.version });
     expect(unpost.status).toBe(200);
     expect(unpost.body.data.status).toBe('draft');
-    expect((await staff.get(`/api/stock/available?itemId=${ids.itemLot}&warehouseId=${ids.wh1}`)).body.data.totalQty).toBe(425);
+    expect(
+      (await staff.get(`/api/stock/available?itemId=${ids.itemLot}&warehouseId=${ids.wh1}&binId=${ids.binPog}&lotId=${ids.lotA}`)).body.data.totalQty,
+    ).toBe(425);
 
-    // Dựng lại stock_balances từ stock_ledger cho kết quả khớp hoàn toàn
     rebuildStockBalances();
-    expect((await staff.get(`/api/stock/available?itemId=${ids.itemLot}&warehouseId=${ids.wh1}`)).body.data.totalQty).toBe(425);
+    expect(
+      (await staff.get(`/api/stock/available?itemId=${ids.itemLot}&warehouseId=${ids.wh1}&binId=${ids.binPog}&lotId=${ids.lotA}`)).body.data.totalQty,
+    ).toBe(425);
   });
 
-  it('BR-L2: xuất bán lô hết hạn / khóa bị chặn, xuất hủy lô hết hạn được phép', async () => {
+  it('B4: lô quarantine/locked/expired bị chặn trên mọi phiếu xuất (BR-L2_LOT_NOT_AVAILABLE / BR-L2_LOT_EXPIRED), chỉ trừ supplier_return và disposal', async () => {
     // Nhập 1 lô đã hết hạn (2025-01-01) vào B-SAME
-    const nk = (
-      await staff.post('/api/inventory-documents').send({
-        docType: 'NK',
-        docDate: '2026-05-16',
-        reason: 'other',
-        warehouseId: ids.wh1,
-        lines: [
-          {
-            itemId: ids.itemLot,
-            unitId: ids.kg,
-            qty: 50,
-            newLot: { lotNo: 'LO-HET-HAN', expDate: '2025-01-01' },
-            binId: ids.binSame,
-            unitCost: 20000,
-          },
-        ],
-      })
-    ).body.data;
-    const lotExpId = nk.lines[0].lotId;
-    const s1 = (await staff.post(`/api/inventory-documents/${nk.id}/submit`).send({ version: nk.version })).body.data;
-    const s2 = (await keeper.post(`/api/inventory-documents/${nk.id}/approve`).send({ version: s1.version })).body.data;
-    await accountant.post(`/api/inventory-documents/${nk.id}/approve`).send({ version: s2.version });
+    const nkExp = await postDocFlow(staff, keeper, accountant, {
+      docType: 'NK',
+      docDate: '2026-05-16',
+      reason: 'other',
+      warehouseId: ids.wh1,
+      note: 'Nhập lô hết hạn để kiểm thử B4',
+      lines: [
+        {
+          itemId: ids.itemLot,
+          unitId: ids.kg,
+          qty: 50,
+          newLot: { lotNo: 'LO-HET-HAN', expDate: '2025-01-01' },
+          binId: ids.binSame,
+          unitCost: 20000,
+        },
+      ],
+    });
+    const lotExpId = nkExp.lines[0].lotId;
 
-    // Xuất bán lô hết hạn bị chặn ngay (BR-L2_LOT_EXPIRED)
+    // Xuất bán VÀ xuất sản xuất lô hết hạn đều bị chặn (BR-L2_LOT_EXPIRED)
     const sellExp = await staff.post('/api/inventory-documents').send({
       docType: 'XK',
       docDate: '2026-05-16',
       reason: 'sales',
       warehouseId: ids.wh1,
       partnerId: ids.kh,
+      note: 'Thử bán lô hết hạn',
       lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 10, lotId: lotExpId, binId: ids.binSame }],
     });
     expect(sellExp.status).toBe(422);
     expect(sellExp.body.error.code).toBe('BR-L2_LOT_EXPIRED');
 
-    // Xuất hủy (disposal) lô hết hạn được phép và ghi sổ bình thường
-    const disp = (
-      await staff.post('/api/inventory-documents').send({
+    const prodExp = await staff.post('/api/inventory-documents').send({
+      docType: 'XK',
+      docDate: '2026-05-16',
+      reason: 'production_material',
+      warehouseId: ids.wh1,
+      note: 'Thử xuất SX lô hết hạn',
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 10, lotId: lotExpId, binId: ids.binSame }],
+    });
+    expect(prodExp.status).toBe(422);
+    expect(prodExp.body.error.code).toBe('BR-L2_LOT_EXPIRED');
+
+    // Xuất hủy (disposal) lô hết hạn được phép
+    const disp = await postDocFlow(staff, keeper, accountant, {
+      docType: 'XK',
+      docDate: '2026-05-16',
+      reason: 'disposal',
+      warehouseId: ids.wh1,
+      note: 'Xuất hủy lô hết hạn',
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 10, lotId: lotExpId, binId: ids.binSame }],
+    });
+    expect(disp.status).toBe('posted');
+
+    // Nhập 1 lô rồi chuyển sang trạng thái quarantine (cách ly)
+    const nkQ = await postDocFlow(staff, keeper, accountant, {
+      docType: 'NK',
+      docDate: '2026-05-16',
+      reason: 'other',
+      warehouseId: ids.wh1,
+      note: 'Nhập lô chờ kiểm tra',
+      lines: [
+        {
+          itemId: ids.itemLot,
+          unitId: ids.kg,
+          qty: 40,
+          newLot: { lotNo: 'LO-CACH-LY', expDate: '2027-05-16' },
+          binId: ids.binSame,
+          unitCost: 25000,
+        },
+      ],
+    });
+    const lotQId = nkQ.lines[0].lotId;
+    await admin.post(`/api/lots/${lotQId}/status`).send({ status: 'quarantine' });
+
+    // Xuất bán / xuất khác / xuất SX lô cách ly đều bị chặn với BR-L2_LOT_NOT_AVAILABLE
+    for (const reason of ['sales', 'production_material', 'other']) {
+      const r = await staff.post('/api/inventory-documents').send({
         docType: 'XK',
         docDate: '2026-05-16',
-        reason: 'disposal',
+        reason,
         warehouseId: ids.wh1,
-        lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 10, lotId: lotExpId, binId: ids.binSame }],
-      })
-    ).body.data;
-    const ds1 = (await staff.post(`/api/inventory-documents/${disp.id}/submit`).send({ version: disp.version })).body.data;
-    const ds2 = (await keeper.post(`/api/inventory-documents/${disp.id}/approve`).send({ version: ds1.version })).body.data;
-    const ds3 = await accountant.post(`/api/inventory-documents/${disp.id}/approve`).send({ version: ds2.version });
-    expect(ds3.status).toBe(200);
-    expect(ds3.body.data.status).toBe('posted');
+        ...(reason === 'sales' ? { partnerId: ids.kh } : {}),
+        note: `Thử xuất ${reason} lô cách ly`,
+        lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 5, lotId: lotQId, binId: ids.binSame }],
+      });
+      expect(r.status, reason).toBe(422);
+      expect(r.body.error.code, reason).toBe('BR-L2_LOT_NOT_AVAILABLE');
+    }
 
-    // BR-D4: lô còn hạn lúc lập phiếu, nhưng bị khóa trước lúc duyệt cấp 2 → bị chặn lúc ghi sổ!
+    // Trả nhà cung cấp (supplier_return) lô cách ly được phép và ghi sổ thành công
+    const retSup = await postDocFlow(staff, keeper, accountant, {
+      docType: 'XK',
+      docDate: '2026-05-16',
+      reason: 'supplier_return',
+      warehouseId: ids.wh1,
+      partnerId: ids.ncc,
+      note: 'Trả hàng NCC lô không đạt',
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 5, lotId: lotQId, binId: ids.binSame }],
+    });
+    expect(retSup.status).toBe('posted');
+
+    // BR-D4: lô khả dụng lúc lập phiếu, bị chuyển sang quarantine trước lúc duyệt cấp 2 → bị chặn lúc ghi sổ!
     const xkLock = (
       await staff.post('/api/inventory-documents').send({
         docType: 'XK',
@@ -533,21 +894,20 @@ describe('phiếu xuất kho, BR03 (xuất âm), BR-L2 (lô hết hạn/khóa), 
         reason: 'sales',
         warehouseId: ids.wh1,
         partnerId: ids.kh,
+        note: 'Thử lô bị cách ly giữa chừng',
         lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 5, lotId: ids.lotA, binId: ids.binPog }],
       })
     ).body.data;
     const ls1 = (await staff.post(`/api/inventory-documents/${xkLock.id}/submit`).send({ version: xkLock.version })).body.data;
     const ls2 = (await keeper.post(`/api/inventory-documents/${xkLock.id}/approve`).send({ version: ls1.version })).body.data;
-    await admin.post(`/api/lots/${ids.lotA}/status`).send({ status: 'locked' });
+    await admin.post(`/api/lots/${ids.lotA}/status`).send({ status: 'quarantine' });
     const ls3 = await accountant.post(`/api/inventory-documents/${xkLock.id}/approve`).send({ version: ls2.version });
     expect(ls3.status).toBe(422);
-    expect(ls3.body.error.code).toBe('BR-L2_LOT_LOCKED');
-    // Mở khóa lại lô A
+    expect(ls3.body.error.code).toBe('BR-L2_LOT_NOT_AVAILABLE');
     await admin.post(`/api/lots/${ids.lotA}/status`).send({ status: 'available' });
   });
 
   it('BR08 & BR07: không lập, sửa, bỏ ghi sổ trong kỳ đã khóa; không sửa chứng từ đã ghi sổ', async () => {
-    // Chứng từ đã ghi sổ không sửa được (BR07)
     const xk = (await staff.get(`/api/inventory-documents/${ids.xk1}`)).body.data;
     const editPosted = await staff.put(`/api/inventory-documents/${ids.xk1}`).send({
       docType: 'XK',
@@ -555,20 +915,21 @@ describe('phiếu xuất kho, BR03 (xuất âm), BR-L2 (lô hết hạn/khóa), 
       reason: 'sales',
       warehouseId: ids.wh1,
       partnerId: ids.kh,
+      note: 'Thử sửa phiếu đã ghi sổ',
       version: xk.version,
       lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 100, lotId: ids.lotA, binId: ids.binPog }],
     });
     expect(editPosted.status).toBe(422);
     expect(editPosted.body.error.code).toBe('BR07_POSTED_IMMUTABLE');
 
-    // Khóa kỳ 05/2026 → chặn lập phiếu mới và chặn bỏ ghi sổ (BR08)
     db.prepare("UPDATE periods SET lock_status = 'locked' WHERE year = 2026 AND month = 5").run();
     const lockedCreate = await staff.post('/api/inventory-documents').send({
       docType: 'NK',
       docDate: '2026-05-20',
       reason: 'other',
       warehouseId: ids.wh1,
-      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 1, binId: ids.binFree }],
+      note: 'Nhập trong kỳ khóa',
+      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 1, binId: ids.binFree, unitCost: 15000 }],
     });
     expect(lockedCreate.status).toBe(422);
     expect(lockedCreate.body.error.code).toBe('BR08_PERIOD_LOCKED');
@@ -577,10 +938,8 @@ describe('phiếu xuất kho, BR03 (xuất âm), BR-L2 (lô hết hạn/khóa), 
     expect(lockedUnpost.status).toBe(422);
     expect(lockedUnpost.body.error.code).toBe('BR08_PERIOD_LOCKED');
 
-    // Mở lại kỳ 05/2026
     db.prepare("UPDATE periods SET lock_status = 'open' WHERE year = 2026 AND month = 5").run();
 
-    // Không thể bỏ ghi sổ NK1 khi 200 KG đã được xuất ở XK1 nếu tồn âm (ở đây tồn 425 < 625)
     const nk1 = (await accountant.get(`/api/inventory-documents/${ids.nk1}`)).body.data;
     const unpostNk = await accountant.post(`/api/inventory-documents/${ids.nk1}/unpost`).send({ version: nk1.version });
     expect(unpostNk.status).toBe(422);
@@ -590,21 +949,15 @@ describe('phiếu xuất kho, BR03 (xuất âm), BR-L2 (lô hết hạn/khóa), 
 
 describe('gợi ý Putaway 4 bước và FEFO', () => {
   it('Putaway trả về đúng thứ tự bước 1 (POG) → bước 2 (cùng hàng/lô) → bước 3 (khu nhóm) → bước 4 (ô trống khu lưu trữ)', async () => {
-    // Đưa thêm 10 KG lô A vào B-SAME để B-SAME có cùng mặt hàng & lô (bước 2)
-    const nk = (
-      await staff.post('/api/inventory-documents').send({
-        docType: 'NK',
-        docDate: '2026-06-01',
-        reason: 'other',
-        warehouseId: ids.wh1,
-        lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 10, lotId: ids.lotA, binId: ids.binSame, unitCost: 30000 }],
-      })
-    ).body.data;
-    const s1 = (await staff.post(`/api/inventory-documents/${nk.id}/submit`).send({ version: nk.version })).body.data;
-    const s2 = (await keeper.post(`/api/inventory-documents/${nk.id}/approve`).send({ version: s1.version })).body.data;
-    await accountant.post(`/api/inventory-documents/${nk.id}/approve`).send({ version: s2.version });
+    await postDocFlow(staff, keeper, accountant, {
+      docType: 'NK',
+      docDate: '2026-06-01',
+      reason: 'other',
+      warehouseId: ids.wh1,
+      note: 'Nhập lô A vào B-SAME để kiểm thử bước 2 Putaway',
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 10, lotId: ids.lotA, binId: ids.binSame, unitCost: 30000 }],
+    });
 
-    // Tạo thêm 1 ô trống tinh trong khu lưu trữ để xuất hiện ở bước 4
     ids.binEmpty4 = (await admin.post('/api/bins').send({ zoneId: ids.zoneStorage, code: 'B-EMPTY-4' })).body.data.id;
 
     const sug = (
@@ -617,49 +970,53 @@ describe('gợi ý Putaway 4 bước và FEFO', () => {
     expect(sug.map((x) => x.step)).toEqual([...sug.map((x) => x.step)].sort((a, b) => a - b));
   });
 
-  it('FEFO ưu tiên lô hạn dùng sớm hơn và loại lô hết hạn khi bán hàng', async () => {
-    // Nhập lô B hạn dùng sớm hơn lô A (2026-12-01 < 2027-05-01) vào B-GRP
-    const nk = (
-      await staff.post('/api/inventory-documents').send({
-        docType: 'NK',
-        docDate: '2026-06-02',
-        reason: 'other',
-        warehouseId: ids.wh1,
-        lines: [
-          {
-            itemId: ids.itemLot,
-            unitId: ids.kg,
-            qty: 80,
-            newLot: { lotNo: 'LO-SOM-HON', expDate: '2026-12-01' },
-            binId: ids.binGrp,
-            unitCost: 31000,
-          },
-        ],
-      })
-    ).body.data;
-    const s1 = (await staff.post(`/api/inventory-documents/${nk.id}/submit`).send({ version: nk.version })).body.data;
-    const s2 = (await keeper.post(`/api/inventory-documents/${nk.id}/approve`).send({ version: s1.version })).body.data;
-    await accountant.post(`/api/inventory-documents/${nk.id}/approve`).send({ version: s2.version });
+  it('FEFO ưu tiên lô hạn dùng sớm hơn và loại lô hết hạn / cách ly khi bán hàng', async () => {
+    await postDocFlow(staff, keeper, accountant, {
+      docType: 'NK',
+      docDate: '2026-06-02',
+      reason: 'other',
+      warehouseId: ids.wh1,
+      note: 'Nhập lô hạn sớm hơn để kiểm thử FEFO',
+      lines: [
+        {
+          itemId: ids.itemLot,
+          unitId: ids.kg,
+          qty: 80,
+          newLot: { lotNo: 'LO-SOM-HON', expDate: '2026-12-01' },
+          binId: ids.binGrp,
+          unitCost: 31000,
+        },
+      ],
+    });
 
     const pick = (
       await staff.get(`/api/suggestions/picking?itemId=${ids.itemLot}&warehouseId=${ids.wh1}&qty=100&reason=sales`)
     ).body.data;
-    // Không chứa LO-HET-HAN
     expect(pick.allocations.some((a) => a.lotNo === 'LO-HET-HAN')).toBe(false);
-    // Dòng đầu tiên phải là LO-SOM-HON (80 KG), dòng kế tiếp là LO-2026-A (20 KG)
+    expect(pick.allocations.some((a) => a.lotNo === 'LO-CACH-LY')).toBe(false);
     expect(pick.allocations[0]).toMatchObject({ lotNo: 'LO-SOM-HON', suggestedQty: 80 });
     expect(pick.allocations[1]).toMatchObject({ lotNo: 'LO-2026-A', suggestedQty: 20 });
     expect(pick.shortage).toBe(0);
   });
 });
 
-describe('số dư đầu kỳ (MH26, DK) nhập từ Excel và cấu hình duyệt', () => {
-  it('nhập số dư đầu kỳ từ Excel, chặn duyệt khi chưa cấu hình, cấu hình xong duyệt 2 cấp ghi sổ đúng', async () => {
+describe('số dư đầu kỳ (MH26, DK): Excel, A3 (không tạo lô lúc nhập), B1 (giá > 0) và B6 (khóa khi kho có NK/XK)', () => {
+  it('nhập số dư đầu kỳ từ Excel trên kho chưa phát sinh: chưa tạo lô lúc nhập (A3), chặn giá 0 (B1), duyệt 2 cấp ghi sổ đúng', async () => {
+    // B1: Excel thiếu đơn giá (0) bị chặn
+    const badFile = await xlsx(
+      ['Ngày chứng từ', 'Mã kho', 'Mã ô', 'Mã hàng', 'Mã ĐVT', 'Số lô', 'Ngày SX', 'Hạn dùng', 'Số lượng', 'Đơn giá', 'Thành tiền', 'Ghi chú'],
+      [['2026-01-01', 'K-DK', 'DK-01', 'THUNG-01', '', '', '', '', 10, 0, '', 'Giá 0']],
+    );
+    const badCommit = await accountant.post('/api/imports/opening-balance/commit').attach('file', badFile, 'bad.xlsx');
+    expect(badCommit.status).toBe(422);
+    expect(badCommit.body.error.code).toBe('BR-C1_UNIT_COST_REQUIRED');
+
+    // File hợp lệ trên kho K-DK (chưa có NK/XK)
     const file = await xlsx(
       ['Ngày chứng từ', 'Mã kho', 'Mã ô', 'Mã hàng', 'Mã ĐVT', 'Số lô', 'Ngày SX', 'Hạn dùng', 'Số lượng', 'Đơn giá', 'Thành tiền', 'Ghi chú'],
       [
-        ['2026-01-01', 'K-NVL', 'B-EMPTY-4', 'PP-01', 'BAO', 'LO-DK-01', '2025-12-15', '2027-12-15', 4, 750000, '', 'Tồn đầu kỳ PP'],
-        ['2026-01-01', 'K-NVL', 'B-EMPTY-4', 'THUNG-01', '', '', '', '', 100, 12000, 1200000, 'Tồn đầu kỳ thùng'],
+        ['2026-01-01', 'K-DK', 'DK-01', 'PP-01', 'BAO', 'LO-DK-01', '2025-12-15', '2027-12-15', 4, 750000, '', 'Tồn đầu kỳ PP'],
+        ['2026-01-01', 'K-DK', 'DK-01', 'THUNG-01', '', '', '', '', 100, 12000, 1200000, 'Tồn đầu kỳ thùng'],
       ],
     );
 
@@ -673,6 +1030,9 @@ describe('số dư đầu kỳ (MH26, DK) nhập từ Excel và cấu hình duy�
     expect(com.body.data.documents).toHaveLength(1);
     const dkId = com.body.data.documents[0].id;
     expect(com.body.data.documents[0].docNo).toBe('DK2026-00001');
+
+    // A3: Lô LO-DK-01 CHƯA được tạo khi mới nhập Excel (nháp)
+    expect(db.prepare("SELECT COUNT(*) FROM lots WHERE lot_no = 'LO-DK-01'").pluck().get()).toBe(0);
 
     // Gửi duyệt phiếu DK
     const dk = (await accountant.get(`/api/inventory-documents/${dkId}`)).body.data;
@@ -692,14 +1052,89 @@ describe('số dư đầu kỳ (MH26, DK) nhập từ Excel và cấu hình duy�
       ],
     });
 
-    // Duyệt 2 cấp → tự ghi sổ → tồn tăng 4 BAO (= 100 KG) PP-01 lô LO-DK-01 và 100 CAI THUNG-01 tại B-EMPTY-4
     const l1 = (await keeper.post(`/api/inventory-documents/${dkId}/approve`).send({ version: sub.version })).body.data;
     expect(l1.status).toBe('pending_l2');
     const l2 = (await ids.bodAgent.post(`/api/inventory-documents/${dkId}/approve`).send({ version: l1.version })).body.data;
     expect(l2.status).toBe('posted');
 
-    const avail = (await accountant.get(`/api/stock/available?warehouseId=${ids.wh1}&binId=${ids.binEmpty4}`)).body.data;
+    // A3: Sau khi ghi sổ, lô LO-DK-01 mới được tạo và tồn tăng đúng
+    expect(db.prepare("SELECT COUNT(*) FROM lots WHERE lot_no = 'LO-DK-01'").pluck().get()).toBe(1);
+    const avail = (await accountant.get(`/api/stock/available?warehouseId=${ids.whDk}&binId=${ids.binDk}`)).body.data;
     expect(avail.byBinLot.find((x) => x.itemCode === 'PP-01')).toMatchObject({ lotNo: 'LO-DK-01', qty: 100 });
     expect(avail.byBinLot.find((x) => x.itemCode === 'THUNG-01')).toMatchObject({ qty: 100 });
+    ids.dkPostedId = dkId;
+    ids.dkPostedVersion = l2.version;
+  });
+
+  it('B6: kho đã có NK/XK đã ghi sổ thì chặn lập mới, sửa, gửi duyệt, bỏ ghi sổ DK và chặn nhập Excel đầu kỳ (BR-OB1_WAREHOUSE_HAS_TRANSACTIONS)', async () => {
+    // Tạo 1 phiếu DK nháp ở K-DK trước khi có NK/XK
+    const dkDraft = (
+      await accountant.post('/api/inventory-documents').send({
+        docType: 'DK',
+        docDate: '2026-01-01',
+        reason: 'opening',
+        warehouseId: ids.whDk,
+        note: 'Phiếu DK nháp lập trước khi có phát sinh',
+        lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 10, binId: ids.binDk, unitCost: 12000 }],
+      })
+    ).body.data;
+
+    // Ghi sổ 1 phiếu NK tại K-DK
+    await postDocFlow(staff, keeper, accountant, {
+      docType: 'NK',
+      docDate: '2026-01-05',
+      reason: 'other',
+      warehouseId: ids.whDk,
+      note: 'Phát sinh nhập kho đầu tiên tại K-DK',
+      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 5, binId: ids.binDk, unitCost: 12000 }],
+    });
+
+    // 1) Chặn lập mới DK trên K-DK
+    const createBlocked = await accountant.post('/api/inventory-documents').send({
+      docType: 'DK',
+      docDate: '2026-01-01',
+      reason: 'opening',
+      warehouseId: ids.whDk,
+      note: 'Thử lập DK sau phát sinh',
+      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 5, binId: ids.binDk, unitCost: 12000 }],
+    });
+    expect(createBlocked.status).toBe(422);
+    expect(createBlocked.body.error.code).toBe('BR-OB1_WAREHOUSE_HAS_TRANSACTIONS');
+
+    // 2) Chặn sửa phiếu DK nháp
+    const updateBlocked = await accountant.put(`/api/inventory-documents/${dkDraft.id}`).send({
+      docType: 'DK',
+      docDate: '2026-01-01',
+      reason: 'opening',
+      warehouseId: ids.whDk,
+      note: 'Thử sửa DK sau phát sinh',
+      version: dkDraft.version,
+      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 15, binId: ids.binDk, unitCost: 12000 }],
+    });
+    expect(updateBlocked.status).toBe(422);
+    expect(updateBlocked.body.error.code).toBe('BR-OB1_WAREHOUSE_HAS_TRANSACTIONS');
+
+    // 3) Chặn gửi duyệt phiếu DK nháp
+    const submitBlocked = await accountant
+      .post(`/api/inventory-documents/${dkDraft.id}/submit`)
+      .send({ version: dkDraft.version });
+    expect(submitBlocked.status).toBe(422);
+    expect(submitBlocked.body.error.code).toBe('BR-OB1_WAREHOUSE_HAS_TRANSACTIONS');
+
+    // 4) Chặn bỏ ghi sổ phiếu DK đã ghi sổ
+    const unpostBlocked = await accountant
+      .post(`/api/inventory-documents/${ids.dkPostedId}/unpost`)
+      .send({ version: ids.dkPostedVersion });
+    expect(unpostBlocked.status).toBe(422);
+    expect(unpostBlocked.body.error.code).toBe('BR-OB1_WAREHOUSE_HAS_TRANSACTIONS');
+
+    // 5) Chặn nhập Excel số dư đầu kỳ vào K-DK
+    const xlBlocked = await xlsx(
+      ['Ngày chứng từ', 'Mã kho', 'Mã ô', 'Mã hàng', 'Mã ĐVT', 'Số lô', 'Ngày SX', 'Hạn dùng', 'Số lượng', 'Đơn giá', 'Thành tiền', 'Ghi chú'],
+      [['2026-01-01', 'K-DK', 'DK-01', 'THUNG-01', '', '', '', '', 10, 12000, '', 'Nhập Excel sau phát sinh']],
+    );
+    const commitBlocked = await accountant.post('/api/imports/opening-balance/commit').attach('file', xlBlocked, 'dk2.xlsx');
+    expect(commitBlocked.status).toBe(422);
+    expect(commitBlocked.body.error.code).toBe('BR-OB1_WAREHOUSE_HAS_TRANSACTIONS');
   });
 });

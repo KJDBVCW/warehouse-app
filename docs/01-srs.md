@@ -129,13 +129,13 @@ Người duyệt theo vai trò, cấu hình được tại Quản trị → Cấ
 
 | Mã | Quy tắc duyệt |
 | --- | --- |
-| BR-D1 | Người lập không duyệt chứng từ của mình. Một người không duyệt cả hai cấp của cùng chứng từ |
-| BR-D2 | Từ chối ở cấp nào cũng về Nháp, bắt buộc ghi lý do |
+| BR-D1 | Người lập **và bất kỳ ai từng sửa phiếu** không duyệt chứng từ đó ở cả hai cấp (`BR-D1_SELF_APPROVAL`). Một người không duyệt cả hai cấp của cùng chứng từ (`BR-D1_SAME_APPROVER`) |
+| BR-D2 | Từ chối ở cấp nào cũng về Nháp, bắt buộc ghi lý do (`BR-D2_REASON_REQUIRED`) |
 | BR-D3 | Sửa chứng từ đang chờ duyệt thì về Nháp, mất các lượt duyệt đã có |
-| BR-D4 | Khi tự ghi sổ ở cấp 2, kiểm tra lại tồn và lô. Không đủ thì chặn và báo dòng thiếu |
+| BR-D4 | Khi tự ghi sổ ở cấp 2, kiểm tra lại tồn (lũy kế từ ngày chứng từ trở về sau) và lô. Không đủ thì chặn và báo dòng thiếu |
 | BR-D5 | Người duyệt chỉ duyệt chứng từ thuộc kho được phân quyền |
-| BR-D6 | Lưu lịch sử duyệt: ai, lúc nào, cấp mấy, kết quả, ý kiến |
-| BR-D7 | Không duyệt hay ghi sổ chứng từ có ngày trong kỳ đã khóa |
+| BR-D6 | Lưu lịch sử duyệt: ai, lúc nào, cấp mấy, kết quả, ý kiến. Tài khoản có vai trò `ADMIN` không được duyệt bất kỳ cấp nào, kể cả khi được gán thêm vai trò duyệt (`BR-D6_ADMIN_CANNOT_APPROVE`) |
+| BR-D7 | Không duyệt hay ghi sổ chứng từ có ngày trong kỳ đã khóa (`BR08_PERIOD_LOCKED`). Chỉ người lập mới được sửa, gửi duyệt hoặc hủy phiếu nháp (`BR-D7_NOT_CREATOR`) |
 
 ## 8. Quy tắc nghiệp vụ
 
@@ -143,13 +143,13 @@ Người duyệt theo vai trò, cấu hình được tại Quản trị → Cấ
 | --- | --- |
 | BR01 | Tồn kho chỉ thay đổi khi chứng từ ở trạng thái Đã ghi sổ; ghi sổ và cập nhật tồn trong cùng transaction |
 | BR02 | Tồn tính theo đơn vị tính chính; SL theo đơn vị phụ quy đổi tự động |
-| BR03 | Không cho xuất âm kho |
+| BR03 | Không cho xuất âm kho (`BR03_NEGATIVE_STOCK`): chặn cứng cả khi lưu, gửi duyệt, ghi sổ phiếu xuất và khi bỏ ghi sổ phiếu nhập/đầu kỳ nếu tồn lũy kế bị âm tại bất kỳ ngày nào từ ngày chứng từ trở về sau (trong cùng ngày: nhập trước, xuất sau) |
 | BR04 | Tồn theo ô và theo lô cộng lại phải bằng tồn của kho |
-| BR05 | Không giữ hàng. Chỉ cảnh báo tồn khả dụng |
+| BR05 | Không giữ hàng. Chỉ cảnh báo tồn khả dụng ở đơn bán; phiếu xuất kho chặn cứng vượt tồn theo BR03 |
 | BR06 | Số chứng từ tự sinh, duy nhất, có tiền tố theo loại (NK, XK, CK, LSX, LR, KK, DK, DMH, DBH) |
-| BR07 | Không sửa hoặc xóa chứng từ đã ghi sổ. Phải bỏ ghi trước, có ghi nhật ký |
-| BR08 | Không lập, sửa, duyệt hay ghi sổ chứng từ có ngày trong kỳ đã khóa |
-| BR09 | Phiếu sinh từ chứng từ nguồn không vượt SL còn lại của chứng từ nguồn |
+| BR07 | Không sửa hoặc xóa chứng từ đã ghi sổ. Phải bỏ ghi trước, có ghi nhật ký. Mọi thao tác sửa/gửi duyệt/duyệt/từ chối/hủy/bỏ ghi sổ đều bắt buộc gửi kèm `version` |
+| BR08 | Không lập, sửa, duyệt hay ghi sổ chứng từ có ngày trong kỳ đã khóa (`BR08_PERIOD_LOCKED`) |
+| BR09 | Phiếu sinh từ chứng từ nguồn không vượt SL còn lại của chứng từ nguồn. Khi phiếu kho không có chứng từ gốc thì bắt buộc nhập ghi chú giải thích (`note`) |
 | BR10 | Chuyển kho: kho đi khác kho đến (trừ chuyển vị trí trong cùng kho) |
 | BR11 | Mã danh mục duy nhất. Danh mục đã phát sinh chỉ được ngừng theo dõi, không xóa |
 | BR12 | Không đổi đơn vị tính chính của mặt hàng đã có phát sinh |
@@ -159,10 +159,13 @@ Người duyệt theo vai trò, cấu hình được tại Quản trị → Cấ
 | BR16 | Lệnh sản xuất đã đóng thì không lập thêm phiếu cho lệnh đó |
 | BR17 | Người dùng chỉ thao tác trên các kho được phân quyền (ADMIN mọi kho) |
 | BR18 | Ghi nhật ký: đăng nhập, tạo, sửa (trước/sau), xóa, duyệt, từ chối, ghi sổ, bỏ ghi, tính giá, khóa sổ, phân quyền |
-| BR-L1 | Mặt hàng quản lý theo lô thì mọi dòng nhập và xuất bắt buộc có lô |
-| BR-L2 | Lô hết hạn hoặc bị khóa không được xuất bán |
+| BR-C1 | Phiếu nhập lý do `purchase`, `sales_return`, `material_return`, `other` và Số dư đầu kỳ (`DK`) bắt buộc đơn giá > 0 ở mọi dòng (`BR-C1_UNIT_COST_REQUIRED`) |
+| BR-C2 | Phiếu nhập lý do `production_finished`, `production_scrap` để trống đơn giá thì lấy giá kế hoạch; mặt hàng chưa có giá kế hoạch thì chặn (`BR-C2_PLANNED_COST_MISSING`), không ghi giá 0 |
+| BR-L1 | Mặt hàng quản lý theo lô thì mọi dòng nhập và xuất bắt buộc có lô. Lô mới chỉ tạo khi ghi sổ (không tạo lúc nháp); nếu đã có lô cùng số nhưng khác NSX/HSD thì chặn (`BR-L1_LOT_MISMATCH`) |
+| BR-L2 | Mọi phiếu xuất dùng lô hết hạn (`BR-L2_LOT_EXPIRED`), đang cách ly (`quarantine`) hoặc bị khóa (`locked`, mã `BR-L2_LOT_NOT_AVAILABLE`) đều bị chặn, chỉ trừ lý do `supplier_return` và `disposal` |
+| BR-OB1 | Khi kho đã có bất kỳ phiếu NK/XK nào đã ghi sổ thì khóa toàn bộ thao tác Số dư đầu kỳ (lập mới, sửa, gửi duyệt, bỏ ghi sổ, nhập Excel) trên kho đó (`BR-OB1_WAREHOUSE_HAS_TRANSACTIONS`); điều chỉnh sau đó dùng phiếu NK/XK lý do `other` |
 | BR-V1 | Mọi dòng nhập, xuất, chuyển đều phải gắn ô |
-| BR-V2 | Vượt sức chứa ô thì cảnh báo, không chặn |
+| BR-V2 | Vượt sức chứa ô (theo kg/pallet khi mặt hàng có quy đổi tương ứng) thì cảnh báo, không chặn |
 | BR-V3 | Ô đang có tồn thì không khóa, không ngừng theo dõi được |
 
 ## 9. Nhật ký quyết định đã chốt
