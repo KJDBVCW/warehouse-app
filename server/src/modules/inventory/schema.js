@@ -6,6 +6,10 @@ const optDate = z
   .optional()
   .transform((v) => (v ? v : null));
 const optId = z.coerce.number().int().positive().nullable().optional().transform((v) => v ?? null);
+const optNonNegNum = z
+  .union([z.coerce.number().min(0, 'Giá trị không âm.'), z.null(), z.literal('')])
+  .optional()
+  .transform((v) => (v === null || v === '' || v === undefined ? undefined : v));
 
 /** Các loại phiếu kho hỗ trợ ở GĐ3 (CK, LR ở GĐ4). */
 export const GD3_DOC_TYPES = ['NK', 'XK', 'DK'];
@@ -58,8 +62,8 @@ const lineSchema = z.object({
   lotId: optId,
   newLot: newLotSchema.nullable().optional().transform((v) => v ?? null),
   binId: z.coerce.number().int().positive('Bắt buộc chọn ô (BR-V1).'),
-  unitCost: z.coerce.number().min(0, 'Đơn giá không âm.').optional(),
-  amount: z.coerce.number().min(0, 'Thành tiền không âm.').optional(),
+  unitCost: optNonNegNum,
+  amount: optNonNegNum,
   keepManualCost: z.boolean().optional().default(false),
   note: z.string().trim().max(300).optional().default(''),
 });
@@ -71,6 +75,8 @@ export const createDocSchema = z
     reason: z.string().trim().min(1, 'Chọn lý do.'),
     warehouseId: z.coerce.number().int().positive('Chọn kho.'),
     partnerId: optId,
+    sourceType: z.string().trim().nullable().optional().transform((v) => v || null),
+    sourceId: optId,
     note: z.string().trim().max(500).optional().default(''),
     lines: z.array(lineSchema).min(1, 'Phiếu phải có ít nhất một dòng hàng.').max(500),
   })
@@ -78,6 +84,14 @@ export const createDocSchema = z
     const validReasons = REASONS_BY_TYPE[val.docType];
     if (!validReasons || !validReasons[val.reason]) {
       ctx.addIssue({ code: 'custom', path: ['reason'], message: 'Lý do không hợp lệ với loại chứng từ.' });
+    }
+    // B5: Khi phiếu không có chứng từ gốc thì bắt buộc nhập ghi chú giải thích
+    if (!val.sourceId && !val.note) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['note'],
+        message: 'Bắt buộc nhập ghi chú giải thích khi phiếu không có chứng từ gốc.',
+      });
     }
     if (val.docType === 'NK' && (val.reason === 'purchase' || val.reason === 'sales_return') && !val.partnerId) {
       ctx.addIssue({
@@ -109,8 +123,9 @@ export const updateDocSchema = createDocSchema.and(
   }),
 );
 
+// A2: Bắt buộc version cho mọi thao tác submit / approve / reject / cancel / unpost
 export const docActionSchema = z.object({
-  version: z.coerce.number().int().positive().optional(),
+  version: z.coerce.number().int().positive('Thiếu số phiên bản chứng từ.'),
   comment: z.string().trim().max(500).optional().default(''),
 });
 

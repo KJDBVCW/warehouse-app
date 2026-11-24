@@ -47,6 +47,7 @@ import {
   partnerRoleForReason,
 } from '../../api/inventory.js';
 import { fmtQty } from '../../components/catalog.jsx';
+import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
 
 let lineKeySeq = 1;
@@ -73,6 +74,7 @@ export function DocStatusTag({ status }) {
 
 export default function InventoryDocModal({ docType, docId, open, onClose, onChanged }) {
   const { message, modal } = App.useApp();
+  const { user } = useAuth();
   const { can } = useCan();
   const qc = useQueryClient();
   const [form] = Form.useForm();
@@ -187,10 +189,10 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
         unitId: l.unitId,
         qty: l.qty,
         lotId: l.lotId,
-        createNewLot: false,
-        newLotNo: '',
-        newMfgDate: null,
-        newExpDate: null,
+        createNewLot: !!l.isPendingNewLot,
+        newLotNo: l.newLot?.lotNo ?? '',
+        newMfgDate: l.newLot?.mfgDate ? dayjs(l.newLot.mfgDate) : null,
+        newExpDate: l.newLot?.expDate ? dayjs(l.newLot.expDate) : null,
         binId: l.binId,
         unitCost: l.unitCost,
         keepManualCost: l.keepManualCost,
@@ -198,7 +200,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
       })),
     );
     if (doc.warnings?.length) setWarnings(doc.warnings);
-    setEditing(doc.status === 'draft' && can(effectiveCfg.fn, 'update'));
+    setEditing(doc.status === 'draft' && doc.createdBy === user?.id && can(effectiveCfg.fn, 'update'));
     doc.lines.forEach((l) => ensureItemMeta(l.itemId));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc?.id, doc?.version, open]);
@@ -360,12 +362,13 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
     if (!lines.length) throw new Error('Phiếu phải có ít nhất một dòng hàng.');
     const payloadLines = lines.map((l) => {
       const item = itemDetails[l.itemId] ?? (itemsQ.data ?? []).find((x) => x.id === l.itemId);
+      const hasUnitCost = l.unitCost !== null && l.unitCost !== undefined && l.unitCost !== '';
       const base = {
         itemId: l.itemId,
         unitId: l.unitId,
         qty: Number(l.qty),
         binId: l.binId,
-        unitCost: Number(l.unitCost ?? 0),
+        ...(hasUnitCost ? { unitCost: Number(l.unitCost) } : {}),
         keepManualCost: !!l.keepManualCost,
         note: l.note ?? '',
       };
@@ -627,6 +630,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
           return docLine?.lotNo ? (
             <div>
               <Tag>{docLine.lotNo}</Tag>
+              {docLine.isPendingNewLot && <Tag color="cyan">Tạo khi ghi sổ</Tag>}
               {docLine.expDate && <div style={{ fontSize: 11, color: '#888' }}>HSD: {docLine.expDate}</div>}
             </div>
           ) : (
@@ -681,7 +685,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                 onChange={(v) => updateLine(r._key, { lotId: v })}
                 options={lots.map((lt) => ({
                   value: lt.id,
-                  label: `${lt.lotNo}${lt.expDate ? ` (HSD ${lt.expDate})` : ''}${lt.isExpired ? ' [Hết hạn]' : lt.status === 'locked' ? ' [Khóa]' : ''}`,
+                  label: `${lt.lotNo}${lt.expDate ? ` (HSD ${lt.expDate})` : ''}${lt.isExpired ? ' [Hết hạn]' : lt.status === 'locked' ? ' [Khóa]' : lt.status === 'quarantine' ? ' [Cách ly]' : ''}`,
                 }))}
               />
             )}
@@ -799,7 +803,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
       },
     },
     {
-      title: effectiveType === 'XK' ? 'Đơn giá (tạm)' : 'Đơn giá',
+      title: effectiveType === 'XK' ? 'Đơn giá (tạm)' : 'Đơn giá *',
       width: 130,
       render: (_, r) =>
         editing ? (
@@ -808,8 +812,14 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
               min={0}
               style={{ width: '100%' }}
               value={r.unitCost}
-              placeholder={effectiveType === 'XK' ? 'Tự lấy giá tạm' : '0'}
-              onChange={(v) => updateLine(r._key, { unitCost: v ?? 0 })}
+              placeholder={
+                effectiveType === 'XK'
+                  ? 'Tự lấy giá tạm'
+                  : selectedReason === 'production_finished' || selectedReason === 'production_scrap'
+                    ? 'Để trống = giá KH'
+                    : '> 0'
+              }
+              onChange={(v) => updateLine(r._key, { unitCost: v })}
             />
             {effectiveType === 'XK' && (
               <Checkbox
@@ -854,6 +864,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
   const isPending = doc && (doc.status === 'pending_l1' || doc.status === 'pending_l2');
   const isDraft = !doc || doc.status === 'draft';
   const isPosted = doc?.status === 'posted';
+  const isCreator = !doc || doc.createdBy === user?.id;
 
   const footer = (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
@@ -863,9 +874,14 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
             {doc.cannotApproveReason}
           </Typography.Text>
         )}
+        {doc && isDraft && !isCreator && (
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            Chỉ người lập ({doc.createdByName}) mới được sửa, gửi duyệt hoặc hủy phiếu nháp (BR-D7).
+          </Typography.Text>
+        )}
       </div>
       <Space wrap>
-        {isDraft && editing && (can(effectiveCfg.fn, activeId ? 'update' : 'create')) && (
+        {isDraft && isCreator && editing && (can(effectiveCfg.fn, activeId ? 'update' : 'create')) && (
           <>
             <Button onClick={save} loading={busy}>
               Lưu Nháp
@@ -875,17 +891,17 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
             </Button>
           </>
         )}
-        {doc?.status === 'draft' && can(effectiveCfg.fn, 'cancel') && (
+        {doc?.status === 'draft' && isCreator && can(effectiveCfg.fn, 'cancel') && (
           <Button danger icon={<StopOutlined />} onClick={onCancelDoc} loading={busy}>
             Hủy phiếu
           </Button>
         )}
-        {isPending && !editing && can(effectiveCfg.fn, 'update') && (
+        {isPending && isCreator && !editing && can(effectiveCfg.fn, 'update') && (
           <Button icon={<EditOutlined />} onClick={onEnterEditPending} loading={busy}>
             Sửa (về Nháp)
           </Button>
         )}
-        {isPending && editing && can(effectiveCfg.fn, 'update') && (
+        {isPending && isCreator && editing && can(effectiveCfg.fn, 'update') && (
           <Button type="primary" onClick={save} loading={busy}>
             Lưu sửa (về Nháp)
           </Button>
@@ -1011,8 +1027,13 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                           </Col>
                         )}
                       </Row>
-                      <Form.Item name="note" label="Diễn giải" style={{ marginBottom: 12 }}>
-                        <Input placeholder="Ghi chú chứng từ" />
+                      <Form.Item
+                        name="note"
+                        label="Diễn giải / Ghi chú (bắt buộc khi không có chứng từ gốc)"
+                        rules={[{ required: true, whitespace: true, message: 'Bắt buộc nhập ghi chú giải thích khi phiếu không có chứng từ gốc.' }]}
+                        style={{ marginBottom: 12 }}
+                      >
+                        <Input placeholder="Nhập diễn giải lý do lập phiếu" />
                       </Form.Item>
                     </Form>
 

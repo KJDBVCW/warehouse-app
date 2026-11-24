@@ -5,6 +5,8 @@ import { toMilli } from '../../core/qty.js';
 import { nextDocNumber } from '../../core/numbering.js';
 import { getPeriodByDate } from '../../core/periods.js';
 import { canUseWarehouse } from '../../core/warehouseScope.js';
+import { recordDocumentEditor } from '../../core/approval/index.js';
+import { warehouseHasPostedMovements } from '../inventory/service.js';
 import { db, tx } from './common.js';
 import { insertItem, replaceItemUnits } from './items.js';
 import { ITEM_TYPES, BIN_TYPES } from './schema.js';
@@ -331,7 +333,7 @@ function validateOpeningBalance(rows, actor) {
   const altUnitBy = lookup('SELECT ratio FROM item_units WHERE item_id = ? AND unit_id = ?');
 
   for (const r of rows) {
-    const err = (field, message) => errors.push({ row: r._row, field, message });
+    const err = (field, message, code) => errors.push({ row: r._row, field, message, ...(code ? { code } : {}) });
 
     const docDate = String(r.docDate ?? '').trim();
     if (!docDate) err('Ngày chứng từ', 'Bắt buộc.');
@@ -346,6 +348,13 @@ function validateOpeningBalance(rows, actor) {
     else if (!wh) err('Mã kho', `Kho "${r.warehouse}" không tồn tại.`);
     else if (wh.status !== 'active') err('Mã kho', `Kho "${r.warehouse}" đã ngừng theo dõi.`);
     else if (actor && !canUseWarehouse(actor, wh.id)) err('Mã kho', `Bạn không được phân quyền trên kho "${r.warehouse}".`);
+    else if (warehouseHasPostedMovements(wh.id)) {
+      err(
+        'Mã kho',
+        `Kho "${r.warehouse}" đã có phiếu nhập/xuất đã ghi sổ, không thể nhập số dư đầu kỳ (BR-OB1).`,
+        'BR-OB1_WAREHOUSE_HAS_TRANSACTIONS',
+      );
+    }
 
     const bin = wh && r.bin ? binBy(wh.id, String(r.bin)) : null;
     if (!r.bin) err('Mã ô', 'Bắt buộc.');
@@ -401,6 +410,10 @@ function validateOpeningBalance(rows, actor) {
     if (rawCost === null && rawAmount !== null && qty > 0) {
       unitCost = Number((amount / qty).toFixed(4));
     }
+    // B1: Số dư đầu kỳ bắt buộc đơn giá > 0
+    if (qty > 0 && !(unitCost > 0)) {
+      err('Đơn giá', 'Số dư đầu kỳ bắt buộc đơn giá lớn hơn 0 (BR-C1).', 'BR-C1_UNIT_COST_REQUIRED');
+    }
 
     records.push({
       docDate,
@@ -436,6 +449,22 @@ export async function validateImport(name, buffer, actor = null) {
 export async function commitImport(name, buffer, actor, ip) {
   const { totalRows, errors, records } = await validateImport(name, buffer, actor);
   if (errors.length) {
+    const obErr = errors.find((e) => e.code === 'BR-OB1_WAREHOUSE_HAS_TRANSACTIONS');
+    if (obErr) {
+      throw ruleViolation(
+        'BR-OB1_WAREHOUSE_HAS_TRANSACTIONS',
+        obErr.message,
+        errors.slice(0, 200).map((e) => ({ field: `Dòng ${e.row} – ${e.field}`, message: e.message })),
+      );
+    }
+    const costErr = errors.find((e) => e.code === 'BR-C1_UNIT_COST_REQUIRED');
+    if (costErr) {
+      throw ruleViolation(
+        'BR-C1_UNIT_COST_REQUIRED',
+        costErr.message,
+        errors.slice(0, 200).map((e) => ({ field: `Dòng ${e.row} – ${e.field}`, message: e.message })),
+      );
+    }
     throw ruleViolation('IMPORT_HAS_ERRORS', `File còn ${errors.length} lỗi, chưa ghi dòng nào.`, errors.slice(0, 200).map((e) => ({ field: `Dòng ${e.row} – ${e.field}`, message: e.message })));
   }
   let createdDocs;
@@ -454,36 +483,29 @@ export async function commitImport(name, buffer, actor, ip) {
         ins.run(r.zoneId, r.warehouseId, r.code, r.binType, toMilli(r.capacity), r.capacityUnit, r.mixItems ? 1 : 0, r.mixLots ? 1 : 0, actor.id);
       }
     } else if (name === 'opening-balance') {
-      // Gom các dòng theo (Ngày chứng từ, Kho) để sinh phiếu Số dư đầu kỳ (DK) ở trạng thái Nháp
+      // Gom các dòng theo (Ngày chứng từ, Kho) để sinh phiếu Số dư đầu kỳ (DK) ở trạng thái Nháp.
+      // A3: KHÔNG tạo bản ghi `lots` lúc nhập Excel (chỉ lưu thông tin lô trên dòng phiếu; tạo lô khi ghi sổ).
       const groups = new Map();
       for (const r of records) {
         const key = `${r.docDate}|${r.warehouseId}`;
         if (!groups.has(key)) groups.set(key, { docDate: r.docDate, warehouseId: r.warehouseId, warehouseCode: r.warehouseCode, rows: [] });
         groups.get(key).rows.push(r);
       }
-      const findLot = db().prepare('SELECT id FROM lots WHERE item_id = ? AND lot_no = ?');
-      const insLot = db().prepare('INSERT INTO lots (item_id, lot_no, mfg_date, exp_date, status, created_by) VALUES (?, ?, ?, ?, ?, ?)');
       const insDoc = db().prepare(
         `INSERT INTO inventory_documents (doc_no, doc_date, doc_type, reason, warehouse_id, status, note, version, created_by)
          VALUES (?, ?, 'DK', 'opening', ?, 'draft', ?, 1, ?)`,
       );
       const insLine = db().prepare(
         `INSERT INTO inventory_document_lines
-          (document_id, line_no, item_id, unit_id, qty_milli, ratio, base_qty_milli, lot_id, bin_id, unit_cost, amount, keep_manual_cost, note)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+          (document_id, line_no, item_id, unit_id, qty_milli, ratio, base_qty_milli, lot_id,
+           new_lot_no, new_lot_mfg_date, new_lot_exp_date, bin_id, unit_cost, amount, keep_manual_cost, note)
+         VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, 0, ?)`,
       );
       createdDocs = [];
       for (const g of groups.values()) {
         const docNo = nextDocNumber('DK', g.docDate);
         const docId = Number(insDoc.run(docNo, g.docDate, g.warehouseId, 'Nhập số dư đầu kỳ từ Excel', actor.id).lastInsertRowid);
         g.rows.forEach((r, idx) => {
-          let lotId = null;
-          if (r.lotTracked && r.lotNo) {
-            const existing = findLot.get(r.itemId, r.lotNo);
-            lotId = existing
-              ? existing.id
-              : Number(insLot.run(r.itemId, r.lotNo, r.mfgDate, r.expDate, 'available', actor.id).lastInsertRowid);
-          }
           insLine.run(
             docId,
             idx + 1,
@@ -492,13 +514,16 @@ export async function commitImport(name, buffer, actor, ip) {
             toMilli(r.qty),
             r.ratio,
             toMilli(r.qty * r.ratio),
-            lotId,
+            r.lotTracked ? r.lotNo : null,
+            r.lotTracked ? r.mfgDate : null,
+            r.lotTracked ? r.expDate : null,
             r.binId,
             r.unitCost,
             r.amount,
             r.note,
           );
         });
+        recordDocumentEditor('OPENING_BALANCE', docId, actor.id);
         createdDocs.push({ id: docId, docNo, docDate: g.docDate, warehouseCode: g.warehouseCode, lineCount: g.rows.length });
       }
     }

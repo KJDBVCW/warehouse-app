@@ -2,6 +2,7 @@ import { getDb } from '../../db/connection.js';
 import { notFound } from '../../core/errors/index.js';
 import { fromMilli, toMilli } from '../../core/qty.js';
 import { allowedWarehouseIds, assertWarehouseAccess } from '../../core/warehouseScope.js';
+import { ALLOW_NON_AVAILABLE_LOT_REASONS } from '../../core/posting/index.js';
 
 const db = () => getDb();
 const today = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
@@ -259,8 +260,8 @@ export function suggestPicking({ itemId, warehouseId, qty = 0, reason = 'sales' 
 
   const eligible = rows.filter((r) => {
     if (!r.lot_id) return true;
-    if (reason === 'sales') {
-      if (r.lot_status === 'locked' || r.lot_status === 'expired') return false;
+    if (!ALLOW_NON_AVAILABLE_LOT_REASONS.has(reason)) {
+      if (r.lot_status !== 'available') return false;
       if (r.exp_date && r.exp_date < curDate) return false;
     }
     return true;

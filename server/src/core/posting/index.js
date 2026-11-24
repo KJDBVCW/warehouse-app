@@ -11,6 +11,15 @@ import { fromMilli } from '../qty.js';
 const db = () => getDb();
 const balKey = (whId, binId, itemId, lotId) => `${whId}|${binId}|${itemId}|${lotId ?? 0}`;
 
+/** Các lý do xuất kho được phép dùng lô đang cách ly / khóa / hết hạn (B4). */
+export const ALLOW_NON_AVAILABLE_LOT_REASONS = new Set(['supplier_return', 'disposal']);
+
+/** Các lý do nhập kho bắt buộc đơn giá > 0 (B1). */
+export const REQUIRE_POSITIVE_COST_NK_REASONS = new Set(['purchase', 'sales_return', 'material_return', 'other']);
+
+/** Các lý do nhập kho lấy giá kế hoạch khi để trống đơn giá (B1). */
+export const PLANNED_COST_NK_REASONS = new Set(['production_finished', 'production_scrap']);
+
 function getBalanceMilli(warehouseId, binId, itemId, lotId) {
   const row = db()
     .prepare(
@@ -49,6 +58,123 @@ function markPeriodNeedsRecost(docDate) {
 }
 
 /**
+ * Kiểm tra tồn lũy kế trên `stock_ledger` cho 1 khóa (kho, ô, mặt hàng, lô) từ `fromDate` trở về sau.
+ * Thứ tự trong cùng ngày: nhập trước, xuất sau → điểm thấp nhất trong ngày là cuối ngày đó.
+ * `deltaAtFromDateMilli` là biến động dự kiến tại `fromDate` (âm khi xuất).
+ * `excludeDocumentId` dùng khi bỏ ghi sổ (mô phỏng xóa các dòng sổ kho của chứng từ đó).
+ * Trả về `{ ok: true }` hoặc `{ ok: false, negativeDate, resultingMilli }`.
+ */
+function checkTimelineNonNegative({
+  warehouseId,
+  binId,
+  itemId,
+  lotId,
+  fromDate,
+  deltaAtFromDateMilli = 0,
+  excludeDocumentId = null,
+}) {
+  const lot = lotId ?? null;
+  const excludeSql = excludeDocumentId ? ' AND document_id <> ?' : '';
+  const baseParams = excludeDocumentId
+    ? [warehouseId, binId, itemId, lot, fromDate, excludeDocumentId]
+    : [warehouseId, binId, itemId, lot, fromDate];
+
+  const opening =
+    db()
+      .prepare(
+        `SELECT COALESCE(SUM(qty_in_milli - qty_out_milli), 0)
+         FROM stock_ledger
+         WHERE warehouse_id = ? AND bin_id = ? AND item_id = ? AND lot_id IS ?
+           AND posting_date < ?${excludeSql}`,
+      )
+      .pluck()
+      .get(...baseParams) ?? 0;
+
+  const dailyRows = db()
+    .prepare(
+      `SELECT posting_date, SUM(qty_in_milli - qty_out_milli) AS net_milli
+       FROM stock_ledger
+       WHERE warehouse_id = ? AND bin_id = ? AND item_id = ? AND lot_id IS ?
+         AND posting_date >= ?${excludeSql}
+       GROUP BY posting_date
+       ORDER BY posting_date ASC`,
+    )
+    .all(...baseParams);
+
+  const byDate = new Map();
+  byDate.set(fromDate, deltaAtFromDateMilli);
+  for (const r of dailyRows) {
+    byDate.set(r.posting_date, (byDate.get(r.posting_date) ?? 0) + r.net_milli);
+  }
+  const dates = [...byDate.keys()].sort();
+
+  let running = opening;
+  for (const d of dates) {
+    running += byDate.get(d);
+    if (running < 0) {
+      return { ok: false, negativeDate: d, resultingMilli: running, availableBeforeDeltaMilli: running - (d === fromDate ? deltaAtFromDateMilli : 0) };
+    }
+  }
+  return { ok: true };
+}
+
+/**
+ * A1 & B7: Kiểm tra đủ tồn lũy kế từ `docDate` trở về sau cho toàn bộ các dòng của một phiếu xuất.
+ * Dùng chung lúc lưu Nháp, gửi duyệt và ghi sổ.
+ */
+export function assertIssueStockAvailable(warehouseId, docDate, lines) {
+  // Gom tổng số lượng xuất theo từng khóa (kho, ô, hàng, lô) trong cùng phiếu
+  const groups = new Map();
+  lines.forEach((l, idx) => {
+    const k = balKey(warehouseId, l.binId, l.itemId, l.lotId);
+    const cur = groups.get(k) ?? {
+      warehouseId,
+      binId: l.binId,
+      itemId: l.itemId,
+      lotId: l.lotId ?? null,
+      totalOutMilli: 0,
+      firstIdx: idx,
+      itemCode: l.itemCode,
+      binCode: l.binCode,
+      lotNo: l.lotNo,
+      baseUnitCode: l.baseUnitCode,
+    };
+    cur.totalOutMilli += l.baseQtyMilli;
+    groups.set(k, cur);
+  });
+
+  const shortages = [];
+  for (const g of groups.values()) {
+    const chk = checkTimelineNonNegative({
+      warehouseId: g.warehouseId,
+      binId: g.binId,
+      itemId: g.itemId,
+      lotId: g.lotId,
+      fromDate: docDate,
+      deltaAtFromDateMilli: -g.totalOutMilli,
+    });
+    if (!chk.ok) {
+      const lotInfo = g.lotNo ? `, lô ${g.lotNo}` : '';
+      const unit = g.baseUnitCode ? ` ${g.baseUnitCode}` : '';
+      shortages.push({
+        field: `lines.${g.firstIdx}.qty`,
+        date: chk.negativeDate,
+        message: `Dòng ${g.firstIdx + 1} (${g.itemCode}, ô ${g.binCode}${lotInfo}): tồn lũy kế ngày ${chk.negativeDate} sẽ bị âm (${fromMilli(chk.resultingMilli)}${unit}) khi xuất ${fromMilli(g.totalOutMilli)}${unit}.`,
+      });
+    }
+  }
+
+  if (shortages.length) {
+    const firstDate = shortages[0].date;
+    throw ruleViolation(
+      'BR03_NEGATIVE_STOCK',
+      `Tồn kho không đủ để xuất: tồn lũy kế bị âm tại ngày ${firstDate} (${shortages.length} nhóm dòng thiếu).`,
+      shortages.map(({ field, message }) => ({ field, message })),
+    );
+  }
+}
+
+/**
  * Đơn giá xuất tạm ở GĐ3 (trước khi có tính giá bình quân cuối kỳ ở GĐ6):
  * 1) Bình quân lũy kế trên sổ kho tới ngày chứng từ (theo kho nếu mặt hàng tính giá theo kho).
  * 2) Nếu chưa có giá trị tồn trên sổ kho → giá kế hoạch trên mặt hàng.
@@ -81,7 +207,7 @@ function loadDocAndLines(docId) {
               i.code AS item_code, i.name AS item_name, i.lot_tracked, i.planned_cost, i.costing_by_warehouse,
               u.code AS base_unit_code,
               b.code AS bin_code, b.warehouse_id AS bin_warehouse_id, b.status AS bin_status,
-              lt.lot_no, lt.item_id AS lot_item_id, lt.exp_date, lt.status AS lot_status
+              lt.lot_no, lt.item_id AS lot_item_id, lt.mfg_date AS lot_mfg_date, lt.exp_date AS lot_exp_date, lt.status AS lot_status
        FROM inventory_document_lines l
        JOIN items i ON i.id = l.item_id
        JOIN units u ON u.id = i.base_unit_id
@@ -94,7 +220,48 @@ function loadDocAndLines(docId) {
   return { doc, lines };
 }
 
-/** Kiểm tra lại lô và ô tại thời điểm ghi sổ (BR-D4, BR-L1, BR-L2, BR-V1). */
+/**
+ * A3: Tạo hoặc đối chiếu lô mới trên các dòng NK/DK tại thời điểm ghi sổ.
+ * Nếu lô đã tồn tại cho cùng mặt hàng mà NSX hoặc HSD khác → BR-L1_LOT_MISMATCH.
+ */
+function resolvePendingLotsAtPosting(doc, lines) {
+  if (doc.doc_type !== 'NK' && doc.doc_type !== 'DK') return;
+  const findLot = db().prepare('SELECT id, mfg_date, exp_date, status FROM lots WHERE item_id = ? AND lot_no = ?');
+  const insLot = db().prepare(
+    'INSERT INTO lots (item_id, lot_no, mfg_date, exp_date, supplier_id, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  );
+  const setLineLot = db().prepare('UPDATE inventory_document_lines SET lot_id = ? WHERE id = ?');
+
+  lines.forEach((l, idx) => {
+    if (l.lot_id || !l.new_lot_no) return;
+    const mfg = l.new_lot_mfg_date || null;
+    const exp = l.new_lot_exp_date || null;
+    const existing = findLot.get(l.item_id, l.new_lot_no);
+    let lotId;
+    if (existing) {
+      if ((existing.mfg_date ?? null) !== mfg || (existing.exp_date ?? null) !== exp) {
+        throw ruleViolation(
+          'BR-L1_LOT_MISMATCH',
+          `Dòng ${idx + 1} (${l.item_code}): Lô "${l.new_lot_no}" đã tồn tại nhưng khác ngày SX hoặc hạn dùng (hiện có NSX=${existing.mfg_date ?? 'trống'}, HSD=${existing.exp_date ?? 'trống'}).`,
+          [{ field: `lines.${idx}.newLot.lotNo`, message: 'Trùng số lô nhưng khác NSX / HSD.' }],
+        );
+      }
+      lotId = existing.id;
+    } else {
+      const supplierId = doc.doc_type === 'NK' && doc.reason === 'purchase' ? doc.partner_id : null;
+      lotId = Number(insLot.run(l.item_id, l.new_lot_no, mfg, exp, supplierId, 'available', doc.created_by).lastInsertRowid);
+    }
+    setLineLot.run(lotId, l.id);
+    l.lot_id = lotId;
+    l.lot_no = l.new_lot_no;
+    l.lot_item_id = l.item_id;
+    l.lot_mfg_date = mfg;
+    l.lot_exp_date = exp;
+    l.lot_status = existing?.status ?? 'available';
+  });
+}
+
+/** Kiểm tra lại lô, ô và đơn giá tại thời điểm ghi sổ (BR-D4, BR-L1, BR-L2, BR-V1, B1, B4). */
 function validateLinesAtPosting(doc, lines) {
   if (!lines.length) {
     throw ruleViolation('DOC_NO_LINES', 'Chứng từ phải có ít nhất một dòng hàng.');
@@ -126,19 +293,49 @@ function validateLinesAtPosting(doc, lines) {
         { field: `lines.${idx}.lotId`, message: 'Lô không khớp mặt hàng.' },
       ]);
     }
-    // BR-L2: Lô hết hạn hoặc bị khóa không được xuất bán (kiểm tra lại lúc ghi sổ theo BR-D4)
-    if (doc.doc_type === 'XK' && doc.reason === 'sales' && l.lot_id) {
-      if (l.lot_status === 'locked') {
-        lotErrors.push({
-          code: 'BR-L2_LOT_LOCKED',
-          field: `lines.${idx}.lotId`,
-          message: `Dòng ${idx + 1} (${l.item_code}, lô ${l.lot_no}): Lô đang bị khóa, không được xuất bán.`,
-        });
-      } else if (l.lot_status === 'expired' || (l.exp_date && l.exp_date < doc.doc_date)) {
+
+    // B1: Kiểm tra đơn giá khi ghi sổ phiếu nhập và số dư đầu kỳ
+    if (doc.doc_type === 'DK' || (doc.doc_type === 'NK' && REQUIRE_POSITIVE_COST_NK_REASONS.has(doc.reason))) {
+      if (!(l.unit_cost > 0)) {
+        throw ruleViolation(
+          'BR-C1_UNIT_COST_REQUIRED',
+          `Dòng ${idx + 1} (${l.item_code}): Bắt buộc nhập đơn giá lớn hơn 0.`,
+          [{ field: `lines.${idx}.unitCost`, message: 'Đơn giá phải lớn hơn 0.' }],
+        );
+      }
+    } else if (doc.doc_type === 'NK' && PLANNED_COST_NK_REASONS.has(doc.reason)) {
+      if (!(l.unit_cost > 0)) {
+        if (!(l.planned_cost > 0)) {
+          throw ruleViolation(
+            'BR-C2_PLANNED_COST_MISSING',
+            `Dòng ${idx + 1} (${l.item_code}): Mặt hàng chưa có giá kế hoạch, không thể ghi sổ với giá 0.`,
+            [{ field: `lines.${idx}.unitCost`, message: 'Mặt hàng chưa có giá kế hoạch.' }],
+          );
+        }
+        const computedUnitCost = Number((l.planned_cost * l.ratio).toFixed(4));
+        const computedAmount = Math.round(fromMilli(l.qty_milli) * computedUnitCost);
+        db()
+          .prepare('UPDATE inventory_document_lines SET unit_cost = ?, amount = ? WHERE id = ?')
+          .run(computedUnitCost, computedAmount, l.id);
+        l.unit_cost = computedUnitCost;
+        l.amount = computedAmount;
+      }
+    }
+
+    // B4 (mở rộng BR-L2): Mọi phiếu xuất dùng lô quarantine / locked / expired đều bị chặn,
+    // chỉ trừ lý do supplier_return và disposal.
+    if (doc.doc_type === 'XK' && !ALLOW_NON_AVAILABLE_LOT_REASONS.has(doc.reason) && l.lot_id) {
+      if (l.lot_status === 'expired' || (l.lot_exp_date && l.lot_exp_date < doc.doc_date)) {
         lotErrors.push({
           code: 'BR-L2_LOT_EXPIRED',
           field: `lines.${idx}.lotId`,
-          message: `Dòng ${idx + 1} (${l.item_code}, lô ${l.lot_no}): Lô đã hết hạn (${l.exp_date ?? 'trạng thái hết hạn'}), không được xuất bán.`,
+          message: `Dòng ${idx + 1} (${l.item_code}, lô ${l.lot_no}): Lô đã hết hạn (${l.lot_exp_date ?? 'trạng thái hết hạn'}), không được xuất.`,
+        });
+      } else if (l.lot_status === 'locked' || l.lot_status === 'quarantine') {
+        lotErrors.push({
+          code: 'BR-L2_LOT_NOT_AVAILABLE',
+          field: `lines.${idx}.lotId`,
+          message: `Dòng ${idx + 1} (${l.item_code}, lô ${l.lot_no}): Lô đang ở trạng thái ${l.lot_status === 'quarantine' ? 'chờ kiểm tra (cách ly)' : 'khóa'}, không được xuất.`,
         });
       }
     }
@@ -184,7 +381,7 @@ function postInbound(doc, lines, periodYm) {
     const baseUnitCost = baseQty > 0 ? l.amount / baseQty : 0;
     let costSource = 'receipt';
     if (doc.doc_type === 'DK') costSource = 'opening';
-    else if (doc.reason === 'production_finished' || doc.reason === 'production_scrap') costSource = 'planned';
+    else if (PLANNED_COST_NK_REASONS.has(doc.reason)) costSource = 'planned';
     else if (l.keep_manual_cost) costSource = 'manual';
 
     insertLedgerRow({
@@ -208,28 +405,21 @@ function postInbound(doc, lines, periodYm) {
 }
 
 function postIssue(doc, lines, periodYm) {
-  // Kiểm tra tồn cộng dồn toàn phiếu trước khi ghi sổ (BR-D4, BR03) để báo đủ các dòng thiếu
-  const remaining = new Map();
-  const shortages = [];
-  lines.forEach((l, idx) => {
-    const key = balKey(doc.warehouse_id, l.bin_id, l.item_id, l.lot_id);
-    if (!remaining.has(key)) {
-      remaining.set(key, getBalanceMilli(doc.warehouse_id, l.bin_id, l.item_id, l.lot_id));
-    }
-    const avail = remaining.get(key);
-    if (avail < l.base_qty_milli) {
-      const lotInfo = l.lot_no ? `, lô ${l.lot_no}` : '';
-      shortages.push({
-        field: `lines.${idx}.qty`,
-        message: `Dòng ${idx + 1} (${l.item_code}, ô ${l.bin_code}${lotInfo}): cần ${fromMilli(l.base_qty_milli)} ${l.base_unit_code}, tồn hiện có ${fromMilli(avail)} ${l.base_unit_code}.`,
-      });
-    } else {
-      remaining.set(key, avail - l.base_qty_milli);
-    }
-  });
-  if (shortages.length) {
-    throw ruleViolation('BR03_NEGATIVE_STOCK', `Tồn kho không đủ để xuất (${shortages.length} dòng thiếu).`, shortages);
-  }
+  // A1: Kiểm tra tồn lũy kế không âm tại mọi ngày từ doc_date trở về sau (nhập trước, xuất sau)
+  assertIssueStockAvailable(
+    doc.warehouse_id,
+    doc.doc_date,
+    lines.map((l) => ({
+      binId: l.bin_id,
+      itemId: l.item_id,
+      lotId: l.lot_id,
+      baseQtyMilli: l.base_qty_milli,
+      itemCode: l.item_code,
+      binCode: l.bin_code,
+      lotNo: l.lot_no,
+      baseUnitCode: l.base_unit_code,
+    })),
+  );
 
   const updateLineCost = db().prepare('UPDATE inventory_document_lines SET unit_cost = ?, amount = ? WHERE id = ?');
 
@@ -292,6 +482,7 @@ export function postInventoryDocument(docId) {
   const already = db().prepare('SELECT 1 FROM stock_ledger WHERE document_id = ? LIMIT 1').get(docId);
   if (already) throw ruleViolation('ALREADY_POSTED', 'Chứng từ đã có dòng trên sổ kho.');
 
+  resolvePendingLotsAtPosting(doc, lines);
   validateLinesAtPosting(doc, lines);
   const periodYm = Number(doc.doc_date.slice(0, 4)) * 100 + Number(doc.doc_date.slice(5, 7));
   const handler = POST_HANDLERS[doc.doc_type];
@@ -302,17 +493,18 @@ export function postInventoryDocument(docId) {
 }
 
 /**
- * Bỏ ghi sổ chứng từ kho (quyết định T2):
- * xóa các dòng sổ kho của chứng từ và trừ/cộng lại tồn hiện tại trong cùng transaction.
+ * Bỏ ghi sổ chứng từ kho (quyết định T2, A1):
+ * kiểm tra tồn lũy kế không bị âm tại mọi ngày từ `doc_date` trở về sau,
+ * rồi xóa các dòng sổ kho của chứng từ và trừ/cộng lại tồn hiện tại trong cùng transaction.
  */
 export function unpostInventoryDocument(docId) {
-  const doc = db().prepare('SELECT id, doc_date FROM inventory_documents WHERE id = ?').get(docId);
+  const doc = db().prepare('SELECT id, doc_date, doc_type FROM inventory_documents WHERE id = ?').get(docId);
   if (!doc) throw notFound('Không tìm thấy chứng từ kho.');
 
   const entries = db().prepare('SELECT * FROM stock_ledger WHERE document_id = ? ORDER BY id').all(docId);
   if (!entries.length) return;
 
-  // Cộng gộp phần tồn cần hoàn trả theo từng (kho, ô, hàng, lô) và kiểm tra trước để không âm tồn
+  // Cộng gộp phần tồn cần hoàn trả theo từng (kho, ô, hàng, lô)
   const deltas = new Map();
   for (const e of entries) {
     const k = balKey(e.warehouse_id, e.bin_id, e.item_id, e.lot_id);
@@ -322,19 +514,37 @@ export function unpostInventoryDocument(docId) {
       itemId: e.item_id,
       lotId: e.lot_id,
       delta: 0,
+      minDate: e.posting_date,
     };
-    // Khi bỏ ghi sổ: đảo dấu (đã nhập thì trừ đi, đã xuất thì cộng lại)
     cur.delta += e.qty_out_milli - e.qty_in_milli;
+    if (e.posting_date < cur.minDate) cur.minDate = e.posting_date;
     deltas.set(k, cur);
   }
 
+  // A1: Khi bỏ ghi sổ phiếu nhập / số dư đầu kỳ (hoặc bất kỳ dòng nào có delta < 0),
+  // kiểm tra tồn lũy kế không âm tại mọi ngày từ minDate trở về sau khi loại trừ chứng từ này.
   for (const d of deltas.values()) {
     if (d.delta < 0) {
+      const chk = checkTimelineNonNegative({
+        warehouseId: d.warehouseId,
+        binId: d.binId,
+        itemId: d.itemId,
+        lotId: d.lotId,
+        fromDate: d.minDate,
+        deltaAtFromDateMilli: 0,
+        excludeDocumentId: docId,
+      });
+      if (!chk.ok) {
+        throw ruleViolation(
+          'BR03_NEGATIVE_STOCK',
+          `Không thể bỏ ghi sổ vì tồn lũy kế tại ngày ${chk.negativeDate} sẽ bị âm (${fromMilli(chk.resultingMilli)}).`,
+        );
+      }
       const cur = getBalanceMilli(d.warehouseId, d.binId, d.itemId, d.lotId);
       if (cur + d.delta < 0) {
         throw ruleViolation(
           'BR03_NEGATIVE_STOCK',
-          'Không thể bỏ ghi sổ vì lượng hàng của phiếu này đã được xuất ở chứng từ khác (tồn sẽ bị âm).',
+          `Không thể bỏ ghi sổ vì tồn hiện tại sẽ bị âm (ngày ${d.minDate}).`,
         );
       }
     }

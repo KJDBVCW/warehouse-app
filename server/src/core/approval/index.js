@@ -1,11 +1,12 @@
 import { getDb } from '../../db/connection.js';
-import { conflict, forbidden, ruleViolation } from '../errors/index.js';
+import { badRequest, conflict, forbidden, ruleViolation } from '../errors/index.js';
 import { writeAudit } from '../audit.js';
 import { assertPeriodOpen } from '../periods.js';
 import { assertWarehouseAccess } from '../warehouseScope.js';
+import { isAdmin } from '../permissions/index.js';
 
 /**
- * Máy trạng thái duyệt 2 cấp dùng chung (SRS mục 7, BR-D1…BR-D7).
+ * Máy trạng thái duyệt 2 cấp dùng chung (SRS mục 7, BR-D1…BR-D7, review lần 1: A2, B2, B3).
  * Vòng đời: draft → pending_l1 → pending_l2 → posted (hoặc approved cho chứng từ nguồn).
  * Từ chối ở cấp nào cũng về draft (bắt buộc lý do). Hủy từ draft. Bỏ ghi sổ về draft.
  */
@@ -13,8 +14,11 @@ import { assertWarehouseAccess } from '../warehouseScope.js';
 const db = () => getDb();
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
+/** A2: Bắt buộc truyền version cho mọi thao tác; thiếu → 400, lệch → 409. */
 export function assertVersion(currentVersion, expectedVersion) {
-  if (expectedVersion === undefined || expectedVersion === null) return;
+  if (expectedVersion === undefined || expectedVersion === null) {
+    throw badRequest('Thiếu số phiên bản chứng từ.', [{ field: 'version', message: 'Bắt buộc truyền version.' }]);
+  }
   if (Number(currentVersion) !== Number(expectedVersion)) {
     throw conflict('Chứng từ đã được thay đổi bởi người khác. Vui lòng tải lại trước khi thao tác.', 'VERSION_CONFLICT');
   }
@@ -46,6 +50,27 @@ export function getCurrentCycleL1ApproverId(approvalDocType, docId) {
   );
 }
 
+/** B3: Lưu vết người lập / người sửa chứng từ. */
+export function recordDocumentEditor(approvalDocType, docId, userId) {
+  db()
+    .prepare('INSERT OR IGNORE INTO document_editors (doc_type, doc_id, user_id) VALUES (?, ?, ?)')
+    .run(approvalDocType, docId, userId);
+}
+
+/** B3: Kiểm tra người dùng có từng lập hoặc sửa chứng từ này không. */
+export function hasEditedDocument(approvalDocType, table, docId, userId) {
+  const inEditors = db()
+    .prepare('SELECT 1 FROM document_editors WHERE doc_type = ? AND doc_id = ? AND user_id = ? LIMIT 1')
+    .get(approvalDocType, docId, userId);
+  if (inEditors) return true;
+  const inAudit = db()
+    .prepare(
+      "SELECT 1 FROM audit_logs WHERE entity = ? AND entity_id = ? AND user_id = ? AND action IN ('DOC_CREATE', 'DOC_UPDATE') LIMIT 1",
+    )
+    .get(table, docId, userId);
+  return !!inAudit;
+}
+
 export function recordApprovalHistory({ docType, docId, level = null, action, userId, comment = '' }) {
   db()
     .prepare(
@@ -74,9 +99,14 @@ function userRoleCodes(user) {
 }
 
 /**
- * Kiểm tra người dùng có đủ điều kiện duyệt / từ chối ở cấp `level` không (BR-D1, BR-D5, cấu hình duyệt).
+ * Kiểm tra người dùng có đủ điều kiện duyệt / từ chối ở cấp `level` không (BR-D1, BR-D5, B2, B3, cấu hình duyệt).
  */
-export function assertApproverEligible({ doc, approvalDocType, level, actor }) {
+export function assertApproverEligible({ table = 'inventory_documents', doc, approvalDocType, level, actor }) {
+  // B2: Tài khoản có vai trò ADMIN không được duyệt bất kỳ cấp nào, kể cả khi được gán thêm vai trò duyệt
+  if (isAdmin(actor)) {
+    throw ruleViolation('BR-D6_ADMIN_CANNOT_APPROVE', 'Tài khoản có vai trò Quản trị hệ thống (ADMIN) không được duyệt chứng từ.');
+  }
+
   // BR-D5: chỉ duyệt chứng từ thuộc kho được phân quyền
   if (doc.warehouse_id) assertWarehouseAccess(actor, doc.warehouse_id);
 
@@ -92,9 +122,9 @@ export function assertApproverEligible({ doc, approvalDocType, level, actor }) {
     throw forbidden(`Chỉ vai trò "${cfg.roleName}" mới được duyệt cấp ${level}.`);
   }
 
-  // BR-D1: người lập không tự duyệt chứng từ của mình
-  if (actor.id === doc.created_by) {
-    throw ruleViolation('BR-D1_SELF_APPROVAL', 'Người lập chứng từ không được duyệt chứng từ của chính mình.');
+  // BR-D1 & B3: người lập và bất kỳ ai từng sửa phiếu đều không được duyệt ở cả 2 cấp
+  if (actor.id === doc.created_by || hasEditedDocument(approvalDocType, table, doc.id, actor.id)) {
+    throw ruleViolation('BR-D1_SELF_APPROVAL', 'Người lập hoặc người từng sửa chứng từ không được duyệt chứng từ này.');
   }
 
   // BR-D1: một người không duyệt cả hai cấp của cùng chứng từ (trong cùng lượt gửi duyệt)
@@ -110,6 +140,10 @@ export function submitDocument({ table, doc, approvalDocType, actor, version, co
   assertVersion(doc.version, version);
   if (doc.status !== 'draft') {
     throw ruleViolation('INVALID_STATUS', 'Chỉ gửi duyệt được chứng từ đang ở trạng thái Nháp.');
+  }
+  // B3: Chỉ người lập được gửi duyệt phiếu nháp
+  if (actor.id !== doc.created_by) {
+    throw ruleViolation('BR-D7_NOT_CREATOR', 'Chỉ người lập chứng từ mới được gửi duyệt phiếu này.');
   }
   if (doc.warehouse_id) assertWarehouseAccess(actor, doc.warehouse_id);
   assertPeriodOpen(doc.doc_date);
@@ -154,7 +188,7 @@ export function approveDocument({
   const level = doc.status === 'pending_l1' ? 1 : 2;
   // BR-D7 / BR08: không duyệt hay ghi sổ trong kỳ đã khóa
   assertPeriodOpen(doc.doc_date);
-  assertApproverEligible({ doc, approvalDocType, level, actor });
+  assertApproverEligible({ table, doc, approvalDocType, level, actor });
 
   const nextStatus = level === 1 ? 'pending_l2' : finalStatus;
 
@@ -204,7 +238,7 @@ export function rejectDocument({ table, doc, approvalDocType, actor, version, co
   }
   const level = doc.status === 'pending_l1' ? 1 : 2;
   assertPeriodOpen(doc.doc_date);
-  assertApproverEligible({ doc, approvalDocType, level, actor });
+  assertApproverEligible({ table, doc, approvalDocType, level, actor });
 
   db().transaction(() => {
     const r = db()
@@ -234,6 +268,10 @@ export function cancelDocument({ table, doc, approvalDocType, actor, version, co
   }
   if (doc.status !== 'draft') {
     throw ruleViolation('INVALID_STATUS', 'Chỉ hủy được chứng từ đang ở trạng thái Nháp.');
+  }
+  // B3: Chỉ người lập được hủy phiếu nháp
+  if (actor.id !== doc.created_by) {
+    throw ruleViolation('BR-D7_NOT_CREATOR', 'Chỉ người lập chứng từ mới được hủy phiếu này.');
   }
   if (doc.warehouse_id) assertWarehouseAccess(actor, doc.warehouse_id);
   assertPeriodOpen(doc.doc_date);
