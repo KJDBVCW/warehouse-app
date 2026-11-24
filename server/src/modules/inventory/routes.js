@@ -87,7 +87,8 @@ router.get('/inventory-documents/:id/attachments/:attId/download', (req, res) =>
 });
 
 router.delete('/inventory-documents/:id/attachments/:attId', (req, res) => {
-  att.deleteAttachment(idOf(req), idOf(req, 'attId'), req.user, req.ip);
+  const reason = req.body?.reason ?? req.body?.comment ?? '';
+  att.deleteAttachment(idOf(req), idOf(req, 'attId'), reason, req.user, req.ip);
   res.json({ data: { ok: true } });
 });
 

@@ -33,3 +33,7 @@ export function closeDb() {
     db = null;
   }
 }
+
+export function isMemoryDb() {
+  return db ? db.name === ':memory:' : config.dbPath === ':memory:';
+}

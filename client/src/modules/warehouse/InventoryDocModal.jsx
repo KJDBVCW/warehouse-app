@@ -544,7 +544,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
       message.error('Bắt buộc nhập lý do (BR-D2).');
       return;
     }
-    const { action } = reasonModal;
+    const { action, attachment } = reasonModal;
     let res;
     if (action === 'reject') {
       res = await runAction(
@@ -560,6 +560,14 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
       res = await runAction(
         () => inventoryApi.unpost(doc.id, { version: doc.version, comment: reason }),
         `Đã bỏ ghi sổ ${doc.docNo}.`,
+      );
+    } else if (action === 'remove_attachment' && attachment) {
+      res = await runAction(
+        async () => {
+          await inventoryApi.deleteAttachment(doc.id, attachment.id, reason);
+          return doc;
+        },
+        `Đã gỡ tệp "${attachment.originalName}" (tệp gốc vẫn lưu trong Lịch sử chứng từ).`,
       );
     }
     if (res) setReasonModal({ open: false, action: null, title: '', desc: '', text: '' });
@@ -599,20 +607,13 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
   };
 
   const onDeleteAttachment = (att) => {
-    modal.confirm({
-      title: `Xóa tệp đính kèm "${att.originalName}"?`,
-      okText: 'Xóa',
-      okButtonProps: { danger: true },
-      cancelText: 'Hủy',
-      onOk: async () => {
-        try {
-          await inventoryApi.deleteAttachment(doc.id, att.id);
-          message.success('Đã xóa tệp đính kèm.');
-          notifyAndRefresh(doc);
-        } catch (err) {
-          message.error(err.message);
-        }
-      },
+    setReasonModal({
+      open: true,
+      action: 'remove_attachment',
+      attachment: att,
+      title: `Gỡ tệp đính kèm "${att.originalName}" (L4)`,
+      desc: 'Tệp sẽ được đánh dấu đã gỡ khỏi danh sách hiện hành nhưng vẫn lưu trên máy chủ và hiển thị trong Lịch sử chứng từ. Bắt buộc nhập lý do gỡ tệp:',
+      text: '',
     });
   };
 
@@ -1303,7 +1304,8 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                             Hỗ trợ PDF, JPG, PNG, XLSX, DOCX (tối đa 5 MB/tệp). Phiếu đã ghi sổ chỉ được thêm, không được xóa tệp.
                           </Typography.Text>
-                          {doc.status !== 'cancelled' && (can(effectiveCfg.fn, 'create') || can(effectiveCfg.fn, 'update')) && (
+                          {((isPosted && (can(effectiveCfg.fn, 'update') || can(effectiveCfg.fn, 'approve'))) ||
+                            (!isPosted && doc.status !== 'cancelled' && isCreator && (can(effectiveCfg.fn, 'create') || can(effectiveCfg.fn, 'update')))) && (
                             <Upload
                               accept=".pdf,.jpg,.jpeg,.png,.xlsx,.docx"
                               showUploadList={false}
@@ -1344,7 +1346,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                                       icon={<DeleteOutlined />}
                                       onClick={() => onDeleteAttachment(att)}
                                     >
-                                      Xóa
+                                      Gỡ tệp
                                     </Button>
                                   ),
                                 ].filter(Boolean)}

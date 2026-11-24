@@ -30,7 +30,7 @@ import {
 } from '../../core/approval/index.js';
 import { DOC_TYPE_META } from './schema.js';
 import { checkBinCapacityWarnings } from './suggestions.js';
-import { listAttachmentsForDoc } from './attachments.js';
+import { listAttachmentsForDoc, listRemovedAttachmentsForDoc } from './attachments.js';
 
 const db = () => getDb();
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -1043,6 +1043,7 @@ export function getDocumentHistory(id, actor) {
     approvalHistories: getApprovalHistory(meta.approvalDocType, id),
     postingSnapshots,
     archivedLedgers,
+    removedAttachments: listRemovedAttachmentsForDoc(id),
   };
 }
 

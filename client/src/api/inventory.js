@@ -40,7 +40,8 @@ export const inventoryApi = {
   uploadAttachment: (id, file) => uploadFile(`/inventory-documents/${id}/attachments`, file),
   downloadAttachment: (id, attId, filename) =>
     fetchFile(`/inventory-documents/${id}/attachments/${attId}/download`, { filename }),
-  deleteAttachment: (id, attId) => apiFetch(`/inventory-documents/${id}/attachments/${attId}`, { method: 'DELETE' }),
+  deleteAttachment: (id, attId, reason) =>
+    apiFetch(`/inventory-documents/${id}/attachments/${attId}`, { method: 'DELETE', body: { reason } }),
   downloadImportFile: (id, filename) => fetchFile(`/inventory-documents/${id}/import-file`, { filename }),
 
   putaway: (params) => apiFetch(`/suggestions/putaway${qs(params)}`),

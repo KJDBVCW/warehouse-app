@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Col, Collapse, Empty, Modal, Row, Spin, Table, Tag, Typography } from 'antd';
-import { EyeOutlined } from '@ant-design/icons';
+import { Alert, App, Button, Col, Collapse, Empty, Modal, Row, Spin, Table, Tag, Typography } from 'antd';
+import { DownloadOutlined, EyeOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { AUDIT_ACTION_LABELS, fmtMoney, inventoryApi } from '../../api/inventory.js';
 import { fmtQty } from '../../components/catalog.jsx';
 
 /** TV7 – Màn hình "Lịch sử chứng từ" trong phiếu (chỉ đọc – TV8). */
 export default function DocumentHistoryTab({ doc }) {
+  const { message } = App.useApp();
   const [diffRow, setDiffRow] = useState(null);
 
   const histQ = useQuery({
@@ -24,7 +25,7 @@ export default function DocumentHistoryTab({ doc }) {
     );
   }
 
-  const { timeline = [], postingSnapshots = [], archivedLedgers = [] } = histQ.data ?? {};
+  const { timeline = [], postingSnapshots = [], archivedLedgers = [], removedAttachments = [] } = histQ.data ?? {};
 
   return (
     <div>
@@ -149,6 +150,46 @@ export default function DocumentHistoryTab({ doc }) {
             { title: 'SL nhập', dataIndex: 'qtyIn', width: 85, align: 'right', render: (v) => (v > 0 ? fmtQty(v) : '') },
             { title: 'SL xuất', dataIndex: 'qtyOut', width: 85, align: 'right', render: (v) => (v > 0 ? fmtQty(v) : '') },
             { title: 'Đơn giá', dataIndex: 'unitCost', width: 95, align: 'right', render: fmtMoney },
+          ]}
+        />
+      )}
+
+      <Typography.Title level={5} style={{ marginTop: 18 }}>
+        4. Tệp đính kèm đã gỡ ({removedAttachments.length})
+      </Typography.Title>
+      {removedAttachments.length === 0 ? (
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có tệp đính kèm nào bị gỡ." />
+      ) : (
+        <Table
+          size="small"
+          rowKey="id"
+          pagination={false}
+          dataSource={removedAttachments}
+          columns={[
+            { title: 'Tên tệp', dataIndex: 'originalName' },
+            { title: 'Người tải lên', dataIndex: 'uploadedByName', width: 130 },
+            {
+              title: 'Gỡ lúc',
+              dataIndex: 'removedAt',
+              width: 150,
+              render: (v) => dayjs(v).format('DD/MM/YYYY HH:mm:ss'),
+            },
+            { title: 'Người gỡ', dataIndex: 'removedByName', width: 130 },
+            { title: 'Lý do gỡ', dataIndex: 'removeReason' },
+            {
+              title: '',
+              width: 95,
+              render: (_, r) => (
+                <Button
+                  size="small"
+                  type="link"
+                  icon={<DownloadOutlined />}
+                  onClick={() => inventoryApi.downloadAttachment(doc.id, r.id, r.originalName).catch((e) => message.error(e.message))}
+                >
+                  Tải về
+                </Button>
+              ),
+            },
           ]}
         />
       )}
