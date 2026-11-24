@@ -5,6 +5,14 @@ Frontend React + Vite + Ant Design, backend Node.js + Express, database SQLite (
 
 **Trạng thái: đã xong GĐ0 (khung dự án), GĐ1 (quản trị, phân quyền), GĐ2 (danh mục).** Xem các mục "Phạm vi" bên dưới.
 
+## Tài liệu
+
+- `docs/01-srs.md` – yêu cầu đã chốt
+- `docs/02-thiet-ke.md` – kiến trúc, dữ liệu, use case, màn hình, API
+- `docs/03-ke-hoach.md` – 8 giai đoạn và trạng thái
+- `docs/04-tien-do.md` – nhật ký từng giai đoạn, quyết định cần xác nhận
+- `GEMINI.md` / `AGENTS.md` – hướng dẫn cho trợ lý AI tiếp tục code
+
 ## Yêu cầu
 
 - Node.js 22 hoặc 24 (bản LTS). Hai bản này có sẵn thư viện SQLite dựng sẵn cho Windows, không cần cài Visual Studio.

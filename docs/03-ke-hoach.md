@@ -1,0 +1,35 @@
+# Kế hoạch triển khai
+
+Chốt ngày 24/11/2026 (K1–K3 theo đề xuất, K4: code trên GitHub `KJDBVCW/warehouse-app`).
+
+## Thư viện
+
+React, Vite, Express, better-sqlite3 (12.x – có bản dựng sẵn cho Node 24 Windows), Ant Design, React Router, TanStack Query, Day.js, Zod, bcryptjs, jsonwebtoken, cookie-parser, ExcelJS, PDFKit + font DejaVu (`dejavu-fonts-ttf`), qrcode, multer, Vitest + supertest. Dự kiến: Recharts (GĐ7), html5-qrcode (camera tablet).
+
+Không thêm thư viện ngoài danh sách khi chưa hỏi chủ dự án.
+
+## Thứ tự 8 giai đoạn
+
+Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản chạy được, có kiểm thử, để chủ dự án (và Claude) kiểm tra trước khi làm tiếp.
+
+| GĐ | Nội dung | Điều kiện hoàn thành | Trạng thái |
+| --- | --- | --- | --- |
+| 0 | Khung dự án: workspaces, Vite, Express, SQLite, migration, lỗi chung, đăng nhập, khung trang, menu 10 phân hệ, ô quét QR | Đăng nhập admin và thấy đủ menu | ✅ Xong |
+| 1 | Quản trị: người dùng, vai trò, ma trận quyền, cấu hình duyệt, nhật ký, kỳ, số chứng từ, doanh nghiệp, sao lưu | Người dùng không có quyền bị chặn đúng chỗ | ✅ Xong |
+| 2 | Danh mục: kho–khu–ô, vật tư, đơn vị, định mức, đối tác, lô, POG, nhãn QR, giải mã QR, nhập Excel danh mục, quyền kho | Nhập Excel 500 mã hàng và in nhãn QR ô | ✅ Xong |
+| **3** | **Lõi kho:** phiếu kho chung, duyệt 2 cấp, service ghi sổ, sổ kho, tồn hiện tại; phiếu nhập, phiếu xuất, gợi ý Putaway và FEFO, số dư đầu kỳ, thẻ kho, danh sách chờ duyệt | Nhập rồi xuất qua đủ 2 cấp duyệt; thẻ kho đúng; xuất âm và xuất lô hết hạn bị chặn | ⏭ Tiếp theo |
+| 4 | Chuyển kho 2 bước + biên bản chênh lệch, lắp ráp / tháo dỡ, lệnh sản xuất, kiểm kê, trang Quy trình | Một lệnh SX chạy trọn vòng, truy xuất được lô TP về lô hạt nhựa | |
+| 5 | Đơn mua, đơn bán, sinh phiếu kho từ đơn, hóa đơn và đối chiếu | Đơn mua nhận 2 lần: "nhận một phần" rồi "đã nhận đủ" | |
+| 6 | Tính giá bình quân cuối kỳ (theo kho / không theo kho), khóa sổ, 01-VT, 02-VT, S12-DN, NXT, xuất Excel / PDF | Số liệu tính giá khớp bảng tính tay cho cùng bộ dữ liệu | |
+| 7 | Dashboard, tab Biểu đồ kho, tra cứu chứng từ, dữ liệu giả lập đầy đủ, kiểm thử tổng thể, kiểm tra tablet | Chạy một tháng nghiệp vụ giả lập từ đầu đến khóa sổ | |
+
+## Dữ liệu giả lập
+
+~10 người dùng đủ 9 vai trò; 4 kho (NVL, TP, hàng hóa, phế liệu), mỗi kho vài khu và vài chục ô; ~500 mã hàng (hạt nhựa, phụ gia, hạt màu, bao bì, thành phẩm chai/hộp/ống, phế liệu); định mức cho thành phẩm và vài bộ combo; số dư đầu kỳ và nghiệp vụ 12 tháng (có thể tới 24). Sinh bằng chính các API nghiệp vụ để tồn và sổ kho luôn khớp.
+
+## Kiểm thử tự động bắt buộc
+
+- Service ghi sổ: tồn theo kho, ô, lô sau mỗi loại phiếu; chặn xuất âm; bỏ ghi sổ dựng lại tồn đúng.
+- Duyệt 2 cấp: chuyển trạng thái đúng; chặn tự duyệt và một người duyệt cả 2 cấp; tự ghi sổ sau cấp 2.
+- Tính giá: so với kết quả tính tay (theo kho, không theo kho, chuyển kho vòng, hàng bán trả lại).
+- Khóa sổ: chặn mọi thay đổi trong kỳ đã khóa.
