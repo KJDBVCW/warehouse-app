@@ -75,6 +75,10 @@ Mẫu:
 ### Kiểm thử tự động
 61 ca đạt (`server/tests/auth.test.js`: 7, `admin.test.js`: 19, `catalog.test.js`: 15, `inventory.test.js`: 20).
 
+### Việc chờ làm sau khi GĐ3 đạt
+- **Cài đặt trường theo lý do phiếu** (mức 1, người dùng đã chốt 25/11/2026): ẩn/hiện, sắp xếp, độ rộng cột của phiếu nhập/xuất, cấu hình **chung cả công ty theo từng lý do phiếu**, chỉ ADMIN chỉnh. Trường bắt buộc không ẩn được; màn hình xem/duyệt luôn hiện mọi trường có dữ liệu; phiếu in và Excel vẫn đủ theo 01-VT/02-VT.
+- **Không làm:** người dùng tự tạo trường mới (mức 2) – để trống ở phân hệ Tùy chọn; khi cần trường cụ thể thì thêm thành trường cố định.
+
 ## GĐ2 – Danh mục (25/11/2026, Claude, `main` commit fcfe4e6)
 
 ### Đã làm
