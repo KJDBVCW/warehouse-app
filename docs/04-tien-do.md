@@ -17,6 +17,24 @@ Mẫu:
 
 ---
 
+## GĐ4 – Chuẩn bị (25/11/2026, Claude)
+
+Phạm vi và điều kiện hoàn thành: `GEMINI.md` mục 5. Chủ dự án yêu cầu làm tiếp hết các giai đoạn, phần dữ liệu mẫu để thử và cài đặt trường để sửa sau.
+
+### Quyết định của Claude khi soạn GĐ4 – chủ dự án xác nhận sau
+Theo nguyên tắc quản lý chặt, rủi ro thấp, truy vết được:
+1. Mã lô thành phẩm sinh tự động: `<số LSX>-<2 chữ số thứ tự>` (ví dụ `LSX2026-00001-01`).
+2. Xuất NVL vượt định mức (dung sai đang để trống): không chặn, cảnh báo + bắt buộc lý do vượt.
+3. Kiểm kê: phiếu thừa/thiếu tự sinh và tự ghi sổ khi BGĐ duyệt cấp 2 (đã duyệt 2 cấp ở phiếu kiểm kê), ngày hạch toán = thời điểm chốt.
+4. Trong lúc kiểm kê chưa hoàn tất: chặn ghi sổ phiếu chạm ô trong phạm vi với ngày hạch toán ≤ thời điểm chốt.
+5. Lý do mới: xuất `transfer_loss` (hao hụt chuyển kho), nhập `stocktake_surplus`, xuất `stocktake_shortage` (chỉ hệ thống sinh).
+6. Phiếu chuyển kho đã nhận không bỏ ghi sổ được; sửa bằng chứng từ điều chỉnh / chuyển ngược.
+7. Người duyệt Lệnh sản xuất vẫn để trống – phải cấu hình trước khi dùng.
+
+### Việc để sau (chủ dự án chốt 25/11/2026)
+- Dữ liệu mẫu để thử nhanh (file dữ liệu riêng `demo.sqlite`).
+- Cài đặt ẩn/hiện trường theo lý do phiếu (xem mục GĐ3).
+
 ## GĐ3 – Lõi kho (25/11/2026, Gemini, nhánh `gd3-loi-kho`)
 
 ### Sửa L1–L4 theo `docs/review/gd3-lan3.md` (lần 3 → gửi kiểm tra lần 4)
