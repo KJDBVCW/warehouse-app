@@ -3,6 +3,12 @@ import { Tabs } from 'antd';
 import PhasePlaceholder from '../../components/PhasePlaceholder.jsx';
 import { WAREHOUSE_TABS } from '../registry.jsx';
 import { useCan } from '../../auth/usePermission.js';
+import InventoryDocTab from './InventoryDocTab.jsx';
+
+const TAB_RENDERERS = {
+  receipts: () => <InventoryDocTab docType="NK" />,
+  issues: () => <InventoryDocTab docType="XK" />,
+};
 
 /** Phân hệ Kho: thanh tab ngang như giao diện mẫu. Chỉ hiện tab người dùng được xem. */
 export default function WarehousePage() {
@@ -17,10 +23,11 @@ export default function WarehousePage() {
     <Tabs
       activeKey={current.key}
       onChange={(key) => navigate(`/warehouse/${key}`)}
+      destroyInactiveTabPane
       items={tabs.map((t) => ({
         key: t.key,
         label: t.label,
-        children: <PhasePlaceholder title={t.label} phase={t.phase} />,
+        children: TAB_RENDERERS[t.key] ? TAB_RENDERERS[t.key]() : <PhasePlaceholder title={t.label} phase={t.phase} />,
       }))}
     />
   );

@@ -9,6 +9,8 @@ import WarehousePage from './modules/warehouse/WarehousePage.jsx';
 import AdminPage from './modules/admin/AdminPage.jsx';
 import GeneralPage from './modules/general/GeneralPage.jsx';
 import CatalogPage from './modules/catalog/CatalogPage.jsx';
+import OpeningBalancePage from './modules/opening-balance/OpeningBalancePage.jsx';
+import ApprovalsPage from './modules/approvals/ApprovalsPage.jsx';
 import PhasePlaceholder from './components/PhasePlaceholder.jsx';
 import Forbidden from './components/Forbidden.jsx';
 import { MODULES } from './modules/registry.jsx';
@@ -50,6 +52,7 @@ const PAGES = {
   admin: { path: '/admin/:tab?', element: <AdminPage /> },
   general: { path: '/general/:tab?', element: <GeneralPage /> },
   catalog: { path: '/catalog/:tab?', element: <CatalogPage /> },
+  'opening-balance': { path: '/opening-balance', element: <OpeningBalancePage /> },
 };
 
 export default function App() {
@@ -64,6 +67,7 @@ export default function App() {
         }
       >
         <Route index element={<Home />} />
+        <Route path="/approvals" element={<ApprovalsPage />} />
         {MODULES.map((m) => {
           const page = PAGES[m.key];
           return (

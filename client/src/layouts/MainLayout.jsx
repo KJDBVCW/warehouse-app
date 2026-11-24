@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { App, Avatar, Dropdown, Input, Layout, Menu, Space, Typography } from 'antd';
-import { HomeOutlined, KeyOutlined, LogoutOutlined, ScanOutlined, UserOutlined } from '@ant-design/icons';
+import { useQuery } from '@tanstack/react-query';
+import { App, Avatar, Badge, Button, Dropdown, Input, Layout, Menu, Space, Typography } from 'antd';
+import { CheckSquareOutlined, HomeOutlined, KeyOutlined, LogoutOutlined, ScanOutlined, UserOutlined } from '@ant-design/icons';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useCan } from '../auth/usePermission.js';
 import { catalogApi } from '../api/catalog.js';
+import { DOC_CONFIG, inventoryApi } from '../api/inventory.js';
 import { MODULES } from '../modules/registry.jsx';
 import ChangePasswordModal from './ChangePasswordModal.jsx';
 
@@ -20,6 +22,13 @@ export default function MainLayout() {
   const [pwOpen, setPwOpen] = useState(false);
   const [scan, setScan] = useState('');
 
+  const pendingQ = useQuery({
+    queryKey: ['pending-approvals'],
+    queryFn: inventoryApi.pendingApprovals,
+    refetchInterval: 60_000,
+  });
+  const pendingCount = pendingQ.data?.length ?? 0;
+
   const selected = MODULES.find((m) => location.pathname.startsWith(m.path))?.key;
 
   // Ô quét QR toàn cục: máy quét USB gõ mã rồi Enter, mở đúng đối tượng.
@@ -32,8 +41,12 @@ export default function MainLayout() {
       if (r.type === 'item') navigate(`/catalog/items?open=${r.id}`);
       else if (r.type === 'bin') navigate(`/catalog/warehouses?bin=${r.id}`);
       else if (r.type === 'lot') navigate(`/catalog/lots?open=${r.id}`);
-      else message.info(r.note ?? `Đã nhận mã ${r.code}.`);
-      if (r.type !== 'document') message.success(r.label);
+      else if (r.type === 'document') {
+        const route = DOC_CONFIG[r.docType]?.route;
+        if (route) navigate(`${route}?open=${r.id}`);
+        else message.info(`Đã nhận chứng từ ${r.docNo} (loại ${r.docType} sẽ mở ở giai đoạn sau).`);
+      } else message.info(r.note ?? `Đã nhận mã ${r.code}.`);
+      message.success(r.label);
     } catch (err) {
       message.error(err.message);
     }
@@ -82,6 +95,15 @@ export default function MainLayout() {
             style={{ maxWidth: 460 }}
           />
           <div style={{ flex: 1 }} />
+          <Badge count={pendingCount} size="small" offset={[-4, 4]}>
+            <Button
+              type={location.pathname === '/approvals' ? 'primary' : 'default'}
+              icon={<CheckSquareOutlined />}
+              onClick={() => navigate('/approvals')}
+            >
+              Chờ duyệt
+            </Button>
+          </Badge>
           <Dropdown menu={userMenu} trigger={['click']}>
             <Space style={{ cursor: 'pointer' }}>
               <Avatar size="small" icon={<UserOutlined />} />
