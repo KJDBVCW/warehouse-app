@@ -17,13 +17,14 @@ File này dành cho Gemini (và các trợ lý AI khác – xem `AGENTS.md`, cù
 ## 2. Nguyên tắc làm việc (bắt buộc)
 
 1. **Điều gì chưa được chủ dự án nói thì không tự thêm.** Để trống và ghi vào `docs/04-tien-do.md` mục "Câu hỏi". Danh sách mục đang để trống: `docs/01-srs.md` mục 10.
-2. **Ưu tiên của chủ dự án (25/11/2026): quản lý nghiệp vụ chặt, rủi ro thấp, phương pháp tối ưu nhất.** Khi có nhiều cách làm: chọn cách **chặn sai từ sớm** (kiểm tra cả khi lưu, gửi duyệt và ghi sổ), **không để dữ liệu sai đi vào sổ kho**, **tách quyền rõ** (người lập ≠ người duyệt, theo kho), **không xóa cứng – chỉ thêm/đảo**, và kiểm tra trong **một transaction**. Không đổi tính chặt để lấy tiện; nếu cách chặt gây kẹt vận hành thì ghi vào "Câu hỏi" thay vì tự nới.
+2. **Ưu tiên của chủ dự án (25/11/2026): quản lý nghiệp vụ chặt, rủi ro thấp, phương pháp tối ưu nhất.** Khi có nhiều cách làm: chọn cách **chặn sai từ sớm** (kiểm tra cả khi lưu, gửi duyệt và ghi sổ), **không để dữ liệu sai đi vào sổ kho**, **tách quyền rõ** (người lập ≠ người duyệt, theo kho), **không xóa mất dấu vết**, và kiểm tra trong **một transaction**. Không đổi tính chặt để lấy tiện; nếu cách chặt gây kẹt vận hành thì ghi vào "Câu hỏi" thay vì tự nới.
    Khi buộc phải tự quyết một chi tiết để code chạy được, chọn phương án đơn giản, an toàn, và ghi vào `docs/04-tien-do.md` mục "Quyết định tự đưa ra – cần xác nhận".
-3. Chỉ làm **đúng giai đoạn được giao**. Không làm trước giai đoạn sau, không đổi phần đã xong nếu không cần cho giai đoạn hiện tại (nếu buộc phải đổi, ghi rõ lý do).
-4. Không thêm thư viện ngoài danh sách trong `docs/03-ke-hoach.md` khi chưa hỏi.
-5. Không đổi công nghệ: JavaScript (không TypeScript), React + Vite + Ant Design, Express, SQLite + better-sqlite3 (đồng bộ). ES modules (`"type": "module"`).
-6. Không sửa migration đã có (`001_`–`003_`). Thay đổi schema = file migration mới `004_...sql`, `005_...sql`.
-7. Mỗi giai đoạn phải có **kiểm thử tự động** cho quy tắc nghiệp vụ, và `npm test` phải đạt hết (kể cả kiểm thử cũ).
+3. **Truy vết được mọi sai sót (25/11/2026).** Mọi thay đổi dữ liệu nghiệp vụ phải trả lời được: *ai, lúc nào, từ máy nào, đổi gì (trước → sau), vì sao, thuộc lần sửa thứ mấy*. Nhật ký ghi **trong cùng transaction** với thay đổi (thay đổi thành công mà không có nhật ký = lỗi). Thao tác đảo ngược (từ chối, hủy, bỏ ghi sổ) **bắt buộc lý do**. Dữ liệu bị gỡ khỏi sổ phải được **lưu lại bản cũ** trước khi gỡ. Sửa sai sau khi đã khóa kỳ/đã có phát sinh làm bằng **chứng từ điều chỉnh liên kết với chứng từ gốc**, không sửa ngầm. Nhật ký chỉ được thêm, không có API/màn hình sửa hay xóa.
+4. Chỉ làm **đúng giai đoạn được giao**. Không làm trước giai đoạn sau, không đổi phần đã xong nếu không cần cho giai đoạn hiện tại (nếu buộc phải đổi, ghi rõ lý do).
+5. Không thêm thư viện ngoài danh sách trong `docs/03-ke-hoach.md` khi chưa hỏi.
+6. Không đổi công nghệ: JavaScript (không TypeScript), React + Vite + Ant Design, Express, SQLite + better-sqlite3 (đồng bộ). ES modules (`"type": "module"`).
+7. Không sửa migration đã có (`001_`–`003_`). Thay đổi schema = file migration mới `004_...sql`, `005_...sql`.
+8. Mỗi giai đoạn phải có **kiểm thử tự động** cho quy tắc nghiệp vụ, và `npm test` phải đạt hết (kể cả kiểm thử cũ).
 
 ## 3. Quy ước code đã dùng – làm theo đúng
 
