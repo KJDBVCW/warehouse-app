@@ -7,9 +7,11 @@ import {
   Checkbox,
   Col,
   DatePicker,
+  Divider,
   Form,
   Input,
   InputNumber,
+  List,
   Modal,
   Popover,
   Row,
@@ -22,33 +24,32 @@ import {
   Tag,
   Tooltip,
   Typography,
+  Upload,
 } from 'antd';
 import {
   BulbOutlined,
   CheckOutlined,
   CloseOutlined,
   DeleteOutlined,
+  DownloadOutlined,
   EditOutlined,
+  FileExcelOutlined,
+  PaperClipOutlined,
   PlusOutlined,
   QrcodeOutlined,
   RollbackOutlined,
   ScanOutlined,
   SendOutlined,
   StopOutlined,
+  UploadOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { catalogApi } from '../../api/catalog.js';
-import {
-  APPROVAL_ACTION_LABELS,
-  DOC_CONFIG,
-  DOC_STATUS,
-  fmtMoney,
-  inventoryApi,
-  partnerRoleForReason,
-} from '../../api/inventory.js';
+import { DOC_CONFIG, DOC_STATUS, fmtMoney, inventoryApi, partnerRoleForReason } from '../../api/inventory.js';
 import { fmtQty } from '../../components/catalog.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
+import DocumentHistoryTab from './DocumentHistoryTab.jsx';
 
 let lineKeySeq = 1;
 const blankLine = () => ({
@@ -62,7 +63,7 @@ const blankLine = () => ({
   newMfgDate: null,
   newExpDate: null,
   binId: null,
-  unitCost: 0,
+  unitCost: undefined,
   keepManualCost: false,
   note: '',
 });
@@ -87,9 +88,9 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
   const [scanText, setScanText] = useState('');
   const [itemDetails, setItemDetails] = useState({});
   const [itemLots, setItemLots] = useState({});
-  const [rejectOpen, setRejectOpen] = useState(false);
-  const [rejectComment, setRejectComment] = useState('');
   const [approveComment, setApproveComment] = useState('');
+  // TV2: Hộp thoại nhập lý do bắt buộc dùng chung cho Từ chối, Hủy phiếu và Bỏ ghi sổ
+  const [reasonModal, setReasonModal] = useState({ open: false, action: null, title: '', desc: '', text: '' });
   const [suggestState, setSuggestState] = useState({ key: null, loading: false, mode: null, data: null });
 
   const resolvedDocType = docType;
@@ -101,11 +102,19 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
     setWarnings([]);
     setApproveComment('');
     if (!docId && open) {
+      const now = dayjs();
       form.setFieldsValue({
-        docDate: dayjs(),
+        docDate: now,
+        postingDate: now,
         reason: cfg.defaultReason,
         warehouseId: undefined,
         partnerId: undefined,
+        contactPartnerId: undefined,
+        contactName: '',
+        attachedDocCount: 0,
+        externalDocNo: '',
+        externalDocDate: null,
+        adjustedDocumentId: undefined,
         note: '',
       });
       setLines([blankLine()]);
@@ -146,6 +155,23 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
     enabled: open && !!selectedWarehouseId,
   });
 
+  // TV5: Danh sách chứng từ đã ghi sổ cùng kho để chọn làm chứng từ được điều chỉnh
+  const adjustableDocsQ = useQuery({
+    queryKey: ['adjustable-docs', selectedWarehouseId],
+    queryFn: async () => {
+      const [nk, xk] = await Promise.all([
+        can('INV_RECEIPT', 'view')
+          ? inventoryApi.list({ type: 'NK', warehouseId: selectedWarehouseId, status: 'posted', pageSize: 100 }).then((r) => r.data)
+          : [],
+        can('INV_ISSUE', 'view')
+          ? inventoryApi.list({ type: 'XK', warehouseId: selectedWarehouseId, status: 'posted', pageSize: 100 }).then((r) => r.data)
+          : [],
+      ]);
+      return [...nk, ...xk].filter((d) => d.id !== activeId);
+    },
+    enabled: open && !!selectedWarehouseId && effectiveType !== 'DK',
+  });
+
   const ensureItemMeta = async (itemId) => {
     if (!itemId) return null;
     if (!itemDetails[itemId]) {
@@ -177,9 +203,16 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
     if (!open || !doc) return;
     form.setFieldsValue({
       docDate: dayjs(doc.docDate),
+      postingDate: dayjs(doc.postingDate ?? doc.docDate),
       reason: doc.reason,
       warehouseId: doc.warehouseId,
       partnerId: doc.partnerId ?? undefined,
+      contactPartnerId: doc.contactPartnerId ?? undefined,
+      contactName: doc.contactName ?? '',
+      attachedDocCount: doc.attachedDocCount ?? 0,
+      externalDocNo: doc.externalDocNo ?? '',
+      externalDocDate: doc.externalDocDate ? dayjs(doc.externalDocDate) : null,
+      adjustedDocumentId: doc.adjustedDocumentId ?? undefined,
       note: doc.note,
     });
     setLines(
@@ -206,6 +239,10 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
   }, [doc?.id, doc?.version, open]);
 
   const partnerMeta = partnerRoleForReason(effectiveType, selectedReason);
+  const allPartnerOptions = useMemo(
+    () => (partnersQ.data ?? []).map((p) => ({ value: p.id, label: `${p.code} – ${p.name}`, rawName: p.name })),
+    [partnersQ.data],
+  );
   const partnerOptions = useMemo(() => {
     const rows = partnersQ.data ?? [];
     return rows
@@ -245,13 +282,9 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
     const basic = (itemsQ.data ?? []).find((x) => x.id === itemId);
     const detail = await ensureItemMeta(itemId);
     const baseUnitId = detail?.baseUnitId ?? basic?.baseUnitId ?? null;
-    const plannedCost = detail?.plannedCost ?? basic?.plannedCost ?? 0;
+    const plannedCost = detail?.plannedCost ?? basic?.plannedCost ?? null;
     const defaultCost =
-      effectiveType === 'NK' && (selectedReason === 'production_finished' || selectedReason === 'production_scrap')
-        ? plannedCost || 0
-        : effectiveType === 'XK'
-          ? 0
-          : plannedCost || 0;
+      effectiveType === 'XK' ? 0 : plannedCost && plannedCost > 0 ? plannedCost : undefined;
     updateLine(key, {
       itemId,
       unitId: baseUnitId,
@@ -262,7 +295,6 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
     });
   };
 
-  // Quét QR ngay trên form phiếu để thêm nhanh mặt hàng / chọn ô / chọn lô
   const onScanInForm = async (val) => {
     const code = val.trim();
     if (!code) return;
@@ -388,9 +420,16 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
     return {
       docType: effectiveType,
       docDate: header.docDate.format('YYYY-MM-DD'),
+      postingDate: (header.postingDate ?? header.docDate).format('YYYY-MM-DD'),
       reason: header.reason,
       warehouseId: header.warehouseId,
       partnerId: header.partnerId ?? null,
+      contactPartnerId: header.contactPartnerId ?? null,
+      contactName: header.contactName ?? '',
+      attachedDocCount: Number(header.attachedDocCount ?? 0),
+      externalDocNo: header.externalDocNo ?? '',
+      externalDocDate: header.externalDocDate ? header.externalDocDate.format('YYYY-MM-DD') : null,
+      adjustedDocumentId: effectiveType !== 'DK' ? header.adjustedDocumentId ?? null : null,
       note: header.note ?? '',
       lines: payloadLines,
       ...(doc ? { version: doc.version } : {}),
@@ -401,6 +440,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
     if (updated?.id) setActiveId(updated.id);
     if (updated?.warnings) setWarnings(updated.warnings);
     qc.invalidateQueries({ queryKey: ['inv-doc'] });
+    qc.invalidateQueries({ queryKey: ['inv-doc-history'] });
     qc.invalidateQueries({ queryKey: ['inv-docs'] });
     qc.invalidateQueries({ queryKey: ['pending-approvals'] });
     onChanged?.(updated);
@@ -480,41 +520,49 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
     setApproveComment('');
   };
 
-  const onRejectDoc = async () => {
-    if (!rejectComment.trim()) {
-      message.error('Bắt buộc nhập lý do từ chối (BR-D2).');
+  const openReasonAction = (action) => {
+    const map = {
+      reject: {
+        title: `Từ chối duyệt ${doc.docNo} (BR-D2)`,
+        desc: 'Phiếu sẽ quay về trạng thái Nháp. Bắt buộc nhập lý do từ chối:',
+      },
+      cancel: {
+        title: `Hủy chứng từ ${doc.docNo} (TV2)`,
+        desc: 'Chứng từ chuyển sang trạng thái Hủy và không thể khôi phục. Bắt buộc nhập lý do hủy:',
+      },
+      unpost: {
+        title: `Bỏ ghi sổ ${doc.docNo} (TV2 / TV3)`,
+        desc: 'Hệ thống sẽ lưu bản cũ sổ kho, xóa dòng sổ kho hiện hành, hoàn tồn và đưa phiếu về Nháp. Bắt buộc nhập lý do bỏ ghi sổ:',
+      },
+    };
+    setReasonModal({ open: true, action, ...map[action], text: '' });
+  };
+
+  const onConfirmReasonAction = async () => {
+    const reason = reasonModal.text.trim();
+    if (!reason) {
+      message.error('Bắt buộc nhập lý do (BR-D2).');
       return;
     }
-    const ok = await runAction(
-      () => inventoryApi.reject(doc.id, { version: doc.version, comment: rejectComment.trim() }),
-      `Đã từ chối ${doc.docNo} về Nháp.`,
-    );
-    if (ok) {
-      setRejectOpen(false);
-      setRejectComment('');
+    const { action } = reasonModal;
+    let res;
+    if (action === 'reject') {
+      res = await runAction(
+        () => inventoryApi.reject(doc.id, { version: doc.version, comment: reason }),
+        `Đã từ chối ${doc.docNo} về Nháp.`,
+      );
+    } else if (action === 'cancel') {
+      res = await runAction(
+        () => inventoryApi.cancel(doc.id, { version: doc.version, comment: reason }),
+        `Đã hủy ${doc.docNo}.`,
+      );
+    } else if (action === 'unpost') {
+      res = await runAction(
+        () => inventoryApi.unpost(doc.id, { version: doc.version, comment: reason }),
+        `Đã bỏ ghi sổ ${doc.docNo}.`,
+      );
     }
-  };
-
-  const onCancelDoc = () => {
-    modal.confirm({
-      title: `Hủy chứng từ ${doc.docNo}?`,
-      content: 'Chứng từ chuyển sang trạng thái Hủy và không thể khôi phục.',
-      okText: 'Hủy phiếu',
-      okButtonProps: { danger: true },
-      cancelText: 'Đóng',
-      onOk: () => runAction(() => inventoryApi.cancel(doc.id, { version: doc.version }), `Đã hủy ${doc.docNo}.`),
-    });
-  };
-
-  const onUnpostDoc = () => {
-    modal.confirm({
-      title: `Bỏ ghi sổ ${doc.docNo}?`,
-      content: 'Hệ thống sẽ xóa dòng sổ kho của chứng từ và trừ/cộng lại tồn kho, chứng từ về Nháp và phải duyệt lại từ cấp 1.',
-      okText: 'Bỏ ghi sổ',
-      okButtonProps: { danger: true },
-      cancelText: 'Đóng',
-      onOk: () => runAction(() => inventoryApi.unpost(doc.id, { version: doc.version }), `Đã bỏ ghi sổ ${doc.docNo}.`),
-    });
+    if (res) setReasonModal({ open: false, action: null, title: '', desc: '', text: '' });
   };
 
   const onEnterEditPending = () => {
@@ -536,14 +584,42 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
     catalogApi.printLabels('lot', lotIds).catch((err) => message.error(err.message));
   };
 
+  const onUploadAttachment = async (file) => {
+    setBusy(true);
+    try {
+      await inventoryApi.uploadAttachment(doc.id, file);
+      message.success(`Đã đính kèm tệp "${file.name}".`);
+      notifyAndRefresh(doc);
+    } catch (err) {
+      message.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+    return false;
+  };
+
+  const onDeleteAttachment = (att) => {
+    modal.confirm({
+      title: `Xóa tệp đính kèm "${att.originalName}"?`,
+      okText: 'Xóa',
+      okButtonProps: { danger: true },
+      cancelText: 'Hủy',
+      onOk: async () => {
+        try {
+          await inventoryApi.deleteAttachment(doc.id, att.id);
+          message.success('Đã xóa tệp đính kèm.');
+          notifyAndRefresh(doc);
+        } catch (err) {
+          message.error(err.message);
+        }
+      },
+    });
+  };
+
   const totalAmount = lines.reduce((sum, l) => sum + Math.round((Number(l.qty) || 0) * (Number(l.unitCost) || 0)), 0);
 
   const lineColumns = [
-    {
-      title: '#',
-      width: 42,
-      render: (_, __, i) => i + 1,
-    },
+    { title: '#', width: 42, render: (_, __, i) => i + 1 },
     {
       title: 'Vật tư hàng hóa *',
       width: 220,
@@ -865,6 +941,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
   const isDraft = !doc || doc.status === 'draft';
   const isPosted = doc?.status === 'posted';
   const isCreator = !doc || doc.createdBy === user?.id;
+  const contactLabel = effectiveType === 'XK' ? 'Người nhận hàng' : 'Người giao hàng';
 
   const footer = (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
@@ -881,7 +958,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
         )}
       </div>
       <Space wrap>
-        {isDraft && isCreator && editing && (can(effectiveCfg.fn, activeId ? 'update' : 'create')) && (
+        {isDraft && isCreator && editing && can(effectiveCfg.fn, activeId ? 'update' : 'create') && (
           <>
             <Button onClick={save} loading={busy}>
               Lưu Nháp
@@ -892,7 +969,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
           </>
         )}
         {doc?.status === 'draft' && isCreator && can(effectiveCfg.fn, 'cancel') && (
-          <Button danger icon={<StopOutlined />} onClick={onCancelDoc} loading={busy}>
+          <Button danger icon={<StopOutlined />} onClick={() => openReasonAction('cancel')} loading={busy}>
             Hủy phiếu
           </Button>
         )}
@@ -914,7 +991,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
               onChange={(e) => setApproveComment(e.target.value)}
               style={{ width: 200 }}
             />
-            <Button danger icon={<CloseOutlined />} onClick={() => setRejectOpen(true)} loading={busy}>
+            <Button danger icon={<CloseOutlined />} onClick={() => openReasonAction('reject')} loading={busy}>
               Từ chối
             </Button>
             <Button type="primary" icon={<CheckOutlined />} onClick={onApproveDoc} loading={busy}>
@@ -928,7 +1005,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
           </Button>
         )}
         {isPosted && can(effectiveCfg.fn, 'unpost') && (
-          <Button danger icon={<RollbackOutlined />} onClick={onUnpostDoc} loading={busy}>
+          <Button danger icon={<RollbackOutlined />} onClick={() => openReasonAction('unpost')} loading={busy}>
             Bỏ ghi sổ
           </Button>
         )}
@@ -942,15 +1019,28 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
       <Modal
         open={open}
         onCancel={onClose}
-        width={1180}
+        width={1200}
         destroyOnClose
         title={
-          <Space>
-            <span>{effectiveCfg.title}</span>
-            {doc && <Tag color="blue">{doc.docNo}</Tag>}
-            {doc && <DocStatusTag status={doc.status} />}
-            {doc && <Typography.Text type="secondary" style={{ fontSize: 12 }}>v{doc.version}</Typography.Text>}
-          </Space>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingRight: 28 }}>
+            <Space>
+              <span>{effectiveCfg.title}</span>
+              {doc && <Tag color="blue">{doc.docNo}</Tag>}
+              {doc && <DocStatusTag status={doc.status} />}
+              {doc && (
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  v{doc.version}
+                  {doc.postingCount > 0 ? ` · Ghi sổ lần ${doc.postingCount}` : ''}
+                </Typography.Text>
+              )}
+            </Space>
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontSize: 11, color: '#888', fontWeight: 400 }}>Tổng tiền</div>
+              <div style={{ fontSize: 20, fontWeight: 700, color: '#1677ff', lineHeight: 1.1 }}>
+                {fmtMoney(totalAmount)} đ
+              </div>
+            </div>
+          </div>
         }
         footer={footer}
       >
@@ -982,35 +1072,109 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                         }
                       />
                     )}
+                    {doc?.adjustedDocument && (
+                      <Alert
+                        type="info"
+                        showIcon
+                        style={{ marginBottom: 12 }}
+                        message={
+                          <span>
+                            Phiếu điều chỉnh cho chứng từ:{' '}
+                            <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setActiveId(doc.adjustedDocument.id)}>
+                              {doc.adjustedDocument.docNo}
+                            </Button>{' '}
+                            (Ngày HT: {dayjs(doc.adjustedDocument.postingDate).format('DD/MM/YYYY')})
+                          </span>
+                        }
+                      />
+                    )}
+                    {doc?.adjustmentDocuments?.length > 0 && (
+                      <Alert
+                        type="warning"
+                        showIcon
+                        style={{ marginBottom: 12 }}
+                        message={`Chứng từ này có ${doc.adjustmentDocuments.length} phiếu điều chỉnh liên kết`}
+                        description={
+                          <Space wrap>
+                            {doc.adjustmentDocuments.map((a) => (
+                              <Button key={a.id} size="small" onClick={() => setActiveId(a.id)}>
+                                {a.docNo} ({DOC_STATUS[a.status]?.label ?? a.status})
+                              </Button>
+                            ))}
+                          </Space>
+                        }
+                      />
+                    )}
+                    {doc?.importRun && (
+                      <Alert
+                        type="info"
+                        showIcon
+                        style={{ marginBottom: 12 }}
+                        message={
+                          <Space>
+                            <span>
+                              Sinh từ nhập Excel: <b>{doc.importRun.originalName}</b> ({doc.importRun.totalRows} dòng)
+                            </span>
+                            <Button
+                              size="small"
+                              icon={<FileExcelOutlined />}
+                              onClick={() =>
+                                inventoryApi.downloadImportFile(doc.id, doc.importRun.originalName).catch((e) => message.error(e.message))
+                              }
+                            >
+                              Tải file Excel gốc
+                            </Button>
+                          </Space>
+                        }
+                      />
+                    )}
+
                     <Form form={form} layout="vertical" disabled={!editing}>
                       <Row gutter={12}>
-                        <Col span={5}>
+                        <Col span={4}>
                           <Form.Item name="docDate" label="Ngày chứng từ" rules={[{ required: true, message: 'Chọn ngày.' }]}>
+                            <DatePicker
+                              format="DD/MM/YYYY"
+                              style={{ width: '100%' }}
+                              onChange={(d) => {
+                                const curPost = form.getFieldValue('postingDate');
+                                if (d && (!curPost || curPost.isBefore(d, 'day'))) {
+                                  form.setFieldValue('postingDate', d);
+                                }
+                              }}
+                            />
+                          </Form.Item>
+                        </Col>
+                        <Col span={4}>
+                          <Form.Item name="postingDate" label="Ngày hạch toán" rules={[{ required: true, message: 'Chọn ngày.' }]}>
                             <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
                           </Form.Item>
                         </Col>
-                        <Col span={6}>
+                        <Col span={5}>
                           <Form.Item name="reason" label="Lý do" rules={[{ required: true }]}>
                             <Select
                               options={Object.entries(effectiveCfg.reasons).map(([value, label]) => ({ value, label }))}
                             />
                           </Form.Item>
                         </Col>
-                        <Col span={6}>
+                        <Col span={5}>
                           <Form.Item name="warehouseId" label="Kho" rules={[{ required: true, message: 'Chọn kho.' }]}>
                             <Select
                               showSearch
                               optionFilterProp="label"
-                              placeholder="Chọn kho được phân quyền"
+                              placeholder="Chọn kho"
                               options={(warehousesQ.data ?? [])
                                 .filter((w) => w.status === 'active')
                                 .map((w) => ({ value: w.id, label: `${w.code} – ${w.name}` }))}
-                              onChange={() => setLines((prev) => prev.map((l) => ({ ...l, binId: null })))}
+                              onChange={() => {
+                                setLines((prev) => prev.map((l) => ({ ...l, binId: null })));
+                                form.setFieldValue('adjustedDocumentId', undefined);
+                              }}
                             />
                           </Form.Item>
                         </Col>
                         {effectiveType !== 'DK' && (
-                          <Col span={7}>
+                          <Col span={6}>
                             <Form.Item
                               name="partnerId"
                               label={partnerMeta.label}
@@ -1027,10 +1191,63 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                           </Col>
                         )}
                       </Row>
+
+                      <Row gutter={12}>
+                        <Col span={5}>
+                          <Form.Item name="contactPartnerId" label={`Mã ${contactLabel.toLowerCase()}`}>
+                            <Select
+                              allowClear
+                              showSearch
+                              optionFilterProp="label"
+                              placeholder="Chọn đối tượng (tùy chọn)"
+                              options={allPartnerOptions}
+                              onChange={(val) => {
+                                const found = allPartnerOptions.find((x) => x.value === val);
+                                if (found) form.setFieldValue('contactName', found.rawName);
+                              }}
+                            />
+                          </Form.Item>
+                        </Col>
+                        <Col span={5}>
+                          <Form.Item name="contactName" label={`Tên ${contactLabel.toLowerCase()}`}>
+                            <Input placeholder="Nhập tên hoặc tự điền khi chọn mã" />
+                          </Form.Item>
+                        </Col>
+                        <Col span={4}>
+                          <Form.Item name="externalDocNo" label="Theo chứng từ số">
+                            <Input placeholder="Số HĐ / phiếu giao" />
+                          </Form.Item>
+                        </Col>
+                        <Col span={4}>
+                          <Form.Item name="externalDocDate" label="Ngày CT ngoài">
+                            <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
+                          </Form.Item>
+                        </Col>
+                        <Col span={3}>
+                          <Form.Item name="attachedDocCount" label="Kèm theo (CT gốc)">
+                            <InputNumber min={0} precision={0} style={{ width: '100%' }} />
+                          </Form.Item>
+                        </Col>
+                        {effectiveType !== 'DK' && (
+                          <Col span={3}>
+                            <Form.Item name="adjustedDocumentId" label="Điều chỉnh cho">
+                              <Select
+                                allowClear
+                                showSearch
+                                optionFilterProp="label"
+                                placeholder="Phiếu đã GS"
+                                disabled={!editing || !selectedWarehouseId}
+                                options={(adjustableDocsQ.data ?? []).map((d) => ({ value: d.id, label: d.docNo }))}
+                              />
+                            </Form.Item>
+                          </Col>
+                        )}
+                      </Row>
+
                       <Form.Item
                         name="note"
-                        label="Diễn giải / Ghi chú (bắt buộc khi không có chứng từ gốc)"
-                        rules={[{ required: true, whitespace: true, message: 'Bắt buộc nhập ghi chú giải thích khi phiếu không có chứng từ gốc.' }]}
+                        label="Diễn giải (bắt buộc khi không có chứng từ gốc)"
+                        rules={[{ required: true, whitespace: true, message: 'Bắt buộc nhập diễn giải.' }]}
                         style={{ marginBottom: 12 }}
                       >
                         <Input placeholder="Nhập diễn giải lý do lập phiếu" />
@@ -1073,50 +1290,87 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                         </Table.Summary.Row>
                       )}
                     />
+
+                    {doc && (
+                      <>
+                        <Divider orientation="left" style={{ margin: '16px 0 8px' }}>
+                          <Space>
+                            <PaperClipOutlined />
+                            <span>Đính kèm ({doc.attachments?.length ?? 0})</span>
+                          </Space>
+                        </Divider>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                            Hỗ trợ PDF, JPG, PNG, XLSX, DOCX (tối đa 5 MB/tệp). Phiếu đã ghi sổ chỉ được thêm, không được xóa tệp.
+                          </Typography.Text>
+                          {doc.status !== 'cancelled' && (can(effectiveCfg.fn, 'create') || can(effectiveCfg.fn, 'update')) && (
+                            <Upload
+                              accept=".pdf,.jpg,.jpeg,.png,.xlsx,.docx"
+                              showUploadList={false}
+                              beforeUpload={onUploadAttachment}
+                              disabled={busy}
+                            >
+                              <Button size="small" icon={<UploadOutlined />} loading={busy}>
+                                Thêm tệp đính kèm
+                              </Button>
+                            </Upload>
+                          )}
+                        </div>
+                        {doc.attachments?.length > 0 && (
+                          <List
+                            size="small"
+                            bordered
+                            dataSource={doc.attachments}
+                            renderItem={(att) => (
+                              <List.Item
+                                actions={[
+                                  <Button
+                                    key="dl"
+                                    type="link"
+                                    size="small"
+                                    icon={<DownloadOutlined />}
+                                    onClick={() =>
+                                      inventoryApi.downloadAttachment(doc.id, att.id, att.originalName).catch((e) => message.error(e.message))
+                                    }
+                                  >
+                                    Tải về
+                                  </Button>,
+                                  !isPosted && doc.status !== 'cancelled' && isCreator && can(effectiveCfg.fn, 'update') && (
+                                    <Button
+                                      key="del"
+                                      type="link"
+                                      danger
+                                      size="small"
+                                      icon={<DeleteOutlined />}
+                                      onClick={() => onDeleteAttachment(att)}
+                                    >
+                                      Xóa
+                                    </Button>
+                                  ),
+                                ].filter(Boolean)}
+                              >
+                                <Space>
+                                  <PaperClipOutlined />
+                                  <span>{att.originalName}</span>
+                                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                    ({(att.fileSize / 1024).toFixed(1)} KB · {att.uploadedByName} ·{' '}
+                                    {dayjs(att.uploadedAt).format('DD/MM/YYYY HH:mm')})
+                                  </Typography.Text>
+                                </Space>
+                              </List.Item>
+                            )}
+                          />
+                        )}
+                      </>
+                    )}
                   </>
                 ),
               },
               {
                 key: 'history',
-                label: `Lịch sử duyệt (${doc?.approvalHistories?.length ?? 0})`,
+                label: 'Lịch sử chứng từ',
                 disabled: !doc,
-                children: doc && (
-                  <>
-                    <Alert
-                      type="info"
-                      showIcon
-                      style={{ marginBottom: 12 }}
-                      message={`Cấu hình duyệt: Cấp 1 = ${doc.approvalConfig?.level1?.roleName ?? 'Chưa cấu hình'} | Cấp 2 = ${doc.approvalConfig?.level2?.roleName ?? 'Chưa cấu hình'}`}
-                    />
-                    <Table
-                      size="small"
-                      rowKey="id"
-                      pagination={false}
-                      dataSource={doc.approvalHistories}
-                      columns={[
-                        {
-                          title: 'Thời điểm',
-                          dataIndex: 'actedAt',
-                          width: 155,
-                          render: (v) => dayjs(v).format('DD/MM/YYYY HH:mm:ss'),
-                        },
-                        {
-                          title: 'Hành động',
-                          dataIndex: 'action',
-                          width: 120,
-                          render: (a, r) => (
-                            <Tag color={a === 'approve' ? 'green' : a === 'reject' ? 'red' : 'blue'}>
-                              {APPROVAL_ACTION_LABELS[a] ?? a}
-                              {r.level ? ` cấp ${r.level}` : ''}
-                            </Tag>
-                          ),
-                        },
-                        { title: 'Người thực hiện', dataIndex: 'userName', width: 180 },
-                        { title: 'Ý kiến / Lý do', dataIndex: 'comment' },
-                      ]}
-                    />
-                  </>
-                ),
+                children: doc && <DocumentHistoryTab doc={doc} />,
               },
             ]}
           />
@@ -1124,22 +1378,20 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
       </Modal>
 
       <Modal
-        open={rejectOpen}
-        title="Từ chối duyệt chứng từ (BR-D2)"
-        okText="Xác nhận từ chối"
+        open={reasonModal.open}
+        title={reasonModal.title}
+        okText="Xác nhận"
         okButtonProps={{ danger: true, loading: busy }}
-        cancelText="Hủy"
-        onCancel={() => setRejectOpen(false)}
-        onOk={onRejectDoc}
+        cancelText="Đóng"
+        onCancel={() => setReasonModal({ open: false, action: null, title: '', desc: '', text: '' })}
+        onOk={onConfirmReasonAction}
       >
-        <Typography.Paragraph>
-          Phiếu sẽ quay về trạng thái <b>Nháp</b>. Vui lòng nhập lý do từ chối:
-        </Typography.Paragraph>
+        <Typography.Paragraph>{reasonModal.desc}</Typography.Paragraph>
         <Input.TextArea
           rows={3}
-          value={rejectComment}
-          onChange={(e) => setRejectComment(e.target.value)}
-          placeholder="Nhập lý do từ chối..."
+          value={reasonModal.text}
+          onChange={(e) => setReasonModal((prev) => ({ ...prev, text: e.target.value }))}
+          placeholder="Nhập lý do..."
         />
       </Modal>
     </>
