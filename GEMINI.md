@@ -17,7 +17,8 @@ File này dành cho Gemini (và các trợ lý AI khác – xem `AGENTS.md`, cù
 ## 2. Nguyên tắc làm việc (bắt buộc)
 
 1. **Điều gì chưa được chủ dự án nói thì không tự thêm.** Để trống và ghi vào `docs/04-tien-do.md` mục "Câu hỏi". Danh sách mục đang để trống: `docs/01-srs.md` mục 10.
-2. Khi buộc phải tự quyết một chi tiết để code chạy được, chọn phương án đơn giản, an toàn, và ghi vào `docs/04-tien-do.md` mục "Quyết định tự đưa ra – cần xác nhận".
+2. **Ưu tiên của chủ dự án (25/11/2026): quản lý nghiệp vụ chặt, rủi ro thấp, phương pháp tối ưu nhất.** Khi có nhiều cách làm: chọn cách **chặn sai từ sớm** (kiểm tra cả khi lưu, gửi duyệt và ghi sổ), **không để dữ liệu sai đi vào sổ kho**, **tách quyền rõ** (người lập ≠ người duyệt, theo kho), **không xóa cứng – chỉ thêm/đảo**, và kiểm tra trong **một transaction**. Không đổi tính chặt để lấy tiện; nếu cách chặt gây kẹt vận hành thì ghi vào "Câu hỏi" thay vì tự nới.
+   Khi buộc phải tự quyết một chi tiết để code chạy được, chọn phương án đơn giản, an toàn, và ghi vào `docs/04-tien-do.md` mục "Quyết định tự đưa ra – cần xác nhận".
 3. Chỉ làm **đúng giai đoạn được giao**. Không làm trước giai đoạn sau, không đổi phần đã xong nếu không cần cho giai đoạn hiện tại (nếu buộc phải đổi, ghi rõ lý do).
 4. Không thêm thư viện ngoài danh sách trong `docs/03-ke-hoach.md` khi chưa hỏi.
 5. Không đổi công nghệ: JavaScript (không TypeScript), React + Vite + Ant Design, Express, SQLite + better-sqlite3 (đồng bộ). ES modules (`"type": "module"`).

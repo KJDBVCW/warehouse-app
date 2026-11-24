@@ -26,3 +26,12 @@ Thêm bằng migration mới (không sửa 004). Áp dụng cho NK, XK (và DK v
 
 Phiếu in 01-VT/02-VT và xuất Excel (nếu đã có) hiển thị các trường mới.
 
+
+## Sửa thêm từ kiểm tra lần 2 (bắt buộc)
+- **B5-a:** Ở GĐ3 chưa có chứng từ gốc thật → API **không nhận** `sourceType`/`sourceId` (gửi lên → lỗi validate). Hiện gửi `sourceId` bất kỳ là lách được việc bắt buộc diễn giải.
+- **A3-a:** Trùng số lô với lô đã có của cùng mặt hàng nhưng khác HSD/ngày SX → báo `BR-L1_LOT_MISMATCH` **ngay khi lưu và khi gửi duyệt** (giữ kiểm tra lúc ghi sổ).
+
+## Tiêu chí đạt (kiểm tra lần 3)
+1. Mỗi quy tắc lõi ở trên (2 ngày, ngày hạch toán dùng cho sổ kho/thẻ kho/khóa kỳ/giá tạm/BR03 lũy kế/HSD, không sửa số chứng từ, đính kèm, B5-a, A3-a) có test và pass; `npm test` toàn bộ pass; client build OK.
+2. Toàn bộ quy tắc A1–A3, B1–B7 vẫn đạt.
+3. Không có thay đổi ngoài danh sách.
