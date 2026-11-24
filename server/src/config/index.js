@@ -21,9 +21,18 @@ if (!jwtSecret) {
   jwtSecretIsTemporary = true;
 }
 
+function resolveUploadDir(value, dbPath) {
+  if (value) return path.isAbsolute(value) ? value : path.join(SERVER_ROOT, value);
+  const base = dbPath === ':memory:' ? path.join(SERVER_ROOT, 'data') : path.dirname(dbPath);
+  return path.join(base, 'uploads');
+}
+
+const resolvedDbPath = resolveDbPath(process.env.DB_PATH);
+
 export const config = {
   port: Number(process.env.PORT) || 3001,
-  dbPath: resolveDbPath(process.env.DB_PATH),
+  dbPath: resolvedDbPath,
+  uploadDir: resolveUploadDir(process.env.UPLOAD_DIR, resolvedDbPath),
   jwtSecret,
   jwtSecretIsTemporary,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '8h',

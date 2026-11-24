@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import multer from 'multer';
 import { z } from 'zod';
 import { requireAuth } from '../../middlewares/auth.js';
 import { requirePermission } from '../../middlewares/permission.js';
@@ -6,11 +7,13 @@ import { parsePaging, pageResult } from '../../core/paging.js';
 import * as s from './schema.js';
 import * as svc from './service.js';
 import * as sug from './suggestions.js';
+import * as att from './attachments.js';
 
 const router = Router();
 router.use(requireAuth);
 
-const idOf = (req) => z.coerce.number().int().positive().parse(req.params.id);
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: att.MAX_ATTACHMENT_BYTES, files: 1 } });
+const idOf = (req, param = 'id') => z.coerce.number().int().positive().parse(req.params[param]);
 
 // ---------- Chứng từ kho (NK, XK, DK ở GĐ3) ----------
 
@@ -58,6 +61,41 @@ router.post('/inventory-documents/:id/cancel', (req, res) => {
 router.post('/inventory-documents/:id/unpost', (req, res) => {
   const body = s.docActionSchema.parse(req.body ?? {});
   res.json({ data: svc.unpostInventoryDoc(idOf(req), body, req.user, req.ip) });
+});
+
+// ---------- TV7: Lịch sử chứng từ (chỉ đọc – TV8: không có PUT/DELETE) ----------
+
+router.get('/inventory-documents/:id/history', (req, res) => {
+  res.json({ data: svc.getDocumentHistory(idOf(req), req.user) });
+});
+
+// ---------- B8: Đính kèm tệp trên chứng từ & TV6: tải file Excel gốc ----------
+
+router.get('/inventory-documents/:id/attachments', (req, res) => {
+  res.json({ data: att.listAttachments(idOf(req), req.user) });
+});
+
+router.post('/inventory-documents/:id/attachments', upload.single('file'), (req, res) => {
+  res.status(201).json({ data: att.addAttachment(idOf(req), req.file, req.user, req.ip) });
+});
+
+router.get('/inventory-documents/:id/attachments/:attId/download', (req, res) => {
+  const file = att.getAttachmentDownload(idOf(req), idOf(req, 'attId'), req.user);
+  res.setHeader('Content-Type', file.mimeType);
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.originalName)}`);
+  res.sendFile(file.fullPath);
+});
+
+router.delete('/inventory-documents/:id/attachments/:attId', (req, res) => {
+  att.deleteAttachment(idOf(req), idOf(req, 'attId'), req.user, req.ip);
+  res.json({ data: { ok: true } });
+});
+
+router.get('/inventory-documents/:id/import-file', (req, res) => {
+  const file = att.getDocImportFile(idOf(req), req.user);
+  res.setHeader('Content-Type', file.mimeType);
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.originalName)}`);
+  res.sendFile(file.fullPath);
 });
 
 // ---------- Gợi ý Putaway, FEFO và Tồn khả dụng ----------

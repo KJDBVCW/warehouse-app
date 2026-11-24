@@ -6,13 +6,16 @@ import { assertWarehouseAccess } from '../warehouseScope.js';
 import { isAdmin } from '../permissions/index.js';
 
 /**
- * Máy trạng thái duyệt 2 cấp dùng chung (SRS mục 7, BR-D1…BR-D7, review lần 1: A2, B2, B3).
+ * Máy trạng thái duyệt 2 cấp dùng chung (SRS mục 7, BR-D1…BR-D8, A2, B2, B3, TV1, TV2).
  * Vòng đời: draft → pending_l1 → pending_l2 → posted (hoặc approved cho chứng từ nguồn).
- * Từ chối ở cấp nào cũng về draft (bắt buộc lý do). Hủy từ draft. Bỏ ghi sổ về draft.
+ * Từ chối / hủy / bỏ ghi sổ đều bắt buộc nhập lý do (BR-D2_REASON_REQUIRED).
+ * Kỳ khóa (BR08) kiểm tra theo ngày hạch toán (`posting_date ?? doc_date`).
  */
 
 const db = () => getDb();
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
+
+const periodDateOf = (doc) => doc.posting_date ?? doc.doc_date;
 
 /** A2: Bắt buộc truyền version cho mọi thao tác; thiếu → 400, lệch → 409. */
 export function assertVersion(currentVersion, expectedVersion) {
@@ -146,7 +149,7 @@ export function submitDocument({ table, doc, approvalDocType, actor, version, co
     throw ruleViolation('BR-D7_NOT_CREATOR', 'Chỉ người lập chứng từ mới được gửi duyệt phiếu này.');
   }
   if (doc.warehouse_id) assertWarehouseAccess(actor, doc.warehouse_id);
-  assertPeriodOpen(doc.doc_date);
+  assertPeriodOpen(periodDateOf(doc));
   validateBeforeSubmit?.();
 
   db().transaction(() => {
@@ -164,7 +167,7 @@ export function submitDocument({ table, doc, approvalDocType, actor, version, co
       entity: table,
       entityId: doc.id,
       before: { status: doc.status, version: doc.version },
-      after: { status: 'pending_l1', version: doc.version + 1, docNo: doc.doc_no },
+      after: { status: 'pending_l1', version: doc.version + 1, docNo: doc.doc_no, comment },
       ip,
     });
   })();
@@ -186,8 +189,8 @@ export function approveDocument({
     throw ruleViolation('INVALID_STATUS', 'Chứng từ không ở trạng thái chờ duyệt.');
   }
   const level = doc.status === 'pending_l1' ? 1 : 2;
-  // BR-D7 / BR08: không duyệt hay ghi sổ trong kỳ đã khóa
-  assertPeriodOpen(doc.doc_date);
+  // BR-D7 / BR08 / B8: kiểm tra kỳ khóa theo ngày hạch toán
+  assertPeriodOpen(periodDateOf(doc));
   assertApproverEligible({ table, doc, approvalDocType, level, actor });
 
   const nextStatus = level === 1 ? 'pending_l2' : finalStatus;
@@ -208,9 +211,10 @@ export function approveDocument({
 
     recordApprovalHistory({ docType: approvalDocType, docId: doc.id, level, action: 'approve', userId: actor.id, comment });
 
-    // Duyệt cấp 2 tự ghi sổ trong cùng transaction (BR01, BR-D4)
+    // Duyệt cấp 2 tự ghi sổ trong cùng transaction (BR01, BR-D4, TV1, TV4)
+    let postMeta;
     if (level === 2 && onFinalApprove) {
-      onFinalApprove();
+      postMeta = onFinalApprove();
     }
 
     writeAudit({
@@ -219,7 +223,13 @@ export function approveDocument({
       entity: table,
       entityId: doc.id,
       before: { status: doc.status, version: doc.version },
-      after: { status: nextStatus, version: doc.version + 1, docNo: doc.doc_no, comment },
+      after: {
+        status: nextStatus,
+        version: doc.version + 1,
+        docNo: doc.doc_no,
+        comment,
+        ...(postMeta?.postingSeq ? { postingSeq: postMeta.postingSeq } : {}),
+      },
       ip,
     });
   })();
@@ -237,7 +247,7 @@ export function rejectDocument({ table, doc, approvalDocType, actor, version, co
     ]);
   }
   const level = doc.status === 'pending_l1' ? 1 : 2;
-  assertPeriodOpen(doc.doc_date);
+  assertPeriodOpen(periodDateOf(doc));
   assertApproverEligible({ table, doc, approvalDocType, level, actor });
 
   db().transaction(() => {
@@ -261,7 +271,7 @@ export function rejectDocument({ table, doc, approvalDocType, actor, version, co
   })();
 }
 
-export function cancelDocument({ table, doc, approvalDocType, actor, version, comment = '', ip }) {
+export function cancelDocument({ table, doc, approvalDocType, actor, version, comment, ip }) {
   assertVersion(doc.version, version);
   if (doc.status === 'posted') {
     throw ruleViolation('BR07_POSTED_IMMUTABLE', 'Chứng từ đã ghi sổ không thể hủy. Cần bỏ ghi sổ trước.');
@@ -273,8 +283,15 @@ export function cancelDocument({ table, doc, approvalDocType, actor, version, co
   if (actor.id !== doc.created_by) {
     throw ruleViolation('BR-D7_NOT_CREATOR', 'Chỉ người lập chứng từ mới được hủy phiếu này.');
   }
+  // TV2: Hủy bắt buộc nhập lý do
+  const reason = String(comment ?? '').trim();
+  if (!reason) {
+    throw ruleViolation('BR-D2_REASON_REQUIRED', 'Bắt buộc nhập lý do khi hủy chứng từ.', [
+      { field: 'comment', message: 'Bắt buộc nhập lý do hủy.' },
+    ]);
+  }
   if (doc.warehouse_id) assertWarehouseAccess(actor, doc.warehouse_id);
-  assertPeriodOpen(doc.doc_date);
+  assertPeriodOpen(periodDateOf(doc));
 
   db().transaction(() => {
     const r = db()
@@ -284,30 +301,37 @@ export function cancelDocument({ table, doc, approvalDocType, actor, version, co
       )
       .run(actor.id, doc.id, doc.version);
     if (r.changes === 0) throw conflict('Chứng từ vừa được thay đổi. Vui lòng tải lại.', 'VERSION_CONFLICT');
-    recordApprovalHistory({ docType: approvalDocType, docId: doc.id, level: null, action: 'cancel', userId: actor.id, comment });
+    recordApprovalHistory({ docType: approvalDocType, docId: doc.id, level: null, action: 'cancel', userId: actor.id, comment: reason });
     writeAudit({
       userId: actor.id,
       action: 'DOC_CANCEL',
       entity: table,
       entityId: doc.id,
       before: { status: doc.status, version: doc.version },
-      after: { status: 'cancelled', version: doc.version + 1, docNo: doc.doc_no, comment },
+      after: { status: 'cancelled', version: doc.version + 1, docNo: doc.doc_no, comment: reason },
       ip,
     });
   })();
 }
 
-export function unpostDocumentWithAudit({ table, doc, approvalDocType, actor, version, comment = '', ip, onUnpost }) {
+export function unpostDocumentWithAudit({ table, doc, approvalDocType, actor, version, comment, ip, onUnpost }) {
   assertVersion(doc.version, version);
   if (doc.status !== 'posted') {
     throw ruleViolation('INVALID_STATUS', 'Chỉ bỏ ghi sổ được chứng từ đang ở trạng thái Đã ghi sổ.');
   }
+  // TV2: Bỏ ghi sổ bắt buộc nhập lý do
+  const reason = String(comment ?? '').trim();
+  if (!reason) {
+    throw ruleViolation('BR-D2_REASON_REQUIRED', 'Bắt buộc nhập lý do khi bỏ ghi sổ.', [
+      { field: 'comment', message: 'Bắt buộc nhập lý do bỏ ghi sổ.' },
+    ]);
+  }
   if (doc.warehouse_id) assertWarehouseAccess(actor, doc.warehouse_id);
-  // BR08 & T2: chỉ bỏ ghi sổ khi kỳ chưa khóa
-  assertPeriodOpen(doc.doc_date);
+  // BR08 & T2 & B8: kiểm tra kỳ khóa theo ngày hạch toán
+  assertPeriodOpen(periodDateOf(doc));
 
   db().transaction(() => {
-    onUnpost?.();
+    onUnpost?.(reason);
     const r = db()
       .prepare(
         `UPDATE ${table} SET status = 'draft', posted_at = NULL, posted_by = NULL, version = version + 1,
@@ -316,14 +340,14 @@ export function unpostDocumentWithAudit({ table, doc, approvalDocType, actor, ve
       )
       .run(actor.id, doc.id, doc.version);
     if (r.changes === 0) throw conflict('Chứng từ vừa được thay đổi. Vui lòng tải lại.', 'VERSION_CONFLICT');
-    recordApprovalHistory({ docType: approvalDocType, docId: doc.id, level: null, action: 'unpost', userId: actor.id, comment });
+    recordApprovalHistory({ docType: approvalDocType, docId: doc.id, level: null, action: 'unpost', userId: actor.id, comment: reason });
     writeAudit({
       userId: actor.id,
       action: 'DOC_UNPOST',
       entity: table,
       entityId: doc.id,
-      before: { status: doc.status, version: doc.version },
-      after: { status: 'draft', version: doc.version + 1, docNo: doc.doc_no, comment },
+      before: { status: doc.status, version: doc.version, postingCount: doc.posting_count ?? 1 },
+      after: { status: 'draft', version: doc.version + 1, docNo: doc.doc_no, comment: reason },
       ip,
     });
   })();

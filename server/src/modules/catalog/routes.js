@@ -242,7 +242,7 @@ router.post(
   importPerm,
   upload.single('file'),
   asyncHandler(async (req, res) => {
-    res.json({ data: await imports.commitImport(req.params.template, req.file?.buffer, req.user, req.ip) });
+    res.json({ data: await imports.commitImport(req.params.template, req.file?.buffer, req.user, req.ip, req.file) });
   }),
 );
 

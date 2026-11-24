@@ -11,6 +11,7 @@ import {
   PLANNED_COST_NK_REASONS,
   REQUIRE_POSITIVE_COST_NK_REASONS,
   assertIssueStockAvailable,
+  assertPendingLotNoMismatch,
   postInventoryDocument,
   unpostInventoryDocument,
 } from '../../core/posting/index.js';
@@ -29,6 +30,7 @@ import {
 } from '../../core/approval/index.js';
 import { DOC_TYPE_META } from './schema.js';
 import { checkBinCapacityWarnings } from './suggestions.js';
+import { listAttachmentsForDoc } from './attachments.js';
 
 const db = () => getDb();
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -68,6 +70,9 @@ const DOC_SELECT = `
   SELECT d.*,
          w.code AS warehouse_code, w.name AS warehouse_name,
          p.code AS partner_code, p.name AS partner_name,
+         cp.code AS contact_partner_code, cp.name AS contact_partner_name,
+         ad.doc_no AS adjusted_doc_no, ad.doc_type AS adjusted_doc_type,
+         ad.doc_date AS adjusted_doc_date, ad.posting_date AS adjusted_posting_date,
          cu.full_name AS created_by_name,
          pu.full_name AS posted_by_name,
          (SELECT COUNT(*) FROM inventory_document_lines l WHERE l.document_id = d.id) AS line_count,
@@ -75,6 +80,8 @@ const DOC_SELECT = `
   FROM inventory_documents d
   JOIN warehouses w ON w.id = d.warehouse_id
   LEFT JOIN partners p ON p.id = d.partner_id
+  LEFT JOIN partners cp ON cp.id = d.contact_partner_id
+  LEFT JOIN inventory_documents ad ON ad.id = d.adjusted_document_id
   JOIN users cu ON cu.id = d.created_by
   LEFT JOIN users pu ON pu.id = d.posted_by`;
 
@@ -83,6 +90,7 @@ function mapDocHeader(r) {
     id: r.id,
     docNo: r.doc_no,
     docDate: r.doc_date,
+    postingDate: r.posting_date ?? r.doc_date,
     docType: r.doc_type,
     reason: r.reason,
     warehouseId: r.warehouse_id,
@@ -91,7 +99,26 @@ function mapDocHeader(r) {
     partnerId: r.partner_id,
     partnerCode: r.partner_code ?? null,
     partnerName: r.partner_name ?? null,
+    contactPartnerId: r.contact_partner_id ?? null,
+    contactPartnerCode: r.contact_partner_code ?? null,
+    contactPartnerName: r.contact_partner_name ?? null,
+    contactName: r.contact_name ?? '',
+    attachedDocCount: r.attached_doc_count ?? 0,
+    externalDocNo: r.external_doc_no ?? '',
+    externalDocDate: r.external_doc_date ?? null,
+    adjustedDocumentId: r.adjusted_document_id ?? null,
+    adjustedDocument: r.adjusted_document_id
+      ? {
+          id: r.adjusted_document_id,
+          docNo: r.adjusted_doc_no,
+          docType: r.adjusted_doc_type,
+          docDate: r.adjusted_doc_date,
+          postingDate: r.adjusted_posting_date ?? r.adjusted_doc_date,
+        }
+      : null,
+    importRunId: r.import_run_id ?? null,
     status: r.status,
+    postingCount: r.posting_count ?? 0,
     postedAt: r.posted_at,
     postedBy: r.posted_by,
     postedByName: r.posted_by_name ?? null,
@@ -159,6 +186,44 @@ function getDocLines(docId) {
     }));
 }
 
+/** Ảnh chụp đầu phiếu + toàn bộ dòng phục vụ nhật ký audit (TV1). */
+function buildAuditSnapshot(docId) {
+  const raw = db().prepare(`${DOC_SELECT} WHERE d.id = ?`).get(docId);
+  if (!raw) return null;
+  return {
+    ...mapDocHeader(raw),
+    lines: getDocLines(docId),
+  };
+}
+
+/** TV5: Danh sách chứng từ điều chỉnh trỏ về chứng từ gốc này. */
+function getAdjustmentDocuments(docId) {
+  return db()
+    .prepare(
+      `SELECT d.id, d.doc_no AS docNo, d.doc_type AS docType, d.doc_date AS docDate,
+              COALESCE(d.posting_date, d.doc_date) AS postingDate,
+              d.reason, d.status, d.note,
+              (SELECT COALESCE(SUM(l.amount), 0) FROM inventory_document_lines l WHERE l.document_id = d.id) AS totalAmount
+       FROM inventory_documents d
+       WHERE d.adjusted_document_id = ?
+       ORDER BY d.id ASC`,
+    )
+    .all(docId);
+}
+
+/** TV6: Thông tin lần nhập Excel gắn với phiếu số dư đầu kỳ (nếu có). */
+function getImportRunMeta(importRunId) {
+  if (!importRunId) return null;
+  const r = db()
+    .prepare(
+      `SELECT ir.id, ir.template, ir.original_name AS originalName, ir.file_size AS fileSize,
+              ir.total_rows AS totalRows, ir.created_at AS createdAt, u.full_name AS createdByName
+       FROM import_runs ir JOIN users u ON u.id = ir.created_by WHERE ir.id = ?`,
+    )
+    .get(importRunId);
+  return r ?? null;
+}
+
 /** Tính xem người dùng hiện tại có thể bấm duyệt chứng từ này hay không (để UI bật/tắt nút). */
 function computeApprovalUiMeta(doc, actor) {
   const meta = docMeta(doc.doc_type);
@@ -208,6 +273,9 @@ export function getDocument(id, actor, warnings = []) {
     ...computeApprovalUiMeta(raw, actor),
     lines: getDocLines(id),
     approvalHistories: getApprovalHistory(meta.approvalDocType, id),
+    adjustmentDocuments: getAdjustmentDocuments(id),
+    attachments: listAttachmentsForDoc(id),
+    importRun: getImportRunMeta(raw.import_run_id),
     warnings,
   };
 }
@@ -241,16 +309,16 @@ export function listDocuments(filters, paging, actor) {
     params.push(filters.reason);
   }
   if (filters.from) {
-    where.push('d.doc_date >= ?');
+    where.push('COALESCE(d.posting_date, d.doc_date) >= ?');
     params.push(filters.from);
   }
   if (filters.to) {
-    where.push('d.doc_date <= ?');
+    where.push('COALESCE(d.posting_date, d.doc_date) <= ?');
     params.push(filters.to);
   }
   if (filters.q) {
-    where.push('(d.doc_no LIKE ? OR d.note LIKE ? OR p.name LIKE ?)');
-    params.push(`%${filters.q}%`, `%${filters.q}%`, `%${filters.q}%`);
+    where.push('(d.doc_no LIKE ? OR d.note LIKE ? OR d.external_doc_no LIKE ? OR d.contact_name LIKE ? OR p.name LIKE ?)');
+    params.push(`%${filters.q}%`, `%${filters.q}%`, `%${filters.q}%`, `%${filters.q}%`, `%${filters.q}%`);
   }
 
   const w = `WHERE ${where.join(' AND ')}`;
@@ -259,14 +327,24 @@ export function listDocuments(filters, paging, actor) {
     .pluck()
     .get(...params);
   const rows = db()
-    .prepare(`${DOC_SELECT} ${w} ORDER BY d.doc_date DESC, d.id DESC LIMIT ? OFFSET ?`)
+    .prepare(`${DOC_SELECT} ${w} ORDER BY COALESCE(d.posting_date, d.doc_date) DESC, d.id DESC LIMIT ? OFFSET ?`)
     .all(...params, paging.limit, paging.offset)
     .map(mapDocHeader);
   return { rows, total };
 }
 
-/** Kiểm tra và chuẩn hóa các dòng hàng trước khi lưu chứng từ (BR02, BR03, BR-L1, BR-L2, BR-V1, BR-V2, A1, A3, B1, B4, B7). */
-function prepareLines(input) {
+/**
+ * Kiểm tra đầu phiếu (B8: postingDate >= docDate, contactPartnerId; TV5: adjustedDocumentId)
+ * và chuẩn hóa các dòng hàng (BR02, BR03, BR-L1, BR-L2, BR-V1, BR-V2, A1, A3, A3-a, B1, B4, B7).
+ */
+function prepareHeaderAndLines(input, { currentDocId = null } = {}) {
+  const postingDate = input.postingDate ?? input.docDate;
+  if (postingDate < input.docDate) {
+    throw ruleViolation('BR-D8_POSTING_BEFORE_DOC_DATE', 'Ngày hạch toán không được nhỏ hơn ngày chứng từ.', [
+      { field: 'postingDate', message: 'Ngày hạch toán phải lớn hơn hoặc bằng ngày chứng từ.' },
+    ]);
+  }
+
   const wh = db().prepare('SELECT id, status FROM warehouses WHERE id = ?').get(input.warehouseId);
   if (!wh) throw ruleViolation('INVALID_REF', 'Kho không tồn tại.', [{ field: 'warehouseId', message: 'Kho không tồn tại.' }]);
   if (wh.status !== 'active') {
@@ -288,6 +366,43 @@ function prepareLines(input) {
     if ((input.reason === 'sales' || input.reason === 'sales_return') && !partner.is_customer) {
       throw ruleViolation('INVALID_PARTNER_ROLE', 'Đối tác phải là khách hàng.', [
         { field: 'partnerId', message: 'Phải chọn khách hàng.' },
+      ]);
+    }
+  }
+
+  // B8: Người giao hàng (NK/DK) / Người nhận hàng (XK)
+  let contactName = input.contactName ?? '';
+  if (input.contactPartnerId) {
+    const cp = db().prepare('SELECT id, name, status FROM partners WHERE id = ?').get(input.contactPartnerId);
+    if (!cp || cp.status !== 'active') {
+      throw ruleViolation('INVALID_REF', 'Đối tượng người giao/nhận hàng không tồn tại hoặc đã ngừng theo dõi.', [
+        { field: 'contactPartnerId', message: 'Đối tượng không hợp lệ.' },
+      ]);
+    }
+    if (!contactName) contactName = cp.name;
+  }
+
+  // TV5: Chứng từ điều chỉnh phải trỏ tới phiếu ĐÃ GHI SỔ cùng kho
+  if (input.adjustedDocumentId) {
+    if (currentDocId && input.adjustedDocumentId === currentDocId) {
+      throw ruleViolation('INVALID_ADJUSTED_DOC', 'Chứng từ không thể điều chỉnh chính nó.', [
+        { field: 'adjustedDocumentId', message: 'Không thể chọn chính chứng từ này.' },
+      ]);
+    }
+    const target = db().prepare('SELECT id, doc_no, status, warehouse_id FROM inventory_documents WHERE id = ?').get(input.adjustedDocumentId);
+    if (!target) {
+      throw ruleViolation('INVALID_ADJUSTED_DOC', 'Không tìm thấy chứng từ gốc cần điều chỉnh.', [
+        { field: 'adjustedDocumentId', message: 'Chứng từ không tồn tại.' },
+      ]);
+    }
+    if (target.status !== 'posted') {
+      throw ruleViolation('INVALID_ADJUSTED_DOC', `Chứng từ "${target.doc_no}" chưa ghi sổ, không thể lập phiếu điều chỉnh.`, [
+        { field: 'adjustedDocumentId', message: 'Chỉ điều chỉnh cho chứng từ đã ghi sổ.' },
+      ]);
+    }
+    if (target.warehouse_id !== input.warehouseId) {
+      throw ruleViolation('INVALID_ADJUSTED_DOC', `Chứng từ "${target.doc_no}" không thuộc cùng kho.`, [
+        { field: 'adjustedDocumentId', message: 'Chứng từ được điều chỉnh phải thuộc cùng kho.' },
       ]);
     }
   }
@@ -344,7 +459,7 @@ function prepareLines(input) {
       ]);
     }
 
-    // Lô (BR-L1, A3, B4)
+    // Lô (BR-L1, A3, A3-a, B4, B8)
     let lotId = l.lotId;
     let lotNoForMsg = null;
     let newLotNo = null;
@@ -362,11 +477,13 @@ function prepareLines(input) {
           { field: `lines.${idx}.lotId`, message: 'Mặt hàng không quản lý lô.' },
         ]);
       }
-      // A3: KHÔNG tạo bản ghi `lots` lúc nháp; chỉ lưu thông tin lô lên dòng phiếu
       newLotNo = l.newLot.lotNo;
       newLotMfgDate = l.newLot.mfgDate ?? null;
       newLotExpDate = l.newLot.expDate ?? null;
       lotNoForMsg = newLotNo;
+
+      // A3-a: kiểm tra ngay lúc lưu xem số lô đã tồn tại với NSX/HSD khác chưa
+      assertPendingLotNoMismatch(item.id, item.code, newLotNo, newLotMfgDate, newLotExpDate, `lines.${idx}.newLot.lotNo`);
 
       const key = `${item.id}|${newLotNo.toLowerCase()}`;
       if (newLotsInDoc.has(key)) {
@@ -395,12 +512,12 @@ function prepareLines(input) {
       }
       lotNoForMsg = lot.lot_no;
 
-      // B4: Mọi phiếu xuất dùng lô quarantine / locked / expired bị chặn (trừ supplier_return và disposal)
+      // B4 & B8: kiểm tra HSD lô theo NGÀY HẠCH TOÁN (`postingDate`)
       if (input.docType === 'XK' && !ALLOW_NON_AVAILABLE_LOT_REASONS.has(input.reason)) {
-        if (lot.status === 'expired' || (lot.exp_date && lot.exp_date < input.docDate)) {
+        if (lot.status === 'expired' || (lot.exp_date && lot.exp_date < postingDate)) {
           throw ruleViolation(
             'BR-L2_LOT_EXPIRED',
-            `Dòng ${idx + 1} (${item.code}, lô ${lot.lot_no}): Lô đã hết hạn, không được xuất.`,
+            `Dòng ${idx + 1} (${item.code}, lô ${lot.lot_no}): Lô đã hết hạn tính đến ngày hạch toán ${postingDate}, không được xuất.`,
             [{ field: `lines.${idx}.lotId`, message: 'Lô đã hết hạn, không được xuất.' }],
           );
         }
@@ -447,7 +564,6 @@ function prepareLines(input) {
       }
       amount = Math.round(l.qty * unitCost);
     } else {
-      // XK: đơn giá tạm (có thể để 0 để tính giá tạm khi ghi sổ)
       unitCost = unitCost ?? 0;
       amount = amount !== undefined ? Math.round(amount) : Math.round(l.qty * unitCost);
     }
@@ -475,9 +591,9 @@ function prepareLines(input) {
     });
   });
 
-  // A1 & B7: Phiếu xuất chặn cứng xuất vượt tồn / xuất lùi ngày làm âm tồn lũy kế ngay khi lưu
+  // A1, B7, B8: Phiếu xuất chặn cứng xuất vượt tồn / xuất lùi ngày theo NGÀY HẠCH TOÁN ngay khi lưu
   if (input.docType === 'XK') {
-    assertIssueStockAvailable(input.warehouseId, input.docDate, prepared);
+    assertIssueStockAvailable(input.warehouseId, postingDate, prepared);
   }
 
   // BR-V2: cảnh báo vượt sức chứa ô khi nhập kho hoặc số dư đầu kỳ (không chặn)
@@ -485,7 +601,7 @@ function prepareLines(input) {
     warnings.push(...checkBinCapacityWarnings(prepared));
   }
 
-  return { prepared, warnings };
+  return { postingDate, contactName, prepared, warnings };
 }
 
 function saveLines(docId, lines) {
@@ -524,31 +640,59 @@ export function createDocument(input, actor, ip) {
     throw forbidden(`Bạn không có quyền thêm ${meta.name}.`);
   }
   assertWarehouseAccess(actor, input.warehouseId);
-  assertPeriodOpen(input.docDate);
+  const postingDate = input.postingDate ?? input.docDate;
+  if (postingDate < input.docDate) {
+    throw ruleViolation('BR-D8_POSTING_BEFORE_DOC_DATE', 'Ngày hạch toán không được nhỏ hơn ngày chứng từ.', [
+      { field: 'postingDate', message: 'Ngày hạch toán phải lớn hơn hoặc bằng ngày chứng từ.' },
+    ]);
+  }
+  // B8: Khóa kỳ tính theo ngày hạch toán
+  assertPeriodOpen(postingDate);
   // B6: Khóa số dư đầu kỳ khi kho đã có NK/XK ghi sổ
   if (input.docType === 'DK') assertWarehouseNoPostedMovements(input.warehouseId);
 
   let docId;
   let warnings = [];
   db().transaction(() => {
-    const prep = prepareLines(input);
+    const prep = prepareHeaderAndLines(input);
     warnings = prep.warnings;
+    // B8: Số chứng từ sinh theo năm của NGÀY CHỨNG TỪ (`docDate`)
     const docNo = nextDocNumber(meta.prefix, input.docDate);
     docId = Number(
       db()
         .prepare(
-          `INSERT INTO inventory_documents (doc_no, doc_date, doc_type, reason, warehouse_id, partner_id, status, note, version, created_by)
-           VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, 1, ?)`,
+          `INSERT INTO inventory_documents
+            (doc_no, doc_date, posting_date, doc_type, reason, warehouse_id, partner_id,
+             contact_partner_id, contact_name, attached_doc_count, external_doc_no, external_doc_date,
+             adjusted_document_id, status, note, version, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, 1, ?)`,
         )
-        .run(docNo, input.docDate, input.docType, input.reason, input.warehouseId, input.partnerId, input.note, actor.id).lastInsertRowid,
+        .run(
+          docNo,
+          input.docDate,
+          prep.postingDate,
+          input.docType,
+          input.reason,
+          input.warehouseId,
+          input.partnerId,
+          input.contactPartnerId,
+          prep.contactName,
+          input.attachedDocCount,
+          input.externalDocNo,
+          input.externalDocDate,
+          input.adjustedDocumentId,
+          input.note,
+          actor.id,
+        ).lastInsertRowid,
     );
     saveLines(docId, prep.prepared);
     recordDocumentEditor(meta.approvalDocType, docId, actor.id);
+    // TV1: Ghi nhật ký TRONG CÙNG TRANSACTION với đầy đủ đầu phiếu + dòng
+    const snapshot = buildAuditSnapshot(docId);
+    writeAudit({ userId: actor.id, action: 'DOC_CREATE', entity: 'inventory_documents', entityId: docId, after: snapshot, ip });
   })();
 
-  const after = getDocument(docId, actor, warnings);
-  writeAudit({ userId: actor.id, action: 'DOC_CREATE', entity: 'inventory_documents', entityId: docId, after, ip });
-  return after;
+  return getDocument(docId, actor, warnings);
 }
 
 export function updateDocument(id, input, actor, ip) {
@@ -572,40 +716,72 @@ export function updateDocument(id, input, actor, ip) {
     throw ruleViolation('BR-D7_NOT_CREATOR', 'Chỉ người lập chứng từ mới được sửa phiếu này.');
   }
 
+  const newPostingDate = input.postingDate ?? input.docDate;
+  if (newPostingDate < input.docDate) {
+    throw ruleViolation('BR-D8_POSTING_BEFORE_DOC_DATE', 'Ngày hạch toán không được nhỏ hơn ngày chứng từ.', [
+      { field: 'postingDate', message: 'Ngày hạch toán phải lớn hơn hoặc bằng ngày chứng từ.' },
+    ]);
+  }
+
   assertWarehouseAccess(actor, existing.warehouse_id);
   assertWarehouseAccess(actor, input.warehouseId);
-  assertPeriodOpen(existing.doc_date);
-  assertPeriodOpen(input.docDate);
+  assertPeriodOpen(existing.posting_date ?? existing.doc_date);
+  assertPeriodOpen(newPostingDate);
   if (existing.doc_type === 'DK') {
     assertWarehouseNoPostedMovements(existing.warehouse_id);
     assertWarehouseNoPostedMovements(input.warehouseId);
   }
 
-  const before = getDocument(id, actor);
   let warnings = [];
   db().transaction(() => {
-    const prep = prepareLines(input);
+    // TV1: Chụp toàn bộ đầu phiếu + dòng TRƯỚC khi sửa bên trong cùng transaction
+    const before = buildAuditSnapshot(id);
+    const prep = prepareHeaderAndLines(input, { currentDocId: id });
     warnings = prep.warnings;
     // BR-D3: sửa chứng từ đang chờ duyệt → về Nháp, mất các lượt duyệt đã có
     db()
       .prepare(
         `UPDATE inventory_documents
-         SET doc_date = ?, reason = ?, warehouse_id = ?, partner_id = ?, note = ?,
-             status = 'draft', version = version + 1, updated_at = ${NOW}, updated_by = ?
+         SET doc_date = ?, posting_date = ?, reason = ?, warehouse_id = ?, partner_id = ?,
+             contact_partner_id = ?, contact_name = ?, attached_doc_count = ?,
+             external_doc_no = ?, external_doc_date = ?, adjusted_document_id = ?,
+             note = ?, status = 'draft', version = version + 1, updated_at = ${NOW}, updated_by = ?
          WHERE id = ? AND version = ?`,
       )
-      .run(input.docDate, input.reason, input.warehouseId, input.partnerId, input.note, actor.id, id, existing.version);
+      .run(
+        input.docDate,
+        prep.postingDate,
+        input.reason,
+        input.warehouseId,
+        input.partnerId,
+        input.contactPartnerId,
+        prep.contactName,
+        input.attachedDocCount,
+        input.externalDocNo,
+        input.externalDocDate,
+        input.adjustedDocumentId,
+        input.note,
+        actor.id,
+        id,
+        existing.version,
+      );
     saveLines(id, prep.prepared);
     recordDocumentEditor(meta.approvalDocType, id, actor.id);
+    // TV1: Ghi nhật ký TRONG CÙNG TRANSACTION với đầy đủ đầu phiếu + dòng trước và sau
+    const after = buildAuditSnapshot(id);
+    writeAudit({ userId: actor.id, action: 'DOC_UPDATE', entity: 'inventory_documents', entityId: id, before, after, ip });
   })();
 
-  const after = getDocument(id, actor, warnings);
-  writeAudit({ userId: actor.id, action: 'DOC_UPDATE', entity: 'inventory_documents', entityId: id, before, after, ip });
-  return after;
+  return getDocument(id, actor, warnings);
 }
 
-/** Kiểm tra lại ràng buộc lô, tồn và đơn giá trước khi gửi duyệt (A1, B1, B4, B7). */
+/** Kiểm tra lại ràng buộc ngày hạch toán, lô, tồn và đơn giá trước khi gửi duyệt (A1, A3-a, B1, B4, B7, B8). */
 function validateBeforeSubmitDoc(doc) {
+  const effectivePostingDate = doc.posting_date ?? doc.doc_date;
+  if (effectivePostingDate < doc.doc_date) {
+    throw ruleViolation('BR-D8_POSTING_BEFORE_DOC_DATE', 'Ngày hạch toán không được nhỏ hơn ngày chứng từ.');
+  }
+
   const rows = db()
     .prepare(
       `SELECT l.*, i.code AS item_code, i.planned_cost, u.code AS base_unit_code, b.code AS bin_code,
@@ -618,6 +794,15 @@ function validateBeforeSubmitDoc(doc) {
        WHERE l.document_id = ? ORDER BY l.line_no`,
     )
     .all(doc.id);
+
+  // A3-a: kiểm tra lại lệch NSX/HSD cho lô mới trước khi gửi duyệt
+  if (doc.doc_type === 'NK' || doc.doc_type === 'DK') {
+    rows.forEach((r, idx) => {
+      if (!r.lot_id && r.new_lot_no) {
+        assertPendingLotNoMismatch(r.item_id, r.item_code, r.new_lot_no, r.new_lot_mfg_date, r.new_lot_exp_date, `lines.${idx}.newLot.lotNo`);
+      }
+    });
+  }
 
   if (doc.doc_type === 'DK' || (doc.doc_type === 'NK' && REQUIRE_POSITIVE_COST_NK_REASONS.has(doc.reason))) {
     for (const r of rows) {
@@ -637,8 +822,11 @@ function validateBeforeSubmitDoc(doc) {
     if (!ALLOW_NON_AVAILABLE_LOT_REASONS.has(doc.reason)) {
       for (const r of rows) {
         if (!r.lot_id) continue;
-        if (r.lot_status === 'expired' || (r.exp_date && r.exp_date < doc.doc_date)) {
-          throw ruleViolation('BR-L2_LOT_EXPIRED', `Dòng ${r.line_no} (${r.item_code}, lô ${r.lot_no}): Lô đã hết hạn, không được xuất.`);
+        if (r.lot_status === 'expired' || (r.exp_date && r.exp_date < effectivePostingDate)) {
+          throw ruleViolation(
+            'BR-L2_LOT_EXPIRED',
+            `Dòng ${r.line_no} (${r.item_code}, lô ${r.lot_no}): Lô đã hết hạn tính đến ngày hạch toán ${effectivePostingDate}, không được xuất.`,
+          );
         }
         if (r.lot_status === 'quarantine' || r.lot_status === 'locked') {
           throw ruleViolation(
@@ -648,10 +836,10 @@ function validateBeforeSubmitDoc(doc) {
         }
       }
     }
-    // A1 & B7: chặn xuất vượt tồn ngay khi gửi duyệt
+    // A1, B7, B8: chặn xuất vượt tồn theo ngày hạch toán ngay khi gửi duyệt
     assertIssueStockAvailable(
       doc.warehouse_id,
-      doc.doc_date,
+      effectivePostingDate,
       rows.map((r) => ({
         binId: r.bin_id,
         itemId: r.item_id,
@@ -702,7 +890,7 @@ export function approveInventoryDoc(id, { version, comment }, actor, ip) {
     comment,
     ip,
     finalStatus: 'posted',
-    onFinalApprove: () => postInventoryDocument(doc.id),
+    onFinalApprove: () => postInventoryDocument(doc.id, { userId: actor.id }),
   });
   return getDocument(id, actor);
 }
@@ -758,9 +946,104 @@ export function unpostInventoryDoc(id, { version, comment }, actor, ip) {
     version,
     comment,
     ip,
-    onUnpost: () => unpostInventoryDocument(doc.id),
+    onUnpost: (reason) => unpostInventoryDocument(doc.id, { userId: actor.id, reason }),
   });
   return getDocument(id, actor);
+}
+
+/**
+ * TV7 – Màn hình "Lịch sử chứng từ":
+ * - Dòng thời gian đầy đủ (nhật ký lập/sửa/gửi/duyệt/từ chối/bỏ ghi sổ/hủy/đính kèm) kèm trước–sau, người, thời điểm, IP, lý do.
+ * - Các lần ghi sổ và ảnh chụp đầu phiếu + dòng (TV4).
+ * - Các dòng sổ kho đã gỡ khi bỏ ghi sổ (TV3).
+ */
+export function getDocumentHistory(id, actor) {
+  const doc = mustGetDocRaw(id);
+  const meta = docMeta(doc.doc_type);
+  if (!hasPermission(actor, meta.fn, 'view') && !hasPermission(actor, meta.fn, 'approve')) {
+    throw forbidden('Bạn không có quyền xem lịch sử chứng từ này.');
+  }
+  assertWarehouseAccess(actor, doc.warehouse_id);
+
+  const audits = db()
+    .prepare(
+      `SELECT a.id, a.occurred_at AS occurredAt, a.user_id AS userId, u.full_name AS userName, u.username,
+              a.action, a.before_json, a.after_json, a.ip
+       FROM audit_logs a
+       LEFT JOIN users u ON u.id = a.user_id
+       WHERE a.entity = 'inventory_documents' AND a.entity_id = ?
+       ORDER BY a.id ASC`,
+    )
+    .all(id)
+    .map((r) => {
+      const before = r.before_json ? JSON.parse(r.before_json) : null;
+      const after = r.after_json ? JSON.parse(r.after_json) : null;
+      return {
+        id: r.id,
+        occurredAt: r.occurredAt,
+        userId: r.userId,
+        userName: r.userName,
+        username: r.username,
+        action: r.action,
+        ip: r.ip,
+        comment: after?.comment ?? '',
+        version: after?.version ?? before?.version ?? null,
+        before,
+        after,
+      };
+    });
+
+  const postingSnapshots = db()
+    .prepare(
+      `SELECT s.id, s.posting_seq AS postingSeq, s.posted_at AS postedAt,
+              s.posted_by AS postedBy, u.full_name AS postedByName,
+              s.doc_version AS docVersion, s.snapshot_json
+       FROM document_posting_snapshots s
+       JOIN users u ON u.id = s.posted_by
+       WHERE s.document_id = ?
+       ORDER BY s.posting_seq ASC`,
+    )
+    .all(id)
+    .map((r) => ({
+      id: r.id,
+      postingSeq: r.postingSeq,
+      postedAt: r.postedAt,
+      postedBy: r.postedBy,
+      postedByName: r.postedByName,
+      docVersion: r.docVersion,
+      snapshot: JSON.parse(r.snapshot_json),
+    }));
+
+  const archivedLedgers = db()
+    .prepare(
+      `SELECT a.id, a.posting_seq AS postingSeq, a.unposted_at AS unpostedAt,
+              a.unposted_by AS unpostedBy, u.full_name AS unpostedByName,
+              a.unpost_reason AS unpostReason, a.original_ledger_id AS originalLedgerId,
+              a.posting_date AS postingDate, a.period_ym AS periodYm,
+              i.code AS itemCode, i.name AS itemName, b.code AS binCode, lt.lot_no AS lotNo,
+              a.qty_in_milli, a.qty_out_milli, a.unit_cost AS unitCost,
+              a.value_in AS valueIn, a.value_out AS valueOut, a.cost_source AS costSource
+       FROM stock_ledger_archives a
+       JOIN users u ON u.id = a.unposted_by
+       JOIN items i ON i.id = a.item_id
+       JOIN bins b ON b.id = a.bin_id
+       LEFT JOIN lots lt ON lt.id = a.lot_id
+       WHERE a.document_id = ?
+       ORDER BY a.id ASC`,
+    )
+    .all(id)
+    .map(({ qty_in_milli, qty_out_milli, ...rest }) => ({
+      ...rest,
+      qtyIn: fromMilli(qty_in_milli),
+      qtyOut: fromMilli(qty_out_milli),
+    }));
+
+  return {
+    timeline: audits,
+    approvalHistories: getApprovalHistory(meta.approvalDocType, id),
+    postingSnapshots,
+    archivedLedgers,
+  };
 }
 
 /**
@@ -779,7 +1062,7 @@ export function listPendingApprovals(actor) {
     params.push(...allowedWh);
   }
   const candidates = db()
-    .prepare(`${DOC_SELECT} WHERE ${where.join(' AND ')} ORDER BY d.doc_date DESC, d.id DESC`)
+    .prepare(`${DOC_SELECT} WHERE ${where.join(' AND ')} ORDER BY COALESCE(d.posting_date, d.doc_date) DESC, d.id DESC`)
     .all(...params);
 
   const roleCodes = new Set((actor.roles ?? []).map((r) => r.code));
@@ -805,7 +1088,7 @@ export function listPendingApprovals(actor) {
 }
 
 /**
- * MH28 – Thẻ kho (GĐ3: chỉ số lượng; giá trị đầy đủ sau khi có tính giá ở GĐ6).
+ * MH28 – Thẻ kho (GĐ3: chỉ số lượng; tính theo ngày hạch toán `stock_ledger.posting_date`).
  */
 export function getStockCard({ itemId, warehouseId, from, to, lotId, binId }, actor) {
   assertWarehouseAccess(actor, warehouseId);
@@ -850,7 +1133,7 @@ export function getStockCard({ itemId, warehouseId, from, to, lotId, binId }, ac
   const movements = db()
     .prepare(
       `SELECT sl.id, sl.posting_date, sl.document_id, sl.qty_in_milli, sl.qty_out_milli,
-              d.doc_no, d.doc_type, d.reason, d.note AS doc_note,
+              d.doc_no, d.doc_date, d.doc_type, d.reason, d.note AS doc_note,
               b.code AS bin_code, lt.lot_no
        FROM stock_ledger sl
        JOIN inventory_documents d ON d.id = sl.document_id
@@ -871,6 +1154,7 @@ export function getStockCard({ itemId, warehouseId, from, to, lotId, binId }, ac
     return {
       id: m.id,
       postingDate: m.posting_date,
+      docDate: m.doc_date,
       documentId: m.document_id,
       docNo: m.doc_no,
       docType: m.doc_type,
