@@ -3,7 +3,7 @@
 Ứng dụng web quản lý kho cho doanh nghiệp sản xuất nhựa (giả lập).
 Frontend React + Vite + Ant Design, backend Node.js + Express, database SQLite (better-sqlite3).
 
-**Trạng thái: đã xong GĐ0 (khung dự án), GĐ1 (quản trị, phân quyền), GĐ2 (danh mục).** Xem các mục "Phạm vi" bên dưới.
+**Trạng thái: đã xong GĐ0 (khung dự án), GĐ1 (quản trị, phân quyền), GĐ2 (danh mục), GĐ3 (lõi kho).** Xem các mục "Phạm vi" bên dưới.
 
 ## Tài liệu
 
@@ -137,6 +137,20 @@ Menu **Hàng hóa và kho**:
 **Quy ước quyền danh mục:** danh sách tra cứu (kho, đơn vị, nhóm, vật tư, đối tác) chỉ cần đăng nhập vì mọi phiếu nghiệp vụ đều cần chọn; thêm / sửa / ngừng / nhập Excel / in nhãn kiểm tra quyền theo mã chức năng.
 
 Điều kiện hoàn thành GĐ2: nhập Excel 500 mã hàng và in được nhãn QR ô.
+
+## Phạm vi GĐ3 – Lõi kho
+
+- **Kiến trúc lõi kho:** bảng chứng từ kho chung (`inventory_documents`, `inventory_document_lines`, có cột `version` chống ghi đè 409), lịch sử duyệt (`approval_histories`), sổ kho (`stock_ledger`) và tồn hiện tại theo Kho + Ô + Mặt hàng + Lô (`stock_balances`). Mọi thao tác ghi sổ và bỏ ghi sổ đi qua service duy nhất `server/src/core/posting/` trong cùng một transaction.
+- **Duyệt 2 cấp dùng chung (`server/src/core/approval/`):** Nháp → Chờ duyệt cấp 1 → Chờ duyệt cấp 2 → Đã ghi sổ (tự ghi sổ sau cấp 2); từ chối bắt buộc lý do, quay về Nháp (BR-D2); sửa phiếu đang chờ duyệt quay về Nháp và mất lượt duyệt (BR-D3); chặn tự duyệt và một người duyệt cả 2 cấp (BR-D1); bỏ ghi sổ xóa dòng sổ kho và hoàn lại tồn (quyết định T2); chặn thao tác trong kỳ khóa (BR08) và ngoài kho được phân quyền (BR17).
+- **Phiếu nhập kho (MH16) và Phiếu xuất kho (MH17):** trong phân hệ **Kho → Nhập kho / Xuất kho**. Hỗ trợ quy đổi đơn vị tính (BR02), tạo lô mới hoặc chọn lô có sẵn trên dòng (BR-L1), chặn xuất bán lô hết hạn / khóa (BR-L2), chặn xuất âm tại thời điểm ghi sổ (BR03, BR-D4), cảnh báo vượt sức chứa không chặn (BR-V2), quét QR điền nhanh trên form.
+- **Gợi ý điều hành kho:** Putaway 4 bước (`GET /api/suggestions/putaway`), chọn lô/ô xuất theo FEFO (`GET /api/suggestions/picking`), tồn khả dụng (`GET /api/stock/available`).
+- **Số dư ban đầu (MH26):** nhập tay hoặc nhập từ Excel 2 bước (mẫu `opening-balance`), duyệt theo `approval_configs` (mặc định đang để trống, cần cấu hình vai trò duyệt trước khi duyệt ghi sổ).
+- **Danh sách chờ duyệt của tôi (MH25):** nút **Chờ duyệt** trên thanh đầu trang hiển thị đúng các phiếu đang chờ người dùng hiện tại duyệt.
+- **Thẻ kho (MH28):** trong **Tổng hợp → Thẻ kho**, theo dõi tồn đầu, nhập, xuất, tồn cuối theo số lượng (đơn giá/thành tiền bổ sung ở GĐ6).
+- **Ô quét QR toàn cục:** hỗ trợ `DOC:<số chứng từ>` mở trực tiếp phiếu nhập / xuất / số dư đầu kỳ.
+- **Ràng buộc GĐ2 tự kích hoạt:** ô có tồn hiện "Đang dùng" và không khóa/ngừng được (BR-V3); mặt hàng đã phát sinh không đổi được ĐVT chính (BR12).
+
+Điều kiện hoàn thành GĐ3: lập phiếu nhập có lô → duyệt 2 cấp → tồn tăng; xuất qua 2 cấp → tồn giảm, thẻ kho đúng; xuất âm và xuất bán lô hết hạn bị chặn; bỏ ghi sổ hoàn tồn đúng; số dư đầu kỳ nhập Excel ghi sổ đúng.
 
 ## Ghi chú kỹ thuật
 

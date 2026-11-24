@@ -17,6 +17,53 @@ Mẫu:
 
 ---
 
+## GĐ3 – Lõi kho (25/11/2026, Gemini, nhánh `gd3-loi-kho`)
+
+### Đã làm
+- Migration `004_inventory.sql`: tạo 5 bảng `inventory_documents` (có `version`), `inventory_document_lines`, `approval_histories`, `stock_ledger`, `stock_balances` (chỉ mục duy nhất xử lý được `lot_id IS NULL`).
+- Máy trạng thái duyệt 2 cấp dùng chung (`server/src/core/approval/`): `Nháp → Chờ duyệt cấp 1 → Chờ duyệt cấp 2 → Đã ghi sổ`, từ chối về Nháp (bắt buộc lý do), Hủy từ Nháp, Bỏ ghi sổ → Nháp; kiểm tra `version` (409 khi lệch), lưu `approval_histories` và nhật ký; áp dụng đầy đủ BR-D1…BR-D7.
+- Service ghi sổ duy nhất (`server/src/core/posting/`): ghi `stock_ledger` và cập nhật `stock_balances` trong cùng transaction cho `NK`, `XK`, `DK` (có khung mở rộng sẵn cho `CK`, `LR` ở GĐ4); kiểm tra lại tồn và lô lúc ghi sổ (BR-D4, BR03, BR-L1, BR-L2); bỏ ghi sổ xóa dòng sổ kho và hoàn lại tồn (quyết định T2, chặn nếu làm âm tồn); kèm hàm `rebuildStockBalances()` dựng lại tồn từ sổ kho.
+- API và giao diện Phiếu nhập kho (MH16, `NK`), Phiếu xuất kho (MH17, `XK`), Số dư đầu kỳ (MH26, `DK`): form 4 vùng, quét QR thêm nhanh trên dòng, chọn lô có sẵn hoặc tạo lô mới ngay trên dòng phiếu nhập/đầu kỳ, quy đổi đơn vị (BR02), cảnh báo vượt sức chứa không chặn (BR-V2), kiểm tra quyền theo kho (BR17) và kỳ khóa (BR08).
+- Gợi ý Putaway 4 bước (`GET /api/suggestions/putaway`), gợi ý xuất FEFO (`GET /api/suggestions/picking`), tra cứu tồn khả dụng (`GET /api/stock/available`), danh sách lô chọn nhanh (`GET /api/stock/lots`).
+- Nhập Excel 2 bước cho Số dư đầu kỳ (`opening-balance` trong `modules/catalog/imports.js`), gom theo `(Ngày chứng từ, Kho)` tạo phiếu `DK` ở trạng thái Nháp; duyệt theo `approval_configs`.
+- Danh sách chờ duyệt của tôi (MH25, `GET /api/approvals/pending`, nút "Chờ duyệt" có số đếm trên thanh đầu trang).
+- Thẻ kho (MH28, `GET /api/reports/stock-card`, tab Thẻ kho ở phân hệ Tổng hợp – hiển thị số lượng theo ĐVT chính).
+- Ô quét QR toàn cục hỗ trợ `DOC:<số chứng từ>` (và số phiếu không tiền tố) mở thẳng đúng phiếu `NK`/`XK`/`DK`.
+- Hiệu lực liên kết GĐ2: ô đang có tồn hiện trạng thái "Đang dùng" và bị chặn khóa/ngừng theo dõi (BR-V3); mặt hàng đã phát sinh trên sổ kho bị chặn đổi ĐVT chính và cách quản lý lô (BR12).
+- Bổ sung quyền `cancel`, `approve`, `unpost` cho mã chức năng `OPENING_BALANCE` trong `server/src/core/permissions/catalog.js` để vai trò không phải ADMIN có thể hủy, duyệt, bỏ ghi sổ phiếu số dư đầu kỳ (vì GĐ1 mới khai báo `view, create, update, import, export`).
+
+### Chưa làm / để giai đoạn sau
+- Chuyển kho 2 bước (`CK`), lắp ráp / tháo dỡ (`LR`), lệnh sản xuất, kiểm kê, trang Quy trình (GĐ4).
+- Liên kết chứng từ nguồn (đơn mua, đơn bán, lệnh SX, kiểm kê) và lý do thừa/thiếu kiểm kê tự sinh (GĐ4–GĐ5).
+- Tính giá xuất kho bình quân cuối kỳ, cột đơn giá/thành tiền trên Thẻ kho, in 01-VT / 02-VT, xuất Excel/PDF báo cáo, khóa sổ kỳ (GĐ6).
+
+### Quyết định tự đưa ra – cần xác nhận
+- **Đơn giá xuất tạm ở GĐ3** (trước khi có tính giá ở GĐ6): nếu dòng xuất tích "Giữ giá tay" (`keepManualCost`) hoặc nhập đơn giá > 0 thì dùng giá đó; nếu để 0 (mặc định), khi ghi sổ hệ thống tự lấy giá tạm theo thứ tự: (1) bình quân lũy kế `SUM(value_in - value_out) / SUM(qty_in - qty_out)` trên `stock_ledger` đến hết ngày chứng từ (theo kho nếu mặt hàng bật `costing_by_warehouse`, ngược lại toàn công ty); (2) nếu chưa có giá trị tồn trên sổ kho thì lấy `planned_cost` trên mặt hàng; (3) mặc định `0`.
+- **Đơn giá theo đơn vị nhập trên dòng phiếu**: `unit_cost` trên `inventory_document_lines` tính theo đơn vị nhập của dòng (`Thành tiền = SL nhập × Đơn giá`, làm tròn về đồng), còn trên `stock_ledger` luôn quy đổi về đơn vị tính chính (`unit_cost = value / baseQty`).
+- **Quyền duyệt theo `approval_configs`**: ngay cả tài khoản `ADMIN` cũng phải có vai trò được cấu hình trong `approval_configs` mới duyệt được cấp đó, và không thể duyệt nếu `role_id` đang để trống (`APPROVAL_NOT_CONFIGURED`).
+- **Số dư đầu kỳ nhập Excel**: các dòng cùng `(Ngày chứng từ, Kho)` được gom vào một phiếu `DK` trạng thái Nháp; nếu số lô chưa tồn tại cho mặt hàng thì hệ thống tự tạo lô mới ở trạng thái `available`, nếu đã tồn tại thì dùng lại lô đó.
+- **Lập Nháp phiếu xuất khi tồn chưa đủ**: áp dụng BR05 (chỉ cảnh báo tồn khả dụng khi lưu Nháp) và kiểm tra chặn cứng `BR03_NEGATIVE_STOCK` tại thời điểm duyệt cấp 2 ghi sổ (BR-D4).
+- **Quy đổi sức chứa ô (BR-V2)**: chỉ so sánh sức chứa theo `kg` hoặc `pallet` khi mặt hàng có ĐVT chính hoặc ĐVT quy đổi mang mã `KG` hoặc `PALLET`/`PLT`; mặt hàng không có quy đổi tương ứng thì bỏ qua cảnh báo sức chứa.
+- **Lý do lập tay ở GĐ3**: cho phép lập `NK` (mua hàng, TP sản xuất, phế liệu SX, hàng bán trả lại, NVL thừa trả về, khác) và `XK` (bán hàng, NVL cho SX, trả NCC, hủy/thanh lý, khác) không cần chứng từ nguồn; bắt buộc chọn đối tác phù hợp với các lý do mua hàng, trả NCC (NCC) và bán hàng, hàng bán trả lại (Khách hàng).
+
+### Câu hỏi cho chủ dự án
+1. Lô ở trạng thái **Chờ kiểm tra (`quarantine`)** có bị chặn xuất bán giống lô hết hạn / khóa (BR-L2) không, hay chỉ chặn `expired` và `locked` như hiện tại?
+2. Khi đã có GĐ4–GĐ5, các lý do `Mua hàng`, `Bán hàng`, `TP sản xuất`, `Xuất NVL cho SX` có bắt buộc phải gắn chứng từ nguồn (đơn mua/đơn bán/lệnh SX) không, hay vẫn cho phép lập trực tiếp không có nguồn?
+3. Với **Số dư ban đầu (MH26)**, yêu cầu SRS ghi *"khóa khi đã có phát sinh"* nên hiểu là khóa theo từng `(Kho, Mặt hàng)` khi mặt hàng đã có phiếu nhập/xuất khác trong kho đó, hay khóa toàn bộ chức năng nhập số dư đầu kỳ khi hệ thống đã có chứng từ phát sinh?
+
+### Cách kiểm tra thủ công
+1. Chạy `npm run dev`, đăng nhập `admin`. Tạo kho `K-NVL` (khu lưu trữ, vài ô có sức chứa theo `kg`), đơn vị `KG` và `BAO`, mặt hàng `PP-01` (quản lý lô, ĐVT chính `KG`, quy đổi `1 BAO = 25 KG`, gán POG), nhà cung cấp, khách hàng.
+2. Tạo 3 tài khoản (ví dụ `nv1` vai trò `WH_STAFF`, `tk1` vai trò `STOREKEEPER`, `kt1` vai trò `WH_ACCOUNTANT`), cấp quyền tương ứng trên `INV_RECEIPT`, `INV_ISSUE`, `OPENING_BALANCE`, `STOCK_CARD` và gán kho `K-NVL` cho cả 3.
+3. Đăng nhập `nv1` → **Kho → Nhập kho**: lập phiếu nhập mua `PP-01`, chọn ĐVT `BAO`, bật "Tạo lô mới", bấm biểu tượng bóng đèn xem gợi ý Putaway, lưu Nháp (nếu vượt sức chứa sẽ thấy cảnh báo màu vàng) → bấm **Gửi duyệt**.
+4. Đăng nhập `tk1` → bấm nút **Chờ duyệt** trên thanh đầu trang → mở phiếu → bấm **Duyệt cấp 1**. Thử quét `DOC:<số phiếu>` vào ô QR trên đầu trang để mở trực tiếp phiếu.
+5. Đăng nhập `kt1` → **Chờ duyệt** → bấm **Duyệt cấp 2 & Ghi sổ**. Kiểm tra ở **Hàng hóa và kho → Kho, khu, ô**: ô vừa nhập hiện "Đang dùng" và không khóa được (BR-V3); mặt hàng `PP-01` không đổi được ĐVT chính (BR12).
+6. Đăng nhập `nv1` → **Kho → Xuất kho**: chọn bán hàng, bấm gợi ý FEFO, gửi duyệt → `tk1` duyệt cấp 1 → `kt1` duyệt cấp 2. Mở **Tổng hợp → Thẻ kho** xem tồn đầu, nhập, xuất, tồn cuối.
+7. Thử lập phiếu xuất vượt tồn (bị chặn ở cấp 2 với danh sách dòng thiếu), xuất bán lô hết hạn (bị chặn BR-L2), từ chối không nhập lý do (bị chặn BR-D2), bỏ ghi sổ (tồn quay lại như cũ).
+8. Vào **Số dư ban đầu** → **Nhập từ Excel** → tải file mẫu, điền dữ liệu, kiểm tra & nhập → gửi duyệt → thấy báo chưa cấu hình duyệt → vào **Quản trị → Cấu hình duyệt** chọn vai trò cho Số dư đầu kỳ rồi duyệt 2 cấp.
+
+### Kiểm thử tự động
+53 ca đạt (`server/tests/auth.test.js`: 7, `admin.test.js`: 19, `catalog.test.js`: 15, `inventory.test.js`: 12).
+
 ## GĐ2 – Danh mục (25/11/2026, Claude, `main` commit fcfe4e6)
 
 ### Đã làm
