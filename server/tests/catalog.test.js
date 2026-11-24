@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import ExcelJS from 'exceljs';
@@ -5,6 +6,7 @@ import { openDb, closeDb } from '../src/db/connection.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { runSeed } from '../src/db/seed.js';
 import { createApp } from '../src/app.js';
+import { importsUploadDir } from '../src/modules/inventory/attachments.js';
 
 let app;
 let db;
@@ -34,7 +36,10 @@ beforeAll(async () => {
   await admin.post('/api/auth/login').send({ username: 'admin', password: 'admin-pass' });
 });
 
-afterAll(() => closeDb());
+afterAll(() => {
+  closeDb();
+  fs.rmSync(importsUploadDir(), { recursive: true, force: true });
+});
 
 describe('kho, khu, ô', () => {
   it('tạo kho, khu, ô và đọc cây', async () => {

@@ -19,6 +19,23 @@ Mẫu:
 
 ## GĐ3 – Lõi kho (25/11/2026, Gemini, nhánh `gd3-loi-kho`)
 
+### Bổ sung theo `docs/review/gd3-b8-truong-du-lieu.md` (B8, B5-a, A3-a, TV1–TV8 → gửi kiểm tra lần 3)
+- **Migration mới `006_doc_fields_and_traceability.sql`:** thêm `posting_date`, `contact_partner_id`, `contact_name`, `attached_doc_count`, `external_doc_no`, `external_doc_date`, `posting_count`, `adjusted_document_id`, `import_run_id` trên `inventory_documents` và các bảng `import_runs`, `document_attachments`, `stock_ledger_archives`, `document_posting_snapshots`.
+- **B8 – Trường dữ liệu phiếu nhập/xuất:**
+  - Tách **Ngày chứng từ (`doc_date`)** và **Ngày hạch toán (`posting_date`)** (mặc định bằng ngày chứng từ, chặn `posting_date < doc_date` với `BR-D8_POSTING_BEFORE_DOC_DATE`). Sổ kho, thẻ kho, khóa kỳ (BR08), giá tạm, BR03 lũy kế và kiểm tra HSD lô (BR-L2) đều tính theo ngày hạch toán; số chứng từ sinh theo năm ngày chứng từ và không nhận `docNo` sửa tay từ client.
+  - Bổ sung Mã + Tên người giao hàng (NK/DK) / người nhận hàng (XK), Diễn giải (đổi nhãn từ Ghi chú), Kèm theo … chứng từ gốc, Theo chứng từ số / ngày, Tổng tiền hiển thị lớn góc phải.
+  - Đính kèm tệp trên đĩa server (`config.uploadDir/documents`), tối đa 5MB, chỉ nhận `.pdf`, `.jpg`/`.jpeg`, `.png`, `.xlsx`, `.docx`; kiểm tra quyền kho khi tải về; phiếu đã ghi sổ chỉ được thêm, không được xóa (`BR07_POSTED_ATTACHMENT_IMMUTABLE`).
+- **B5-a & A3-a:** API từ chối (400) nếu gửi `sourceType`/`sourceId` ở GĐ3; kiểm tra lệch NSX/HSD lô (`BR-L1_LOT_MISMATCH`) ngay khi lưu, khi gửi duyệt, khi nhập Excel và khi ghi sổ.
+- **TV1–TV8 (Truy vết sai sót):**
+  - **TV1:** đưa `writeAudit` vào bên trong transaction cho tạo, sửa (đủ đầu phiếu + toàn bộ dòng trước/sau), nhập Excel, đính kèm và các thao tác duyệt.
+  - **TV2:** bắt buộc lý do (`BR-D2_REASON_REQUIRED`) cho cả từ chối, hủy và bỏ ghi sổ, lưu ở lịch sử duyệt và nhật ký.
+  - **TV3:** trước khi xóa dòng `stock_ledger` khi bỏ ghi sổ, chép nguyên sang `stock_ledger_archives` (kèm người, thời điểm, lý do, lần ghi sổ).
+  - **TV4:** tăng `posting_count` mỗi lần ghi sổ và lưu ảnh chụp đầu phiếu + dòng vào `document_posting_snapshots`.
+  - **TV5:** thêm trường **"Điều chỉnh cho chứng từ"** (`adjustedDocumentId`) trỏ tới phiếu đã ghi sổ cùng kho; phiếu gốc hiển thị danh sách phiếu điều chỉnh liên kết.
+  - **TV6:** lưu tệp Excel gốc lên đĩa (`config.uploadDir/imports`) + bản ghi `import_runs` liên kết với các phiếu `DK` sinh ra, hỗ trợ tải lại file gốc (có kiểm tra quyền kho).
+  - **TV7:** API `GET /api/inventory-documents/:id/history` và tab **"Lịch sử chứng từ"** trong phiếu hiển thị dòng thời gian (xem trước–sau), các lần ghi sổ và các dòng sổ kho đã gỡ.
+  - **TV8:** không có API/màn hình sửa hay xóa nhật ký, lịch sử duyệt, bảng lưu trữ sổ kho (có test xác nhận 404).
+
 ### Sửa theo `docs/review/gd3-lan1.md` (lần 1 → gửi kiểm tra lần 2)
 - **A1 (Xuất lùi ngày & bỏ ghi sổ làm âm thẻ kho):** kiểm tra tồn lũy kế không âm trên `stock_ledger` tại mọi ngày từ `doc_date` trở về sau (nhập trước, xuất sau trong cùng ngày) cho từng khóa `(kho, ô, mặt hàng, lô)` khi lưu/gửi duyệt/ghi sổ phiếu xuất và khi bỏ ghi sổ phiếu nhập/đầu kỳ; lỗi `BR03_NEGATIVE_STOCK` nêu rõ ngày bị âm. Thẻ kho cũng sắp xếp nhập trước, xuất sau trong cùng ngày.
 - **A2 (Bắt buộc `version`):** bắt buộc truyền `version` trên `submit`, `approve`, `reject`, `cancel`, `unpost` (thiếu → 400, sai → 409 `VERSION_CONFLICT`). Client gửi `version` ở mọi thao tác.
@@ -73,7 +90,7 @@ Mẫu:
 8. Vào **Số dư ban đầu** → **Nhập từ Excel** → tải file mẫu, điền dữ liệu, kiểm tra & nhập → gửi duyệt → thấy báo chưa cấu hình duyệt → vào **Quản trị → Cấu hình duyệt** chọn vai trò cho Số dư đầu kỳ rồi duyệt 2 cấp.
 
 ### Kiểm thử tự động
-61 ca đạt (`server/tests/auth.test.js`: 7, `admin.test.js`: 19, `catalog.test.js`: 15, `inventory.test.js`: 20).
+67 ca đạt (`server/tests/auth.test.js`: 7, `admin.test.js`: 19, `catalog.test.js`: 15, `inventory.test.js`: 26).
 
 ### Việc chờ làm sau khi GĐ3 đạt
 - **Cài đặt trường theo lý do phiếu** (mức 1, người dùng đã chốt 25/11/2026): ẩn/hiện, sắp xếp, độ rộng cột của phiếu nhập/xuất, cấu hình **chung cả công ty theo từng lý do phiếu**, chỉ ADMIN chỉnh. Trường bắt buộc không ẩn được; màn hình xem/duyệt luôn hiện mọi trường có dữ liệu; phiếu in và Excel vẫn đủ theo 01-VT/02-VT.
