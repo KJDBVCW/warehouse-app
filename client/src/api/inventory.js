@@ -34,7 +34,11 @@ export const inventoryApi = {
   reject: (id, body) => apiFetch(`/inventory-documents/${id}/reject`, { method: 'POST', body }),
   cancel: (id, body) => apiFetch(`/inventory-documents/${id}/cancel`, { method: 'POST', body }),
   unpost: (id, body) => apiFetch(`/inventory-documents/${id}/unpost`, { method: 'POST', body }),
+  receive: (id, body) => apiFetch(`/inventory-documents/${id}/receive`, { method: 'POST', body }),
   history: (id) => apiFetch(`/inventory-documents/${id}/history`),
+
+  discrepancies: (params) => apiFetch(`/transfer-discrepancies${qs(params)}`),
+  resolveDiscrepancy: (id, body) => apiFetch(`/transfer-discrepancies/${id}/resolve`, { method: 'POST', body }),
 
   attachments: (id) => apiFetch(`/inventory-documents/${id}/attachments`),
   uploadAttachment: (id, file) => uploadFile(`/inventory-documents/${id}/attachments`, file),
@@ -46,19 +50,72 @@ export const inventoryApi = {
 
   putaway: (params) => apiFetch(`/suggestions/putaway${qs(params)}`),
   picking: (params) => apiFetch(`/suggestions/picking${qs(params)}`),
+  assemblyBom: (params) => apiFetch(`/suggestions/assembly-bom${qs(params)}`),
   available: (params) => apiFetch(`/stock/available${qs(params)}`),
+  inTransit: (params) => apiFetch(`/stock/in-transit${qs(params)}`),
   lotsForItem: (itemId) => apiFetch(`/stock/lots${qs({ itemId })}`),
 
   pendingApprovals: () => apiFetch('/approvals/pending'),
   stockCard: (params) => apiFetch(`/reports/stock-card${qs(params)}`),
+  traceLot: (id) => apiFetch(`/lots/${id}/trace`),
+};
+
+export const productionApi = {
+  list: (params) => listFetch(`/production-orders${qs(params)}`),
+  get: (id) => apiFetch(`/production-orders/${id}`),
+  create: (body) => apiFetch('/production-orders', { method: 'POST', body }),
+  update: (id, body) => apiFetch(`/production-orders/${id}`, { method: 'PUT', body }),
+  submit: (id, body) => apiFetch(`/production-orders/${id}/submit`, { method: 'POST', body }),
+  approve: (id, body) => apiFetch(`/production-orders/${id}/approve`, { method: 'POST', body }),
+  reject: (id, body) => apiFetch(`/production-orders/${id}/reject`, { method: 'POST', body }),
+  cancel: (id, body) => apiFetch(`/production-orders/${id}/cancel`, { method: 'POST', body }),
+  close: (id, body) => apiFetch(`/production-orders/${id}/close`, { method: 'POST', body }),
+  variance: (id) => apiFetch(`/production-orders/${id}/variance`),
+  history: (id) => apiFetch(`/production-orders/${id}/history`),
+};
+
+export const stocktakeApi = {
+  list: (params) => listFetch(`/stocktakes${qs(params)}`),
+  get: (id) => apiFetch(`/stocktakes/${id}`),
+  create: (body) => apiFetch('/stocktakes', { method: 'POST', body }),
+  update: (id, body) => apiFetch(`/stocktakes/${id}`, { method: 'PUT', body }),
+  snapshot: (id, body) => apiFetch(`/stocktakes/${id}/snapshot`, { method: 'POST', body }),
+  updateCounts: (id, body) => apiFetch(`/stocktakes/${id}/counts`, { method: 'PUT', body }),
+  submit: (id, body) => apiFetch(`/stocktakes/${id}/submit`, { method: 'POST', body }),
+  approve: (id, body) => apiFetch(`/stocktakes/${id}/approve`, { method: 'POST', body }),
+  reject: (id, body) => apiFetch(`/stocktakes/${id}/reject`, { method: 'POST', body }),
+  cancel: (id, body) => apiFetch(`/stocktakes/${id}/cancel`, { method: 'POST', body }),
+  history: (id) => apiFetch(`/stocktakes/${id}/history`),
+  validateCountsImport: (stocktakeId, file) =>
+    uploadFile(`/imports/stocktake-counts/validate${qs({ stocktakeId })}`, file),
+  commitCountsImport: (stocktakeId, file) =>
+    uploadFile(`/imports/stocktake-counts/commit${qs({ stocktakeId })}`, file),
+  downloadCountsSample: () =>
+    fetchFile('/imports/stocktake-counts/sample', { filename: 'mau-nhap-stocktake-counts.xlsx' }),
 };
 
 export const DOC_STATUS = {
   draft: { label: 'Nháp', color: 'default' },
+  counting: { label: 'Đang kiểm kê', color: 'cyan' },
   pending_l1: { label: 'Chờ duyệt cấp 1', color: 'gold' },
   pending_l2: { label: 'Chờ duyệt cấp 2', color: 'processing' },
+  approved: { label: 'Đã duyệt', color: 'blue' },
   posted: { label: 'Đã ghi sổ', color: 'green' },
+  closed: { label: 'Đã đóng', color: 'purple' },
   cancelled: { label: 'Hủy', color: 'red' },
+};
+
+export const TRANSFER_STATUS = {
+  in_transit: { label: 'Đang vận chuyển', color: 'orange' },
+  received: { label: 'Đã nhận đủ', color: 'green' },
+  discrepancy: { label: 'Có chênh lệch', color: 'red' },
+};
+
+export const STOCKTAKE_SCOPES = {
+  warehouse: 'Toàn kho',
+  item_group: 'Theo nhóm hàng',
+  zone: 'Theo khu',
+  bin: 'Theo ô',
 };
 
 export const APPROVAL_ACTION_LABELS = {
@@ -74,13 +131,21 @@ export const AUDIT_ACTION_LABELS = {
   DOC_UPDATE: { label: 'Sửa phiếu', color: 'cyan' },
   DOC_SUBMIT: { label: 'Gửi duyệt', color: 'gold' },
   DOC_APPROVE_L1: { label: 'Duyệt cấp 1', color: 'lime' },
-  DOC_APPROVE_L2: { label: 'Duyệt cấp 2 & Ghi sổ', color: 'green' },
+  DOC_APPROVE_L2: { label: 'Duyệt cấp 2 & Hoàn tất', color: 'green' },
   DOC_REJECT: { label: 'Từ chối', color: 'red' },
   DOC_UNPOST: { label: 'Bỏ ghi sổ', color: 'orange' },
   DOC_CANCEL: { label: 'Hủy phiếu', color: 'red' },
   DOC_ATTACHMENT_ADD: { label: 'Thêm đính kèm', color: 'purple' },
-  DOC_ATTACHMENT_DELETE: { label: 'Xóa đính kèm', color: 'magenta' },
+  DOC_ATTACHMENT_DELETE: { label: 'Gỡ đính kèm', color: 'magenta' },
+  DOC_TRANSFER_RECEIVE: { label: 'Nhận chuyển kho', color: 'green' },
+  DOC_AUTO_POST_STOCKTAKE: { label: 'Tự sinh từ kiểm kê', color: 'green' },
+  PROD_ORDER_CLOSE: { label: 'Đóng lệnh SX', color: 'purple' },
+  STOCKTAKE_SNAPSHOT: { label: 'Chụp tồn sổ sách', color: 'blue' },
+  STOCKTAKE_COUNTS_UPDATE: { label: 'Cập nhật số đếm', color: 'cyan' },
+  STOCKTAKE_COUNTS_IMPORT: { label: 'Nhập Excel số đếm', color: 'geekblue' },
 };
+
+export const SYSTEM_ONLY_REASONS = new Set(['stocktake_surplus', 'stocktake_shortage', 'transfer_loss']);
 
 export const DOC_CONFIG = {
   NK: {
@@ -94,6 +159,7 @@ export const DOC_CONFIG = {
       production_scrap: 'Phế liệu sản xuất',
       sales_return: 'Hàng bán bị trả lại',
       material_return: 'NVL thừa trả về',
+      stocktake_surplus: 'Thừa kiểm kê',
       other: 'Nhập khác',
     },
   },
@@ -107,7 +173,29 @@ export const DOC_CONFIG = {
       production_material: 'Xuất NVL cho sản xuất',
       supplier_return: 'Trả hàng nhà cung cấp',
       disposal: 'Xuất hủy / thanh lý',
+      stocktake_shortage: 'Thiếu kiểm kê',
+      transfer_loss: 'Hao hụt chuyển kho',
       other: 'Xuất khác',
+    },
+  },
+  CK: {
+    fn: 'INV_TRANSFER',
+    title: 'Phiếu chuyển kho',
+    route: '/warehouse/transfers',
+    defaultReason: 'transfer',
+    reasons: {
+      transfer: 'Chuyển giữa hai kho',
+      relocate: 'Chuyển vị trí trong kho',
+    },
+  },
+  LR: {
+    fn: 'INV_ASSEMBLY',
+    title: 'Phiếu lắp ráp / tháo dỡ',
+    route: '/warehouse/assembly',
+    defaultReason: 'assembly',
+    reasons: {
+      assembly: 'Lắp ráp thành bộ',
+      disassembly: 'Tháo dỡ bộ',
     },
   },
   DK: {
@@ -118,6 +206,18 @@ export const DOC_CONFIG = {
     reasons: {
       opening: 'Tồn đầu kỳ',
     },
+  },
+  LSX: {
+    fn: 'PRODUCTION_ORDER',
+    title: 'Lệnh sản xuất',
+    route: '/warehouse/production',
+    reasons: {},
+  },
+  KK: {
+    fn: 'STOCKTAKE',
+    title: 'Phiếu kiểm kê',
+    route: '/warehouse/stocktake',
+    reasons: {},
   },
 };
 
