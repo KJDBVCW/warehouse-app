@@ -1,0 +1,387 @@
+import { getDb } from '../../db/connection.js';
+import { notFound } from '../../core/errors/index.js';
+import { fromMilli, toMilli } from '../../core/qty.js';
+import { allowedWarehouseIds, assertWarehouseAccess } from '../../core/warehouseScope.js';
+
+const db = () => getDb();
+const today = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+
+/**
+ * Đổi số lượng theo đơn vị chính (milli) sang đơn vị sức chứa của ô ('kg' hoặc 'pallet'),
+ * trả về null nếu mặt hàng không có đơn vị tương ứng để quy đổi.
+ */
+function toCapacityUnits(itemId, baseQtyMilli, capacityUnit) {
+  if (!capacityUnit || !baseQtyMilli) return 0;
+  const targetCodes = capacityUnit === 'kg' ? ['kg'] : ['pallet', 'plt'];
+  const baseUnit = db()
+    .prepare('SELECT u.code FROM items i JOIN units u ON u.id = i.base_unit_id WHERE i.id = ?')
+    .pluck()
+    .get(itemId);
+  if (baseUnit && targetCodes.includes(baseUnit.toLowerCase())) {
+    return fromMilli(baseQtyMilli);
+  }
+  const alt = db()
+    .prepare(
+      `SELECT iu.ratio, LOWER(u.code) AS code
+       FROM item_units iu JOIN units u ON u.id = iu.unit_id
+       WHERE iu.item_id = ?`,
+    )
+    .all(itemId)
+    .find((r) => targetCodes.includes(r.code));
+  if (alt && alt.ratio > 0) {
+    // 1 đơn vị phụ (kg hoặc pallet) = ratio đơn vị chính → số đơn vị sức chứa = baseQty / ratio
+    return fromMilli(baseQtyMilli) / alt.ratio;
+  }
+  return null;
+}
+
+/** Tính mức tải hiện tại của một ô theo đơn vị sức chứa của ô đó. */
+function currentBinLoad(bin) {
+  if (!bin.capacity_milli || !bin.capacity_unit) return { load: 0, measurable: false };
+  const rows = db()
+    .prepare('SELECT item_id, SUM(qty_milli) AS q FROM stock_balances WHERE bin_id = ? AND qty_milli > 0 GROUP BY item_id')
+    .all(bin.id);
+  let total = 0;
+  for (const r of rows) {
+    const converted = toCapacityUnits(r.item_id, r.q, bin.capacity_unit);
+    if (converted === null) return { load: null, measurable: false };
+    total += converted;
+  }
+  return { load: total, measurable: true };
+}
+
+/**
+ * BR-V2: Kiểm tra vượt sức chứa ô cho các dòng nhập kho (chỉ cảnh báo, không chặn).
+ * Trả về mảng cảnh báo để giao diện hiển thị.
+ */
+export function checkBinCapacityWarnings(lines) {
+  const warnings = [];
+  const addedByBin = new Map();
+  const binStmt = db().prepare('SELECT id, code, capacity_milli, capacity_unit FROM bins WHERE id = ?');
+
+  lines.forEach((l, idx) => {
+    const bin = binStmt.get(l.binId);
+    if (!bin || !bin.capacity_milli || !bin.capacity_unit) return;
+    const cap = fromMilli(bin.capacity_milli);
+    const incoming = toCapacityUnits(l.itemId, l.baseQtyMilli, bin.capacity_unit);
+    if (incoming === null) return;
+
+    const { load, measurable } = currentBinLoad(bin);
+    if (!measurable) return;
+
+    const prevAdded = addedByBin.get(bin.id) ?? 0;
+    const projected = load + prevAdded + incoming;
+    addedByBin.set(bin.id, prevAdded + incoming);
+
+    if (projected > cap + 1e-6) {
+      warnings.push({
+        code: 'BR-V2_BIN_OVER_CAPACITY',
+        lineNo: idx + 1,
+        binId: bin.id,
+        binCode: bin.code,
+        capacity: cap,
+        capacityUnit: bin.capacity_unit,
+        projected: Number(projected.toFixed(3)),
+        message: `Dòng ${idx + 1}: Ô ${bin.code} dự kiến ${Number(projected.toFixed(3))} ${bin.capacity_unit}, vượt sức chứa ${cap} ${bin.capacity_unit}.`,
+      });
+    }
+  });
+  return warnings;
+}
+
+/**
+ * Gợi ý Putaway 4 bước (SRS mục 4):
+ * (1) Ô cố định theo POG
+ * (2) Ô đang chứa cùng mặt hàng cùng lô còn sức chứa
+ * (3) Ô trống thuộc khu gán cho nhóm hàng
+ * (4) Ô trống bất kỳ trong khu lưu trữ (hoặc khu phế liệu nếu là phế liệu)
+ */
+export function suggestPutaway({ itemId, warehouseId, lotId = null, qty = 0 }, user) {
+  assertWarehouseAccess(user, warehouseId);
+  const item = db().prepare('SELECT id, code, name, group_id, item_type FROM items WHERE id = ?').get(itemId);
+  if (!item) throw notFound('Không tìm thấy vật tư hàng hóa.');
+
+  const qtyMilli = toMilli(qty) ?? 0;
+  const bins = db()
+    .prepare(
+      `SELECT b.*, z.code AS zone_code, z.name AS zone_name, z.type AS zone_type
+       FROM bins b
+       JOIN zones z ON z.id = b.zone_id
+       WHERE b.warehouse_id = ? AND b.status = 'active' AND z.status = 'active'
+       ORDER BY z.code, b.code`,
+    )
+    .all(warehouseId);
+
+  // Tải tồn hiện tại theo ô
+  const balRows = db()
+    .prepare('SELECT bin_id, item_id, lot_id, qty_milli FROM stock_balances WHERE warehouse_id = ? AND qty_milli > 0')
+    .all(warehouseId);
+  const byBin = new Map();
+  for (const r of balRows) {
+    if (!byBin.has(r.bin_id)) byBin.set(r.bin_id, []);
+    byBin.get(r.bin_id).push(r);
+  }
+
+  const binInfo = (b) => {
+    const stocks = byBin.get(b.id) ?? [];
+    const totalQtyMilli = stocks.reduce((s, r) => s + r.qty_milli, 0);
+    const hasOtherItem = stocks.some((r) => r.item_id !== itemId);
+    const hasOtherLot = stocks.some((r) => r.item_id === itemId && (r.lot_id ?? null) !== (lotId ?? null));
+    const compatible = (!hasOtherItem || !!b.allow_mixed_items) && (!hasOtherLot || !!b.allow_mixed_lots);
+    let overCapacity = false;
+    if (b.capacity_milli && b.capacity_unit && qtyMilli > 0) {
+      const inc = toCapacityUnits(itemId, qtyMilli, b.capacity_unit);
+      const { load, measurable } = currentBinLoad(b);
+      if (inc !== null && measurable && load + inc > fromMilli(b.capacity_milli) + 1e-6) {
+        overCapacity = true;
+      }
+    }
+    return {
+      bin: b,
+      stocks,
+      isEmpty: stocks.length === 0,
+      totalQty: fromMilli(totalQtyMilli),
+      compatible,
+      overCapacity,
+    };
+  };
+
+  const infos = new Map(bins.map((b) => [b.id, binInfo(b)]));
+  const result = [];
+  const added = new Set();
+  const push = (info, step, reason) => {
+    if (!info || added.has(info.bin.id)) return;
+    added.add(info.bin.id);
+    result.push({
+      binId: info.bin.id,
+      binCode: info.bin.code,
+      zoneId: info.bin.zone_id,
+      zoneCode: info.bin.zone_code,
+      zoneType: info.bin.zone_type,
+      step,
+      reason,
+      currentQty: info.totalQty,
+      capacity: fromMilli(info.bin.capacity_milli),
+      capacityUnit: info.bin.capacity_unit,
+      overCapacity: info.overCapacity,
+    });
+  };
+
+  // Bước 1: ô cố định theo POG
+  const pogIds = db()
+    .prepare(
+      `SELECT a.bin_id FROM item_bin_assignments a
+       JOIN bins b ON b.id = a.bin_id
+       WHERE a.item_id = ? AND b.warehouse_id = ?
+       ORDER BY a.priority ASC, b.code ASC`,
+    )
+    .pluck()
+    .all(itemId, warehouseId);
+  for (const bid of pogIds) {
+    const info = infos.get(bid);
+    if (info && info.compatible) push(info, 1, 'Ô cố định theo POG');
+  }
+
+  // Bước 2: ô đang chứa cùng mặt hàng cùng lô còn sức chứa
+  for (const b of bins) {
+    const info = infos.get(b.id);
+    if (info.isEmpty || info.overCapacity || !info.compatible) continue;
+    const sameItemLot = info.stocks.some((s) => s.item_id === itemId && (lotId ? s.lot_id === lotId : true));
+    if (sameItemLot) push(info, 2, 'Ô đang chứa cùng mặt hàng / lô còn sức chứa');
+  }
+
+  // Bước 3: ô trống thuộc khu gán cho nhóm hàng
+  if (item.group_id) {
+    const groupZones = new Set(
+      db()
+        .prepare(
+          `SELECT zig.zone_id FROM zone_item_groups zig
+           JOIN zones z ON z.id = zig.zone_id
+           WHERE zig.item_group_id = ? AND z.warehouse_id = ? AND z.status = 'active'`,
+        )
+        .pluck()
+        .all(item.group_id, warehouseId),
+    );
+    for (const b of bins) {
+      if (!groupZones.has(b.zone_id)) continue;
+      const info = infos.get(b.id);
+      if (info.isEmpty && !info.overCapacity) push(info, 3, 'Ô trống thuộc khu gán cho nhóm hàng');
+    }
+  }
+
+  // Bước 4: ô trống bất kỳ trong khu lưu trữ (phế liệu ưu tiên khu phế liệu trước)
+  const targetZoneTypes = item.item_type === 'scrap' ? ['scrap', 'storage'] : ['storage'];
+  for (const zt of targetZoneTypes) {
+    for (const b of bins) {
+      if (b.zone_type !== zt) continue;
+      const info = infos.get(b.id);
+      if (info.isEmpty && !info.overCapacity) {
+        push(info, 4, zt === 'scrap' ? 'Ô trống trong khu phế liệu' : 'Ô trống trong khu lưu trữ');
+      }
+    }
+  }
+
+  return result.slice(0, 20);
+}
+
+/**
+ * Gợi ý xuất hàng theo FEFO (SRS mục 4):
+ * - Ưu tiên lô có hạn dùng sớm nhất; lô không có hạn dùng thì theo ngày nhập sớm nhất.
+ * - Khi lý do là bán hàng (sales): loại bỏ lô hết hạn và lô bị khóa (BR-L2).
+ */
+export function suggestPicking({ itemId, warehouseId, qty = 0, reason = 'sales' }, user) {
+  assertWarehouseAccess(user, warehouseId);
+  const item = db().prepare('SELECT id, code, name, lot_tracked FROM items WHERE id = ?').get(itemId);
+  if (!item) throw notFound('Không tìm thấy vật tư hàng hóa.');
+
+  const curDate = today();
+  const rows = db()
+    .prepare(
+      `SELECT sb.bin_id, sb.lot_id, sb.qty_milli,
+              b.code AS bin_code, z.code AS zone_code,
+              l.lot_no, l.exp_date, l.status AS lot_status,
+              (SELECT MIN(sl.posting_date)
+               FROM stock_ledger sl
+               WHERE sl.warehouse_id = sb.warehouse_id AND sl.bin_id = sb.bin_id
+                 AND sl.item_id = sb.item_id AND sl.lot_id IS sb.lot_id AND sl.qty_in_milli > 0) AS first_in_date
+       FROM stock_balances sb
+       JOIN bins b ON b.id = sb.bin_id
+       JOIN zones z ON z.id = b.zone_id
+       LEFT JOIN lots l ON l.id = sb.lot_id
+       WHERE sb.warehouse_id = ? AND sb.item_id = ? AND sb.qty_milli > 0 AND b.status = 'active'
+       ORDER BY
+         CASE WHEN l.exp_date IS NULL THEN 1 ELSE 0 END ASC,
+         l.exp_date ASC,
+         COALESCE(first_in_date, '9999-12-31') ASC,
+         b.code ASC`,
+    )
+    .all(warehouseId, itemId);
+
+  const eligible = rows.filter((r) => {
+    if (!r.lot_id) return true;
+    if (reason === 'sales') {
+      if (r.lot_status === 'locked' || r.lot_status === 'expired') return false;
+      if (r.exp_date && r.exp_date < curDate) return false;
+    }
+    return true;
+  });
+
+  let remainingMilli = toMilli(qty) ?? 0;
+  let totalAvailableMilli = 0;
+  const allocations = eligible.map((r) => {
+    totalAvailableMilli += r.qty_milli;
+    const takeMilli = remainingMilli > 0 ? Math.min(remainingMilli, r.qty_milli) : 0;
+    remainingMilli -= takeMilli;
+    const isExpired = r.lot_status === 'expired' || (!!r.exp_date && r.exp_date < curDate);
+    return {
+      binId: r.bin_id,
+      binCode: r.bin_code,
+      zoneCode: r.zone_code,
+      lotId: r.lot_id,
+      lotNo: r.lot_no,
+      expDate: r.exp_date,
+      lotStatus: r.lot_status,
+      isExpired,
+      firstInDate: r.first_in_date,
+      availableQty: fromMilli(r.qty_milli),
+      suggestedQty: fromMilli(takeMilli),
+    };
+  });
+
+  return {
+    itemId: item.id,
+    warehouseId,
+    requestedQty: qty,
+    totalAvailable: fromMilli(totalAvailableMilli),
+    shortage: fromMilli(Math.max(0, remainingMilli)),
+    allocations,
+  };
+}
+
+/** Tồn khả dụng theo kho / ô / mặt hàng / lô (BR04, BR05). */
+export function getAvailableStock({ itemId, warehouseId, binId, lotId }, user) {
+  const where = ['sb.qty_milli > 0'];
+  const params = [];
+
+  if (warehouseId) {
+    assertWarehouseAccess(user, warehouseId);
+    where.push('sb.warehouse_id = ?');
+    params.push(warehouseId);
+  } else {
+    const allowed = allowedWarehouseIds(user);
+    if (allowed !== null) {
+      where.push(`sb.warehouse_id IN (${allowed.map(() => '?').join(',') || 'NULL'})`);
+      params.push(...allowed);
+    }
+  }
+  if (itemId) {
+    where.push('sb.item_id = ?');
+    params.push(itemId);
+  }
+  if (binId) {
+    where.push('sb.bin_id = ?');
+    params.push(binId);
+  }
+  if (lotId) {
+    where.push('sb.lot_id = ?');
+    params.push(lotId);
+  }
+
+  const curDate = today();
+  const rows = db()
+    .prepare(
+      `SELECT sb.warehouse_id, w.code AS warehouse_code, w.name AS warehouse_name,
+              sb.bin_id, b.code AS bin_code, z.code AS zone_code,
+              sb.item_id, i.code AS item_code, i.name AS item_name, u.code AS base_unit_code,
+              sb.lot_id, l.lot_no, l.exp_date, l.status AS lot_status,
+              sb.qty_milli
+       FROM stock_balances sb
+       JOIN warehouses w ON w.id = sb.warehouse_id
+       JOIN bins b ON b.id = sb.bin_id
+       JOIN zones z ON z.id = b.zone_id
+       JOIN items i ON i.id = sb.item_id
+       JOIN units u ON u.id = i.base_unit_id
+       LEFT JOIN lots l ON l.id = sb.lot_id
+       WHERE ${where.join(' AND ')}
+       ORDER BY w.code, i.code, l.exp_date IS NULL, l.exp_date, b.code`,
+    )
+    .all(...params);
+
+  const totalQtyMilli = rows.reduce((s, r) => s + r.qty_milli, 0);
+  return {
+    totalQty: fromMilli(totalQtyMilli),
+    byBinLot: rows.map((r) => ({
+      warehouseId: r.warehouse_id,
+      warehouseCode: r.warehouse_code,
+      warehouseName: r.warehouse_name,
+      binId: r.bin_id,
+      binCode: r.bin_code,
+      zoneCode: r.zone_code,
+      itemId: r.item_id,
+      itemCode: r.item_code,
+      itemName: r.item_name,
+      baseUnitCode: r.base_unit_code,
+      lotId: r.lot_id,
+      lotNo: r.lot_no,
+      expDate: r.exp_date,
+      lotStatus: r.lot_status,
+      isExpired: r.lot_status === 'expired' || (!!r.exp_date && r.exp_date < curDate),
+      qty: fromMilli(r.qty_milli),
+    })),
+  };
+}
+
+/** Danh sách lô tra cứu theo mặt hàng để chọn trên form phiếu nhập/xuất (không đòi hỏi CAT_LOT:view). */
+export function listLotsForSelect(itemId) {
+  const curDate = today();
+  return db()
+    .prepare(
+      `SELECT id, item_id AS itemId, lot_no AS lotNo, mfg_date AS mfgDate, exp_date AS expDate, status
+       FROM lots WHERE item_id = ? ORDER BY exp_date IS NULL, exp_date, lot_no`,
+    )
+    .all(itemId)
+    .map((r) => ({
+      ...r,
+      isExpired: r.status === 'expired' || (!!r.expDate && r.expDate < curDate),
+    }));
+}

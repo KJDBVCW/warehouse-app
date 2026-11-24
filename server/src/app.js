@@ -8,6 +8,7 @@ import authRoutes from './modules/auth/routes.js';
 import adminRoutes from './modules/admin/routes.js';
 import periodRoutes from './modules/periods/routes.js';
 import catalogRoutes from './modules/catalog/routes.js';
+import inventoryRoutes from './modules/inventory/routes.js';
 
 export function createApp() {
   const app = express();
@@ -22,6 +23,8 @@ export function createApp() {
   app.use('/api', adminRoutes);
   // Danh mục: /api/warehouses, /zones, /bins, /item-groups, /units, /items, /boms, /partners, /lots, /scan, /labels, /imports
   app.use('/api', catalogRoutes);
+  // Lõi kho: /api/inventory-documents, /suggestions/*, /stock/*, /approvals/pending, /reports/stock-card
+  app.use('/api', inventoryRoutes);
 
   app.use('/api', apiNotFound);
 

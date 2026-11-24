@@ -1,0 +1,98 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { requireAuth } from '../../middlewares/auth.js';
+import { requirePermission } from '../../middlewares/permission.js';
+import { parsePaging, pageResult } from '../../core/paging.js';
+import * as s from './schema.js';
+import * as svc from './service.js';
+import * as sug from './suggestions.js';
+
+const router = Router();
+router.use(requireAuth);
+
+const idOf = (req) => z.coerce.number().int().positive().parse(req.params.id);
+
+// ---------- Chứng từ kho (NK, XK, DK ở GĐ3) ----------
+
+router.get('/inventory-documents', (req, res) => {
+  const paging = parsePaging(req.query);
+  const filters = s.listDocsQuery.parse(req.query);
+  const { rows, total } = svc.listDocuments(filters, paging, req.user);
+  res.json(pageResult(rows, total, paging));
+});
+
+router.get('/inventory-documents/:id', (req, res) => {
+  res.json({ data: svc.getDocument(idOf(req), req.user) });
+});
+
+router.post('/inventory-documents', (req, res) => {
+  const input = s.createDocSchema.parse(req.body);
+  res.status(201).json({ data: svc.createDocument(input, req.user, req.ip) });
+});
+
+router.put('/inventory-documents/:id', (req, res) => {
+  const input = s.updateDocSchema.parse(req.body);
+  res.json({ data: svc.updateDocument(idOf(req), input, req.user, req.ip) });
+});
+
+router.post('/inventory-documents/:id/submit', (req, res) => {
+  const body = s.docActionSchema.parse(req.body ?? {});
+  res.json({ data: svc.submitInventoryDoc(idOf(req), body, req.user, req.ip) });
+});
+
+router.post('/inventory-documents/:id/approve', (req, res) => {
+  const body = s.docActionSchema.parse(req.body ?? {});
+  res.json({ data: svc.approveInventoryDoc(idOf(req), body, req.user, req.ip) });
+});
+
+router.post('/inventory-documents/:id/reject', (req, res) => {
+  const body = s.docActionSchema.parse(req.body ?? {});
+  res.json({ data: svc.rejectInventoryDoc(idOf(req), body, req.user, req.ip) });
+});
+
+router.post('/inventory-documents/:id/cancel', (req, res) => {
+  const body = s.docActionSchema.parse(req.body ?? {});
+  res.json({ data: svc.cancelInventoryDoc(idOf(req), body, req.user, req.ip) });
+});
+
+router.post('/inventory-documents/:id/unpost', (req, res) => {
+  const body = s.docActionSchema.parse(req.body ?? {});
+  res.json({ data: svc.unpostInventoryDoc(idOf(req), body, req.user, req.ip) });
+});
+
+// ---------- Gợi ý Putaway, FEFO và Tồn khả dụng ----------
+
+router.get('/suggestions/putaway', (req, res) => {
+  const q = s.putawayQuery.parse(req.query);
+  res.json({ data: sug.suggestPutaway(q, req.user) });
+});
+
+router.get('/suggestions/picking', (req, res) => {
+  const q = s.pickingQuery.parse(req.query);
+  res.json({ data: sug.suggestPicking(q, req.user) });
+});
+
+router.get('/stock/available', (req, res) => {
+  const q = s.availableQuery.parse(req.query);
+  res.json({ data: sug.getAvailableStock(q, req.user) });
+});
+
+router.get('/stock/lots', (req, res) => {
+  const { itemId } = z.object({ itemId: z.coerce.number().int().positive() }).parse(req.query);
+  res.json({ data: sug.listLotsForSelect(itemId) });
+});
+
+// ---------- Danh sách chờ duyệt của tôi (MH25) ----------
+
+router.get('/approvals/pending', (req, res) => {
+  res.json({ data: svc.listPendingApprovals(req.user) });
+});
+
+// ---------- Thẻ kho (MH28) ----------
+
+router.get('/reports/stock-card', requirePermission('STOCK_CARD', 'view'), (req, res) => {
+  const q = s.stockCardQuery.parse(req.query);
+  res.json({ data: svc.getStockCard(q, req.user) });
+});
+
+export default router;

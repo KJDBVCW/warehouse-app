@@ -40,6 +40,14 @@ export function resolveScan(raw) {
     const row = Array.isArray(r) ? (r.length === 1 ? r[0] : null) : r;
     return row && { type: 'lot', id: row.id, label: `Lô ${row.lot_no} (${row.code})` };
   };
+  const asDocument = (docNo) => {
+    const hasTable = db().prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'inventory_documents'").get();
+    if (!hasTable) return null;
+    const r = db().prepare('SELECT id, doc_no, doc_type FROM inventory_documents WHERE doc_no = ?').get(docNo);
+    if (!r) return null;
+    const names = { NK: 'Phiếu nhập kho', XK: 'Phiếu xuất kho', CK: 'Phiếu chuyển kho', LR: 'Lắp ráp / tháo dỡ', DK: 'Số dư đầu kỳ' };
+    return { type: 'document', id: r.id, docType: r.doc_type, docNo: r.doc_no, label: `${names[r.doc_type] ?? r.doc_type} ${r.doc_no}` };
+  };
   const split = (v) => {
     const i = v.indexOf('/');
     return i < 0 ? [null, v] : [v.slice(0, i), v.slice(i + 1)];
@@ -49,9 +57,8 @@ export function resolveScan(raw) {
   if (prefix === 'ITM') found = asItem(value);
   else if (prefix === 'LOC') found = asBin(...split(value));
   else if (prefix === 'LOT') found = asLot(...split(value));
-  else if (prefix === 'DOC') {
-    return { type: 'document', id: null, label: value, code: value, note: 'Mở chứng từ bằng mã QR sẽ có từ GĐ3.' };
-  } else found = asItem(code) ?? asBin(null, code) ?? asLot(null, code);
+  else if (prefix === 'DOC') found = asDocument(value);
+  else found = asItem(code) ?? asBin(null, code) ?? asLot(null, code) ?? asDocument(code);
 
   if (!found) throw notFound(`Không tìm thấy đối tượng ứng với mã "${code}".`);
   return { ...found, code };
