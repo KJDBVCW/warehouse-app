@@ -40,7 +40,6 @@ export const MODULES = [
     path: '/opening-balance',
     label: 'Số dư ban đầu',
     icon: <DatabaseOutlined />,
-    phase: 'GĐ3',
     functions: ['OPENING_BALANCE'],
   },
   { key: 'general', path: '/general', label: 'Tổng hợp', icon: <ProfileOutlined />, functions: ['DOC_SEARCH', 'STOCK_CARD', 'PERIOD_LOCK'] },

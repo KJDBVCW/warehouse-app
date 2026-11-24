@@ -2,6 +2,11 @@ import ExcelJS from 'exceljs';
 import { badRequest, ruleViolation } from '../../core/errors/index.js';
 import { writeAudit } from '../../core/audit.js';
 import { toMilli } from '../../core/qty.js';
+import { nextDocNumber } from '../../core/numbering.js';
+import { getPeriodByDate } from '../../core/periods.js';
+import { canUseWarehouse } from '../../core/warehouseScope.js';
+import { recordDocumentEditor } from '../../core/approval/index.js';
+import { warehouseHasPostedMovements } from '../inventory/service.js';
 import { db, tx } from './common.js';
 import { insertItem, replaceItemUnits } from './items.js';
 import { ITEM_TYPES, BIN_TYPES } from './schema.js';
@@ -79,6 +84,23 @@ export const TEMPLATES = {
       { key: 'capacityUnit', header: 'Đơn vị sức chứa', example: 'pallet', note: 'pallet / kg' },
       { key: 'mixItems', header: 'Cho trộn mặt hàng', example: 'Không', note: 'Có / Không (mặc định Không)' },
       { key: 'mixLots', header: 'Cho trộn lô', example: 'Có', note: 'Có / Không (mặc định Có)' },
+    ],
+  },
+  'opening-balance': {
+    name: 'Số dư đầu kỳ',
+    columns: [
+      { key: 'docDate', header: 'Ngày chứng từ', required: true, example: '2026-01-01', note: 'Định dạng YYYY-MM-DD, thuộc kỳ chưa khóa' },
+      { key: 'warehouse', header: 'Mã kho', required: true, example: 'K-NVL', note: 'Kho đang dùng và được phân quyền' },
+      { key: 'bin', header: 'Mã ô', required: true, example: 'K-NVL-A-001', note: 'Ô đang hoạt động thuộc kho' },
+      { key: 'item', header: 'Mã hàng', required: true, example: 'HN-PP-001' },
+      { key: 'unit', header: 'Mã ĐVT', example: 'KG', note: 'Để trống dùng ĐVT chính của mặt hàng' },
+      { key: 'lotNo', header: 'Số lô', example: 'LO-DK-01', note: 'Bắt buộc nếu mặt hàng quản lý lô; nếu chưa có hệ thống tự tạo' },
+      { key: 'mfgDate', header: 'Ngày SX', example: '2025-12-01', note: 'YYYY-MM-DD (dùng khi tạo lô mới)' },
+      { key: 'expDate', header: 'Hạn dùng', example: '2027-12-01', note: 'YYYY-MM-DD (dùng khi tạo lô mới)' },
+      { key: 'qty', header: 'Số lượng', required: true, example: 1000, note: 'Phải lớn hơn 0' },
+      { key: 'unitCost', header: 'Đơn giá', example: 32000, note: 'Đơn giá theo ĐVT trên dòng' },
+      { key: 'amount', header: 'Thành tiền', example: 32000000, note: 'Nếu bỏ trống sẽ tự tính = SL × Đơn giá' },
+      { key: 'note', header: 'Ghi chú', example: 'Tồn đầu năm 2026' },
     ],
   },
 };
@@ -299,28 +321,160 @@ function validateBins(rows) {
   return { errors, records };
 }
 
-const VALIDATORS = { items: validateItems, bins: validateBins };
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-export async function validateImport(name, buffer) {
+function validateOpeningBalance(rows, actor) {
+  const errors = [];
+  const records = [];
+  const whBy = lookup('SELECT id, code, status FROM warehouses WHERE code = ?');
+  const binBy = lookup('SELECT id, status FROM bins WHERE warehouse_id = ? AND code = ?');
+  const itemBy = lookup('SELECT id, code, base_unit_id, lot_tracked, status FROM items WHERE code = ?');
+  const unitBy = lookup('SELECT id, status FROM units WHERE code = ?');
+  const altUnitBy = lookup('SELECT ratio FROM item_units WHERE item_id = ? AND unit_id = ?');
+
+  for (const r of rows) {
+    const err = (field, message, code) => errors.push({ row: r._row, field, message, ...(code ? { code } : {}) });
+
+    const docDate = String(r.docDate ?? '').trim();
+    if (!docDate) err('Ngày chứng từ', 'Bắt buộc.');
+    else if (!DATE_RE.test(docDate)) err('Ngày chứng từ', 'Định dạng YYYY-MM-DD.');
+    else {
+      const p = getPeriodByDate(docDate);
+      if (p.lockStatus === 'locked') err('Ngày chứng từ', `Kỳ ${String(p.month).padStart(2, '0')}/${p.year} đã khóa sổ (BR08).`);
+    }
+
+    const wh = r.warehouse ? whBy(String(r.warehouse)) : null;
+    if (!r.warehouse) err('Mã kho', 'Bắt buộc.');
+    else if (!wh) err('Mã kho', `Kho "${r.warehouse}" không tồn tại.`);
+    else if (wh.status !== 'active') err('Mã kho', `Kho "${r.warehouse}" đã ngừng theo dõi.`);
+    else if (actor && !canUseWarehouse(actor, wh.id)) err('Mã kho', `Bạn không được phân quyền trên kho "${r.warehouse}".`);
+    else if (warehouseHasPostedMovements(wh.id)) {
+      err(
+        'Mã kho',
+        `Kho "${r.warehouse}" đã có phiếu nhập/xuất đã ghi sổ, không thể nhập số dư đầu kỳ (BR-OB1).`,
+        'BR-OB1_WAREHOUSE_HAS_TRANSACTIONS',
+      );
+    }
+
+    const bin = wh && r.bin ? binBy(wh.id, String(r.bin)) : null;
+    if (!r.bin) err('Mã ô', 'Bắt buộc.');
+    else if (wh && !bin) err('Mã ô', `Ô "${r.bin}" không có trong kho "${r.warehouse}".`);
+    else if (bin && bin.status !== 'active') err('Mã ô', `Ô "${r.bin}" đang khóa hoặc ngừng theo dõi.`);
+
+    const item = r.item ? itemBy(String(r.item)) : null;
+    if (!r.item) err('Mã hàng', 'Bắt buộc.');
+    else if (!item) err('Mã hàng', `Mặt hàng "${r.item}" không tồn tại.`);
+    else if (item.status !== 'active') err('Mã hàng', `Mặt hàng "${r.item}" đã ngừng theo dõi.`);
+
+    let unitId = item?.base_unit_id ?? null;
+    let ratio = 1;
+    if (r.unit) {
+      const u = unitBy(String(r.unit));
+      if (!u) err('Mã ĐVT', `Đơn vị "${r.unit}" không tồn tại.`);
+      else if (u.status !== 'active') err('Mã ĐVT', `Đơn vị "${r.unit}" đã ngừng theo dõi.`);
+      else if (item && u.id !== item.base_unit_id) {
+        const alt = altUnitBy(item.id, u.id);
+        if (!alt) err('Mã ĐVT', `Đơn vị "${r.unit}" không thuộc mặt hàng "${r.item}".`);
+        else {
+          unitId = u.id;
+          ratio = alt.ratio;
+        }
+      } else {
+        unitId = u.id;
+      }
+    }
+
+    const lotNo = String(r.lotNo ?? '').trim();
+    const mfgDate = String(r.mfgDate ?? '').trim() || null;
+    const expDate = String(r.expDate ?? '').trim() || null;
+    if (item) {
+      if (item.lot_tracked && !lotNo) err('Số lô', 'Mặt hàng quản lý theo lô bắt buộc nhập số lô (BR-L1).');
+      if (!item.lot_tracked && lotNo) err('Số lô', 'Mặt hàng không quản lý theo lô, để trống cột này.');
+    }
+    if (mfgDate && !DATE_RE.test(mfgDate)) err('Ngày SX', 'Định dạng YYYY-MM-DD.');
+    if (expDate && !DATE_RE.test(expDate)) err('Hạn dùng', 'Định dạng YYYY-MM-DD.');
+    if (mfgDate && expDate && DATE_RE.test(mfgDate) && DATE_RE.test(expDate) && expDate < mfgDate) {
+      err('Hạn dùng', 'Phải sau hoặc bằng ngày SX.');
+    }
+
+    const qty = num(r.qty);
+    if (qty === null || Number.isNaN(qty) || qty <= 0) err('Số lượng', 'Phải là số lớn hơn 0.');
+
+    const rawCost = num(r.unitCost);
+    const rawAmount = num(r.amount);
+    if (Number.isNaN(rawCost) || (rawCost !== null && rawCost < 0)) err('Đơn giá', 'Phải là số không âm.');
+    if (Number.isNaN(rawAmount) || (rawAmount !== null && rawAmount < 0)) err('Thành tiền', 'Phải là số không âm.');
+
+    let unitCost = rawCost ?? 0;
+    let amount = rawAmount !== null ? Math.round(rawAmount) : Math.round((qty ?? 0) * unitCost);
+    if (rawCost === null && rawAmount !== null && qty > 0) {
+      unitCost = Number((amount / qty).toFixed(4));
+    }
+    // B1: Số dư đầu kỳ bắt buộc đơn giá > 0
+    if (qty > 0 && !(unitCost > 0)) {
+      err('Đơn giá', 'Số dư đầu kỳ bắt buộc đơn giá lớn hơn 0 (BR-C1).', 'BR-C1_UNIT_COST_REQUIRED');
+    }
+
+    records.push({
+      docDate,
+      warehouseId: wh?.id,
+      warehouseCode: wh?.code,
+      binId: bin?.id,
+      itemId: item?.id,
+      lotTracked: !!item?.lot_tracked,
+      unitId,
+      ratio,
+      qty: qty ?? 0,
+      lotNo: lotNo || null,
+      mfgDate,
+      expDate,
+      unitCost,
+      amount,
+      note: String(r.note ?? '').slice(0, 300),
+    });
+  }
+  return { errors, records };
+}
+
+const VALIDATORS = { items: validateItems, bins: validateBins, 'opening-balance': validateOpeningBalance };
+
+export async function validateImport(name, buffer, actor = null) {
   if (!buffer) throw badRequest('Chưa chọn file.');
   const rows = await readRows(name, buffer);
   if (!rows.length) throw badRequest('File không có dòng dữ liệu nào.');
-  const { errors, records } = VALIDATORS[name](rows);
+  const { errors, records } = VALIDATORS[name](rows, actor);
   return { template: name, totalRows: rows.length, errors, records };
 }
 
 export async function commitImport(name, buffer, actor, ip) {
-  const { totalRows, errors, records } = await validateImport(name, buffer);
+  const { totalRows, errors, records } = await validateImport(name, buffer, actor);
   if (errors.length) {
+    const obErr = errors.find((e) => e.code === 'BR-OB1_WAREHOUSE_HAS_TRANSACTIONS');
+    if (obErr) {
+      throw ruleViolation(
+        'BR-OB1_WAREHOUSE_HAS_TRANSACTIONS',
+        obErr.message,
+        errors.slice(0, 200).map((e) => ({ field: `Dòng ${e.row} – ${e.field}`, message: e.message })),
+      );
+    }
+    const costErr = errors.find((e) => e.code === 'BR-C1_UNIT_COST_REQUIRED');
+    if (costErr) {
+      throw ruleViolation(
+        'BR-C1_UNIT_COST_REQUIRED',
+        costErr.message,
+        errors.slice(0, 200).map((e) => ({ field: `Dòng ${e.row} – ${e.field}`, message: e.message })),
+      );
+    }
     throw ruleViolation('IMPORT_HAS_ERRORS', `File còn ${errors.length} lỗi, chưa ghi dòng nào.`, errors.slice(0, 200).map((e) => ({ field: `Dòng ${e.row} – ${e.field}`, message: e.message })));
   }
+  let createdDocs;
   tx(() => {
     if (name === 'items') {
       for (const rec of records) {
         const id = insertItem(rec, actor.id);
         if (rec.units.length) replaceItemUnits(id, rec.units);
       }
-    } else {
+    } else if (name === 'bins') {
       const ins = db().prepare(
         `INSERT INTO bins (zone_id, warehouse_id, code, bin_type, capacity_milli, capacity_unit, allow_mixed_items, allow_mixed_lots, created_by)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -328,8 +482,58 @@ export async function commitImport(name, buffer, actor, ip) {
       for (const r of records) {
         ins.run(r.zoneId, r.warehouseId, r.code, r.binType, toMilli(r.capacity), r.capacityUnit, r.mixItems ? 1 : 0, r.mixLots ? 1 : 0, actor.id);
       }
+    } else if (name === 'opening-balance') {
+      // Gom các dòng theo (Ngày chứng từ, Kho) để sinh phiếu Số dư đầu kỳ (DK) ở trạng thái Nháp.
+      // A3: KHÔNG tạo bản ghi `lots` lúc nhập Excel (chỉ lưu thông tin lô trên dòng phiếu; tạo lô khi ghi sổ).
+      const groups = new Map();
+      for (const r of records) {
+        const key = `${r.docDate}|${r.warehouseId}`;
+        if (!groups.has(key)) groups.set(key, { docDate: r.docDate, warehouseId: r.warehouseId, warehouseCode: r.warehouseCode, rows: [] });
+        groups.get(key).rows.push(r);
+      }
+      const insDoc = db().prepare(
+        `INSERT INTO inventory_documents (doc_no, doc_date, doc_type, reason, warehouse_id, status, note, version, created_by)
+         VALUES (?, ?, 'DK', 'opening', ?, 'draft', ?, 1, ?)`,
+      );
+      const insLine = db().prepare(
+        `INSERT INTO inventory_document_lines
+          (document_id, line_no, item_id, unit_id, qty_milli, ratio, base_qty_milli, lot_id,
+           new_lot_no, new_lot_mfg_date, new_lot_exp_date, bin_id, unit_cost, amount, keep_manual_cost, note)
+         VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, 0, ?)`,
+      );
+      createdDocs = [];
+      for (const g of groups.values()) {
+        const docNo = nextDocNumber('DK', g.docDate);
+        const docId = Number(insDoc.run(docNo, g.docDate, g.warehouseId, 'Nhập số dư đầu kỳ từ Excel', actor.id).lastInsertRowid);
+        g.rows.forEach((r, idx) => {
+          insLine.run(
+            docId,
+            idx + 1,
+            r.itemId,
+            r.unitId,
+            toMilli(r.qty),
+            r.ratio,
+            toMilli(r.qty * r.ratio),
+            r.lotTracked ? r.lotNo : null,
+            r.lotTracked ? r.mfgDate : null,
+            r.lotTracked ? r.expDate : null,
+            r.binId,
+            r.unitCost,
+            r.amount,
+            r.note,
+          );
+        });
+        recordDocumentEditor('OPENING_BALANCE', docId, actor.id);
+        createdDocs.push({ id: docId, docNo, docDate: g.docDate, warehouseCode: g.warehouseCode, lineCount: g.rows.length });
+      }
     }
   });
-  writeAudit({ userId: actor.id, action: `IMPORT_${name.toUpperCase()}`, entity: name, after: { rows: totalRows }, ip });
-  return { template: name, imported: totalRows };
+  writeAudit({
+    userId: actor.id,
+    action: `IMPORT_${name.toUpperCase().replace(/-/g, '_')}`,
+    entity: name,
+    after: { rows: totalRows, documents: createdDocs },
+    ip,
+  });
+  return { template: name, imported: totalRows, ...(createdDocs ? { documents: createdDocs } : {}) };
 }

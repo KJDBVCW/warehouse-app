@@ -58,7 +58,7 @@ export const FUNCTIONS = [
     code: 'OPENING_BALANCE',
     module: 'opening-balance',
     name: 'Số dư ban đầu',
-    actions: ['view', 'create', 'update', 'import', 'export'],
+    actions: ['view', 'create', 'update', 'cancel', 'approve', 'unpost', 'import', 'export'],
   },
 
   { code: 'DOC_SEARCH', module: 'general', name: 'Tra cứu chứng từ', actions: ['view', 'export'] },
