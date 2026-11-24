@@ -97,3 +97,11 @@ File này dành cho Gemini (và các trợ lý AI khác – xem `AGENTS.md`, cù
 4. Cập nhật `README.md` (mục "Phạm vi GĐx") và `docs/03-ke-hoach.md` (cột Trạng thái).
 5. Chạy `npm test` và `npm run build`, cả hai phải đạt.
 6. `git push -u origin gd3-loi-kho`. Chủ dự án nhờ Claude review nhánh này so với `main` trước khi merge.
+7. **Đánh dấu hoàn thành:** chỉ khi đã làm xong **toàn bộ** việc được giao và bước 5 đạt, commit cuối cùng có thông điệp chứa `[SAN-SANG-KIEM-TRA]` rồi push. Claude theo dõi nhánh tự động và chỉ kiểm tra khi thấy dấu này – **không** dùng dấu này cho commit làm dở.
+
+### Lệnh cấm (bắt buộc, kể cả khi chạy chế độ tự đồng ý `--yolo`)
+- Không push lên `main`; chỉ push lên nhánh của giai đoạn đang làm. Không merge vào `main`.
+- Không `git push --force`, không `git reset --hard` / `git rebase` trên commit đã push, không xóa nhánh.
+- Không chạy lệnh xóa/sửa/di chuyển bất cứ gì **ngoài thư mục dự án**; không cài phần mềm toàn hệ thống (`npm install -g`, trình cài đặt…).
+- Không sửa hay xóa file `.env`, dữ liệu thật trong `server/data/`, thư mục sao lưu.
+- Gặp lỗi không tự xử lý được: dừng, ghi vào `docs/04-tien-do.md` mục "Câu hỏi", commit + push (không gắn dấu hoàn thành).
