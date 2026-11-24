@@ -211,7 +211,12 @@ router.post(
 );
 
 // ---------- Nhập Excel ----------
-const IMPORT_PERM = { items: 'CAT_ITEM', bins: 'CAT_WAREHOUSE', 'opening-balance': 'OPENING_BALANCE' };
+const IMPORT_PERM = {
+  items: 'CAT_ITEM',
+  bins: 'CAT_WAREHOUSE',
+  'opening-balance': 'OPENING_BALANCE',
+  'stocktake-counts': 'STOCKTAKE',
+};
 const importPerm = (req, res, next) => {
   const fn = IMPORT_PERM[req.params.template];
   if (!fn) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Mẫu nhập không tồn tại.', details: [] } });
@@ -233,7 +238,8 @@ router.post(
   importPerm,
   upload.single('file'),
   asyncHandler(async (req, res) => {
-    const { template, totalRows, errors } = await imports.validateImport(req.params.template, req.file?.buffer, req.user);
+    const options = { stocktakeId: req.query.stocktakeId ?? req.body?.stocktakeId };
+    const { template, totalRows, errors } = await imports.validateImport(req.params.template, req.file?.buffer, req.user, options);
     res.json({ data: { template, totalRows, errorCount: errors.length, errors: errors.slice(0, 500) } });
   }),
 );
@@ -242,7 +248,8 @@ router.post(
   importPerm,
   upload.single('file'),
   asyncHandler(async (req, res) => {
-    res.json({ data: await imports.commitImport(req.params.template, req.file?.buffer, req.user, req.ip, req.file) });
+    const options = { stocktakeId: req.query.stocktakeId ?? req.body?.stocktakeId };
+    res.json({ data: await imports.commitImport(req.params.template, req.file?.buffer, req.user, req.ip, req.file, options) });
   }),
 );
 
