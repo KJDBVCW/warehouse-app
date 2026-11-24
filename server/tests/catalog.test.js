@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import ExcelJS from 'exceljs';
@@ -5,6 +7,8 @@ import { openDb, closeDb } from '../src/db/connection.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { runSeed } from '../src/db/seed.js';
 import { createApp } from '../src/app.js';
+import { SERVER_ROOT } from '../src/config/index.js';
+import { uploadRootDir } from '../src/modules/inventory/attachments.js';
 
 let app;
 let db;
@@ -34,7 +38,14 @@ beforeAll(async () => {
   await admin.post('/api/auth/login').send({ username: 'admin', password: 'admin-pass' });
 });
 
-afterAll(() => closeDb());
+afterAll(() => {
+  const dir = uploadRootDir();
+  closeDb();
+  const realDataDir = path.resolve(SERVER_ROOT, 'data');
+  if (!path.resolve(dir).startsWith(realDataDir)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 describe('kho, khu, ô', () => {
   it('tạo kho, khu, ô và đọc cây', async () => {

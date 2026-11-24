@@ -143,10 +143,16 @@ export default function InventoryDocTab({ docType, extraActions = null, headerAl
             ),
           },
           {
-            title: 'Ngày',
+            title: 'Ngày CT',
             dataIndex: 'docDate',
-            width: 105,
+            width: 100,
             render: (v) => dayjs(v).format('DD/MM/YYYY'),
+          },
+          {
+            title: 'Ngày HT',
+            dataIndex: 'postingDate',
+            width: 100,
+            render: (v, r) => dayjs(v ?? r.docDate).format('DD/MM/YYYY'),
           },
           {
             title: 'Lý do',

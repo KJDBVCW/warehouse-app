@@ -130,12 +130,13 @@ Người duyệt theo vai trò, cấu hình được tại Quản trị → Cấ
 | Mã | Quy tắc duyệt |
 | --- | --- |
 | BR-D1 | Người lập **và bất kỳ ai từng sửa phiếu** không duyệt chứng từ đó ở cả hai cấp (`BR-D1_SELF_APPROVAL`). Một người không duyệt cả hai cấp của cùng chứng từ (`BR-D1_SAME_APPROVER`) |
-| BR-D2 | Từ chối ở cấp nào cũng về Nháp, bắt buộc ghi lý do (`BR-D2_REASON_REQUIRED`) |
+| BR-D2 | Từ chối duyệt, hủy chứng từ và bỏ ghi sổ đều bắt buộc ghi lý do (`BR-D2_REASON_REQUIRED`), lưu ở lịch sử duyệt và nhật ký |
 | BR-D3 | Sửa chứng từ đang chờ duyệt thì về Nháp, mất các lượt duyệt đã có |
-| BR-D4 | Khi tự ghi sổ ở cấp 2, kiểm tra lại tồn (lũy kế từ ngày chứng từ trở về sau) và lô. Không đủ thì chặn và báo dòng thiếu |
+| BR-D4 | Khi tự ghi sổ ở cấp 2, kiểm tra lại tồn (lũy kế từ ngày hạch toán trở về sau) và lô. Không đủ thì chặn và báo dòng thiếu |
 | BR-D5 | Người duyệt chỉ duyệt chứng từ thuộc kho được phân quyền |
 | BR-D6 | Lưu lịch sử duyệt: ai, lúc nào, cấp mấy, kết quả, ý kiến. Tài khoản có vai trò `ADMIN` không được duyệt bất kỳ cấp nào, kể cả khi được gán thêm vai trò duyệt (`BR-D6_ADMIN_CANNOT_APPROVE`) |
-| BR-D7 | Không duyệt hay ghi sổ chứng từ có ngày trong kỳ đã khóa (`BR08_PERIOD_LOCKED`). Chỉ người lập mới được sửa, gửi duyệt hoặc hủy phiếu nháp (`BR-D7_NOT_CREATOR`) |
+| BR-D7 | Không duyệt hay ghi sổ chứng từ có ngày hạch toán trong kỳ đã khóa (`BR08_PERIOD_LOCKED`). Chỉ người lập mới được sửa, gửi duyệt hoặc hủy phiếu nháp (`BR-D7_NOT_CREATOR`) |
+| BR-D8 | Phiếu kho tách **Ngày chứng từ (`doc_date`)** và **Ngày hạch toán (`posting_date`)** (mặc định bằng ngày chứng từ); ràng buộc `posting_date >= doc_date` (`BR-D8_POSTING_BEFORE_DOC_DATE`). Sổ kho, thẻ kho, khóa kỳ, giá tạm, kiểm tra tồn lũy kế và HSD lô tính theo ngày hạch toán; số chứng từ tự sinh theo năm của ngày chứng từ và không cho sửa tay |
 
 ## 8. Quy tắc nghiệp vụ
 
@@ -147,9 +148,9 @@ Người duyệt theo vai trò, cấu hình được tại Quản trị → Cấ
 | BR04 | Tồn theo ô và theo lô cộng lại phải bằng tồn của kho |
 | BR05 | Không giữ hàng. Chỉ cảnh báo tồn khả dụng ở đơn bán; phiếu xuất kho chặn cứng vượt tồn theo BR03 |
 | BR06 | Số chứng từ tự sinh, duy nhất, có tiền tố theo loại (NK, XK, CK, LSX, LR, KK, DK, DMH, DBH) |
-| BR07 | Không sửa hoặc xóa chứng từ đã ghi sổ. Phải bỏ ghi trước, có ghi nhật ký. Mọi thao tác sửa/gửi duyệt/duyệt/từ chối/hủy/bỏ ghi sổ đều bắt buộc gửi kèm `version` |
-| BR08 | Không lập, sửa, duyệt hay ghi sổ chứng từ có ngày trong kỳ đã khóa (`BR08_PERIOD_LOCKED`) |
-| BR09 | Phiếu sinh từ chứng từ nguồn không vượt SL còn lại của chứng từ nguồn. Khi phiếu kho không có chứng từ gốc thì bắt buộc nhập ghi chú giải thích (`note`) |
+| BR07 | Không sửa hoặc xóa chứng từ đã ghi sổ. Phải bỏ ghi trước, có ghi nhật ký và lưu bản cũ dòng sổ kho sang bảng lưu trữ (`stock_ledger_archives`). Đính kèm trên phiếu đã ghi sổ chỉ được thêm, không được xóa (`BR07_POSTED_ATTACHMENT_IMMUTABLE`). Mọi thao tác sửa/gửi duyệt/duyệt/từ chối/hủy/bỏ ghi sổ đều bắt buộc gửi kèm `version` |
+| BR08 | Không lập, sửa, duyệt hay ghi sổ chứng từ có ngày hạch toán trong kỳ đã khóa (`BR08_PERIOD_LOCKED`) |
+| BR09 | Phiếu sinh từ chứng từ nguồn không vượt SL còn lại của chứng từ nguồn. Khi phiếu kho không có chứng từ gốc thì bắt buộc nhập **Diễn giải** (`note`); ở GĐ3 API không nhận `sourceType`/`sourceId`. Phiếu nhập/xuất có thể liên kết **"Điều chỉnh cho chứng từ"** tới một phiếu đã ghi sổ cùng kho để sửa sai khi không thể bỏ ghi sổ |
 | BR10 | Chuyển kho: kho đi khác kho đến (trừ chuyển vị trí trong cùng kho) |
 | BR11 | Mã danh mục duy nhất. Danh mục đã phát sinh chỉ được ngừng theo dõi, không xóa |
 | BR12 | Không đổi đơn vị tính chính của mặt hàng đã có phát sinh |
@@ -157,10 +158,11 @@ Người duyệt theo vai trò, cấu hình được tại Quản trị → Cấ
 | BR14 | Phương pháp tính giá áp dụng nhất quán trong năm tài chính |
 | BR15 | Giá chuyển kho và giá xuất lắp ráp bằng giá vốn |
 | BR16 | Lệnh sản xuất đã đóng thì không lập thêm phiếu cho lệnh đó |
-| BR17 | Người dùng chỉ thao tác trên các kho được phân quyền (ADMIN mọi kho) |
-| BR18 | Ghi nhật ký: đăng nhập, tạo, sửa (trước/sau), xóa, duyệt, từ chối, ghi sổ, bỏ ghi, tính giá, khóa sổ, phân quyền |
+| BR17 | Người dùng chỉ thao tác trên các kho được phân quyền (ADMIN mọi kho), kể cả tải tệp đính kèm và tệp Excel gốc |
+| BR18 | Ghi nhật ký **trong cùng transaction** (đủ đầu phiếu và dòng trước/sau): đăng nhập, tạo, sửa, xóa, duyệt, từ chối, ghi sổ (tăng lần ghi sổ + lưu ảnh chụp), bỏ ghi (lưu bản cũ sổ kho), tính giá, khóa sổ, phân quyền, đính kèm, nhập Excel (lưu tệp gốc). Không có API/màn hình sửa hay xóa nhật ký, lịch sử duyệt, bảng lưu trữ sổ kho |
 | BR-C1 | Phiếu nhập lý do `purchase`, `sales_return`, `material_return`, `other` và Số dư đầu kỳ (`DK`) bắt buộc đơn giá > 0 ở mọi dòng (`BR-C1_UNIT_COST_REQUIRED`) |
 | BR-C2 | Phiếu nhập lý do `production_finished`, `production_scrap` để trống đơn giá thì lấy giá kế hoạch; mặt hàng chưa có giá kế hoạch thì chặn (`BR-C2_PLANNED_COST_MISSING`), không ghi giá 0 |
+| BR-F1 | Tệp đính kèm phải kiểm tra chữ ký đầu tệp theo loại (`%PDF`, `89 50 4E 47`, `FF D8 FF`, `50 4B 03 04`), sai bị chặn (`BR-F1_FILE_CONTENT_MISMATCH`). Phiếu nháp/chờ duyệt chỉ người lập thêm/gỡ tệp (`BR-D7_NOT_CREATOR`); gỡ tệp bắt buộc lý do (`BR-D2_REASON_REQUIRED`), chỉ đánh dấu đã gỡ và giữ tệp trên đĩa để truy vết trong Lịch sử chứng từ. Phiếu đã ghi sổ chỉ người có quyền kho + quyền `update`/`approve` được thêm tệp, không được gỡ (`BR07_POSTED_ATTACHMENT_IMMUTABLE`) |
 | BR-L1 | Mặt hàng quản lý theo lô thì mọi dòng nhập và xuất bắt buộc có lô. Lô mới chỉ tạo khi ghi sổ (không tạo lúc nháp); nếu đã có lô cùng số nhưng khác NSX/HSD thì chặn (`BR-L1_LOT_MISMATCH`) |
 | BR-L2 | Mọi phiếu xuất dùng lô hết hạn (`BR-L2_LOT_EXPIRED`), đang cách ly (`quarantine`) hoặc bị khóa (`locked`, mã `BR-L2_LOT_NOT_AVAILABLE`) đều bị chặn, chỉ trừ lý do `supplier_return` và `disposal` |
 | BR-OB1 | Khi kho đã có bất kỳ phiếu NK/XK nào đã ghi sổ thì khóa toàn bộ thao tác Số dư đầu kỳ (lập mới, sửa, gửi duyệt, bỏ ghi sổ, nhập Excel) trên kho đó (`BR-OB1_WAREHOUSE_HAS_TRANSACTIONS`); điều chỉnh sau đó dùng phiếu NK/XK lý do `other` |

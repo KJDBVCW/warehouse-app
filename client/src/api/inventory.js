@@ -1,5 +1,6 @@
 import { apiFetch, ApiError } from './client.js';
 import { qs } from './admin.js';
+import { fetchFile } from './catalog.js';
 
 async function listFetch(path) {
   const res = await fetch(`/api${path}`, { credentials: 'include' });
@@ -9,6 +10,18 @@ async function listFetch(path) {
     throw new ApiError(res.status, e?.code ?? 'HTTP_' + res.status, e?.message ?? 'Lỗi tải dữ liệu.', e?.details ?? []);
   }
   return json;
+}
+
+async function uploadFile(path, file) {
+  const fd = new FormData();
+  fd.append('file', file);
+  const res = await fetch(`/api${path}`, { method: 'POST', body: fd, credentials: 'include' });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    const e = json?.error;
+    throw new ApiError(res.status, e?.code ?? 'HTTP_' + res.status, e?.message ?? 'Tải tệp lỗi.', e?.details ?? []);
+  }
+  return json?.data;
 }
 
 export const inventoryApi = {
@@ -21,6 +34,15 @@ export const inventoryApi = {
   reject: (id, body) => apiFetch(`/inventory-documents/${id}/reject`, { method: 'POST', body }),
   cancel: (id, body) => apiFetch(`/inventory-documents/${id}/cancel`, { method: 'POST', body }),
   unpost: (id, body) => apiFetch(`/inventory-documents/${id}/unpost`, { method: 'POST', body }),
+  history: (id) => apiFetch(`/inventory-documents/${id}/history`),
+
+  attachments: (id) => apiFetch(`/inventory-documents/${id}/attachments`),
+  uploadAttachment: (id, file) => uploadFile(`/inventory-documents/${id}/attachments`, file),
+  downloadAttachment: (id, attId, filename) =>
+    fetchFile(`/inventory-documents/${id}/attachments/${attId}/download`, { filename }),
+  deleteAttachment: (id, attId, reason) =>
+    apiFetch(`/inventory-documents/${id}/attachments/${attId}`, { method: 'DELETE', body: { reason } }),
+  downloadImportFile: (id, filename) => fetchFile(`/inventory-documents/${id}/import-file`, { filename }),
 
   putaway: (params) => apiFetch(`/suggestions/putaway${qs(params)}`),
   picking: (params) => apiFetch(`/suggestions/picking${qs(params)}`),
@@ -45,6 +67,19 @@ export const APPROVAL_ACTION_LABELS = {
   reject: 'Từ chối',
   unpost: 'Bỏ ghi sổ',
   cancel: 'Hủy phiếu',
+};
+
+export const AUDIT_ACTION_LABELS = {
+  DOC_CREATE: { label: 'Lập phiếu', color: 'blue' },
+  DOC_UPDATE: { label: 'Sửa phiếu', color: 'cyan' },
+  DOC_SUBMIT: { label: 'Gửi duyệt', color: 'gold' },
+  DOC_APPROVE_L1: { label: 'Duyệt cấp 1', color: 'lime' },
+  DOC_APPROVE_L2: { label: 'Duyệt cấp 2 & Ghi sổ', color: 'green' },
+  DOC_REJECT: { label: 'Từ chối', color: 'red' },
+  DOC_UNPOST: { label: 'Bỏ ghi sổ', color: 'orange' },
+  DOC_CANCEL: { label: 'Hủy phiếu', color: 'red' },
+  DOC_ATTACHMENT_ADD: { label: 'Thêm đính kèm', color: 'purple' },
+  DOC_ATTACHMENT_DELETE: { label: 'Xóa đính kèm', color: 'magenta' },
 };
 
 export const DOC_CONFIG = {

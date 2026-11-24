@@ -4,7 +4,7 @@ import { fromMilli } from '../qty.js';
 
 /**
  * Service ghi sổ DUY NHẤT (Thiết kế Phần 1 mục 1 & 7, GEMINI.md mục 4).
- * Chỉ module này được ghi bảng `stock_ledger` và `stock_balances`.
+ * Chỉ module này được ghi bảng `stock_ledger`, `stock_balances`, `stock_ledger_archives` và `document_posting_snapshots`.
  * Mọi hàm post/unpost phải được gọi bên trong transaction của chứng từ (BR01).
  */
 
@@ -19,6 +19,28 @@ export const REQUIRE_POSITIVE_COST_NK_REASONS = new Set(['purchase', 'sales_retu
 
 /** Các lý do nhập kho lấy giá kế hoạch khi để trống đơn giá (B1). */
 export const PLANNED_COST_NK_REASONS = new Set(['production_finished', 'production_scrap']);
+
+/**
+ * A3-a: Kiểm tra lô mới dự kiến có trùng số lô với lô đã có của cùng mặt hàng nhưng khác NSX / HSD không.
+ * Dùng chung ở lúc lưu, gửi duyệt, nhập Excel và ghi sổ.
+ */
+export function assertPendingLotNoMismatch(itemId, itemCode, lotNo, mfgDate, expDate, fieldPath = 'newLot.lotNo') {
+  if (!lotNo) return null;
+  const existing = db()
+    .prepare('SELECT id, mfg_date, exp_date, status FROM lots WHERE item_id = ? AND lot_no = ?')
+    .get(itemId, lotNo);
+  if (!existing) return null;
+  const mfg = mfgDate || null;
+  const exp = expDate || null;
+  if ((existing.mfg_date ?? null) !== mfg || (existing.exp_date ?? null) !== exp) {
+    throw ruleViolation(
+      'BR-L1_LOT_MISMATCH',
+      `Mặt hàng "${itemCode}": Lô "${lotNo}" đã tồn tại nhưng khác ngày SX hoặc hạn dùng (hiện có NSX=${existing.mfg_date ?? 'trống'}, HSD=${existing.exp_date ?? 'trống'}).`,
+      [{ field: fieldPath, message: 'Trùng số lô nhưng khác NSX / HSD.' }],
+    );
+  }
+  return existing;
+}
 
 function getBalanceMilli(warehouseId, binId, itemId, lotId) {
   const row = db()
@@ -49,20 +71,17 @@ function adjustBalance(warehouseId, binId, itemId, lotId, deltaMilli) {
   }
 }
 
-function markPeriodNeedsRecost(docDate) {
-  const year = Number(docDate.slice(0, 4));
-  const month = Number(docDate.slice(5, 7));
+function markPeriodNeedsRecost(postingDate) {
+  const year = Number(postingDate.slice(0, 4));
+  const month = Number(postingDate.slice(5, 7));
   db()
     .prepare("UPDATE periods SET costing_status = 'needs_recost' WHERE year = ? AND month = ? AND costing_status = 'costed'")
     .run(year, month);
 }
 
 /**
- * Kiểm tra tồn lũy kế trên `stock_ledger` cho 1 khóa (kho, ô, mặt hàng, lô) từ `fromDate` trở về sau.
+ * Kiểm tra tồn lũy kế trên `stock_ledger` cho 1 khóa (kho, ô, mặt hàng, lô) từ `fromDate` (ngày hạch toán) trở về sau.
  * Thứ tự trong cùng ngày: nhập trước, xuất sau → điểm thấp nhất trong ngày là cuối ngày đó.
- * `deltaAtFromDateMilli` là biến động dự kiến tại `fromDate` (âm khi xuất).
- * `excludeDocumentId` dùng khi bỏ ghi sổ (mô phỏng xóa các dòng sổ kho của chứng từ đó).
- * Trả về `{ ok: true }` hoặc `{ ok: false, negativeDate, resultingMilli }`.
  */
 function checkTimelineNonNegative({
   warehouseId,
@@ -112,18 +131,17 @@ function checkTimelineNonNegative({
   for (const d of dates) {
     running += byDate.get(d);
     if (running < 0) {
-      return { ok: false, negativeDate: d, resultingMilli: running, availableBeforeDeltaMilli: running - (d === fromDate ? deltaAtFromDateMilli : 0) };
+      return { ok: false, negativeDate: d, resultingMilli: running };
     }
   }
   return { ok: true };
 }
 
 /**
- * A1 & B7: Kiểm tra đủ tồn lũy kế từ `docDate` trở về sau cho toàn bộ các dòng của một phiếu xuất.
+ * A1, B7, B8: Kiểm tra đủ tồn lũy kế từ `postingDate` trở về sau cho toàn bộ các dòng của một phiếu xuất.
  * Dùng chung lúc lưu Nháp, gửi duyệt và ghi sổ.
  */
-export function assertIssueStockAvailable(warehouseId, docDate, lines) {
-  // Gom tổng số lượng xuất theo từng khóa (kho, ô, hàng, lô) trong cùng phiếu
+export function assertIssueStockAvailable(warehouseId, postingDate, lines) {
   const groups = new Map();
   lines.forEach((l, idx) => {
     const k = balKey(warehouseId, l.binId, l.itemId, l.lotId);
@@ -150,7 +168,7 @@ export function assertIssueStockAvailable(warehouseId, docDate, lines) {
       binId: g.binId,
       itemId: g.itemId,
       lotId: g.lotId,
-      fromDate: docDate,
+      fromDate: postingDate,
       deltaAtFromDateMilli: -g.totalOutMilli,
     });
     if (!chk.ok) {
@@ -175,12 +193,12 @@ export function assertIssueStockAvailable(warehouseId, docDate, lines) {
 }
 
 /**
- * Đơn giá xuất tạm ở GĐ3 (trước khi có tính giá bình quân cuối kỳ ở GĐ6):
- * 1) Bình quân lũy kế trên sổ kho tới ngày chứng từ (theo kho nếu mặt hàng tính giá theo kho).
+ * Đơn giá xuất tạm ở GĐ3 (tính theo ngày hạch toán `postingDate`):
+ * 1) Bình quân lũy kế trên sổ kho tới `postingDate` (theo kho nếu mặt hàng tính giá theo kho).
  * 2) Nếu chưa có giá trị tồn trên sổ kho → giá kế hoạch trên mặt hàng.
  * 3) Mặc định 0.
  */
-export function provisionalBaseCost(itemId, warehouseId, docDate, costingByWarehouse, plannedCost) {
+export function provisionalBaseCost(itemId, warehouseId, postingDate, costingByWarehouse, plannedCost) {
   const sql = costingByWarehouse
     ? `SELECT COALESCE(SUM(qty_in_milli - qty_out_milli), 0) AS qty_milli,
               COALESCE(SUM(value_in - value_out), 0) AS val
@@ -189,8 +207,8 @@ export function provisionalBaseCost(itemId, warehouseId, docDate, costingByWareh
               COALESCE(SUM(value_in - value_out), 0) AS val
        FROM stock_ledger WHERE item_id = ? AND posting_date <= ?`;
   const row = costingByWarehouse
-    ? db().prepare(sql).get(itemId, warehouseId, docDate)
-    : db().prepare(sql).get(itemId, docDate);
+    ? db().prepare(sql).get(itemId, warehouseId, postingDate)
+    : db().prepare(sql).get(itemId, postingDate);
   if (row && row.qty_milli > 0 && row.val > 0) {
     return row.val / fromMilli(row.qty_milli);
   }
@@ -205,12 +223,14 @@ function loadDocAndLines(docId) {
     .prepare(
       `SELECT l.*,
               i.code AS item_code, i.name AS item_name, i.lot_tracked, i.planned_cost, i.costing_by_warehouse,
-              u.code AS base_unit_code,
+              u.code AS unit_code,
+              bu.code AS base_unit_code,
               b.code AS bin_code, b.warehouse_id AS bin_warehouse_id, b.status AS bin_status,
               lt.lot_no, lt.item_id AS lot_item_id, lt.mfg_date AS lot_mfg_date, lt.exp_date AS lot_exp_date, lt.status AS lot_status
        FROM inventory_document_lines l
        JOIN items i ON i.id = l.item_id
-       JOIN units u ON u.id = i.base_unit_id
+       JOIN units u ON u.id = l.unit_id
+       JOIN units bu ON bu.id = i.base_unit_id
        JOIN bins b ON b.id = l.bin_id
        LEFT JOIN lots lt ON lt.id = l.lot_id
        WHERE l.document_id = ?
@@ -221,12 +241,10 @@ function loadDocAndLines(docId) {
 }
 
 /**
- * A3: Tạo hoặc đối chiếu lô mới trên các dòng NK/DK tại thời điểm ghi sổ.
- * Nếu lô đã tồn tại cho cùng mặt hàng mà NSX hoặc HSD khác → BR-L1_LOT_MISMATCH.
+ * A3 & A3-a: Tạo hoặc đối chiếu lô mới trên các dòng NK/DK tại thời điểm ghi sổ.
  */
 function resolvePendingLotsAtPosting(doc, lines) {
   if (doc.doc_type !== 'NK' && doc.doc_type !== 'DK') return;
-  const findLot = db().prepare('SELECT id, mfg_date, exp_date, status FROM lots WHERE item_id = ? AND lot_no = ?');
   const insLot = db().prepare(
     'INSERT INTO lots (item_id, lot_no, mfg_date, exp_date, supplier_id, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
   );
@@ -236,16 +254,9 @@ function resolvePendingLotsAtPosting(doc, lines) {
     if (l.lot_id || !l.new_lot_no) return;
     const mfg = l.new_lot_mfg_date || null;
     const exp = l.new_lot_exp_date || null;
-    const existing = findLot.get(l.item_id, l.new_lot_no);
+    const existing = assertPendingLotNoMismatch(l.item_id, l.item_code, l.new_lot_no, mfg, exp, `lines.${idx}.newLot.lotNo`);
     let lotId;
     if (existing) {
-      if ((existing.mfg_date ?? null) !== mfg || (existing.exp_date ?? null) !== exp) {
-        throw ruleViolation(
-          'BR-L1_LOT_MISMATCH',
-          `Dòng ${idx + 1} (${l.item_code}): Lô "${l.new_lot_no}" đã tồn tại nhưng khác ngày SX hoặc hạn dùng (hiện có NSX=${existing.mfg_date ?? 'trống'}, HSD=${existing.exp_date ?? 'trống'}).`,
-          [{ field: `lines.${idx}.newLot.lotNo`, message: 'Trùng số lô nhưng khác NSX / HSD.' }],
-        );
-      }
       lotId = existing.id;
     } else {
       const supplierId = doc.doc_type === 'NK' && doc.reason === 'purchase' ? doc.partner_id : null;
@@ -261,8 +272,13 @@ function resolvePendingLotsAtPosting(doc, lines) {
   });
 }
 
-/** Kiểm tra lại lô, ô và đơn giá tại thời điểm ghi sổ (BR-D4, BR-L1, BR-L2, BR-V1, B1, B4). */
-function validateLinesAtPosting(doc, lines) {
+/** Kiểm tra lại ngày hạch toán, lô, ô và đơn giá tại thời điểm ghi sổ (BR-D4, BR-D8, BR-L1, BR-L2, BR-V1, B1, B4). */
+function validateLinesAtPosting(doc, lines, effectivePostingDate) {
+  if (effectivePostingDate < doc.doc_date) {
+    throw ruleViolation('BR-D8_POSTING_BEFORE_DOC_DATE', 'Ngày hạch toán không được nhỏ hơn ngày chứng từ.', [
+      { field: 'postingDate', message: 'Ngày hạch toán phải lớn hơn hoặc bằng ngày chứng từ.' },
+    ]);
+  }
   if (!lines.length) {
     throw ruleViolation('DOC_NO_LINES', 'Chứng từ phải có ít nhất một dòng hàng.');
   }
@@ -322,14 +338,13 @@ function validateLinesAtPosting(doc, lines) {
       }
     }
 
-    // B4 (mở rộng BR-L2): Mọi phiếu xuất dùng lô quarantine / locked / expired đều bị chặn,
-    // chỉ trừ lý do supplier_return và disposal.
+    // B4 & B8: kiểm tra HSD lô theo ngày hạch toán (effectivePostingDate)
     if (doc.doc_type === 'XK' && !ALLOW_NON_AVAILABLE_LOT_REASONS.has(doc.reason) && l.lot_id) {
-      if (l.lot_status === 'expired' || (l.lot_exp_date && l.lot_exp_date < doc.doc_date)) {
+      if (l.lot_status === 'expired' || (l.lot_exp_date && l.lot_exp_date < effectivePostingDate)) {
         lotErrors.push({
           code: 'BR-L2_LOT_EXPIRED',
           field: `lines.${idx}.lotId`,
-          message: `Dòng ${idx + 1} (${l.item_code}, lô ${l.lot_no}): Lô đã hết hạn (${l.lot_exp_date ?? 'trạng thái hết hạn'}), không được xuất.`,
+          message: `Dòng ${idx + 1} (${l.item_code}, lô ${l.lot_no}): Lô đã hết hạn (${l.lot_exp_date ?? 'trạng thái hết hạn'}) tính đến ngày hạch toán ${effectivePostingDate}, không được xuất.`,
         });
       } else if (l.lot_status === 'locked' || l.lot_status === 'quarantine') {
         lotErrors.push({
@@ -375,7 +390,7 @@ function insertLedgerRow(entry) {
     );
 }
 
-function postInbound(doc, lines, periodYm) {
+function postInbound(doc, lines, effectivePostingDate, periodYm) {
   for (const l of lines) {
     const baseQty = fromMilli(l.base_qty_milli);
     const baseUnitCost = baseQty > 0 ? l.amount / baseQty : 0;
@@ -385,7 +400,7 @@ function postInbound(doc, lines, periodYm) {
     else if (l.keep_manual_cost) costSource = 'manual';
 
     insertLedgerRow({
-      postingDate: doc.doc_date,
+      postingDate: effectivePostingDate,
       periodYm,
       documentId: doc.id,
       lineId: l.id,
@@ -404,11 +419,11 @@ function postInbound(doc, lines, periodYm) {
   }
 }
 
-function postIssue(doc, lines, periodYm) {
-  // A1: Kiểm tra tồn lũy kế không âm tại mọi ngày từ doc_date trở về sau (nhập trước, xuất sau)
+function postIssue(doc, lines, effectivePostingDate, periodYm) {
+  // A1 & B8: Kiểm tra tồn lũy kế không âm tại mọi ngày từ ngày hạch toán trở về sau
   assertIssueStockAvailable(
     doc.warehouse_id,
-    doc.doc_date,
+    effectivePostingDate,
     lines.map((l) => ({
       binId: l.bin_id,
       itemId: l.item_id,
@@ -434,15 +449,23 @@ function postIssue(doc, lines, periodYm) {
       valueOut = l.amount;
       costSource = l.keep_manual_cost ? 'manual' : 'provisional';
     } else {
-      baseUnitCost = provisionalBaseCost(l.item_id, doc.warehouse_id, doc.doc_date, !!l.costing_by_warehouse, l.planned_cost);
+      baseUnitCost = provisionalBaseCost(
+        l.item_id,
+        doc.warehouse_id,
+        effectivePostingDate,
+        !!l.costing_by_warehouse,
+        l.planned_cost,
+      );
       const lineUnitCost = Number((baseUnitCost * l.ratio).toFixed(4));
       valueOut = Math.round(baseQty * baseUnitCost);
       updateLineCost.run(lineUnitCost, valueOut, l.id);
+      l.unit_cost = lineUnitCost;
+      l.amount = valueOut;
       costSource = 'provisional';
     }
 
     insertLedgerRow({
-      postingDate: doc.doc_date,
+      postingDate: effectivePostingDate,
       periodYm,
       documentId: doc.id,
       lineId: l.id,
@@ -474,37 +497,97 @@ const POST_HANDLERS = {
   },
 };
 
+/** TV4: Lưu ảnh chụp đầy đủ đầu phiếu và dòng tại thời điểm ghi sổ. */
+function savePostingSnapshot(doc, lines, effectivePostingDate, postingSeq, postedBy) {
+  const snapshot = {
+    docNo: doc.doc_no,
+    docType: doc.doc_type,
+    docDate: doc.doc_date,
+    postingDate: effectivePostingDate,
+    reason: doc.reason,
+    warehouseId: doc.warehouse_id,
+    partnerId: doc.partner_id,
+    contactPartnerId: doc.contact_partner_id,
+    contactName: doc.contact_name,
+    attachedDocCount: doc.attached_doc_count,
+    externalDocNo: doc.external_doc_no,
+    externalDocDate: doc.external_doc_date,
+    adjustedDocumentId: doc.adjusted_document_id,
+    note: doc.note,
+    version: doc.version,
+    postingSeq,
+    totalAmount: lines.reduce((s, l) => s + (l.amount ?? 0), 0),
+    lines: lines.map((l) => ({
+      lineNo: l.line_no,
+      itemId: l.item_id,
+      itemCode: l.item_code,
+      itemName: l.item_name,
+      unitId: l.unit_id,
+      unitCode: l.unit_code,
+      qty: fromMilli(l.qty_milli),
+      ratio: l.ratio,
+      baseQty: fromMilli(l.base_qty_milli),
+      baseUnitCode: l.base_unit_code,
+      lotId: l.lot_id,
+      lotNo: l.lot_no ?? null,
+      binId: l.bin_id,
+      binCode: l.bin_code,
+      unitCost: l.unit_cost,
+      amount: l.amount,
+      keepManualCost: !!l.keep_manual_cost,
+      note: l.note,
+    })),
+  };
+
+  db()
+    .prepare(
+      `INSERT INTO document_posting_snapshots (document_id, posting_seq, posted_by, doc_version, snapshot_json)
+       VALUES (?, ?, ?, ?, ?)`,
+    )
+    .run(doc.id, postingSeq, postedBy, doc.version, JSON.stringify(snapshot));
+}
+
 /**
  * Ghi sổ một chứng từ kho (gọi bên trong transaction).
+ * Tăng `posting_count` và lưu ảnh chụp vào `document_posting_snapshots` (TV4).
  */
-export function postInventoryDocument(docId) {
+export function postInventoryDocument(docId, { userId } = {}) {
   const { doc, lines } = loadDocAndLines(docId);
   const already = db().prepare('SELECT 1 FROM stock_ledger WHERE document_id = ? LIMIT 1').get(docId);
   if (already) throw ruleViolation('ALREADY_POSTED', 'Chứng từ đã có dòng trên sổ kho.');
 
+  const effectivePostingDate = doc.posting_date ?? doc.doc_date;
   resolvePendingLotsAtPosting(doc, lines);
-  validateLinesAtPosting(doc, lines);
-  const periodYm = Number(doc.doc_date.slice(0, 4)) * 100 + Number(doc.doc_date.slice(5, 7));
+  validateLinesAtPosting(doc, lines, effectivePostingDate);
+  const periodYm = Number(effectivePostingDate.slice(0, 4)) * 100 + Number(effectivePostingDate.slice(5, 7));
   const handler = POST_HANDLERS[doc.doc_type];
   if (!handler) throw ruleViolation('INVALID_DOC_TYPE', `Loại chứng từ không hỗ trợ ghi sổ: ${doc.doc_type}`);
 
-  handler(doc, lines, periodYm);
-  markPeriodNeedsRecost(doc.doc_date);
+  handler(doc, lines, effectivePostingDate, periodYm);
+
+  // TV4: tăng số lần ghi sổ và lưu ảnh chụp đầu phiếu + dòng
+  const postingSeq = (doc.posting_count ?? 0) + 1;
+  db().prepare('UPDATE inventory_documents SET posting_count = ? WHERE id = ?').run(postingSeq, doc.id);
+  const actorId = userId ?? doc.posted_by ?? doc.updated_by ?? doc.created_by;
+  savePostingSnapshot(doc, lines, effectivePostingDate, postingSeq, actorId);
+
+  markPeriodNeedsRecost(effectivePostingDate);
+  return { postingSeq };
 }
 
 /**
- * Bỏ ghi sổ chứng từ kho (quyết định T2, A1):
- * kiểm tra tồn lũy kế không bị âm tại mọi ngày từ `doc_date` trở về sau,
- * rồi xóa các dòng sổ kho của chứng từ và trừ/cộng lại tồn hiện tại trong cùng transaction.
+ * Bỏ ghi sổ chứng từ kho (quyết định T2, A1, TV3):
+ * 1) Kiểm tra tồn lũy kế không bị âm tại mọi ngày từ ngày hạch toán trở về sau.
+ * 2) Lưu nguyên các dòng sổ kho vào `stock_ledger_archives` (TV3) kèm người, thời điểm, lý do, lần ghi sổ.
+ * 3) Xóa dòng `stock_ledger` và hoàn lại `stock_balances` trong cùng transaction.
  */
-export function unpostInventoryDocument(docId) {
-  const doc = db().prepare('SELECT id, doc_date, doc_type FROM inventory_documents WHERE id = ?').get(docId);
+export function unpostInventoryDocument(docId, { userId, reason = '' } = {}) {
+  const doc = db().prepare('SELECT id, doc_date, posting_date, doc_type, posting_count FROM inventory_documents WHERE id = ?').get(docId);
   if (!doc) throw notFound('Không tìm thấy chứng từ kho.');
 
   const entries = db().prepare('SELECT * FROM stock_ledger WHERE document_id = ? ORDER BY id').all(docId);
   if (!entries.length) return;
 
-  // Cộng gộp phần tồn cần hoàn trả theo từng (kho, ô, hàng, lô)
   const deltas = new Map();
   for (const e of entries) {
     const k = balKey(e.warehouse_id, e.bin_id, e.item_id, e.lot_id);
@@ -521,8 +604,7 @@ export function unpostInventoryDocument(docId) {
     deltas.set(k, cur);
   }
 
-  // A1: Khi bỏ ghi sổ phiếu nhập / số dư đầu kỳ (hoặc bất kỳ dòng nào có delta < 0),
-  // kiểm tra tồn lũy kế không âm tại mọi ngày từ minDate trở về sau khi loại trừ chứng từ này.
+  // A1: kiểm tra tồn lũy kế không âm tại mọi ngày từ minDate trở về sau
   for (const d of deltas.values()) {
     if (d.delta < 0) {
       const chk = checkTimelineNonNegative({
@@ -550,11 +632,43 @@ export function unpostInventoryDocument(docId) {
     }
   }
 
+  // TV3: lưu bản sao nguyên vẹn các dòng sổ kho trước khi xóa
+  const postingSeq = doc.posting_count > 0 ? doc.posting_count : 1;
+  const insArchive = db().prepare(
+    `INSERT INTO stock_ledger_archives
+      (document_id, posting_seq, unposted_by, unpost_reason, original_ledger_id,
+       posting_date, period_ym, line_id, warehouse_id, bin_id, item_id, lot_id,
+       qty_in_milli, qty_out_milli, unit_cost, value_in, value_out, cost_source)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  for (const e of entries) {
+    insArchive.run(
+      doc.id,
+      postingSeq,
+      userId,
+      reason,
+      e.id,
+      e.posting_date,
+      e.period_ym,
+      e.line_id,
+      e.warehouse_id,
+      e.bin_id,
+      e.item_id,
+      e.lot_id,
+      e.qty_in_milli,
+      e.qty_out_milli,
+      e.unit_cost,
+      e.value_in,
+      e.value_out,
+      e.cost_source,
+    );
+  }
+
   for (const d of deltas.values()) {
     adjustBalance(d.warehouseId, d.binId, d.itemId, d.lotId, d.delta);
   }
   db().prepare('DELETE FROM stock_ledger WHERE document_id = ?').run(docId);
-  markPeriodNeedsRecost(doc.doc_date);
+  markPeriodNeedsRecost(doc.posting_date ?? doc.doc_date);
 }
 
 /**
