@@ -7,6 +7,7 @@ import { errorHandler, apiNotFound } from './middlewares/errorHandler.js';
 import authRoutes from './modules/auth/routes.js';
 import adminRoutes from './modules/admin/routes.js';
 import periodRoutes from './modules/periods/routes.js';
+import catalogRoutes from './modules/catalog/routes.js';
 
 export function createApp() {
   const app = express();
@@ -19,6 +20,8 @@ export function createApp() {
   app.use('/api/periods', periodRoutes);
   // Quản trị: /api/users, /api/roles, /api/approval-configs, /api/audit-logs, /api/backups, /api/company-info
   app.use('/api', adminRoutes);
+  // Danh mục: /api/warehouses, /zones, /bins, /item-groups, /units, /items, /boms, /partners, /lots, /scan, /labels, /imports
+  app.use('/api', catalogRoutes);
 
   app.use('/api', apiNotFound);
 

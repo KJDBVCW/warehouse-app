@@ -4,6 +4,7 @@ import { App, Avatar, Dropdown, Input, Layout, Menu, Space, Typography } from 'a
 import { HomeOutlined, KeyOutlined, LogoutOutlined, ScanOutlined, UserOutlined } from '@ant-design/icons';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useCan } from '../auth/usePermission.js';
+import { catalogApi } from '../api/catalog.js';
 import { MODULES } from '../modules/registry.jsx';
 import ChangePasswordModal from './ChangePasswordModal.jsx';
 
@@ -21,12 +22,21 @@ export default function MainLayout() {
 
   const selected = MODULES.find((m) => location.pathname.startsWith(m.path))?.key;
 
-  // Ô quét QR toàn cục: máy quét USB gõ mã rồi Enter. Giải mã sẽ có ở GĐ2 (GET /api/scan/:code).
-  const onScan = (value) => {
+  // Ô quét QR toàn cục: máy quét USB gõ mã rồi Enter, mở đúng đối tượng.
+  const onScan = async (value) => {
     const code = value.trim();
     if (!code) return;
-    message.info(`Đã nhận mã "${code}". Tra cứu mã QR sẽ hoạt động từ GĐ2.`);
     setScan('');
+    try {
+      const r = await catalogApi.scan(code);
+      if (r.type === 'item') navigate(`/catalog/items?open=${r.id}`);
+      else if (r.type === 'bin') navigate(`/catalog/warehouses?bin=${r.id}`);
+      else if (r.type === 'lot') navigate(`/catalog/lots?open=${r.id}`);
+      else message.info(r.note ?? `Đã nhận mã ${r.code}.`);
+      if (r.type !== 'document') message.success(r.label);
+    } catch (err) {
+      message.error(err.message);
+    }
   };
 
   const userMenu = {

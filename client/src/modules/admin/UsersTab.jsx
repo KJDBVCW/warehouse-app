@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { App, Button, Card, Form, Input, Modal, Select, Space, Table, Tag } from 'antd';
 import { EditOutlined, KeyOutlined, PlusOutlined } from '@ant-design/icons';
@@ -6,6 +6,7 @@ import dayjs from 'dayjs';
 import { adminApi } from '../../api/admin.js';
 import { toFormErrors } from '../../api/client.js';
 import { useCan } from '../../auth/usePermission.js';
+import { catalogApi } from '../../api/catalog.js';
 
 const STATUS = {
   active: <Tag color="green">Hoạt động</Tag>,
@@ -120,12 +121,20 @@ function UserFormModal({ user, roleOptions, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const { message } = App.useApp();
 
+  const warehouses = useQuery({ queryKey: ['warehouses'], queryFn: () => catalogApi.warehouses() });
+  const assigned = useQuery({ queryKey: ['user-warehouses', user.id], queryFn: () => catalogApi.userWarehouses(user.id), enabled: !isNew });
+  useEffect(() => {
+    if (assigned.data) form.setFieldValue('warehouseIds', assigned.data);
+  }, [assigned.data, form]);
+
   const submit = async () => {
     const v = await form.validateFields();
     setSaving(true);
     try {
-      if (isNew) await adminApi.createUser({ ...v, roleCodes: v.roleCodes ?? [] });
-      else await adminApi.updateUser(user.id, { fullName: v.fullName, roleCodes: v.roleCodes ?? [], status: v.status });
+      const saved = isNew
+        ? await adminApi.createUser({ ...v, roleCodes: v.roleCodes ?? [] })
+        : await adminApi.updateUser(user.id, { fullName: v.fullName, roleCodes: v.roleCodes ?? [], status: v.status });
+      await catalogApi.setUserWarehouses(saved.id, v.warehouseIds ?? []);
       message.success(isNew ? 'Đã thêm người dùng.' : 'Đã lưu người dùng.');
       onSaved();
       onClose();
@@ -173,6 +182,10 @@ function UserFormModal({ user, roleOptions, onClose, onSaved }) {
         )}
         <Form.Item name="roleCodes" label="Vai trò" extra="Một người có thể giữ nhiều vai trò. Để trống thì người dùng không có quyền gì.">
           <Select mode="multiple" options={roleOptions} placeholder="Chọn vai trò" />
+        </Form.Item>
+        <Form.Item name="warehouseIds" label="Kho được thao tác" extra="Quản trị hệ thống luôn thao tác được mọi kho. Người dùng khác chỉ lập, duyệt chứng từ ở các kho được chọn.">
+          <Select mode="multiple" allowClear optionFilterProp="label"
+            options={(warehouses.data ?? []).filter((w) => w.status === 'active').map((w) => ({ value: w.id, label: `${w.code} – ${w.name}` }))} />
         </Form.Item>
         <Form.Item name="status" label="Trạng thái">
           <Select

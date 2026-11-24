@@ -1,0 +1,135 @@
+import { createRequire } from 'node:module';
+import PDFDocument from 'pdfkit';
+import QRCode from 'qrcode';
+import { badRequest, notFound } from '../../core/errors/index.js';
+import { db } from './common.js';
+import { ZONE_TYPES } from './schema.js';
+
+const require = createRequire(import.meta.url);
+// Font DejaVu có đủ dấu tiếng Việt
+const FONT = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf');
+const FONT_BOLD = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf');
+
+/**
+ * Giải mã nội dung QR / mã quét (UC42).
+ * Định dạng: LOC:<mã kho>/<mã ô>, LOT:<mã hàng>/<số lô>, ITM:<mã hàng>, DOC:<số chứng từ>.
+ * Không có tiền tố thì thử lần lượt: mã hàng, mã ô, số lô.
+ */
+export function resolveScan(raw) {
+  const code = String(raw ?? '').trim();
+  if (!code) throw badRequest('Mã quét trống.');
+  const m = /^([A-Z]{3}):(.+)$/i.exec(code);
+  const prefix = m?.[1].toUpperCase();
+  const value = m ? m[2].trim() : code;
+
+  const asItem = (c) => {
+    const r = db().prepare('SELECT id, code, name FROM items WHERE code = ?').get(c);
+    return r && { type: 'item', id: r.id, label: `${r.code} – ${r.name}` };
+  };
+  const asBin = (wh, bin) => {
+    const r = wh
+      ? db().prepare('SELECT b.id, b.code, w.code AS wcode FROM bins b JOIN warehouses w ON w.id = b.warehouse_id WHERE w.code = ? AND b.code = ?').get(wh, bin)
+      : db().prepare('SELECT b.id, b.code, w.code AS wcode FROM bins b JOIN warehouses w ON w.id = b.warehouse_id WHERE b.code = ? LIMIT 2').all(bin);
+    const row = Array.isArray(r) ? (r.length === 1 ? r[0] : null) : r;
+    return row && { type: 'bin', id: row.id, label: `Ô ${row.code} (kho ${row.wcode})` };
+  };
+  const asLot = (itemCode, lotNo) => {
+    const r = itemCode
+      ? db().prepare('SELECT l.id, l.lot_no, i.code FROM lots l JOIN items i ON i.id = l.item_id WHERE i.code = ? AND l.lot_no = ?').get(itemCode, lotNo)
+      : db().prepare('SELECT l.id, l.lot_no, i.code FROM lots l JOIN items i ON i.id = l.item_id WHERE l.lot_no = ? LIMIT 2').all(lotNo);
+    const row = Array.isArray(r) ? (r.length === 1 ? r[0] : null) : r;
+    return row && { type: 'lot', id: row.id, label: `Lô ${row.lot_no} (${row.code})` };
+  };
+  const split = (v) => {
+    const i = v.indexOf('/');
+    return i < 0 ? [null, v] : [v.slice(0, i), v.slice(i + 1)];
+  };
+
+  let found = null;
+  if (prefix === 'ITM') found = asItem(value);
+  else if (prefix === 'LOC') found = asBin(...split(value));
+  else if (prefix === 'LOT') found = asLot(...split(value));
+  else if (prefix === 'DOC') {
+    return { type: 'document', id: null, label: value, code: value, note: 'Mở chứng từ bằng mã QR sẽ có từ GĐ3.' };
+  } else found = asItem(code) ?? asBin(null, code) ?? asLot(null, code);
+
+  if (!found) throw notFound(`Không tìm thấy đối tượng ứng với mã "${code}".`);
+  return { ...found, code };
+}
+
+// ---------- In nhãn QR ----------
+
+function labelsFor(type, ids) {
+  const ph = ids.map(() => '?').join(',');
+  if (type === 'bin') {
+    return db()
+      .prepare(
+        `SELECT b.code, w.code AS wcode, w.name AS wname, z.code AS zcode, z.type AS ztype FROM bins b
+         JOIN zones z ON z.id = b.zone_id JOIN warehouses w ON w.id = b.warehouse_id WHERE b.id IN (${ph}) ORDER BY w.code, z.code, b.code`,
+      )
+      .all(...ids)
+      .map((r) => ({ qr: `LOC:${r.wcode}/${r.code}`, title: r.code, lines: [`Kho ${r.wcode} – ${r.wname}`, `Khu ${r.zcode} (${ZONE_TYPES[r.ztype]})`] }));
+  }
+  if (type === 'item') {
+    return db()
+      .prepare(`SELECT i.code, i.name, u.code AS ucode FROM items i JOIN units u ON u.id = i.base_unit_id WHERE i.id IN (${ph}) ORDER BY i.code`)
+      .all(...ids)
+      .map((r) => ({ qr: `ITM:${r.code}`, title: r.code, lines: [r.name, `ĐVT: ${r.ucode}`] }));
+  }
+  if (type === 'lot') {
+    return db()
+      .prepare(`SELECT l.lot_no, l.exp_date, i.code, i.name FROM lots l JOIN items i ON i.id = l.item_id WHERE l.id IN (${ph}) ORDER BY i.code, l.lot_no`)
+      .all(...ids)
+      .map((r) => ({
+        qr: `LOT:${r.code}/${r.lot_no}`,
+        title: r.lot_no,
+        lines: [`${r.code} – ${r.name}`, r.exp_date ? `HSD: ${r.exp_date.split('-').reverse().join('/')}` : 'Không có hạn dùng'],
+      }));
+  }
+  throw badRequest('Loại nhãn không hợp lệ.');
+}
+
+const MM = 72 / 25.4;
+
+/**
+ * Sinh PDF nhãn QR. Khổ tem chưa được chốt (SRS mục 10), tạm dùng giấy A4 chia 3 × 8 tem (70 × 37 mm).
+ */
+export async function buildLabelsPdf(type, ids) {
+  const labels = labelsFor(type, ids);
+  if (!labels.length) throw notFound('Không có đối tượng nào để in nhãn.');
+
+  const doc = new PDFDocument({ size: 'A4', margin: 0, info: { Title: 'Nhãn QR' } });
+  doc.registerFont('regular', FONT);
+  doc.registerFont('bold', FONT_BOLD);
+  const chunks = [];
+  doc.on('data', (c) => chunks.push(c));
+  const done = new Promise((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
+
+  const cols = 3;
+  const rows = 8;
+  const w = 70 * MM;
+  const h = (297 / rows) * MM;
+  const qrSize = 30 * MM;
+
+  for (let i = 0; i < labels.length; i++) {
+    const pos = i % (cols * rows);
+    if (i > 0 && pos === 0) doc.addPage();
+    const x = (pos % cols) * w;
+    const y = Math.floor(pos / cols) * h;
+    const l = labels[i];
+    const png = await QRCode.toBuffer(l.qr, { errorCorrectionLevel: 'M', margin: 0, width: 300 });
+    doc.image(png, x + 3 * MM, y + (h - qrSize) / 2, { width: qrSize, height: qrSize });
+    const tx = x + 3 * MM + qrSize + 3 * MM;
+    const tw = w - (tx - x) - 3 * MM;
+    doc.font('bold').fontSize(11).text(l.title, tx, y + 6 * MM, { width: tw, lineBreak: false, ellipsis: true });
+    let ty = y + 12 * MM;
+    for (const line of l.lines) {
+      doc.font('regular').fontSize(7).text(line, tx, ty, { width: tw, height: 7 * MM, ellipsis: true });
+      ty += 7 * MM;
+    }
+    doc.font('regular').fontSize(5.5).fillColor('#666').text(l.qr, tx, y + h - 6 * MM, { width: tw, lineBreak: false, ellipsis: true });
+    doc.fillColor('black');
+  }
+  doc.end();
+  return done;
+}

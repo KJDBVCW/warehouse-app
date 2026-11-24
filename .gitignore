@@ -5,3 +5,4 @@ server/data/backups/
 server/.env
 *.log
 .DS_Store
+server/data/uploads/

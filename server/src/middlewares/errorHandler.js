@@ -18,6 +18,10 @@ export function errorHandler(err, req, res, next) {
       error: { code: err.code, message: err.message, details: err.details ?? [] },
     });
   }
+  if (err?.name === 'MulterError') {
+    const message = err.code === 'LIMIT_FILE_SIZE' ? 'File quá lớn (tối đa 5 MB).' : 'File tải lên không hợp lệ.';
+    return res.status(400).json({ error: { code: 'UPLOAD_ERROR', message, details: [] } });
+  }
   if (err?.type === 'entity.parse.failed') {
     return res.status(400).json({ error: { code: 'BAD_JSON', message: 'JSON không hợp lệ.', details: [] } });
   }

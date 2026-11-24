@@ -8,6 +8,7 @@ import MainLayout from './layouts/MainLayout.jsx';
 import WarehousePage from './modules/warehouse/WarehousePage.jsx';
 import AdminPage from './modules/admin/AdminPage.jsx';
 import GeneralPage from './modules/general/GeneralPage.jsx';
+import CatalogPage from './modules/catalog/CatalogPage.jsx';
 import PhasePlaceholder from './components/PhasePlaceholder.jsx';
 import Forbidden from './components/Forbidden.jsx';
 import { MODULES } from './modules/registry.jsx';
@@ -48,6 +49,7 @@ const PAGES = {
   warehouse: { path: '/warehouse/:tab?', element: <WarehousePage /> },
   admin: { path: '/admin/:tab?', element: <AdminPage /> },
   general: { path: '/general/:tab?', element: <GeneralPage /> },
+  catalog: { path: '/catalog/:tab?', element: <CatalogPage /> },
 };
 
 export default function App() {

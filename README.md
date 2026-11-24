@@ -3,7 +3,7 @@
 Ứng dụng web quản lý kho cho doanh nghiệp sản xuất nhựa (giả lập).
 Frontend React + Vite + Ant Design, backend Node.js + Express, database SQLite (better-sqlite3).
 
-**Trạng thái: đã xong GĐ0 (khung dự án) và GĐ1 (quản trị, phân quyền).** Xem các mục "Phạm vi" bên dưới.
+**Trạng thái: đã xong GĐ0 (khung dự án), GĐ1 (quản trị, phân quyền), GĐ2 (danh mục).** Xem các mục "Phạm vi" bên dưới.
 
 ## Yêu cầu
 
@@ -111,7 +111,28 @@ Chưa có: quyền theo kho (cần danh mục kho, làm ở GĐ2).
 
 Điều kiện hoàn thành GĐ1: tạo người dùng không có vai trò → đăng nhập thấy "Tài khoản chưa được phân quyền", vào thẳng `/admin/users` bị chặn; gán quyền Xem người dùng cho một vai trò → người đó xem được danh sách nhưng không thêm được.
 
+## Phạm vi GĐ2 – Danh mục
+
+Menu **Hàng hóa và kho**:
+
+- **Kho, khu, ô:** kho (loại, thủ kho phụ trách) → khu (loại khu, nhóm hàng được gán) → ô (loại, sức chứa theo pallet hoặc kg, cho trộn mặt hàng / lô). Khóa / mở khóa ô; ô đang có tồn không khóa, không ngừng được (BR-V3, có hiệu lực từ GĐ3). Nhập ô từ Excel. Chọn nhiều ô để in nhãn QR.
+- **Vật tư hàng hóa:** cây nhóm vật tư; thông tin chung (loại, nhóm, đơn vị chính, quản lý lô, kho mặc định, tồn min/max, giá kế hoạch, tính giá theo kho, quy cách, màu); đơn vị quy đổi; vị trí cố định (POG); định mức của mặt hàng; ảnh. Nhập từ Excel, in nhãn QR.
+- **Đơn vị tính, Định mức** (sản xuất / lắp ráp; mỗi thành phẩm tối đa một định mức đang hiệu lực – BR13), **Khách hàng, nhà cung cấp**, **Lô hàng** (lọc theo hạn dùng, đổi trạng thái bằng tay; lô quá hạn được đánh dấu).
+- Danh mục không xóa, chỉ **ngừng theo dõi** / **dùng lại** (BR11).
+
+**Nhập Excel:** bấm "Tải file mẫu", điền sheet "Dữ liệu", chọn file. Hệ thống kiểm tra từng dòng và báo lỗi theo dòng/cột; chỉ khi không còn lỗi mới bấm Nhập được, và ghi tất cả hoặc không ghi gì. Chỉ thêm mới, mã đã có báo lỗi. Đơn vị, nhóm, kho, khu được tham chiếu phải tạo trước.
+
+**Mã QR:** `LOC:<mã kho>/<mã ô>`, `ITM:<mã hàng>`, `LOT:<mã hàng>/<số lô>`. Quét (hoặc gõ) vào ô trên thanh đầu trang sẽ mở đúng ô / mặt hàng / lô. Nhãn in ra PDF khổ A4, 3 × 8 tem (70 × 37 mm) – khổ tem chưa chốt, sẽ chỉnh khi có yêu cầu.
+
+**Quyền theo kho:** Quản trị hệ thống → Người dùng → Sửa → "Kho được thao tác". Áp dụng cho chứng từ từ GĐ3.
+
+**Quy ước quyền danh mục:** danh sách tra cứu (kho, đơn vị, nhóm, vật tư, đối tác) chỉ cần đăng nhập vì mọi phiếu nghiệp vụ đều cần chọn; thêm / sửa / ngừng / nhập Excel / in nhãn kiểm tra quyền theo mã chức năng.
+
+Điều kiện hoàn thành GĐ2: nhập Excel 500 mã hàng và in được nhãn QR ô.
+
 ## Ghi chú kỹ thuật
 
 - Dùng `bcryptjs` (bản JavaScript thuần của bcrypt, cùng thuật toán) thay cho `bcrypt` để không cần build mã máy trên Windows.
 - Server chạy dev bằng `node --watch`, không cần nodemon.
+- PDF dùng font DejaVu Sans (gói `dejavu-fonts-ttf`) để hiển thị đủ dấu tiếng Việt.
+- Ảnh vật tư lưu ở `server/data/uploads/items/` (không đưa vào git).

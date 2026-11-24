@@ -1,0 +1,348 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { config } from '../../config/index.js';
+import { notFound, ruleViolation, badRequest } from '../../core/errors/index.js';
+import { itemHasTransactions } from '../../core/usage.js';
+import { fromMilli, toMilli } from '../../core/qty.js';
+import { NOW, tx, db, assertUniqueCode, mustGet, mustBeActiveRef, setStatus, audit, searchWhere } from './common.js';
+
+// ---------- Nhóm vật tư (dạng cây) ----------
+
+const mapGroup = (r) => ({ id: r.id, code: r.code, name: r.name, parentId: r.parent_id, status: r.status, itemCount: r.item_count ?? 0 });
+
+export function listGroups() {
+  return db()
+    .prepare('SELECT g.*, (SELECT COUNT(*) FROM items i WHERE i.group_id = g.id) AS item_count FROM item_groups g ORDER BY g.code')
+    .all()
+    .map(mapGroup);
+}
+
+function assertNoCycle(id, parentId) {
+  let cur = parentId;
+  const seen = new Set();
+  while (cur) {
+    if (cur === id) {
+      throw ruleViolation('GROUP_CYCLE', 'Nhóm cha không được là chính nó hoặc nhóm con của nó.', [{ field: 'parentId', message: 'Nhóm cha không hợp lệ.' }]);
+    }
+    if (seen.has(cur)) break;
+    seen.add(cur);
+    cur = db().prepare('SELECT parent_id FROM item_groups WHERE id = ?').pluck().get(cur);
+  }
+}
+
+export function createGroup(input, actor, ip) {
+  assertUniqueCode('item_groups', input.code, { label: 'Mã nhóm' });
+  mustBeActiveRef('item_groups', input.parentId, 'Nhóm cha', 'parentId');
+  const id = Number(
+    db().prepare('INSERT INTO item_groups (code, name, parent_id, created_by) VALUES (?, ?, ?, ?)').run(input.code, input.name, input.parentId, actor.id)
+      .lastInsertRowid,
+  );
+  const after = mapGroup(mustGet('item_groups', id, 'nhóm'));
+  audit(actor, ip, 'ITEM_GROUP_CREATE', 'item_groups', id, undefined, after);
+  return after;
+}
+
+export function updateGroup(id, input, actor, ip) {
+  const before = mapGroup(mustGet('item_groups', id, 'nhóm'));
+  assertUniqueCode('item_groups', input.code, { exceptId: id, label: 'Mã nhóm' });
+  mustBeActiveRef('item_groups', input.parentId, 'Nhóm cha', 'parentId');
+  assertNoCycle(id, input.parentId);
+  db()
+    .prepare(`UPDATE item_groups SET code = ?, name = ?, parent_id = ?, updated_at = ${NOW}, updated_by = ? WHERE id = ?`)
+    .run(input.code, input.name, input.parentId, actor.id, id);
+  const after = mapGroup(mustGet('item_groups', id, 'nhóm'));
+  audit(actor, ip, 'ITEM_GROUP_UPDATE', 'item_groups', id, before, after);
+  return after;
+}
+
+export const setGroupStatus = (id, status, actor, ip) => setStatus('item_groups', id, status, actor, ip, 'nhóm');
+
+// ---------- Đơn vị tính ----------
+
+const mapUnit = (r) => ({ id: r.id, code: r.code, name: r.name, status: r.status });
+
+export function listUnits(filters) {
+  const { where, params } = searchWhere(filters);
+  const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  return db().prepare(`SELECT * FROM units ${w} ORDER BY code`).all(...params).map(mapUnit);
+}
+
+export function createUnit(input, actor, ip) {
+  assertUniqueCode('units', input.code, { label: 'Mã đơn vị' });
+  const id = Number(db().prepare('INSERT INTO units (code, name, created_by) VALUES (?, ?, ?)').run(input.code, input.name, actor.id).lastInsertRowid);
+  const after = mapUnit(mustGet('units', id, 'đơn vị'));
+  audit(actor, ip, 'UNIT_CREATE', 'units', id, undefined, after);
+  return after;
+}
+
+export function updateUnit(id, input, actor, ip) {
+  const before = mapUnit(mustGet('units', id, 'đơn vị'));
+  assertUniqueCode('units', input.code, { exceptId: id, label: 'Mã đơn vị' });
+  db().prepare(`UPDATE units SET code = ?, name = ?, updated_at = ${NOW}, updated_by = ? WHERE id = ?`).run(input.code, input.name, actor.id, id);
+  const after = mapUnit(mustGet('units', id, 'đơn vị'));
+  audit(actor, ip, 'UNIT_UPDATE', 'units', id, before, after);
+  return after;
+}
+
+export const setUnitStatus = (id, status, actor, ip) => setStatus('units', id, status, actor, ip, 'đơn vị');
+
+// ---------- Vật tư hàng hóa ----------
+
+const ITEM_SELECT = `SELECT i.*, g.code AS group_code, g.name AS group_name, u.code AS unit_code, u.name AS unit_name,
+    w.code AS warehouse_code, w.name AS warehouse_name
+  FROM items i
+  LEFT JOIN item_groups g ON g.id = i.group_id
+  JOIN units u ON u.id = i.base_unit_id
+  LEFT JOIN warehouses w ON w.id = i.default_warehouse_id`;
+
+const mapItem = (r) => ({
+  id: r.id,
+  code: r.code,
+  name: r.name,
+  itemType: r.item_type,
+  groupId: r.group_id,
+  groupName: r.group_name,
+  baseUnitId: r.base_unit_id,
+  baseUnitCode: r.unit_code,
+  baseUnitName: r.unit_name,
+  lotTracked: !!r.lot_tracked,
+  defaultWarehouseId: r.default_warehouse_id,
+  defaultWarehouseName: r.warehouse_name,
+  minStock: fromMilli(r.min_stock_milli),
+  maxStock: fromMilli(r.max_stock_milli),
+  plannedCost: r.planned_cost,
+  costingByWarehouse: !!r.costing_by_warehouse,
+  spec: r.spec,
+  color: r.color,
+  hasImage: !!r.image_file,
+  status: r.status,
+  qrCode: `ITM:${r.code}`,
+});
+
+/** Lấy cả nhóm con khi lọc theo nhóm. */
+function groupAndDescendants(groupId) {
+  return db()
+    .prepare(
+      `WITH RECURSIVE t(id) AS (SELECT ? UNION ALL SELECT g.id FROM item_groups g JOIN t ON g.parent_id = t.id) SELECT id FROM t`,
+    )
+    .pluck()
+    .all(groupId);
+}
+
+export function listItems({ q, status, groupId, itemType, lotTracked }, { limit, offset }) {
+  const { where, params } = searchWhere({ q, status }, 'i');
+  if (groupId) {
+    const ids = groupAndDescendants(groupId);
+    where.push(`i.group_id IN (${ids.map(() => '?').join(',')})`);
+    params.push(...ids);
+  }
+  if (itemType) {
+    where.push('i.item_type = ?');
+    params.push(itemType);
+  }
+  if (lotTracked !== undefined) {
+    where.push('i.lot_tracked = ?');
+    params.push(lotTracked ? 1 : 0);
+  }
+  const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const total = db().prepare(`SELECT COUNT(*) FROM items i ${w}`).pluck().get(...params);
+  const rows = db().prepare(`${ITEM_SELECT} ${w} ORDER BY i.code LIMIT ? OFFSET ?`).all(...params, limit, offset);
+  return { rows: rows.map(mapItem), total };
+}
+
+export function getItem(id) {
+  const r = db().prepare(`${ITEM_SELECT} WHERE i.id = ?`).get(id);
+  if (!r) throw notFound('Không tìm thấy vật tư hàng hóa.');
+  return {
+    ...mapItem(r),
+    units: getItemUnits(id),
+    bins: getItemBins(id),
+    hasTransactions: itemHasTransactions(id),
+  };
+}
+
+function checkItemRefs(input) {
+  mustBeActiveRef('units', input.baseUnitId, 'Đơn vị tính chính', 'baseUnitId');
+  mustBeActiveRef('item_groups', input.groupId, 'Nhóm hàng', 'groupId');
+  mustBeActiveRef('warehouses', input.defaultWarehouseId, 'Kho mặc định', 'defaultWarehouseId');
+}
+
+const itemParams = (i) => [
+  i.code,
+  i.name,
+  i.itemType,
+  i.groupId,
+  i.baseUnitId,
+  i.lotTracked ? 1 : 0,
+  i.defaultWarehouseId,
+  toMilli(i.minStock),
+  toMilli(i.maxStock),
+  i.plannedCost,
+  i.costingByWarehouse ? 1 : 0,
+  i.spec,
+  i.color,
+];
+
+/** Thêm vật tư (không ghi nhật ký; dùng chung cho nhập Excel). */
+export function insertItem(input, actorId) {
+  return Number(
+    db()
+      .prepare(
+        `INSERT INTO items (code, name, item_type, group_id, base_unit_id, lot_tracked, default_warehouse_id, min_stock_milli,
+           max_stock_milli, planned_cost, costing_by_warehouse, spec, color, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(...itemParams(input), actorId).lastInsertRowid,
+  );
+}
+
+export function createItem(input, actor, ip) {
+  assertUniqueCode('items', input.code, { label: 'Mã hàng' });
+  checkItemRefs(input);
+  const id = insertItem(input, actor.id);
+  const after = getItem(id);
+  audit(actor, ip, 'ITEM_CREATE', 'items', id, undefined, after);
+  return after;
+}
+
+export function updateItem(id, input, actor, ip) {
+  const before = getItem(id);
+  assertUniqueCode('items', input.code, { exceptId: id, label: 'Mã hàng' });
+  checkItemRefs(input);
+  if (before.hasTransactions) {
+    // BR12: không đổi đơn vị chính khi đã phát sinh; đổi cách quản lý lô cũng làm lệch tồn theo lô
+    if (input.baseUnitId !== before.baseUnitId) {
+      throw ruleViolation('BR12_BASE_UNIT_LOCKED', 'Mặt hàng đã có phát sinh, không đổi được đơn vị tính chính.', [
+        { field: 'baseUnitId', message: 'Đã có phát sinh, không đổi được.' },
+      ]);
+    }
+    if (input.lotTracked !== before.lotTracked) {
+      throw ruleViolation('LOT_TRACKING_LOCKED', 'Mặt hàng đã có phát sinh, không đổi được cách quản lý lô.', [
+        { field: 'lotTracked', message: 'Đã có phát sinh, không đổi được.' },
+      ]);
+    }
+  }
+  if (before.units.some((u) => u.unitId === input.baseUnitId)) {
+    throw ruleViolation('BASE_UNIT_IS_ALT', 'Đơn vị này đang là đơn vị quy đổi của mặt hàng. Xóa quy đổi trước.', [
+      { field: 'baseUnitId', message: 'Đang là đơn vị quy đổi.' },
+    ]);
+  }
+  db()
+    .prepare(
+      `UPDATE items SET code = ?, name = ?, item_type = ?, group_id = ?, base_unit_id = ?, lot_tracked = ?, default_warehouse_id = ?,
+         min_stock_milli = ?, max_stock_milli = ?, planned_cost = ?, costing_by_warehouse = ?, spec = ?, color = ?,
+         updated_at = ${NOW}, updated_by = ? WHERE id = ?`,
+    )
+    .run(...itemParams(input), actor.id, id);
+  const after = getItem(id);
+  audit(actor, ip, 'ITEM_UPDATE', 'items', id, before, after);
+  return after;
+}
+
+export const setItemStatus = (id, status, actor, ip) => setStatus('items', id, status, actor, ip, 'vật tư hàng hóa');
+
+// ---------- Đơn vị quy đổi ----------
+
+export function getItemUnits(itemId) {
+  return db()
+    .prepare(
+      `SELECT iu.unit_id AS unitId, u.code AS unitCode, u.name AS unitName, iu.ratio
+       FROM item_units iu JOIN units u ON u.id = iu.unit_id WHERE iu.item_id = ? ORDER BY u.code`,
+    )
+    .all(itemId);
+}
+
+export function replaceItemUnits(itemId, units) {
+  const item = mustGet('items', itemId, 'vật tư hàng hóa');
+  const seen = new Set();
+  units.forEach((u, i) => {
+    if (u.unitId === item.base_unit_id) {
+      throw ruleViolation('ALT_IS_BASE', 'Đơn vị quy đổi không được trùng đơn vị chính.', [{ field: `units.${i}.unitId`, message: 'Trùng đơn vị chính.' }]);
+    }
+    if (seen.has(u.unitId)) {
+      throw ruleViolation('ALT_DUPLICATE', 'Đơn vị quy đổi bị lặp.', [{ field: `units.${i}.unitId`, message: 'Bị lặp.' }]);
+    }
+    seen.add(u.unitId);
+    mustBeActiveRef('units', u.unitId, 'Đơn vị', `units.${i}.unitId`);
+  });
+  db().prepare('DELETE FROM item_units WHERE item_id = ?').run(itemId);
+  const ins = db().prepare('INSERT INTO item_units (item_id, unit_id, ratio) VALUES (?, ?, ?)');
+  for (const u of units) ins.run(itemId, u.unitId, u.ratio);
+}
+
+export function setItemUnits(itemId, units, actor, ip) {
+  const before = getItemUnits(itemId);
+  tx(() => replaceItemUnits(itemId, units));
+  const after = getItemUnits(itemId);
+  audit(actor, ip, 'ITEM_UNITS_UPDATE', 'items', itemId, before, after);
+  return after;
+}
+
+// ---------- Vị trí cố định (POG) ----------
+
+export function getItemBins(itemId) {
+  return db()
+    .prepare(
+      `SELECT a.bin_id AS binId, a.priority, b.code AS binCode, w.id AS warehouseId, w.code AS warehouseCode, z.code AS zoneCode
+       FROM item_bin_assignments a JOIN bins b ON b.id = a.bin_id JOIN zones z ON z.id = b.zone_id JOIN warehouses w ON w.id = b.warehouse_id
+       WHERE a.item_id = ? ORDER BY a.priority, w.code, b.code`,
+    )
+    .all(itemId);
+}
+
+export function setItemBins(itemId, bins, actor, ip) {
+  mustGet('items', itemId, 'vật tư hàng hóa');
+  const before = getItemBins(itemId);
+  bins.forEach((b, i) => {
+    const row = db().prepare('SELECT status FROM bins WHERE id = ?').get(b.binId);
+    if (!row || row.status === 'inactive') {
+      throw ruleViolation('INVALID_REF', 'Ô không tồn tại hoặc đã ngừng theo dõi.', [{ field: `bins.${i}.binId`, message: 'Ô không hợp lệ.' }]);
+    }
+  });
+  tx(() => {
+    db().prepare('DELETE FROM item_bin_assignments WHERE item_id = ?').run(itemId);
+    const ins = db().prepare('INSERT OR REPLACE INTO item_bin_assignments (item_id, bin_id, priority) VALUES (?, ?, ?)');
+    for (const b of bins) ins.run(itemId, b.binId, b.priority);
+  });
+  const after = getItemBins(itemId);
+  audit(actor, ip, 'ITEM_BINS_UPDATE', 'items', itemId, before, after);
+  return after;
+}
+
+// ---------- Ảnh vật tư ----------
+
+const IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+
+function imageDir() {
+  const base = config.dbPath === ':memory:' ? path.join(process.cwd(), 'data') : path.dirname(config.dbPath);
+  return path.join(base, 'uploads', 'items');
+}
+
+export function saveItemImage(itemId, file, actor, ip) {
+  const item = mustGet('items', itemId, 'vật tư hàng hóa');
+  if (!file) throw badRequest('Chưa chọn ảnh.');
+  const ext = IMAGE_TYPES[file.mimetype];
+  if (!ext) throw badRequest('Chỉ nhận ảnh PNG, JPG hoặc WEBP.');
+  const dir = imageDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const name = `${itemId}-${Date.now()}.${ext}`;
+  fs.writeFileSync(path.join(dir, name), file.buffer);
+  if (item.image_file) fs.rmSync(path.join(dir, item.image_file), { force: true });
+  db().prepare(`UPDATE items SET image_file = ?, updated_at = ${NOW}, updated_by = ? WHERE id = ?`).run(name, actor.id, itemId);
+  audit(actor, ip, 'ITEM_IMAGE_UPDATE', 'items', itemId, { image: item.image_file }, { image: name });
+}
+
+export function deleteItemImage(itemId, actor, ip) {
+  const item = mustGet('items', itemId, 'vật tư hàng hóa');
+  if (item.image_file) fs.rmSync(path.join(imageDir(), item.image_file), { force: true });
+  db().prepare(`UPDATE items SET image_file = NULL, updated_at = ${NOW}, updated_by = ? WHERE id = ?`).run(actor.id, itemId);
+  audit(actor, ip, 'ITEM_IMAGE_DELETE', 'items', itemId, { image: item.image_file }, { image: null });
+}
+
+export function itemImagePath(itemId) {
+  const item = mustGet('items', itemId, 'vật tư hàng hóa');
+  if (!item.image_file) throw notFound('Mặt hàng chưa có ảnh.');
+  const p = path.join(imageDir(), item.image_file);
+  if (!fs.existsSync(p)) throw notFound('Không tìm thấy file ảnh.');
+  return p;
+}

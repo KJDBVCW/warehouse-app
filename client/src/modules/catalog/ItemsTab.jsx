@@ -1,0 +1,420 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  App, Button, Card, Checkbox, Col, Drawer, Empty, Form, Image, Input, InputNumber, Modal, Row, Select, Space, Table, Tabs, Tag, Tree, Typography, Upload,
+} from 'antd';
+import { DeleteOutlined, EditOutlined, PlusOutlined, PrinterOutlined, UploadOutlined } from '@ant-design/icons';
+import { catalogApi, LABELS, toOptions } from '../../api/catalog.js';
+import { useCan } from '../../auth/usePermission.js';
+import { ImportModal, StatusTag, activeOptions, fmtQty, useGroups, useSave, useStatusToggle, useUnits, useWarehouses } from '../../components/catalog.jsx';
+
+export default function ItemsTab() {
+  const { can } = useCan();
+  const { message } = App.useApp();
+  const queryClient = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const groups = useGroups();
+  const [filters, setFilters] = useState({ page: 1, pageSize: 20 });
+  const items = useQuery({ queryKey: ['items', filters], queryFn: () => catalogApi.items(filters) });
+  const [editGroup, setEditGroup] = useState(null);
+  const [openItemId, setOpenItemId] = useState(Number(params.get('open')) || null);
+  const [creating, setCreating] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [selected, setSelected] = useState([]);
+
+  useEffect(() => {
+    const id = Number(params.get('open'));
+    if (id) setOpenItemId(id);
+  }, [params]);
+
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ['items'] });
+    queryClient.invalidateQueries({ queryKey: ['item-groups'] });
+    queryClient.invalidateQueries({ queryKey: ['item'] });
+  };
+  const toggle = useStatusToggle(refresh);
+  const setFilter = (patch) => setFilters((f) => ({ ...f, ...patch, page: 1 }));
+
+  // Cây nhóm
+  const treeData = useMemo(() => {
+    const rows = groups.data ?? [];
+    const build = (parentId) =>
+      rows
+        .filter((g) => (g.parentId ?? null) === parentId)
+        .map((g) => ({
+          key: g.id,
+          title: (
+            <span style={{ color: g.status === 'active' ? undefined : '#999' }}>
+              {g.code} – {g.name} <Typography.Text type="secondary">({g.itemCount})</Typography.Text>
+            </span>
+          ),
+          children: build(g.id),
+        }));
+    return [{ key: 0, title: <strong>Tất cả nhóm</strong>, children: build(null) }];
+  }, [groups.data]);
+  const selectedGroup = (groups.data ?? []).find((g) => g.id === filters.groupId);
+
+  const columns = [
+    { title: 'Mã hàng', dataIndex: 'code', width: 140, render: (v, r) => <a onClick={() => setOpenItemId(r.id)}>{v}</a> },
+    { title: 'Tên hàng', dataIndex: 'name', width: 240 },
+    { title: 'Loại', dataIndex: 'itemType', width: 130, render: (v) => LABELS.itemType[v] },
+    { title: 'Nhóm', dataIndex: 'groupName', width: 150 },
+    { title: 'ĐVT', dataIndex: 'baseUnitCode', width: 70 },
+    { title: 'Lô', dataIndex: 'lotTracked', width: 60, align: 'center', render: (v) => (v ? <Tag color="purple">Lô</Tag> : '') },
+    { title: 'Tồn min / max', key: 'mm', width: 130, render: (_, r) => (r.minStock !== null || r.maxStock !== null ? `${fmtQty(r.minStock)} / ${fmtQty(r.maxStock)}` : '') },
+    { title: 'Trạng thái', dataIndex: 'status', width: 120, render: (s) => <StatusTag status={s} /> },
+  ];
+
+  return (
+    <Row gutter={16}>
+      <Col xs={24} lg={6}>
+        <Card
+          size="small"
+          title="Nhóm vật tư"
+          extra={
+            <Space size={4}>
+              {can('CAT_ITEM', 'create') && <Button size="small" icon={<PlusOutlined />} onClick={() => setEditGroup({ parentId: filters.groupId ?? null })} />}
+              {can('CAT_ITEM', 'update') && selectedGroup && <Button size="small" icon={<EditOutlined />} onClick={() => setEditGroup(selectedGroup)} />}
+            </Space>
+          }
+        >
+          <Tree
+            key={groups.data?.length ?? 0}
+            blockNode
+            defaultExpandAll
+            treeData={treeData}
+            selectedKeys={[filters.groupId ?? 0]}
+            onSelect={(keys) => setFilter({ groupId: keys[0] || undefined })}
+          />
+        </Card>
+      </Col>
+      <Col xs={24} lg={18}>
+        <Card
+          size="small"
+          title={selectedGroup ? `Vật tư hàng hóa – nhóm ${selectedGroup.name}` : 'Vật tư hàng hóa'}
+          extra={
+            <Space wrap>
+              {can('CAT_ITEM', 'create') && <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Thêm</Button>}
+              {can('CAT_ITEM', 'import') && <Button size="small" icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>Nhập từ Excel</Button>}
+              {can('CAT_QR', 'print') && (
+                <Button size="small" icon={<PrinterOutlined />} disabled={!selected.length}
+                  onClick={() => catalogApi.printLabels('item', selected).catch((e) => message.error(e.message))}>
+                  In nhãn QR ({selected.length})
+                </Button>
+              )}
+            </Space>
+          }
+        >
+          <Space wrap style={{ marginBottom: 12 }}>
+            <Input.Search allowClear placeholder="Tìm mã, tên hàng" style={{ width: 240 }} onSearch={(q) => setFilter({ q })} />
+            <Select allowClear placeholder="Loại" style={{ width: 170 }} options={toOptions(LABELS.itemType)} onChange={(itemType) => setFilter({ itemType })} />
+            <Select allowClear placeholder="Trạng thái" style={{ width: 150 }} options={[{ value: 'active', label: 'Đang dùng' }, { value: 'inactive', label: 'Ngừng theo dõi' }]}
+              onChange={(status) => setFilter({ status })} />
+          </Space>
+          <Table
+            rowKey="id"
+            size="small"
+            loading={items.isLoading}
+            columns={columns}
+            scroll={{ x: 1100 }}
+            dataSource={items.data?.data ?? []}
+            rowSelection={can('CAT_QR', 'print') ? { selectedRowKeys: selected, onChange: setSelected, preserveSelectedRowKeys: true } : undefined}
+            pagination={{
+              current: filters.page,
+              pageSize: filters.pageSize,
+              total: items.data?.total ?? 0,
+              showSizeChanger: true,
+              showTotal: (t) => `${t} mặt hàng`,
+              onChange: (page, pageSize) => setFilters((f) => ({ ...f, page, pageSize })),
+            }}
+          />
+        </Card>
+      </Col>
+      {editGroup && <GroupModal group={editGroup} groups={groups.data ?? []} onClose={() => setEditGroup(null)} onSaved={refresh} onToggle={(g) => toggle(catalogApi.group, g, `nhóm ${g.code}`)} />}
+      {(creating || openItemId) && (
+        <ItemDrawer
+          itemId={creating ? null : openItemId}
+          defaultGroupId={filters.groupId}
+          onClose={() => {
+            setCreating(false);
+            setOpenItemId(null);
+            if (params.get('open')) setParams({});
+          }}
+          onSaved={(it) => {
+            refresh();
+            if (creating) {
+              setCreating(false);
+              setOpenItemId(it.id);
+            }
+          }}
+          onToggle={(it) => toggle(catalogApi.item, it, `mặt hàng ${it.code}`)}
+        />
+      )}
+      <ImportModal template="items" title="Nhập vật tư hàng hóa từ Excel" open={importOpen} onClose={() => setImportOpen(false)} onDone={refresh} />
+    </Row>
+  );
+}
+
+function GroupModal({ group, groups, onClose, onSaved, onToggle }) {
+  const { can } = useCan();
+  const [form] = Form.useForm();
+  const isNew = !group.id;
+  const [saving, run] = useSave(form, onSaved, onClose);
+  return (
+    <Modal
+      open
+      title={isNew ? 'Thêm nhóm vật tư' : `Sửa nhóm ${group.code}`}
+      onCancel={onClose}
+      footer={
+        <Space>
+          {!isNew && can('CAT_ITEM', 'cancel') && (
+            <Button onClick={() => { onToggle(group); onClose(); }}>{group.status === 'active' ? 'Ngừng theo dõi' : 'Dùng lại'}</Button>
+          )}
+          <Button onClick={onClose}>Hủy</Button>
+          <Button type="primary" loading={saving}
+            onClick={() => run((v) => (isNew ? catalogApi.group.create({ ...v, parentId: v.parentId ?? null }) : catalogApi.group.update(group.id, { ...v, parentId: v.parentId ?? null })))}>
+            Lưu
+          </Button>
+        </Space>
+      }
+    >
+      <Form form={form} layout="vertical" requiredMark={false} initialValues={group}>
+        <Form.Item name="code" label="Mã nhóm" rules={[{ required: true, message: 'Nhập mã nhóm.' }]}><Input /></Form.Item>
+        <Form.Item name="name" label="Tên nhóm" rules={[{ required: true, message: 'Nhập tên nhóm.' }]}><Input /></Form.Item>
+        <Form.Item name="parentId" label="Nhóm cha">
+          <Select allowClear options={activeOptions(groups.filter((g) => g.id !== group.id))} optionFilterProp="label" showSearch />
+        </Form.Item>
+      </Form>
+    </Modal>
+  );
+}
+
+function ItemDrawer({ itemId, defaultGroupId, onClose, onSaved, onToggle }) {
+  const { can } = useCan();
+  const item = useQuery({ queryKey: ['item', itemId], queryFn: () => catalogApi.getItem(itemId), enabled: !!itemId });
+  const isNew = !itemId;
+  const data = item.data;
+  const title = isNew ? 'Thêm vật tư hàng hóa' : data ? `${data.code} – ${data.name}` : 'Đang tải...';
+  return (
+    <Drawer open width={760} title={title} onClose={onClose} destroyOnClose
+      extra={!isNew && data && can('CAT_ITEM', 'cancel') && <Button onClick={() => onToggle(data)}>{data.status === 'active' ? 'Ngừng theo dõi' : 'Dùng lại'}</Button>}>
+      {isNew ? (
+        <ItemGeneralForm item={{ groupId: defaultGroupId ?? null }} onSaved={onSaved} />
+      ) : !data ? null : (
+        <Tabs
+          items={[
+            { key: 'general', label: 'Thông tin chung', children: <ItemGeneralForm item={data} onSaved={onSaved} /> },
+            { key: 'units', label: `Đơn vị quy đổi (${data.units.length})`, children: <ItemUnitsEditor item={data} onSaved={onSaved} /> },
+            { key: 'bins', label: `Vị trí cố định (${data.bins.length})`, children: <ItemBinsEditor item={data} onSaved={onSaved} /> },
+            { key: 'boms', label: 'Định mức', children: <ItemBoms item={data} /> },
+            { key: 'image', label: 'Ảnh', children: <ItemImage item={data} onSaved={onSaved} /> },
+          ]}
+        />
+      )}
+    </Drawer>
+  );
+}
+
+function ItemGeneralForm({ item, onSaved }) {
+  const { can } = useCan();
+  const [form] = Form.useForm();
+  const isNew = !item.id;
+  const units = useUnits();
+  const groups = useGroups();
+  const warehouses = useWarehouses();
+  const [saving, run] = useSave(form, onSaved);
+  const editable = isNew ? can('CAT_ITEM', 'create') : can('CAT_ITEM', 'update');
+  const locked = item.hasTransactions;
+
+  return (
+    <Form form={form} layout="vertical" requiredMark={false} disabled={!editable}
+      initialValues={{ itemType: 'raw', lotTracked: false, costingByWarehouse: true, spec: '', color: '', ...item }}>
+      <Row gutter={12}>
+        <Col span={8}><Form.Item name="code" label="Mã hàng" rules={[{ required: true, message: 'Nhập mã hàng.' }]}><Input /></Form.Item></Col>
+        <Col span={16}><Form.Item name="name" label="Tên hàng" rules={[{ required: true, message: 'Nhập tên hàng.' }]}><Input /></Form.Item></Col>
+      </Row>
+      <Row gutter={12}>
+        <Col span={8}><Form.Item name="itemType" label="Loại"><Select options={toOptions(LABELS.itemType)} /></Form.Item></Col>
+        <Col span={8}><Form.Item name="groupId" label="Nhóm"><Select allowClear showSearch optionFilterProp="label" options={activeOptions(groups.data)} /></Form.Item></Col>
+        <Col span={8}>
+          <Form.Item name="baseUnitId" label="Đơn vị tính chính" rules={[{ required: true, message: 'Chọn đơn vị.' }]}
+            extra={locked ? 'Đã có phát sinh, không đổi được (BR12).' : undefined}>
+            <Select showSearch optionFilterProp="label" disabled={locked} options={activeOptions(units.data)} />
+          </Form.Item>
+        </Col>
+      </Row>
+      <Row gutter={12}>
+        <Col span={8}><Form.Item name="defaultWarehouseId" label="Kho mặc định"><Select allowClear options={activeOptions(warehouses.data)} /></Form.Item></Col>
+        <Col span={8}><Form.Item name="minStock" label="Tồn tối thiểu"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col span={8}><Form.Item name="maxStock" label="Tồn tối đa"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+      </Row>
+      <Row gutter={12}>
+        <Col span={8}>
+          <Form.Item name="plannedCost" label="Giá kế hoạch (đ)" extra="Dùng làm giá nhập thành phẩm, phế liệu từ sản xuất.">
+            <InputNumber min={0} style={{ width: '100%' }} formatter={(v) => (v ? Number(v).toLocaleString('vi-VN') : v)} parser={(v) => v.replace(/\./g, '')} />
+          </Form.Item>
+        </Col>
+        <Col span={8}><Form.Item name="spec" label="Quy cách"><Input /></Form.Item></Col>
+        <Col span={8}><Form.Item name="color" label="Màu"><Input /></Form.Item></Col>
+      </Row>
+      <Space size="large">
+        <Form.Item name="lotTracked" valuePropName="checked"><Checkbox disabled={locked}>Quản lý theo lô / hạn sử dụng</Checkbox></Form.Item>
+        <Form.Item name="costingByWarehouse" valuePropName="checked"><Checkbox>Tính giá theo kho</Checkbox></Form.Item>
+      </Space>
+      {editable && (
+        <div>
+          <Button type="primary" loading={saving}
+            onClick={() => run((v) => {
+              const body = { ...v, groupId: v.groupId ?? null, defaultWarehouseId: v.defaultWarehouseId ?? null, minStock: v.minStock ?? null, maxStock: v.maxStock ?? null, plannedCost: v.plannedCost ?? null };
+              return isNew ? catalogApi.item.create(body) : catalogApi.item.update(item.id, body);
+            })}>
+            {isNew ? 'Thêm vật tư' : 'Lưu thông tin'}
+          </Button>
+        </div>
+      )}
+      {!isNew && <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>Mã QR: {item.qrCode}</Typography.Paragraph>}
+    </Form>
+  );
+}
+
+function ItemUnitsEditor({ item, onSaved }) {
+  const { can } = useCan();
+  const { message } = App.useApp();
+  const units = useUnits();
+  const [rows, setRows] = useState(item.units.map((u) => ({ unitId: u.unitId, ratio: u.ratio })));
+  const [saving, setSaving] = useState(false);
+  const editable = can('CAT_ITEM', 'update');
+  const options = activeOptions(units.data).filter((o) => o.value !== item.baseUnitId);
+  const set = (i, patch) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await catalogApi.setItemUnits(item.id, rows.filter((r) => r.unitId && r.ratio));
+      message.success('Đã lưu đơn vị quy đổi.');
+      onSaved?.(item);
+    } catch (err) {
+      message.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <Typography.Paragraph>Đơn vị chính: <strong>{item.baseUnitCode}</strong>. Tồn kho luôn tính theo đơn vị chính (BR02).</Typography.Paragraph>
+      <Table size="small" rowKey={(_, i) => i} pagination={false} dataSource={rows}
+        columns={[
+          { title: 'Đơn vị phụ', key: 'u', render: (_, r, i) => <Select style={{ width: 200 }} disabled={!editable} value={r.unitId} options={options} onChange={(v) => set(i, { unitId: v })} /> },
+          { title: `1 đơn vị phụ = ? ${item.baseUnitCode}`, key: 'r', render: (_, r, i) => <InputNumber min={0} disabled={!editable} value={r.ratio} onChange={(v) => set(i, { ratio: v })} /> },
+          { title: '', key: 'd', width: 50, render: (_, r, i) => editable && <Button size="small" icon={<DeleteOutlined />} onClick={() => setRows((x) => x.filter((_, j) => j !== i))} /> },
+        ]} />
+      {editable && (
+        <Space style={{ marginTop: 12 }}>
+          <Button icon={<PlusOutlined />} onClick={() => setRows((r) => [...r, { unitId: undefined, ratio: undefined }])}>Thêm đơn vị</Button>
+          <Button type="primary" loading={saving} onClick={save}>Lưu</Button>
+        </Space>
+      )}
+    </>
+  );
+}
+
+function ItemBinsEditor({ item, onSaved }) {
+  const { can } = useCan();
+  const { message } = App.useApp();
+  const bins = useQuery({ queryKey: ['bins', 'active'], queryFn: () => catalogApi.bins({ status: 'active' }) });
+  const [rows, setRows] = useState(item.bins.map((b) => ({ binId: b.binId, priority: b.priority })));
+  const [saving, setSaving] = useState(false);
+  const editable = can('CAT_ITEM', 'update');
+  const options = (bins.data ?? []).map((b) => ({ value: b.id, label: `${b.warehouseCode} / ${b.zoneCode} / ${b.code}` }));
+  const set = (i, patch) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await catalogApi.setItemBins(item.id, rows.filter((r) => r.binId));
+      message.success('Đã lưu vị trí cố định.');
+      onSaved?.(item);
+    } catch (err) {
+      message.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <Typography.Paragraph type="secondary">
+        POG: ô cố định của mặt hàng. Khi nhập kho, hệ thống gợi ý các ô này trước (ưu tiên 1 trước).
+      </Typography.Paragraph>
+      <Table size="small" rowKey={(_, i) => i} pagination={false} dataSource={rows}
+        columns={[
+          { title: 'Ô (kho / khu / ô)', key: 'b', render: (_, r, i) => <Select showSearch optionFilterProp="label" style={{ width: 320 }} disabled={!editable} value={r.binId} options={options} onChange={(v) => set(i, { binId: v })} /> },
+          { title: 'Ưu tiên', key: 'p', width: 120, render: (_, r, i) => <InputNumber min={1} max={99} disabled={!editable} value={r.priority} onChange={(v) => set(i, { priority: v })} /> },
+          { title: '', key: 'd', width: 50, render: (_, r, i) => editable && <Button size="small" icon={<DeleteOutlined />} onClick={() => setRows((x) => x.filter((_, j) => j !== i))} /> },
+        ]} />
+      {editable && (
+        <Space style={{ marginTop: 12 }}>
+          <Button icon={<PlusOutlined />} onClick={() => setRows((r) => [...r, { binId: undefined, priority: r.length + 1 }])}>Thêm ô</Button>
+          <Button type="primary" loading={saving} onClick={save}>Lưu</Button>
+        </Space>
+      )}
+    </>
+  );
+}
+
+function ItemBoms({ item }) {
+  const { can } = useCan();
+  const boms = useQuery({ queryKey: ['boms', { itemId: item.id }], queryFn: () => catalogApi.boms({ itemId: item.id }), enabled: can('CAT_BOM', 'view') });
+  if (!can('CAT_BOM', 'view')) return <Empty description="Bạn chưa có quyền xem định mức." />;
+  return (
+    <Table size="small" rowKey="id" pagination={false} loading={boms.isLoading} dataSource={boms.data ?? []}
+      locale={{ emptyText: 'Mặt hàng chưa có định mức. Thêm ở tab Định mức.' }}
+      columns={[
+        { title: 'Loại', dataIndex: 'bomType', render: (v) => LABELS.bomType[v] },
+        { title: 'Số lượng cơ sở', key: 'q', render: (_, b) => `${fmtQty(b.baseQty)} ${b.baseUnitCode}` },
+        { title: 'Số dòng', dataIndex: 'lineCount' },
+        { title: 'Hiệu lực', dataIndex: 'isActive', render: (v) => (v ? <Tag color="green">Đang hiệu lực</Tag> : <Tag>Không</Tag>) },
+      ]} />
+  );
+}
+
+function ItemImage({ item, onSaved }) {
+  const { can } = useCan();
+  const { message } = App.useApp();
+  const [version, setVersion] = useState(Date.now());
+  const editable = can('CAT_ITEM', 'update');
+  const doUpload = async (file) => {
+    try {
+      await catalogApi.uploadItemImage(item.id, file);
+      message.success('Đã cập nhật ảnh.');
+      setVersion(Date.now());
+      onSaved?.(item);
+    } catch (err) {
+      message.error(err.message);
+    }
+    return false;
+  };
+  return (
+    <Space direction="vertical">
+      {item.hasImage ? <Image width={260} src={`/api/items/${item.id}/image?v=${version}`} /> : <Empty description="Chưa có ảnh" />}
+      {editable && (
+        <Space>
+          <Upload accept="image/png,image/jpeg,image/webp" showUploadList={false} beforeUpload={doUpload}>
+            <Button icon={<UploadOutlined />}>Chọn ảnh (PNG, JPG, WEBP, tối đa 5 MB)</Button>
+          </Upload>
+          {item.hasImage && (
+            <Button danger icon={<DeleteOutlined />}
+              onClick={async () => {
+                await catalogApi.deleteItemImage(item.id).catch((e) => message.error(e.message));
+                onSaved?.(item);
+              }}>
+              Xóa ảnh
+            </Button>
+          )}
+        </Space>
+      )}
+    </Space>
+  );
+}
