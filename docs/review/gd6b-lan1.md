@@ -19,25 +19,13 @@ Giao diện: Claude chạy ứng dụng, sinh sơ đồ 2 khu × 6 kệ × 5 t�
 | Cảm biến | Khóa sai → 401 `SENSOR_UNAUTHORIZED`; ghi tay kho không có quyền → 403; Gemini test băm khóa, bất thường, 3 chu kỳ/15 phút, việc ghi tay, không sửa/xóa |
 | QR B1–B7, DS kiểm kê, Excel tải về | Gemini test đầy đủ |
 
-## Lỗi phải sửa
+## Lỗi phải sửa (đã cập nhật theo quyết định chủ dự án 22:42, 25/11/2026 – thay mọi bản trước)
 
-### H1 – BỎ chức năng cảm biến (chủ dự án quyết định 25/11/2026)
-Thay cho lỗi H1 cũ (mất tín hiệu không tự phát hiện): **bỏ toàn bộ Phần F – cảm biến, ghi tay nhiệt độ/độ ẩm**.
-- Gỡ route `/api/sensor-*`, `/api/sensors/*`, endpoint nhận số đo công khai, tab "Cảm biến T/H", cảnh báo cảm biến trên sơ đồ, test cảm biến.
-- Bảng cảm biến đã tạo ở `012_`: **không sửa migration cũ**; tạo `013_` xóa các bảng cảm biến (chưa có dữ liệu thật). Ghi lại trong tiến độ.
-- **Giữ** Phần E (điều kiện bảo quản của mặt hàng và kho/khu, chặn `BR-ST1`) và các trường nhiệt độ/độ ẩm **thiết kế** của khu (thông tin khai báo, không đo).
+### H1 – BỎ chức năng cảm biến
+Bỏ toàn bộ Phần F. Gỡ route `/api/sensor-*`, `/api/sensors/*`, endpoint nhận số đo công khai, tab "Cảm biến T/H", cảnh báo cảm biến trên sơ đồ, test cảm biến. Không sửa `012_` – tạo `013_` xóa bảng cảm biến. **Giữ** Phần E (điều kiện bảo quản, `BR-ST1`) và nhiệt độ/độ ẩm **thiết kế** của khu (chỉ khai báo).
 
-### H2 – NGHIÊM TRỌNG (bảo mật): Kết nối Microsoft 365 – nhân viên tự đăng nhập, phải kiểm tra `state`; luồng thật đang hỏng
-Chủ dự án chốt: **có màn hình để từng nhân viên tự đăng nhập kết nối Microsoft 365 của mình**, kèm hướng dẫn.
-- `POST /api/ms365/callback` hiện chỉ nhận `code`, **không kiểm tra `state`** → kẻ xấu có thể khiến người dùng liên kết vào tài khoản Microsoft của kẻ xấu. `state` hiện là HMAC cố định theo user → dùng lại được mãi.
-- `MS365_REDIRECT_URI` mặc định trỏ `/api/integrations/microsoft365/callback` – **không có route** → kết nối thật lỗi, chỉ chạy với Graph giả lập.
-Sửa:
-- **Màn hình "Kết nối Microsoft 365"** (Tài khoản ▸ Kết nối Microsoft 365, và nút "Excel Online" trên Sơ đồ kho): trạng thái (chưa cấu hình / chưa kết nối / đã kết nối: email), nút **Kết nối**, **Ngắt kết nối**, liên kết **Hướng dẫn** mở `docs/huong-dan/ket-noi-microsoft-365.md` (hiển thị trong ứng dụng). Chưa cấu hình trên máy chủ → hiện "Quản trị chưa cấu hình kết nối Microsoft 365" + hướng dẫn Phần 1.
-- **Trang web `/ms365/callback`** của ứng dụng đọc `code` + `state` từ địa chỉ rồi gọi API; mặc định `MS365_REDIRECT_URI=<địa chỉ ứng dụng>/ms365/callback`.
-- `state` **ngẫu nhiên**, lưu kèm user + hạn **10 phút**, **dùng một lần**; callback bắt buộc `state` khớp đúng user đang đăng nhập; sai/hết hạn/đã dùng → từ chối, ghi nhật ký.
-- Khóa mã hóa token: biến riêng **`MS365_TOKEN_KEY`** (bắt buộc khi bật M365), không suy ra từ `JWT_SECRET`. Thêm vào `.env.example`.
-- Test: state sai, dùng lại, của user khác, hết hạn; chưa cấu hình; ngắt kết nối xóa token.
-- Hướng dẫn đã có sẵn: `docs/huong-dan/ket-noi-microsoft-365.md` (Claude soạn) – cập nhật nếu tên menu/route thực tế khác.
+### H2 – BỎ kết nối Microsoft 365 (thay bằng vẽ Excel rồi tải lên)
+Gỡ OAuth, Graph, token, `MS365_*` trong `.env.example`/config, màn hình kết nối, `docs/huong-dan/ket-noi-microsoft-365.md`, test M365; `013_` xóa bảng token/M365. Làm **Phần C mới** trong `docs/yeu-cau/gd6b-so-do-kho-va-qr.md` (tệp mẫu, tải lên, đối chiếu sheet Mặt bằng ↔ Kệ, lỗi theo địa chỉ ô, xem trước + xác nhận, lưu tệp mỗi lần tải, link hướng dẫn MISA) và **A4 mới** (tự sinh chỉ xuất tệp Excel, không ghi CSDL).
 
 ### H3 – Kệ trên mặt bằng tô màu sai mức đầy
 Kệ đầy 60% (24/40 ô) tô màu **Gần đầy (≥ 80%)** vì đang lấy "trạng thái xấu nhất" của các ô. A0 mục 2: kệ tô **theo mức đầy** (≥ 80% gần đầy, 40–80% đang dùng, < 40% còn trống). Trạng thái đặc biệt (có lô hết hạn, sai điều kiện, khóa, chờ kiểm tra) hiện bằng **biểu tượng/viền cảnh báo** trên khối kệ, không đổi màu mức đầy. Chú giải cập nhật tương ứng.
@@ -84,13 +72,3 @@ Hiện trang tổng quan chỉ xếp các kho thành lưới thẻ. Yêu cầu: 
 ### H2 – Giữ kết nối Microsoft 365, nhân viên tự làm theo hướng dẫn
 - Vẫn phải sửa H2 (state ngẫu nhiên dùng một lần, có hạn; trang `/ms365/callback` của ứng dụng web; `MS365_TOKEN_KEY` riêng).
 - Hướng dẫn cho quản trị viên và nhân viên: `docs/huong-dan/ket-noi-microsoft-365.md`. Giao diện và thông báo trong phần mềm phải **khớp đúng các bước, tên nút** trong hướng dẫn này (Kết nối Microsoft 365, Xuất lên Excel Online, Mở trong Excel, Lấy thay đổi từ Excel, Xác nhận, Tải tệp Excel về máy, Nạp tệp Excel, Ngắt kết nối); trong Drawer Excel Online có liên kết "Xem hướng dẫn". `server/.env.example` cập nhật theo hướng dẫn (redirect URI mặc định `http://localhost:5173/ms365/callback`, thêm `MS365_TOKEN_KEY`).
-
----
-
-## CẬP NHẬT SAU KIỂM TRA (25/11/2026) – chủ dự án đổi yêu cầu
-Đọc lại phần **"CẬP NHẬT 25/11/2026"** ở đầu `docs/yeu-cau/gd6b-so-do-kho-va-qr.md` (đã merge vào nhánh này). Hệ quả với danh sách lỗi trên:
-- **H1 (cảm biến)**: không sửa – **gỡ toàn bộ phần cảm biến** (Phần F đã bỏ).
-- **H2 (Microsoft 365)**: không sửa – **gỡ toàn bộ kết nối Microsoft 365** (Phần C cũ đã bỏ). Thay bằng **vẽ Excel rồi tải lên** (Phần C mới).
-- **H3, H4, điểm nhỏ**: vẫn phải sửa.
-- **Việc mới**: Phần C mới (tệp mẫu, tải lên, đối chiếu sheet Mặt bằng ↔ Kệ, lỗi theo địa chỉ ô, xem trước, lưu tệp mỗi lần, link hướng dẫn MISA); A4 tự sinh chỉ xuất Excel; A2 sơ đồ nhà máy theo vị trí thật + kéo thả.
-- Migration `012_` chưa vào `main` → sửa trực tiếp để bỏ bảng cảm biến/M365.
