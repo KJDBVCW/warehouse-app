@@ -19,6 +19,13 @@ Mẫu:
 
 ## GĐ5 – Đơn mua, đơn bán, sinh phiếu kho từ đơn, hóa đơn và đối chiếu (25/11/2026, Gemini, nhánh `gd5-mua-ban`)
 
+### Sửa H1 và điểm nhỏ theo `docs/review/gd5-lan1.md` (lần 1 → gửi kiểm tra lần 2)
+- **H1 (Mỗi phiếu kho chỉ liên kết với một hóa đơn chưa hủy):** trong `linkInvoiceDocuments` (`server/src/modules/invoices/service.js`), kiểm tra ngay trong transaction rằng từng `document_id` chưa gắn với bất kỳ hóa đơn khác đang hiệu lực (`status <> 'cancelled'`); nếu đã gắn thì chặn với lỗi `BR-HD3_DOCUMENT_ALREADY_INVOICED` và nêu rõ ký hiệu/số hóa đơn đang giữ phiếu. Khi hóa đơn đang giữ bị hủy, phiếu kho tự động được giải phóng để liên kết với hóa đơn khác. Danh sách gợi ý `GET /api/invoices/:id/linkable-documents` cũng lọc bỏ các phiếu đang gắn với hóa đơn hiệu lực khác.
+- **Điểm nhỏ (Mã lỗi nguồn dòng/mặt hàng trên NK mua & XK bán):**
+  - Bắt buộc gắn dòng nguồn `sourceLineId` hợp lệ (khớp mặt hàng) trên `NK purchase` ← `DMH` và `XK sales` ← `DBH`, đồng thời kiểm tra mặt hàng có trong đơn trước khi kiểm tra SL còn lại (`BR09`) ở cả `inventory/service.js` (lưu/gửi duyệt) và `core/posting/index.js` (ghi sổ, bao gồm cả phiếu trả hàng `supplier_return`/`sales_return`).
+  - Mặt hàng không có trong đơn hoặc thiếu/sai `sourceLineId` báo đúng `INVALID_SOURCE_ITEM`, không còn báo nhầm `BR09_EXCEED_SOURCE_REMAINING`.
+- **Kiểm thử tự động sau sửa lần 2:** **91/91 ca đạt** (`gd5.test.js`: 13 ca có test riêng cho H1 + điểm nhỏ, `inventory.test.js`: 27, `gd4.test.js`: 10, `catalog`: 15, `admin`: 19, `auth`: 7); `npm run build` đạt; không đụng `server/data`.
+
 ### Đã làm
 - **Migration mới `010_gd5_purchasing_sales_invoices.sql`** (không sửa `001_`–`009_`): tạo các bảng `purchase_orders`, `purchase_order_lines`, `sales_orders`, `sales_order_lines`, `invoices` (kèm unique partial index `uq_invoices_active_key` chống trùng `(direction, partner_id, LOWER(serial_no), LOWER(invoice_no))` với hóa đơn còn hiệu lực), `invoice_lines`, `invoice_document_links`, và bảng đính kèm dùng chung `entity_attachments` (áp dụng đủ L1–L4).
 - **Đính kèm dùng chung (`server/src/core/attachments.js`):** hỗ trợ `purchase_orders`, `sales_orders`, `invoices` với đầy đủ L1 (cách ly thư mục test), L2 (kiểm tra magic bytes `BR-F1_FILE_CONTENT_MISMATCH`), L3 (quyền theo trạng thái: nháp/chờ duyệt chỉ người lập, đã duyệt chỉ thêm không gỡ), L4 (gỡ mềm bắt buộc lý do, lưu vết trong Lịch sử chứng từ) và kiểm tra kỳ khóa (BR08) cho hóa đơn.
@@ -57,6 +64,7 @@ Mẫu:
 
 ### Câu hỏi cho chủ dự án
 - Khi đơn mua / đơn bán chỉ giao nhận được một phần và hai bên thống nhất không giao tiếp phần còn lại, có cần bổ sung nút **"Đóng đơn còn thiếu"** (tương tự Đóng lệnh sản xuất) ở giai đoạn sau không?
+- Hiện tại theo hướng quản lý chặt (H1), mỗi phiếu kho chỉ được liên kết với tối đa **một** hóa đơn chưa hủy (`BR-HD3_DOCUMENT_ALREADY_INVOICED`). Thực tế nếu có trường hợp một lần nhận/giao hàng tách xuất nhiều hóa đơn thì chủ dự án muốn giữ nguyên nguyên tắc 1 phiếu – 1 hóa đơn (tách phiếu kho tương ứng) hay cho phép liên kết nhiều hóa đơn?
 
 ### Cách kiểm tra thủ công
 1. Chạy `npm run dev`, đăng nhập `admin`. Gán quyền `PURCHASE_ORDER`, `SALES_ORDER`, `INVOICE` cho các vai trò tương ứng (`PURCHASER`, `SALES`, `WH_ACCOUNTANT`, `STOREKEEPER`, `BOD`). Kiểm tra ở **Quản trị → Cấu hình duyệt** thấy người duyệt Đơn mua hàng và Đơn bán hàng đang để trống.

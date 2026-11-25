@@ -1258,12 +1258,13 @@ function assertSourceRemainingAtPosting(doc, lines) {
     if (doc.partner_id !== po.supplier_id) {
       throw ruleViolation('BR-MB2_PARTNER_MISMATCH', 'Nhà cung cấp trên phiếu nhập không khớp với đơn mua hàng.');
     }
-    const orderedByItem = new Map(
-      db()
-        .prepare('SELECT item_id, SUM(base_qty_milli) AS q FROM purchase_order_lines WHERE order_id = ? GROUP BY item_id')
-        .all(po.id)
-        .map((r) => [r.item_id, r.q]),
-    );
+    const poLines = db().prepare('SELECT id, item_id, base_qty_milli FROM purchase_order_lines WHERE order_id = ?').all(po.id);
+    const orderedByItem = new Map();
+    const poLineMap = new Map();
+    for (const pl of poLines) {
+      orderedByItem.set(pl.item_id, (orderedByItem.get(pl.item_id) ?? 0) + pl.base_qty_milli);
+      poLineMap.set(pl.id, pl);
+    }
     const otherCommitted = new Map(
       db()
         .prepare(
@@ -1277,8 +1278,46 @@ function assertSourceRemainingAtPosting(doc, lines) {
         .all(po.id, doc.id)
         .map((r) => [r.item_id, r.q]),
     );
+    const otherByLine = new Map(
+      db()
+        .prepare(
+          `SELECT l.source_line_id, SUM(l.base_qty_milli) AS q
+           FROM inventory_document_lines l
+           JOIN inventory_documents d ON d.id = l.document_id
+           WHERE d.source_type = 'DMH' AND d.source_id = ? AND d.doc_type = 'NK'
+             AND d.reason = 'purchase' AND d.status <> 'cancelled' AND d.id <> ? AND l.source_line_id IS NOT NULL
+           GROUP BY l.source_line_id`,
+        )
+        .all(po.id, doc.id)
+        .map((r) => [r.source_line_id, r.q]),
+    );
     const curByItem = new Map();
-    for (const l of lines) curByItem.set(l.item_id, (curByItem.get(l.item_id) ?? 0) + l.base_qty_milli);
+    const curByLine = new Map();
+    for (const l of lines) {
+      if (!orderedByItem.has(l.item_id)) {
+        throw ruleViolation('INVALID_SOURCE_ITEM', `Mặt hàng "${l.item_code}" không có trên đơn mua ${po.doc_no}.`);
+      }
+      if (!l.source_line_id) {
+        throw ruleViolation('INVALID_SOURCE_ITEM', `Phiếu nhập từ đơn mua ${po.doc_no} thiếu dòng đơn mua gốc (sourceLineId).`);
+      }
+      const pl = poLineMap.get(l.source_line_id);
+      if (!pl || pl.item_id !== l.item_id) {
+        throw ruleViolation('INVALID_SOURCE_ITEM', `Dòng đơn mua gốc không khớp mặt hàng "${l.item_code}".`);
+      }
+      curByItem.set(l.item_id, (curByItem.get(l.item_id) ?? 0) + l.base_qty_milli);
+      curByLine.set(l.source_line_id, (curByLine.get(l.source_line_id) ?? 0) + l.base_qty_milli);
+    }
+    for (const [srcLineId, curMilli] of curByLine.entries()) {
+      const pl = poLineMap.get(srcLineId);
+      const other = otherByLine.get(srcLineId) ?? 0;
+      if (curMilli > pl.base_qty_milli - other) {
+        const line = lines.find((x) => x.source_line_id === srcLineId);
+        throw ruleViolation(
+          'BR09_EXCEED_SOURCE_REMAINING',
+          `Mặt hàng "${line.item_code}": Số lượng nhận (${fromMilli(curMilli)}) vượt quá SL còn lại trên đơn mua ${po.doc_no} (${fromMilli(Math.max(0, pl.base_qty_milli - other))}).`,
+        );
+      }
+    }
     for (const [itemId, curMilli] of curByItem.entries()) {
       const ordered = orderedByItem.get(itemId) ?? 0;
       const other = otherCommitted.get(itemId) ?? 0;
@@ -1301,12 +1340,13 @@ function assertSourceRemainingAtPosting(doc, lines) {
     if (doc.partner_id !== so.customer_id) {
       throw ruleViolation('BR-MB2_PARTNER_MISMATCH', 'Khách hàng trên phiếu xuất không khớp với đơn bán hàng.');
     }
-    const orderedByItem = new Map(
-      db()
-        .prepare('SELECT item_id, SUM(base_qty_milli) AS q FROM sales_order_lines WHERE order_id = ? GROUP BY item_id')
-        .all(so.id)
-        .map((r) => [r.item_id, r.q]),
-    );
+    const soLines = db().prepare('SELECT id, item_id, base_qty_milli FROM sales_order_lines WHERE order_id = ?').all(so.id);
+    const orderedByItem = new Map();
+    const soLineMap = new Map();
+    for (const sl of soLines) {
+      orderedByItem.set(sl.item_id, (orderedByItem.get(sl.item_id) ?? 0) + sl.base_qty_milli);
+      soLineMap.set(sl.id, sl);
+    }
     const otherCommitted = new Map(
       db()
         .prepare(
@@ -1320,8 +1360,46 @@ function assertSourceRemainingAtPosting(doc, lines) {
         .all(so.id, doc.id)
         .map((r) => [r.item_id, r.q]),
     );
+    const otherByLine = new Map(
+      db()
+        .prepare(
+          `SELECT l.source_line_id, SUM(l.base_qty_milli) AS q
+           FROM inventory_document_lines l
+           JOIN inventory_documents d ON d.id = l.document_id
+           WHERE d.source_type = 'DBH' AND d.source_id = ? AND d.doc_type = 'XK'
+             AND d.reason = 'sales' AND d.status <> 'cancelled' AND d.id <> ? AND l.source_line_id IS NOT NULL
+           GROUP BY l.source_line_id`,
+        )
+        .all(so.id, doc.id)
+        .map((r) => [r.source_line_id, r.q]),
+    );
     const curByItem = new Map();
-    for (const l of lines) curByItem.set(l.item_id, (curByItem.get(l.item_id) ?? 0) + l.base_qty_milli);
+    const curByLine = new Map();
+    for (const l of lines) {
+      if (!orderedByItem.has(l.item_id)) {
+        throw ruleViolation('INVALID_SOURCE_ITEM', `Mặt hàng "${l.item_code}" không có trên đơn bán ${so.doc_no}.`);
+      }
+      if (!l.source_line_id) {
+        throw ruleViolation('INVALID_SOURCE_ITEM', `Phiếu xuất từ đơn bán ${so.doc_no} thiếu dòng đơn bán gốc (sourceLineId).`);
+      }
+      const sl = soLineMap.get(l.source_line_id);
+      if (!sl || sl.item_id !== l.item_id) {
+        throw ruleViolation('INVALID_SOURCE_ITEM', `Dòng đơn bán gốc không khớp mặt hàng "${l.item_code}".`);
+      }
+      curByItem.set(l.item_id, (curByItem.get(l.item_id) ?? 0) + l.base_qty_milli);
+      curByLine.set(l.source_line_id, (curByLine.get(l.source_line_id) ?? 0) + l.base_qty_milli);
+    }
+    for (const [srcLineId, curMilli] of curByLine.entries()) {
+      const sl = soLineMap.get(srcLineId);
+      const other = otherByLine.get(srcLineId) ?? 0;
+      if (curMilli > sl.base_qty_milli - other) {
+        const line = lines.find((x) => x.source_line_id === srcLineId);
+        throw ruleViolation(
+          'BR09_EXCEED_SOURCE_REMAINING',
+          `Mặt hàng "${line.item_code}": Số lượng giao (${fromMilli(curMilli)}) vượt quá SL còn lại trên đơn bán ${so.doc_no} (${fromMilli(Math.max(0, sl.base_qty_milli - other))}).`,
+        );
+      }
+    }
     for (const [itemId, curMilli] of curByItem.entries()) {
       const ordered = orderedByItem.get(itemId) ?? 0;
       const other = otherCommitted.get(itemId) ?? 0;
@@ -1370,6 +1448,9 @@ function assertSourceRemainingAtPosting(doc, lines) {
     const curMap = new Map();
     for (const l of lines) {
       const k = keyOf(l.item_id, l.lot_id);
+      if (!origMap.has(k)) {
+        throw ruleViolation('INVALID_SOURCE_ITEM', `Mặt hàng "${l.item_code}"${l.lot_no ? ` (lô ${l.lot_no})` : ''} không có trên phiếu gốc ${orig.doc_no}.`);
+      }
       curMap.set(k, (curMap.get(k) ?? 0) + l.base_qty_milli);
     }
     for (const [k, curMilli] of curMap.entries()) {
@@ -1415,6 +1496,9 @@ function assertSourceRemainingAtPosting(doc, lines) {
     const curMap = new Map();
     for (const l of lines) {
       const k = keyOf(l.item_id, l.lot_id);
+      if (!origMap.has(k)) {
+        throw ruleViolation('INVALID_SOURCE_ITEM', `Mặt hàng "${l.item_code}"${l.lot_no ? ` (lô ${l.lot_no})` : ''} không có trên phiếu gốc ${orig.doc_no}.`);
+      }
       curMap.set(k, (curMap.get(k) ?? 0) + l.base_qty_milli);
     }
     for (const [k, curMilli] of curMap.entries()) {

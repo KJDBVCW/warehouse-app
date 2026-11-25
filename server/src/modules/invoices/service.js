@@ -750,6 +750,25 @@ export function linkInvoiceDocuments(id, { version, documentIds }, actor, ip) {
   const beforeDocIds = getLinkedDocuments(id).map((d) => ({ id: d.id, docNo: d.docNo }));
 
   db().transaction(() => {
+    // H1: Mỗi phiếu kho chỉ được liên kết với một hóa đơn chưa hủy (kiểm tra trong transaction)
+    const checkOtherInv = db().prepare(
+      `SELECT i.id, i.serial_no, i.invoice_no
+       FROM invoice_document_links l
+       JOIN invoices i ON i.id = l.invoice_id
+       WHERE l.document_id = ? AND l.invoice_id <> ? AND i.status <> 'cancelled'
+       LIMIT 1`,
+    );
+    for (const d of validatedDocs) {
+      const otherInv = checkOtherInv.get(d.id, id);
+      if (otherInv) {
+        throw ruleViolation(
+          'BR-HD3_DOCUMENT_ALREADY_INVOICED',
+          `Phiếu ${d.doc_no} đã được liên kết với hóa đơn ${otherInv.serial_no}/${otherInv.invoice_no}. Mỗi phiếu kho chỉ được liên kết với một hóa đơn chưa hủy.`,
+          [{ field: 'documentIds', message: `Phiếu ${d.doc_no} đã gắn với hóa đơn ${otherInv.serial_no}/${otherInv.invoice_no}.` }],
+        );
+      }
+    }
+
     db().prepare('DELETE FROM invoice_document_links WHERE invoice_id = ?').run(id);
     const ins = db().prepare('INSERT INTO invoice_document_links (invoice_id, document_id, created_by) VALUES (?, ?, ?)');
     for (const d of validatedDocs) {
@@ -886,9 +905,14 @@ export function getLinkableDocumentsForInvoice(id, actor) {
        FROM inventory_documents d
        JOIN warehouses w ON w.id = d.warehouse_id
        WHERE d.status = 'posted' AND d.partner_id = ? AND ${dirClause} ${whClause}
+         AND NOT EXISTS (
+           SELECT 1 FROM invoice_document_links l
+           JOIN invoices i ON i.id = l.invoice_id
+           WHERE l.document_id = d.id AND l.invoice_id <> ? AND i.status <> 'cancelled'
+         )
        ORDER BY d.posting_date DESC, d.id DESC`,
     )
-    .all(inv.partner_id, ...whParams)
+    .all(inv.partner_id, ...whParams, inv.id)
     .map((r) => ({
       id: r.id,
       docNo: r.doc_no,

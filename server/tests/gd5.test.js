@@ -368,6 +368,21 @@ describe('GĐ5-2: Nhập kho từ đơn mua (2 lần nhận, BR09, BR-MB1, BR-MB
     });
     expect(wrongPartner.status).toBe(422);
     expect(wrongPartner.body.error.code).toBe('BR-MB2_PARTNER_MISMATCH');
+
+    // Điểm nhỏ (gd5-lan1): NK mua từ đơn thiếu sourceLineId phải báo INVALID_SOURCE_ITEM (không báo BR09 gây hiểu nhầm)
+    const missingSourceLine = await staff.post('/api/inventory-documents').send({
+      docType: 'NK',
+      docDate: '2026-07-06',
+      reason: 'purchase',
+      warehouseId: ids.wh1,
+      partnerId: ids.ncc1,
+      sourceType: 'DMH',
+      sourceId: ids.po1,
+      note: 'Thiếu sourceLineId trên dòng NK mua',
+      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 10, binId: ids.bin1, unitCost: 15000 }],
+    });
+    expect(missingSourceLine.status).toBe(422);
+    expect(missingSourceLine.body.error.code).toBe('INVALID_SOURCE_ITEM');
   });
 
   it('nhận 2 lần: Nhận một phần → Đã nhận đủ; 2 phiếu nháp cộng vượt còn lại bị BR09; bỏ ghi sổ quay về Nhận một phần', async () => {
@@ -668,6 +683,46 @@ describe('GĐ5-3: Đơn bán (DBH – BR05 cảnh báo tồn), Xuất bán (FEFO
     });
     expect(noSrc.status).toBe(422);
     expect(noSrc.body.error.code).toBe('BR-MB1_SOURCE_REQUIRED');
+
+    // Điểm nhỏ (gd5-lan1): XK bán từ đơn bán với mặt hàng KHÔNG CÓ trong đơn → báo INVALID_SOURCE_ITEM (không báo BR09)
+    ids.itemExtra = (
+      await admin.post('/api/items').send({
+        code: 'EXTRA-G5',
+        name: 'Mặt hàng không nằm trong đơn bán',
+        itemType: 'goods',
+        baseUnitId: ids.cai,
+        lotTracked: false,
+        plannedCost: 10000,
+      })
+    ).body.data.id;
+    const itemNotInSo = await staff.post('/api/inventory-documents').send({
+      docType: 'XK',
+      docDate: '2026-07-11',
+      reason: 'sales',
+      warehouseId: ids.wh1,
+      partnerId: ids.kh1,
+      sourceType: 'DBH',
+      sourceId: ids.so1,
+      note: 'Mặt hàng không có trên đơn bán',
+      lines: [{ itemId: ids.itemExtra, unitId: ids.cai, qty: 1, binId: ids.bin1 }],
+    });
+    expect(itemNotInSo.status).toBe(422);
+    expect(itemNotInSo.body.error.code).toBe('INVALID_SOURCE_ITEM');
+
+    // XK bán từ đơn bán thiếu sourceLineId → báo INVALID_SOURCE_ITEM
+    const xkMissingSrcLine = await staff.post('/api/inventory-documents').send({
+      docType: 'XK',
+      docDate: '2026-07-11',
+      reason: 'sales',
+      warehouseId: ids.wh1,
+      partnerId: ids.kh1,
+      sourceType: 'DBH',
+      sourceId: ids.so1,
+      note: 'Thiếu sourceLineId trên dòng XK bán',
+      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 10, binId: ids.bin1 }],
+    });
+    expect(xkMissingSrcLine.status).toBe(422);
+    expect(xkMissingSrcLine.body.error.code).toBe('INVALID_SOURCE_ITEM');
 
     // Gợi ý FEFO: 300 kg từ LO-G5-EARLY (HSD 2026-12-01) rồi 200 kg từ LO-G5-LATE (HSD 2027-06-01)
     const pick = (
@@ -1000,6 +1055,52 @@ describe('GĐ5-4: Hóa đơn & Đối chiếu (tổng tự tính, chống trùng
 
     const un3 = (await accountant.get('/api/invoices/unmatched')).body.data;
     expect(un3.uninvoicedDocuments.map((d) => d.id)).toContain(ids.xkSo1);
+  });
+
+  it('H1: mỗi phiếu kho chỉ được liên kết với một hóa đơn chưa hủy (BR-HD3_DOCUMENT_ALREADY_INVOICED); hủy hóa đơn thì phiếu được giải phóng', async () => {
+    // Tạo hóa đơn mua thứ 2 (HĐ B) cùng nhà cung cấp NCC1
+    const invBuyB = (
+      await accountant.post('/api/invoices').send({
+        direction: 'purchase',
+        serialNo: '1C26TAA',
+        invoiceNo: '0000102',
+        invoiceDate: '2026-07-16',
+        postingDate: '2026-07-16',
+        partnerId: ids.ncc1,
+        lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 400, unitPrice: 30000, taxRate: 10 }],
+      })
+    ).body.data;
+
+    // Danh sách phiếu có thể liên kết của HĐ B không chứa nkPo1 (đang gắn HĐ A: 1C26TAA/0000101)
+    const linkableBefore = (await accountant.get(`/api/invoices/${invBuyB.id}/linkable-documents`)).body.data;
+    expect(linkableBefore.map((d) => d.id)).not.toContain(ids.nkPo1);
+
+    // Thử liên kết nkPo1 (đang gắn HĐ A chưa hủy) vào HĐ B → bị chặn BR-HD3_DOCUMENT_ALREADY_INVOICED và nêu số HĐ A
+    const dupLink = await accountant.put(`/api/invoices/${invBuyB.id}/documents`).send({
+      version: invBuyB.version,
+      documentIds: [ids.nkPo1],
+    });
+    expect(dupLink.status).toBe(422);
+    expect(dupLink.body.error.code).toBe('BR-HD3_DOCUMENT_ALREADY_INVOICED');
+    expect(dupLink.body.error.message).toContain('1C26TAA/0000101');
+
+    // Hủy HĐ A → giải phóng nkPo1, nkPo2, xkSupRet
+    const cancelA = await accountant.post(`/api/invoices/${ids.invBuy}/cancel`).send({
+      version: ids.invBuyVersion,
+      comment: 'Hủy hóa đơn A để test giải phóng liên kết H1',
+    });
+    expect(cancelA.status).toBe(200);
+
+    // Sau khi hủy HĐ A, nkPo1 xuất hiện lại trong linkable-documents của HĐ B và liên kết thành công!
+    const linkableAfter = (await accountant.get(`/api/invoices/${invBuyB.id}/linkable-documents`)).body.data;
+    expect(linkableAfter.map((d) => d.id)).toContain(ids.nkPo1);
+
+    const linkOk = await accountant.put(`/api/invoices/${invBuyB.id}/documents`).send({
+      version: invBuyB.version,
+      documentIds: [ids.nkPo1],
+    });
+    expect(linkOk.status, JSON.stringify(linkOk.body)).toBe(200);
+    expect(linkOk.body.data.linkedDocuments.map((d) => d.id)).toEqual([ids.nkPo1]);
   });
 });
 

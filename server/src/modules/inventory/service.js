@@ -691,20 +691,54 @@ function assertCommercialSourceRemaining(sourceCtx, prepared, currentDocId = nul
         .map((r) => [r.item_id, r.q]),
     );
     const curByItem = new Map();
+    const curByLine = new Map();
     prepared.forEach((l, idx) => {
       if (!orderedByItem.has(l.itemId)) {
         throw ruleViolation('INVALID_SOURCE_ITEM', `Dòng ${idx + 1}: Mặt hàng "${l.itemCode}" không có trên đơn mua ${po.doc_no}.`, [
           { field: `lines.${idx}.itemId`, message: 'Mặt hàng không có trên đơn mua.' },
         ]);
       }
-      if (l.sourceLineId) {
-        const pl = poLineMap.get(l.sourceLineId);
-        if (!pl || pl.item_id !== l.itemId) {
-          throw ruleViolation('INVALID_SOURCE_ITEM', `Dòng ${idx + 1}: Dòng đơn mua gốc không khớp mặt hàng.`);
-        }
+      if (!l.sourceLineId) {
+        throw ruleViolation(
+          'INVALID_SOURCE_ITEM',
+          `Dòng ${idx + 1}: Phiếu nhập từ đơn mua ${po.doc_no} bắt buộc gắn dòng đơn mua gốc (sourceLineId).`,
+          [{ field: `lines.${idx}.sourceLineId`, message: 'Thiếu dòng đơn mua gốc (sourceLineId).' }],
+        );
+      }
+      const pl = poLineMap.get(l.sourceLineId);
+      if (!pl || pl.item_id !== l.itemId) {
+        throw ruleViolation('INVALID_SOURCE_ITEM', `Dòng ${idx + 1}: Dòng đơn mua gốc không tồn tại hoặc không khớp mặt hàng "${l.itemCode}".`, [
+          { field: `lines.${idx}.sourceLineId`, message: 'Dòng đơn mua gốc không khớp mặt hàng.' },
+        ]);
       }
       curByItem.set(l.itemId, (curByItem.get(l.itemId) ?? 0) + l.baseQtyMilli);
+      curByLine.set(l.sourceLineId, (curByLine.get(l.sourceLineId) ?? 0) + l.baseQtyMilli);
     });
+    const otherByLine = new Map(
+      db()
+        .prepare(
+          `SELECT l.source_line_id, SUM(l.base_qty_milli) AS q
+           FROM inventory_document_lines l
+           JOIN inventory_documents d ON d.id = l.document_id
+           WHERE d.source_type = 'DMH' AND d.source_id = ? AND d.doc_type = 'NK'
+             AND d.reason = 'purchase' AND d.status <> 'cancelled' AND l.source_line_id IS NOT NULL${excludeSql}
+           GROUP BY l.source_line_id`,
+        )
+        .all(...params)
+        .map((r) => [r.source_line_id, r.q]),
+    );
+    for (const [srcLineId, curMilli] of curByLine.entries()) {
+      const pl = poLineMap.get(srcLineId);
+      const remaining = (pl?.base_qty_milli ?? 0) - (otherByLine.get(srcLineId) ?? 0);
+      if (curMilli > remaining) {
+        const l = prepared.find((x) => x.sourceLineId === srcLineId);
+        throw ruleViolation(
+          'BR09_EXCEED_SOURCE_REMAINING',
+          `Mặt hàng "${l.itemCode}": SL nhận (${fromMilli(curMilli)} ${l.baseUnitCode}) vượt quá SL còn lại trên đơn mua ${po.doc_no} (${fromMilli(Math.max(0, remaining))} ${l.baseUnitCode}, đã tính các phiếu nháp/chờ duyệt khác).`,
+          [{ field: `lines.${l.origIdx}.qty`, message: 'Vượt quá SL còn lại của đơn mua.' }],
+        );
+      }
+    }
     for (const [itemId, curMilli] of curByItem.entries()) {
       const remaining = (orderedByItem.get(itemId) ?? 0) - (otherByItem.get(itemId) ?? 0);
       if (curMilli > remaining) {
@@ -743,20 +777,54 @@ function assertCommercialSourceRemaining(sourceCtx, prepared, currentDocId = nul
         .map((r) => [r.item_id, r.q]),
     );
     const curByItem = new Map();
+    const curByLine = new Map();
     prepared.forEach((l, idx) => {
       if (!orderedByItem.has(l.itemId)) {
         throw ruleViolation('INVALID_SOURCE_ITEM', `Dòng ${idx + 1}: Mặt hàng "${l.itemCode}" không có trên đơn bán ${so.doc_no}.`, [
           { field: `lines.${idx}.itemId`, message: 'Mặt hàng không có trên đơn bán.' },
         ]);
       }
-      if (l.sourceLineId) {
-        const sl = soLineMap.get(l.sourceLineId);
-        if (!sl || sl.item_id !== l.itemId) {
-          throw ruleViolation('INVALID_SOURCE_ITEM', `Dòng ${idx + 1}: Dòng đơn bán gốc không khớp mặt hàng.`);
-        }
+      if (!l.sourceLineId) {
+        throw ruleViolation(
+          'INVALID_SOURCE_ITEM',
+          `Dòng ${idx + 1}: Phiếu xuất từ đơn bán ${so.doc_no} bắt buộc gắn dòng đơn bán gốc (sourceLineId).`,
+          [{ field: `lines.${idx}.sourceLineId`, message: 'Thiếu dòng đơn bán gốc (sourceLineId).' }],
+        );
+      }
+      const sl = soLineMap.get(l.sourceLineId);
+      if (!sl || sl.item_id !== l.itemId) {
+        throw ruleViolation('INVALID_SOURCE_ITEM', `Dòng ${idx + 1}: Dòng đơn bán gốc không tồn tại hoặc không khớp mặt hàng "${l.itemCode}".`, [
+          { field: `lines.${idx}.sourceLineId`, message: 'Dòng đơn bán gốc không khớp mặt hàng.' },
+        ]);
       }
       curByItem.set(l.itemId, (curByItem.get(l.itemId) ?? 0) + l.baseQtyMilli);
+      curByLine.set(l.sourceLineId, (curByLine.get(l.sourceLineId) ?? 0) + l.baseQtyMilli);
     });
+    const otherByLine = new Map(
+      db()
+        .prepare(
+          `SELECT l.source_line_id, SUM(l.base_qty_milli) AS q
+           FROM inventory_document_lines l
+           JOIN inventory_documents d ON d.id = l.document_id
+           WHERE d.source_type = 'DBH' AND d.source_id = ? AND d.doc_type = 'XK'
+             AND d.reason = 'sales' AND d.status <> 'cancelled' AND l.source_line_id IS NOT NULL${excludeSql}
+           GROUP BY l.source_line_id`,
+        )
+        .all(...params)
+        .map((r) => [r.source_line_id, r.q]),
+    );
+    for (const [srcLineId, curMilli] of curByLine.entries()) {
+      const sl = soLineMap.get(srcLineId);
+      const remaining = (sl?.base_qty_milli ?? 0) - (otherByLine.get(srcLineId) ?? 0);
+      if (curMilli > remaining) {
+        const l = prepared.find((x) => x.sourceLineId === srcLineId);
+        throw ruleViolation(
+          'BR09_EXCEED_SOURCE_REMAINING',
+          `Mặt hàng "${l.itemCode}": SL giao (${fromMilli(curMilli)} ${l.baseUnitCode}) vượt quá SL còn lại trên đơn bán ${so.doc_no} (${fromMilli(Math.max(0, remaining))} ${l.baseUnitCode}, đã tính các phiếu nháp/chờ duyệt khác).`,
+          [{ field: `lines.${l.origIdx}.qty`, message: 'Vượt quá SL còn lại của đơn bán.' }],
+        );
+      }
+    }
     for (const [itemId, curMilli] of curByItem.entries()) {
       const remaining = (orderedByItem.get(itemId) ?? 0) - (otherByItem.get(itemId) ?? 0);
       if (curMilli > remaining) {

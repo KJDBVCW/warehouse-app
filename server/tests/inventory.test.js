@@ -220,10 +220,14 @@ beforeAll(async () => {
       )
       .run(ids.ncc, ids.keeperId).lastInsertRowid,
   );
-  db.prepare(
-    `INSERT INTO purchase_order_lines (order_id, line_no, item_id, unit_id, qty_milli, ratio, base_qty_milli, unit_price, tax_rate, line_amount, tax_amount)
-     VALUES (?, 1, ?, ?, 5000000, 1, 5000000, 32000, 0, 160000000, 0)`,
-  ).run(ids.dmh1, ids.itemLot, ids.kg);
+  ids.dmh1Line1 = Number(
+    db
+      .prepare(
+        `INSERT INTO purchase_order_lines (order_id, line_no, item_id, unit_id, qty_milli, ratio, base_qty_milli, unit_price, tax_rate, line_amount, tax_amount)
+         VALUES (?, 1, ?, ?, 5000000, 1, 5000000, 32000, 0, 160000000, 0)`,
+      )
+      .run(ids.dmh1, ids.itemLot, ids.kg).lastInsertRowid,
+  );
 
   ids.dbh1 = Number(
     db
@@ -233,10 +237,14 @@ beforeAll(async () => {
       )
       .run(ids.kh, ids.keeperId).lastInsertRowid,
   );
-  db.prepare(
-    `INSERT INTO sales_order_lines (order_id, line_no, item_id, unit_id, qty_milli, ratio, base_qty_milli, unit_price, tax_rate, line_amount, tax_amount)
-     VALUES (?, 1, ?, ?, 5000000, 1, 5000000, 40000, 0, 200000000, 0)`,
-  ).run(ids.dbh1, ids.itemLot, ids.kg);
+  ids.dbh1Line1 = Number(
+    db
+      .prepare(
+        `INSERT INTO sales_order_lines (order_id, line_no, item_id, unit_id, qty_milli, ratio, base_qty_milli, unit_price, tax_rate, line_amount, tax_amount)
+         VALUES (?, 1, ?, ?, 5000000, 1, 5000000, 40000, 0, 200000000, 0)`,
+      )
+      .run(ids.dbh1, ids.itemLot, ids.kg).lastInsertRowid,
+  );
 });
 
 afterAll(() => {
@@ -272,6 +280,7 @@ describe('phiếu nhập kho, duyệt 2 cấp, ghi sổ, quy đổi đơn vị v
           newLot: { lotNo: 'LO-2026-A', mfgDate: '2026-05-01', expDate: '2027-05-01' },
           binId: ids.binPog,
           unitCost: 800000,
+          sourceLineId: ids.dmh1Line1,
         },
       ],
     });
@@ -581,7 +590,7 @@ describe('B8 (hai ngày, không sửa số chứng từ, trường thông tin, �
       sourceType: 'DBH',
       sourceId: ids.dbh1,
       note: 'Xuất bán có ngày HT sau HSD lô',
-      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 5, lotId: lotB8Id, binId: ids.binFree }],
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 5, lotId: lotB8Id, binId: ids.binFree, sourceLineId: ids.dbh1Line1 }],
     });
     expect(xkExpiredByPostDate.status).toBe(422);
     expect(xkExpiredByPostDate.body.error.code).toBe('BR-L2_LOT_EXPIRED');
@@ -598,7 +607,7 @@ describe('B8 (hai ngày, không sửa số chứng từ, trường thông tin, �
       sourceId: ids.dbh1,
       contactName: 'Trần Thị Nhận',
       note: 'Xuất bán đúng hạn theo ngày HT',
-      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 5, lotId: lotB8Id, binId: ids.binFree }],
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 5, lotId: lotB8Id, binId: ids.binFree, sourceLineId: ids.dbh1Line1 }],
     });
     expect(xkOk.status).toBe('posted');
     expect(xkOk.contactName).toBe('Trần Thị Nhận');
@@ -1222,7 +1231,7 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
       sourceType: 'DBH',
       sourceId: ids.dbh1,
       note: 'Xuất bán lần 1',
-      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 200, lotId: ids.lotA, binId: ids.binPog }],
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 200, lotId: ids.lotA, binId: ids.binPog, sourceLineId: ids.dbh1Line1 }],
     });
     expect(posted.docNo).toBe('XK2026-00001');
     expect(posted.status).toBe('posted');
@@ -1329,7 +1338,7 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
       sourceType: 'DBH',
       sourceId: ids.dbh1,
       note: 'Xuất vượt tồn ngay lúc lưu',
-      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 500, lotId: ids.lotA, binId: ids.binPog }],
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 500, lotId: ids.lotA, binId: ids.binPog, sourceLineId: ids.dbh1Line1 }],
     });
     expect(overOnCreate.status).toBe(422);
     expect(overOnCreate.body.error.code).toBe('BR03_NEGATIVE_STOCK');
@@ -1344,7 +1353,7 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
         sourceType: 'DBH',
         sourceId: ids.dbh1,
         note,
-        lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 300, lotId: ids.lotA, binId: ids.binPog }],
+        lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 300, lotId: ids.lotA, binId: ids.binPog, sourceLineId: ids.dbh1Line1 }],
       });
     const d1 = (await mkIssue('Cạnh tranh 1')).body.data;
     const d2 = (await mkIssue('Cạnh tranh 2')).body.data;
@@ -1419,7 +1428,7 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
       sourceType: 'DBH',
       sourceId: ids.dbh1,
       note: 'Thử bán lô hết hạn',
-      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 10, lotId: lotExpId, binId: ids.binSame }],
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 10, lotId: lotExpId, binId: ids.binSame, sourceLineId: ids.dbh1Line1 }],
     });
     expect(sellExp.status).toBe(422);
     expect(sellExp.body.error.code).toBe('BR-L2_LOT_EXPIRED');
@@ -1464,6 +1473,7 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
           newLot: { lotNo: 'LO-CACH-LY', expDate: '2027-05-16' },
           binId: ids.binSame,
           unitCost: 25000,
+          sourceLineId: ids.dmh1Line1,
         },
       ],
     });
@@ -1486,6 +1496,7 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
             qty: 5,
             lotId: lotQId,
             binId: ids.binSame,
+            ...(reason === 'sales' ? { sourceLineId: ids.dbh1Line1 } : {}),
             ...(reason === 'production_material' ? { overBomReason: 'test' } : {}),
           },
         ],
@@ -1517,7 +1528,7 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
         sourceType: 'DBH',
         sourceId: ids.dbh1,
         note: 'Thử lô bị cách ly giữa chừng',
-        lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 5, lotId: ids.lotA, binId: ids.binPog }],
+        lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 5, lotId: ids.lotA, binId: ids.binPog, sourceLineId: ids.dbh1Line1 }],
       })
     ).body.data;
     const ls1 = (await staff.post(`/api/inventory-documents/${xkLock.id}/submit`).send({ version: xkLock.version })).body.data;
@@ -1541,7 +1552,7 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
       sourceId: ids.dbh1,
       note: 'Thử sửa phiếu đã ghi sổ',
       version: xk.version,
-      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 100, lotId: ids.lotA, binId: ids.binPog }],
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 100, lotId: ids.lotA, binId: ids.binPog, sourceLineId: ids.dbh1Line1 }],
     });
     expect(editPosted.status).toBe(422);
     expect(editPosted.body.error.code).toBe('BR07_POSTED_IMMUTABLE');
