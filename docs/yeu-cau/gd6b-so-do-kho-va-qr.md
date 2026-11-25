@@ -9,7 +9,8 @@ Chủ dự án yêu cầu ngày 25/11/2026. **Làm sau khi GĐ6 đạt kiểm tr
 > 4. **Tự sinh sơ đồ (A4) giữ lại nhưng chỉ xuất ra tệp Excel đúng mẫu** để nhân viên chỉnh rồi tải lên – không ghi thẳng vào hệ thống.
 > 5. **Sơ đồ tổng quan nhà máy vẽ theo vị trí thật** (không phải danh sách kho) – người có quyền **kéo thả** trên phần mềm (A2 mới).
 > 6. Không sửa `012_`: tạo migration **`013_`** xóa các bảng cảm biến và Microsoft 365 (chưa có dữ liệu thật). Ghi lại trong tiến độ.
-> 7. Tệp `docs/huong-dan/ket-noi-microsoft-365.md` (nếu có trên nhánh) **không dùng nữa** – xóa cùng phần M365. Bản yêu cầu trước đó "giữ M365 cho nhân viên tự kết nối" đã bị thay bằng quyết định bỏ M365 lúc 22:42 ngày 25/11/2026.
+> 7. Tệp `docs/huong-dan/ket-noi-microsoft-365.md` (nếu có) **không dùng nữa** – xóa cùng phần M365. Mọi yêu cầu trước đó "giữ M365 cho nhân viên tự kết nối" đã bị thay bằng quyết định bỏ M365 (22:42, 25/11/2026).
+> 8. Sơ đồ nhà máy (A2): khai báo kích thước khuôn viên, cổng, đường nội bộ, bãi xe, xưởng; mỗi kho có vị trí x, y và xoay 0°/90° trên khuôn viên; có hướng Bắc + thước tỷ lệ; biểu tượng cảnh báo trên khối kho (lô hết hạn / sai điều kiện / chờ xử lý).
 
 Tham khảo cách vẽ sơ đồ kho bằng Excel của MISA AMIS: https://amis.misa.vn/236409/ve-so-do-kho-hang-trong-excel/ (khảo sát mặt bằng, mã vị trí thống nhất, sheet sơ đồ tách sheet dữ liệu, bảng màu có chú giải, đánh dấu cửa và lối đi, giữ sơ đồ đơn giản).
 
