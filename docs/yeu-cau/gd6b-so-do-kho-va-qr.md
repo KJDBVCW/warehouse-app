@@ -13,7 +13,7 @@ Tham khảo cách vẽ sơ đồ kho bằng Excel của MISA AMIS: https://amis.
 ### A0. Mẫu giao diện (chủ dự án đã xem và chốt 25/11/2026)
 Phong cách chung: **nền trắng**, khối màu nổi (mỗi khối có cạnh bóng đậm cùng màu, tạo cảm giác 3D, rê chuột khối nhích lên), có **mốc định hướng** ở trên cùng và **bảng chú giải bo tròn** ở dưới (màu + tên + số liệu ngắn) – kiểu sơ đồ chỗ ngồi sự kiện.
 
-1. **Tổng quan nhà máy**: mốc trên cùng "CỔNG NHẬP – XUẤT"; mỗi kho/khu tạm là một khối **tô màu theo loại kho** (NVL, thành phẩm, hàng hóa, kho xử lý, kho tái chế, kho hủy, khu nhận hàng, khu xuất hàng; bãi xe/container không chứa hàng). Trên khối: tên kho (chữ lớn), số ô, % đang dùng, lưu ý ngắn (gần đầy, số lô chờ xử lý/chờ hủy). Chú giải dưới: màu – loại kho – số ô · %. Bấm khối → cấp 2. Màu loại kho dùng thống nhất ở mọi màn hình.
+1. **Tổng quan nhà máy** – **bản vẽ khuôn viên nhà máy đúng tỷ lệ** (không phải danh sách thẻ; xem `docs/review/gd6b-lan1.md` H5): cổng là mốc trên cạnh khuôn viên; mỗi kho/khu tạm là một khối **đặt đúng vị trí**, **tô màu theo loại kho** (NVL, thành phẩm, hàng hóa, kho xử lý, kho tái chế, kho hủy, khu nhận hàng, khu xuất hàng; bãi xe/container không chứa hàng). Trên khối: tên kho (chữ lớn), số ô, % đang dùng, lưu ý ngắn (gần đầy, số lô chờ xử lý/chờ hủy). Chú giải dưới: màu – loại kho – số ô · %. Bấm khối → cấp 2. Màu loại kho dùng thống nhất ở mọi màn hình.
 2. **Bên trong kho** (mặt bằng đúng tỷ lệ): mốc trên cùng "CỬA NHẬP", "CỬA XUẤT" (theo vị trí cửa khai báo); khu tô theo loại khu; **kệ tô theo mức đầy** (gần đầy ≥ 80% · đang dùng · còn trống < 40%; lô chờ kiểm tra; lô hết hạn/sai điều kiện bảo quản); lối đi màu xám ghi bề rộng; ô sàn; trên khối kệ ghi mã kệ, tầng × ngăn, % đầy. Chú giải dưới. Bấm kệ → cấp 3.
 3. **Mặt đứng kệ – kiểu planogram** (nhìn chính diện):
    - Thước bên trái ghi **số tầng và chiều cao từng tầng (cm)**; các **khoang kệ đặt cạnh nhau**, tên trên đầu (ví dụ `A-01 · 2/4`), **khoang đang chọn viền đỏ**; thước chiều rộng khoang (cm) dưới mỗi khoang.
@@ -121,7 +121,9 @@ Người dùng xem và sửa sơ đồ kho bằng **Excel Online của tài kho�
 - **Chặn** lưu, gửi duyệt, ghi sổ, nhận chuyển kho, sinh sơ đồ/POG khi ô thuộc khu không đáp ứng đủ yêu cầu của mặt hàng (`BR-ST1_STORAGE_CONDITION`); Putaway chỉ gợi ý ô đạt. Thông báo nêu rõ thiếu điều kiện nào.
 - Sơ đồ kho: lọc "hàng đang để sai điều kiện" (hàng đã nằm sẵn trước khi khai báo điều kiện) – chỉ hiện, không tự chuyển.
 
-## Phần F – Cảm biến nhiệt độ, độ ẩm và ghi tay dự phòng – chủ dự án chốt 25/11/2026
+## Phần F – ĐÃ BỎ (chủ dự án quyết định 25/11/2026 – không làm cảm biến). Nội dung dưới chỉ giữ để tham khảo, KHÔNG làm
+
+### (Đã bỏ) Cảm biến nhiệt độ, độ ẩm và ghi tay dự phòng
 - Danh mục **thiết bị đo**: mã, tên, gắn với kho/khu, **chu kỳ gửi (phút)**, trạng thái; mỗi thiết bị một **khóa API riêng** (chỉ hiện một lần khi tạo, lưu dạng băm, thu hồi được).
 - API nhận số đo: `POST /api/sensor-readings` (khóa API của thiết bị; thời điểm đo, nhiệt độ, độ ẩm). Chặn số đo trùng, thời điểm tương lai. Không có API sửa/xóa số đo.
 - **Số đo bất thường về vật lý** (ngoài dải đo của thiết bị khai báo) → đánh dấu "nghi thiết bị lỗi", không dùng để cảnh báo vượt ngưỡng, báo như mất tín hiệu.
