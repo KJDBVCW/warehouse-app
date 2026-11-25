@@ -222,6 +222,23 @@ export function updateItem(id, input, actor, ip) {
       ]);
     }
   }
+  // BR14: Không đổi phương pháp "tính giá theo kho" khi mặt hàng đã có phát sinh trong năm tài chính hiện tại
+  if (input.costingByWarehouse !== before.costingByWarehouse) {
+    const hasLedgerTable = !!db().prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'stock_ledger'").get();
+    if (hasLedgerTable) {
+      const currentYear = new Date().getFullYear();
+      const hasTxThisYear = !!db()
+        .prepare('SELECT 1 FROM stock_ledger WHERE item_id = ? AND period_ym BETWEEN ? AND ? LIMIT 1')
+        .get(id, currentYear * 100 + 1, currentYear * 100 + 12);
+      if (hasTxThisYear) {
+        throw ruleViolation(
+          'BR14_COSTING_METHOD_LOCKED',
+          `Mặt hàng đã có phát sinh trong năm tài chính ${currentYear}, không được đổi thiết lập tính giá theo kho (BR14).`,
+          [{ field: 'costingByWarehouse', message: `Đã có phát sinh trong năm tài chính ${currentYear}.` }],
+        );
+      }
+    }
+  }
   if (before.units.some((u) => u.unitId === input.baseUnitId)) {
     throw ruleViolation('BASE_UNIT_IS_ALT', 'Đơn vị này đang là đơn vị quy đổi của mặt hàng. Xóa quy đổi trước.', [
       { field: 'baseUnitId', message: 'Đang là đơn vị quy đổi.' },
