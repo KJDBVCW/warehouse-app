@@ -106,6 +106,44 @@ function drawPdfTable(doc, { columns, rows, startY, footerRow = null }) {
 
 // ---------- 1. PDF 01-VT / 02-VT ----------
 
+/** Tính bố cục khối chữ ký 01-VT / 02-VT để tiêu đề nhiều dòng không bao giờ chồng lên "(Ký, họ tên)". */
+export function computeVoucherSignatureLayout(form, usableW = 523) {
+  const isReceipt = form === '01-VT';
+  const sigCols = isReceipt
+    ? [
+        { title: 'Người lập phiếu' },
+        { title: 'Người giao hàng' },
+        { title: 'Thủ kho' },
+        { title: 'Kế toán trưởng', sub: '(Hoặc bộ phận có nhu cầu nhập)' },
+      ]
+    : [
+        { title: 'Người lập phiếu' },
+        { title: 'Người nhận hàng' },
+        { title: 'Thủ kho' },
+        { title: 'Kế toán trưởng', sub: '(Hoặc bộ phận có nhu cầu xuất)' },
+        { title: 'Giám đốc' },
+      ];
+  const measureDoc = new PDFDocument({ size: 'A4', margin: 36 });
+  registerFonts(measureDoc);
+  const sigW = usableW / sigCols.length;
+  const colTextW = sigW - 6;
+  let maxHeaderH = 0;
+  const cols = sigCols.map((col) => {
+    measureDoc.font('bold').fontSize(8.5);
+    const titleH = measureDoc.heightOfString(col.title, { width: colTextW });
+    let subH = 0;
+    if (col.sub) {
+      measureDoc.font('italic').fontSize(7.5);
+      subH = measureDoc.heightOfString(col.sub, { width: colTextW }) + 2;
+    }
+    const totalH = titleH + subH;
+    if (totalH > maxHeaderH) maxHeaderH = totalH;
+    return { ...col, titleH, subH, totalH };
+  });
+  measureDoc.end();
+  return { sigW, colTextW, maxHeaderH, hintOffsetY: maxHeaderH + 4, cols };
+}
+
 export async function buildVoucherPdf(data) {
   const doc = new PDFDocument({
     size: 'A4',
@@ -230,22 +268,29 @@ export async function buildVoucherPdf(data) {
     .fontSize(9)
     .text(`- Số chứng từ gốc kèm theo: ${data.attachedDocCount > 0 ? `${data.attachedDocCount} chứng từ gốc` : '................................'}`, left, doc.y + 4);
 
-  // Chữ ký
-  const sigTop = doc.y + 14;
+  // Chữ ký (tính động chiều cao tiêu đề để không chồng lên "(Ký, họ tên)")
+  const sigLayout = computeVoucherSignatureLayout(data.form, usableW);
+  const { sigW, colTextW, maxHeaderH, hintOffsetY, cols: sigMeasured } = sigLayout;
+
+  let sigTop = doc.y + 14;
+  if (sigTop + 16 + maxHeaderH + 72 > doc.page.height - doc.page.margins.bottom) {
+    doc.addPage();
+    sigTop = doc.page.margins.top;
+  }
   doc.font('italic').fontSize(8.5).text(fmtLongDateVn(data.postingDate), left, sigTop, { width: usableW, align: 'right' });
 
-  const sigLabels = isReceipt
-    ? ['Người lập phiếu', 'Người giao hàng', 'Thủ kho', 'Kế toán trưởng\n(Hoặc bộ phận có nhu cầu nhập)']
-    : ['Người lập phiếu', 'Người nhận hàng', 'Thủ kho', 'Kế toán trưởng\n(Hoặc bộ phận có nhu cầu xuất)', 'Giám đốc'];
-  const sigW = usableW / sigLabels.length;
   const sigLabelY = sigTop + 16;
-  sigLabels.forEach((lbl, idx) => {
-    const sx = left + idx * sigW;
-    doc.font('bold').fontSize(8.5).text(lbl, sx, sigLabelY, { width: sigW, align: 'center' });
-    doc.font('italic').fontSize(7.5).text('(Ký, họ tên)', sx, sigLabelY + 24, { width: sigW, align: 'center' });
+  const signHintY = sigLabelY + hintOffsetY;
+  sigMeasured.forEach((col, idx) => {
+    const sx = left + idx * sigW + 3;
+    doc.font('bold').fontSize(8.5).text(col.title, sx, sigLabelY, { width: colTextW, align: 'center' });
+    if (col.sub) {
+      doc.font('italic').fontSize(7.5).text(col.sub, sx, sigLabelY + col.titleH + 1, { width: colTextW, align: 'center' });
+    }
+    doc.font('italic').fontSize(7.5).text('(Ký, họ tên)', sx, signHintY, { width: colTextW, align: 'center' });
   });
   if (data.createdByName) {
-    doc.font('regular').fontSize(8.5).text(data.createdByName, left, sigLabelY + 72, { width: sigW, align: 'center' });
+    doc.font('regular').fontSize(8.5).text(data.createdByName, left + 3, signHintY + 48, { width: colTextW, align: 'center' });
   }
 
   doc.end();

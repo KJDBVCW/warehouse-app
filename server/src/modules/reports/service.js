@@ -122,6 +122,10 @@ export function getInventorySummary({ from, to, warehouseId, groupId, itemId, gr
     };
   }
 
+  const byWh = !!groupByWarehouse || !!warehouseId;
+  // K1: Báo cáo toàn công ty (không lọc kho, không tách theo kho) loại 2 bước chuyển kho nội bộ khỏi nhập & xuất
+  const excludeInternalCk = !byWh && (whIds === null || whIds.length > 1);
+
   const where = ['sl.posting_date <= ?'];
   const params = [to];
 
@@ -138,8 +142,19 @@ export function getInventorySummary({ from, to, warehouseId, groupId, itemId, gr
     where.push(`i.group_id IN (${gIds.map(() => '?').join(',')})`);
     params.push(...gIds);
   }
+  if (excludeInternalCk) {
+    if (whIds === null) {
+      where.push(`d.doc_type <> 'CK'`);
+    } else {
+      const ph = whIds.map(() => '?').join(',');
+      where.push(`NOT (d.doc_type = 'CK' AND d.warehouse_id IN (${ph}) AND (d.dest_warehouse_id IS NULL OR d.dest_warehouse_id IN (${ph})))`);
+      params.push(...whIds, ...whIds);
+    }
+  } else {
+    // Báo cáo theo 1 kho / tách theo kho vẫn hiện CK đi/đến giữa các kho, chỉ loại chuyển vị trí nội bộ trong cùng kho
+    where.push(`NOT (d.doc_type = 'CK' AND d.reason = 'relocate')`);
+  }
 
-  const byWh = !!groupByWarehouse || !!warehouseId;
   const groupCols = byWh ? 'sl.warehouse_id, sl.item_id' : 'sl.item_id';
   const selectWh = byWh ? 'sl.warehouse_id, w.code AS warehouse_code, w.name AS warehouse_name,' : 'NULL AS warehouse_id, NULL AS warehouse_code, NULL AS warehouse_name,';
   const joinWh = byWh ? 'JOIN warehouses w ON w.id = sl.warehouse_id' : '';
@@ -158,6 +173,7 @@ export function getInventorySummary({ from, to, warehouseId, groupId, itemId, gr
               COALESCE(SUM(CASE WHEN sl.posting_date >= ? AND sl.posting_date <= ? THEN sl.qty_out_milli ELSE 0 END), 0) AS out_qty_milli,
               COALESCE(SUM(CASE WHEN sl.posting_date >= ? AND sl.posting_date <= ? THEN sl.value_out ELSE 0 END), 0) AS out_val
        FROM stock_ledger sl
+       JOIN inventory_documents d ON d.id = sl.document_id
        JOIN items i ON i.id = sl.item_id
        JOIN units u ON u.id = i.base_unit_id
        LEFT JOIN item_groups g ON g.id = i.group_id
@@ -167,6 +183,52 @@ export function getInventorySummary({ from, to, warehouseId, groupId, itemId, gr
        ORDER BY ${orderCols}`,
     )
     .all(from, from, from, to, from, to, from, to, from, to, ...params);
+
+  // K1: Khi báo cáo toàn công ty loại CK nội bộ, cộng thêm hao hụt vận chuyển (XK transfer_loss trong in_transit_ledger) vào cột Xuất
+  if (excludeInternalCk) {
+    const hasTransit = !!db().prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'in_transit_ledger'").get();
+    if (hasTransit) {
+      const lossWhere = [`tl.entry_type = 'loss'`, 'tl.posting_date <= ?'];
+      const lossParams = [to];
+      if (whIds !== null) {
+        const ph = whIds.map(() => '?').join(',');
+        lossWhere.push(`tl.from_warehouse_id IN (${ph})`);
+        lossParams.push(...whIds);
+      }
+      if (itemId) {
+        lossWhere.push('tl.item_id = ?');
+        lossParams.push(itemId);
+      }
+      if (groupId) {
+        const gIds = getGroupAndDescendants(groupId);
+        lossWhere.push(`i.group_id IN (${gIds.map(() => '?').join(',')})`);
+        lossParams.push(...gIds);
+      }
+      const lossRows = db()
+        .prepare(
+          `SELECT tl.item_id,
+                  COALESCE(SUM(CASE WHEN tl.posting_date < ? THEN tl.qty_out_milli ELSE 0 END), 0) AS open_loss_qty_milli,
+                  COALESCE(SUM(CASE WHEN tl.posting_date < ? THEN tl.value_out ELSE 0 END), 0) AS open_loss_val,
+                  COALESCE(SUM(CASE WHEN tl.posting_date >= ? AND tl.posting_date <= ? THEN tl.qty_out_milli ELSE 0 END), 0) AS loss_qty_milli,
+                  COALESCE(SUM(CASE WHEN tl.posting_date >= ? AND tl.posting_date <= ? THEN tl.value_out ELSE 0 END), 0) AS loss_val
+           FROM in_transit_ledger tl
+           JOIN items i ON i.id = tl.item_id
+           WHERE ${lossWhere.join(' AND ')}
+           GROUP BY tl.item_id`,
+        )
+        .all(from, from, from, to, from, to, ...lossParams);
+      const byItem = new Map(rawRows.map((r) => [r.item_id, r]));
+      for (const lr of lossRows) {
+        const target = byItem.get(lr.item_id);
+        if (target) {
+          target.open_qty_milli -= lr.open_loss_qty_milli;
+          target.open_val -= lr.open_loss_val;
+          target.out_qty_milli += lr.loss_qty_milli;
+          target.out_val += lr.loss_val;
+        }
+      }
+    }
+  }
 
   let totOpenQty = 0;
   let totOpenVal = 0;

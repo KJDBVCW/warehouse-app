@@ -118,14 +118,31 @@ function calculateSingleMonth({
   const itemIdsWithLedger = new Set(rows.map((r) => r.item_id));
   const openLedgerBefore = db()
     .prepare(
-      `SELECT item_id, warehouse_id,
-              COALESCE(SUM(qty_in_milli - qty_out_milli), 0) AS qty_milli,
-              COALESCE(SUM(value_in - value_out), 0) AS value
-       FROM stock_ledger
-       WHERE posting_date < ?
-       GROUP BY item_id, warehouse_id`,
+      `SELECT sl.item_id, sl.warehouse_id, d.doc_type, d.reason,
+              COALESCE(SUM(sl.qty_in_milli - sl.qty_out_milli), 0) AS qty_milli,
+              COALESCE(SUM(sl.value_in - sl.value_out), 0) AS value
+       FROM stock_ledger sl
+       JOIN inventory_documents d ON d.id = sl.document_id
+       WHERE sl.posting_date < ?
+       GROUP BY sl.item_id, sl.warehouse_id, d.doc_type, d.reason`,
     )
     .all(mStart);
+  const hasTransitTable = !!db().prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'in_transit_ledger'").get();
+  const openLossBeforeByItem = new Map();
+  if (hasTransitTable) {
+    const openLosses = db()
+      .prepare(
+        `SELECT item_id, COALESCE(SUM(qty_out_milli), 0) AS qty_milli, COALESCE(SUM(value_out), 0) AS value
+         FROM in_transit_ledger
+         WHERE entry_type = 'loss' AND posting_date < ?
+         GROUP BY item_id`,
+      )
+      .all(mStart);
+    for (const ol of openLosses) {
+      openLossBeforeByItem.set(ol.item_id, { qtyMilli: ol.qty_milli, value: ol.value });
+      if (ol.qty_milli !== 0 || ol.value !== 0) itemIdsWithLedger.add(ol.item_id);
+    }
+  }
   for (const o of openLedgerBefore) {
     if (o.qty_milli !== 0 || o.value !== 0) itemIdsWithLedger.add(o.item_id);
   }
@@ -180,15 +197,28 @@ function calculateSingleMonth({
   }
 
   // Gom tồn đầu từ stock_ledger < mStart cho từng pool
+  // Với mặt hàng không theo kho: loại CK nội bộ và trừ hao hụt vận chuyển (entry_type = 'loss')
   const openFromLedgerByPool = new Map();
   for (const o of openLedgerBefore) {
     const item = allItemsById.get(o.item_id);
     if (!item) continue;
-    const whKey = byWhOf(item) ? o.warehouse_id : null;
+    const bw = byWhOf(item);
+    if (!bw && o.doc_type === 'CK') continue;
+    if (bw && o.doc_type === 'CK' && o.reason === 'relocate') continue;
+    const whKey = bw ? o.warehouse_id : null;
     const k = poolKey(o.item_id, whKey);
     const cur = openFromLedgerByPool.get(k) ?? { qtyMilli: 0, value: 0 };
     cur.qtyMilli += o.qty_milli;
     cur.value += o.value;
+    openFromLedgerByPool.set(k, cur);
+  }
+  for (const [itemId, loss] of openLossBeforeByItem.entries()) {
+    const item = allItemsById.get(itemId);
+    if (!item || byWhOf(item)) continue;
+    const k = poolKey(itemId, null);
+    const cur = openFromLedgerByPool.get(k) ?? { qtyMilli: 0, value: 0 };
+    cur.qtyMilli -= loss.qtyMilli;
+    cur.value -= loss.value;
     openFromLedgerByPool.set(k, cur);
   }
 
@@ -704,29 +734,66 @@ function calculateSingleMonth({
   };
   finalizeDependentIns();
 
+  // Helper: dòng chuyển kho nội bộ cần loại khỏi tổng nhập/xuất của pool
+  // - Chuyển vị trí (relocate) nội bộ trong cùng 1 kho: luôn loại
+  // - Mặt hàng không theo kho (!byWarehouse): loại cả 2 bước CK nội bộ (và CK ngược trả về kho đi)
+  const isInternalCkForPool = (st, byWarehouse) => {
+    if (st.kind === 'ck_relocate_out' || st.kind === 'ck_relocate_in') return true;
+    if (!byWarehouse && (st.kind === 'ck_ship_out' || st.kind === 'ck_receive_in' || st.kind === 'ck_shortage_return_in')) {
+      return true;
+    }
+    return false;
+  };
+
+  // Đọc các dòng hao hụt vận chuyển (entry_type = 'loss') trong tháng [mStart, basisEnd] để tính vào OUT toàn công ty
+  const monthTransitLosses = hasTransitTable
+    ? db()
+        .prepare(
+          `SELECT id, item_id, transfer_document_id, transfer_line_id, qty_out_milli, value_out, posting_date
+           FROM in_transit_ledger
+           WHERE entry_type = 'loss' AND posting_date >= ? AND posting_date <= ?`,
+        )
+        .all(mStart, basisEnd)
+    : [];
+  const calcTransitLossForItem = (itemId) => {
+    let q = 0;
+    let v = 0;
+    for (const tl of monthTransitLosses) {
+      if (tl.item_id !== itemId) continue;
+      const inWin = tl.posting_date >= updStart && tl.posting_date <= updEnd && isSelectedItem(tl.item_id);
+      const shipSt = ckShipRowsByDocLine.get(`${tl.transfer_document_id}|${tl.transfer_line_id}`);
+      const shipCost = shipSt ? shipSt.finalUnitCost : getPriorCkShipCost(tl.transfer_document_id, tl.transfer_line_id);
+      q += tl.qty_out_milli;
+      v += inWin ? Math.round(fromMilli(tl.qty_out_milli) * shipCost) : tl.value_out;
+    }
+    return { qtyMilli: q, value: v };
+  };
+
   // 4c. Xử lý làm tròn khi tồn cuối kỳ SL = 0 → GT tồn cuối PHẢI = 0
   // Dồn phần lệch làm tròn vào dòng xuất cuối cùng (có thể cập nhật) của kỳ trong phạm vi đó
-  let adjustedAnyOut = false;
-  for (const pKey of orderedPoolKeys) {
-    const pool = pools.get(pKey);
-    if (!pool.selected) continue;
+  const adjustZeroClosingPool = (pool) => {
     let inQtyMilli = 0;
     let inVal = 0;
     let outQtyMilli = 0;
     let outVal = 0;
     let lastUpdatableOut = null;
     for (const st of pool.rows) {
+      if (isInternalCkForPool(st, pool.byWarehouse)) continue;
       if (st.isIn) {
         inQtyMilli += st.row.qty_in_milli;
         inVal += st.finalValue;
       } else if (st.isOut) {
         outQtyMilli += st.row.qty_out_milli;
         outVal += st.finalValue;
-        // Không dồn lệch vào dòng relocate (vì relocate là net 0 trong cùng kho)
-        if (st.updatable && st.kind !== 'ck_relocate_out') {
+        if (st.updatable) {
           lastUpdatableOut = st;
         }
       }
+    }
+    if (!pool.byWarehouse) {
+      const loss = calcTransitLossForItem(pool.itemId);
+      outQtyMilli += loss.qtyMilli;
+      outVal += loss.value;
     }
     const closingQtyMilli = pool.openQtyMilli + inQtyMilli - outQtyMilli;
     const closingVal = pool.openValue + inVal - outVal;
@@ -738,44 +805,25 @@ function calculateSingleMonth({
           lastUpdatableOut.row.qty_out_milli > 0
             ? nextVal / fromMilli(lastUpdatableOut.row.qty_out_milli)
             : lastUpdatableOut.finalUnitCost;
-        adjustedAnyOut = true;
+        return true;
       }
     }
+    return false;
+  };
+
+  let adjustedAnyOut = false;
+  for (const pKey of orderedPoolKeys) {
+    const pool = pools.get(pKey);
+    if (!pool.selected) continue;
+    if (adjustZeroClosingPool(pool)) adjustedAnyOut = true;
   }
   // Nếu có dồn lệch làm tròn trên dòng xuất CK/LR/XK thì đồng bộ lại dòng nhập đi kèm
   if (adjustedAnyOut) {
     finalizeDependentIns();
-    // Kiểm tra lại một lượt nếu pool đích cũng có tồn cuối = 0
     for (const pKey of orderedPoolKeys) {
       const pool = pools.get(pKey);
       if (!pool.selected) continue;
-      let inQtyMilli = 0;
-      let inVal = 0;
-      let outQtyMilli = 0;
-      let outVal = 0;
-      let lastUpdatableOut = null;
-      for (const st of pool.rows) {
-        if (st.isIn) {
-          inQtyMilli += st.row.qty_in_milli;
-          inVal += st.finalValue;
-        } else if (st.isOut) {
-          outQtyMilli += st.row.qty_out_milli;
-          outVal += st.finalValue;
-          if (st.updatable && st.kind !== 'ck_relocate_out') lastUpdatableOut = st;
-        }
-      }
-      const closingQtyMilli = pool.openQtyMilli + inQtyMilli - outQtyMilli;
-      const closingVal = pool.openValue + inVal - outVal;
-      if (closingQtyMilli === 0 && closingVal !== 0 && lastUpdatableOut) {
-        const nextVal = lastUpdatableOut.finalValue + closingVal;
-        if (nextVal >= 0) {
-          lastUpdatableOut.finalValue = nextVal;
-          lastUpdatableOut.finalUnitCost =
-            lastUpdatableOut.row.qty_out_milli > 0
-              ? nextVal / fromMilli(lastUpdatableOut.row.qty_out_milli)
-              : lastUpdatableOut.finalUnitCost;
-        }
-      }
+      adjustZeroClosingPool(pool);
     }
   }
 
@@ -811,7 +859,6 @@ function calculateSingleMonth({
 
   // 5b. Cập nhật sổ vận chuyển `in_transit_ledger` (ship, receive, loss, return) trong khoảng ngày
   const transitUpdates = [];
-  const hasTransitTable = !!db().prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'in_transit_ledger'").get();
   if (hasTransitTable) {
     const transitRows = db()
       .prepare(
@@ -874,6 +921,7 @@ function calculateSingleMonth({
   });
 
   // 6. Tính tổng hợp `period_item_costs` cho tháng ym & kết chuyển làm tồn đầu cho tháng sau
+  // K1: với mặt hàng không theo kho (!pool.byWarehouse), loại CK nội bộ khỏi nhập & xuất (chỉ tính hao hụt vận chuyển vào xuất)
   const carriedNext = new Map();
   const periodCostRows = [];
   for (const pool of pools.values()) {
@@ -882,6 +930,7 @@ function calculateSingleMonth({
     let outQtyMilli = 0;
     let outVal = 0;
     for (const st of pool.rows) {
+      if (isInternalCkForPool(st, pool.byWarehouse)) continue;
       if (st.isIn) {
         inQtyMilli += st.row.qty_in_milli;
         inVal += st.finalValue;
@@ -889,6 +938,11 @@ function calculateSingleMonth({
         outQtyMilli += st.row.qty_out_milli;
         outVal += st.finalValue;
       }
+    }
+    if (!pool.byWarehouse) {
+      const loss = calcTransitLossForItem(pool.itemId);
+      outQtyMilli += loss.qtyMilli;
+      outVal += loss.value;
     }
     const closingQtyMilli = pool.openQtyMilli + inQtyMilli - outQtyMilli;
     const closingVal = pool.openValue + inVal - outVal;
@@ -992,6 +1046,47 @@ export async function runCosting(input, actor, ip, { maxIterations = DEFAULT_MAX
         throw ruleViolation('INVALID_ITEM', `Không tìm thấy vật tư #${iid}.`);
       }
     }
+  }
+
+  // 3b. K2 / BR14: Kiểm tra nhất quán phương pháp theo kho / không theo kho trong cùng năm tài chính.
+  // Lần tính giá đầu tiên của mặt hàng trong năm tài chính quyết định phương pháp cho cả năm đó.
+  const effectiveByWhMode = input.byWarehouseMode ?? 'item_default';
+  const resolveItemByWh = (item) => {
+    if (effectiveByWhMode === 'by_warehouse') return 1;
+    if (effectiveByWhMode === 'company_wide') return 0;
+    return item.costing_by_warehouse ? 1 : 0;
+  };
+  const distinctYears = [...new Set(months.map((m) => m.year))];
+  const methodConflicts = [];
+  for (const yr of distinctYears) {
+    const existingMethods = db()
+      .prepare(
+        `SELECT DISTINCT item_id, by_warehouse
+         FROM period_item_costs
+         WHERE period_ym >= ? AND period_ym <= ?`,
+      )
+      .all(yr * 100 + 1, yr * 100 + 12);
+    for (const em of existingMethods) {
+      if (input.scope === 'selected' && !selectedItemIds.has(em.item_id)) continue;
+      const item = allItemsById.get(em.item_id);
+      if (!item) continue;
+      const wanted = resolveItemByWh(item);
+      if (wanted !== em.by_warehouse) {
+        const prevLabel = em.by_warehouse ? 'theo từng kho' : 'không theo kho (toàn công ty)';
+        const nextLabel = wanted ? 'theo từng kho' : 'không theo kho (toàn công ty)';
+        methodConflicts.push({
+          field: 'byWarehouseMode',
+          message: `Mặt hàng ${item.code} (${item.name}) trong năm ${yr} đã tính giá theo phương pháp "${prevLabel}", không thể đổi sang "${nextLabel}" (BR14).`,
+        });
+      }
+    }
+  }
+  if (methodConflicts.length > 0) {
+    throw ruleViolation(
+      'BR14_COSTING_METHOD_LOCKED',
+      `Không thể thay đổi phương pháp tính giá theo kho/không theo kho trong cùng năm tài chính (${methodConflicts.length} mặt hàng bị xung đột theo BR14).`,
+      methodConflicts,
+    );
   }
 
   // 4. Thu thập cảnh báo chứng từ nháp / chờ duyệt trong khoảng (không chặn)

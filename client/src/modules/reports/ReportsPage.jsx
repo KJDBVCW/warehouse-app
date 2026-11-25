@@ -56,7 +56,7 @@ function InventorySummaryTab() {
   });
   const groupsQ = useQuery({
     queryKey: ['item-groups-all'],
-    queryFn: catalogApi.itemGroups,
+    queryFn: catalogApi.groups,
   });
   const itemsQ = useQuery({
     queryKey: ['items-select-all'],
