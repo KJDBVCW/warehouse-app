@@ -5,8 +5,10 @@ import { CheckSquareOutlined, ReloadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { DOC_CONFIG, fmtMoney, inventoryApi } from '../../api/inventory.js';
 import InventoryDocModal, { DocStatusTag } from '../warehouse/InventoryDocModal.jsx';
+import ProductionOrderModal from '../warehouse/ProductionOrderModal.jsx';
+import StocktakeModal from '../warehouse/StocktakeModal.jsx';
 
-/** MH25 – Danh sách chờ duyệt của tôi. */
+/** MH25 – Danh sách chờ duyệt của tôi (hỗ trợ NK, XK, CK, LR, DK, LSX, KK). */
 export default function ApprovalsPage() {
   const qc = useQueryClient();
   const [selected, setSelected] = useState(null);
@@ -17,6 +19,7 @@ export default function ApprovalsPage() {
   });
 
   const rows = q.data ?? [];
+  const refresh = () => qc.invalidateQueries({ queryKey: ['pending-approvals'] });
 
   return (
     <Card
@@ -34,7 +37,7 @@ export default function ApprovalsPage() {
         message="Chỉ hiển thị các chứng từ thuộc kho bạn được phân quyền, đúng vai trò duyệt đang chờ và không vi phạm quy tắc BR-D1 (không tự duyệt, không duyệt cả 2 cấp)."
       />
       <Table
-        rowKey="id"
+        rowKey={(r) => `${r.docType}-${r.id}`}
         size="small"
         loading={q.isLoading}
         dataSource={rows}
@@ -51,7 +54,7 @@ export default function ApprovalsPage() {
               </Button>
             ),
           },
-          { title: 'Loại chứng từ', dataIndex: 'docTypeName', width: 150 },
+          { title: 'Loại chứng từ', dataIndex: 'docTypeName', width: 155 },
           {
             title: 'Ngày',
             dataIndex: 'docDate',
@@ -59,8 +62,8 @@ export default function ApprovalsPage() {
             render: (v) => dayjs(v).format('DD/MM/YYYY'),
           },
           {
-            title: 'Lý do',
-            render: (_, r) => DOC_CONFIG[r.docType]?.reasons[r.reason] ?? r.reason,
+            title: 'Lý do / Nội dung',
+            render: (_, r) => DOC_CONFIG[r.docType]?.reasons?.[r.reason] ?? r.reason,
           },
           {
             title: 'Kho',
@@ -76,7 +79,7 @@ export default function ApprovalsPage() {
           },
           {
             title: 'Cấp chờ duyệt',
-            width: 150,
+            width: 160,
             render: (_, r) => (
               <Space size={4}>
                 <DocStatusTag status={r.status} />
@@ -95,13 +98,19 @@ export default function ApprovalsPage() {
           },
         ]}
       />
-      {selected && (
+      {selected && selected.docType === 'LSX' && (
+        <ProductionOrderModal orderId={selected.id} open onClose={() => setSelected(null)} onChanged={refresh} />
+      )}
+      {selected && selected.docType === 'KK' && (
+        <StocktakeModal stocktakeId={selected.id} open onClose={() => setSelected(null)} onChanged={refresh} />
+      )}
+      {selected && !['LSX', 'KK'].includes(selected.docType) && (
         <InventoryDocModal
           docType={selected.docType}
           docId={selected.id}
-          open={!!selected}
+          open
           onClose={() => setSelected(null)}
-          onChanged={() => qc.invalidateQueries({ queryKey: ['pending-approvals'] })}
+          onChanged={refresh}
         />
       )}
     </Card>

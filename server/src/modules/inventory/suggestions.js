@@ -386,3 +386,59 @@ export function listLotsForSelect(itemId) {
       isExpired: r.status === 'expired' || (!!r.expDate && r.expDate < curDate),
     }));
 }
+
+/** GĐ4: Gợi ý danh sách thành phần lắp ráp / tháo dỡ theo định mức loại `assembly` đang hiệu lực. */
+export function suggestAssemblyBom({ itemId, qty = 1 }) {
+  const item = db()
+    .prepare(
+      `SELECT i.id, i.code, i.name, i.base_unit_id, i.lot_tracked, u.code AS base_unit_code
+       FROM items i JOIN units u ON u.id = i.base_unit_id WHERE i.id = ?`,
+    )
+    .get(itemId);
+  if (!item) throw notFound('Không tìm thấy thành phẩm bộ.');
+
+  const bom = db()
+    .prepare("SELECT * FROM boms WHERE item_id = ? AND bom_type = 'assembly' AND is_active = 1 LIMIT 1")
+    .get(itemId);
+  if (!bom) {
+    return { item, bom: null, components: [] };
+  }
+
+  const baseQty = fromMilli(bom.base_qty_milli);
+  const factor = baseQty > 0 ? qty / baseQty : 0;
+  const lines = db()
+    .prepare(
+      `SELECT l.item_id, l.unit_id, l.qty_milli,
+              i.code AS item_code, i.name AS item_name, i.lot_tracked, i.base_unit_id,
+              u.code AS unit_code, u.name AS unit_name
+       FROM bom_lines l
+       JOIN items i ON i.id = l.item_id
+       JOIN units u ON u.id = l.unit_id
+       WHERE l.bom_id = ?
+       ORDER BY l.id ASC`,
+    )
+    .all(bom.id);
+
+  return {
+    item: {
+      id: item.id,
+      code: item.code,
+      name: item.name,
+      baseUnitId: item.base_unit_id,
+      baseUnitCode: item.base_unit_code,
+      lotTracked: !!item.lot_tracked,
+    },
+    bom: { id: bom.id, baseQty, validFrom: bom.valid_from, validTo: bom.valid_to, note: bom.note },
+    components: lines.map((l) => ({
+      itemId: l.item_id,
+      itemCode: l.item_code,
+      itemName: l.item_name,
+      lotTracked: !!l.lot_tracked,
+      unitId: l.unit_id,
+      unitCode: l.unit_code,
+      unitName: l.unit_name,
+      bomQty: fromMilli(l.qty_milli),
+      qty: Number((fromMilli(l.qty_milli) * factor).toFixed(3)),
+    })),
+  };
+}

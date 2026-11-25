@@ -5,7 +5,7 @@ import { config } from '../../config/index.js';
 import { getDb, isMemoryDb } from '../../db/connection.js';
 import { badRequest, forbidden, notFound, ruleViolation } from '../../core/errors/index.js';
 import { writeAudit } from '../../core/audit.js';
-import { assertWarehouseAccess } from '../../core/warehouseScope.js';
+import { assertWarehouseAccess, canUseWarehouse } from '../../core/warehouseScope.js';
 import { hasPermission } from '../../core/permissions/index.js';
 import { DOC_TYPE_META } from './schema.js';
 
@@ -116,13 +116,20 @@ export function listRemovedAttachmentsForDoc(docId) {
     .map(mapAttachment);
 }
 
+function assertDocWarehouseView(actor, doc) {
+  if (doc.doc_type === 'CK' && doc.dest_warehouse_id) {
+    if (canUseWarehouse(actor, doc.warehouse_id) || canUseWarehouse(actor, doc.dest_warehouse_id)) return;
+  }
+  assertWarehouseAccess(actor, doc.warehouse_id);
+}
+
 export function listAttachments(docId, actor) {
   const doc = mustGetDoc(docId);
   const fn = docFn(doc);
   if (!hasPermission(actor, fn, 'view') && !hasPermission(actor, fn, 'approve')) {
     throw forbidden('Bạn không có quyền xem chứng từ này.');
   }
-  assertWarehouseAccess(actor, doc.warehouse_id);
+  assertDocWarehouseView(actor, doc);
   return listAttachmentsForDoc(docId);
 }
 
@@ -212,7 +219,7 @@ export function getAttachmentDownload(docId, attId, actor) {
   if (!hasPermission(actor, fn, 'view') && !hasPermission(actor, fn, 'approve')) {
     throw forbidden('Bạn không có quyền tải tệp đính kèm của chứng từ này.');
   }
-  assertWarehouseAccess(actor, doc.warehouse_id);
+  assertDocWarehouseView(actor, doc);
 
   const att = db().prepare('SELECT * FROM document_attachments WHERE id = ? AND document_id = ?').get(attId, docId);
   if (!att) throw notFound('Không tìm thấy tệp đính kèm.');

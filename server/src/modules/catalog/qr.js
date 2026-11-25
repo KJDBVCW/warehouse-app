@@ -41,12 +41,27 @@ export function resolveScan(raw) {
     return row && { type: 'lot', id: row.id, label: `Lô ${row.lot_no} (${row.code})` };
   };
   const asDocument = (docNo) => {
-    const hasTable = db().prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'inventory_documents'").get();
-    if (!hasTable) return null;
-    const r = db().prepare('SELECT id, doc_no, doc_type FROM inventory_documents WHERE doc_no = ?').get(docNo);
-    if (!r) return null;
-    const names = { NK: 'Phiếu nhập kho', XK: 'Phiếu xuất kho', CK: 'Phiếu chuyển kho', LR: 'Lắp ráp / tháo dỡ', DK: 'Số dư đầu kỳ' };
-    return { type: 'document', id: r.id, docType: r.doc_type, docNo: r.doc_no, label: `${names[r.doc_type] ?? r.doc_type} ${r.doc_no}` };
+    const hasTable = (name) => !!db().prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
+    if (hasTable('inventory_documents')) {
+      const r = db().prepare('SELECT id, doc_no, doc_type FROM inventory_documents WHERE doc_no = ?').get(docNo);
+      if (r) {
+        const names = { NK: 'Phiếu nhập kho', XK: 'Phiếu xuất kho', CK: 'Phiếu chuyển kho', LR: 'Lắp ráp / tháo dỡ', DK: 'Số dư đầu kỳ' };
+        return { type: 'document', id: r.id, docType: r.doc_type, docNo: r.doc_no, label: `${names[r.doc_type] ?? r.doc_type} ${r.doc_no}` };
+      }
+    }
+    if (hasTable('production_orders')) {
+      const po = db().prepare('SELECT id, doc_no FROM production_orders WHERE doc_no = ?').get(docNo);
+      if (po) {
+        return { type: 'document', id: po.id, docType: 'LSX', docNo: po.doc_no, label: `Lệnh sản xuất ${po.doc_no}` };
+      }
+    }
+    if (hasTable('stocktakes')) {
+      const st = db().prepare('SELECT id, doc_no FROM stocktakes WHERE doc_no = ?').get(docNo);
+      if (st) {
+        return { type: 'document', id: st.id, docType: 'KK', docNo: st.doc_no, label: `Phiếu kiểm kê ${st.doc_no}` };
+      }
+    }
+    return null;
   };
   const split = (v) => {
     const i = v.indexOf('/');

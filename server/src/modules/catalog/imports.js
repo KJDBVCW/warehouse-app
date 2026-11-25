@@ -11,6 +11,7 @@ import { canUseWarehouse } from '../../core/warehouseScope.js';
 import { recordDocumentEditor } from '../../core/approval/index.js';
 import { warehouseHasPostedMovements } from '../inventory/service.js';
 import { importsUploadDir } from '../inventory/attachments.js';
+import { applyStocktakeCounts, isEntryInStocktakeScope } from '../stocktake/service.js';
 import { db, tx } from './common.js';
 import { insertItem, replaceItemUnits } from './items.js';
 import { ITEM_TYPES, BIN_TYPES } from './schema.js';
@@ -106,6 +107,17 @@ export const TEMPLATES = {
       { key: 'unitCost', header: 'Đơn giá', example: 32000, note: 'Đơn giá theo ĐVT trên dòng' },
       { key: 'amount', header: 'Thành tiền', example: 32000000, note: 'Nếu bỏ trống sẽ tự tính = SL × Đơn giá' },
       { key: 'note', header: 'Ghi chú', example: 'Tồn đầu năm 2026' },
+    ],
+  },
+  'stocktake-counts': {
+    name: 'Số đếm kiểm kê',
+    columns: [
+      { key: 'bin', header: 'Mã ô', required: true, example: 'K-NVL-A-001', note: 'Ô thuộc kho và phạm vi của phiếu kiểm kê' },
+      { key: 'item', header: 'Mã hàng', required: true, example: 'HN-PP-001', note: 'Mã vật tư hàng hóa đang dùng' },
+      { key: 'lotNo', header: 'Số lô', example: 'LO-2026-01', note: 'Bắt buộc nếu mặt hàng quản lý theo lô' },
+      { key: 'countedQty', header: 'Số lượng thực tế', required: true, example: 100, note: 'Số lượng thực đếm theo ĐVT chính (>= 0)' },
+      { key: 'reason', header: 'Nguyên nhân', example: 'Hao hụt kiểm kê', note: 'Bắt buộc nếu có chênh lệch khi gửi duyệt' },
+      { key: 'resolution', header: 'Hướng xử lý', example: 'Điều chỉnh giảm tồn', note: 'Bắt buộc nếu có chênh lệch khi gửi duyệt' },
     ],
   },
 };
@@ -459,18 +471,100 @@ function validateOpeningBalance(rows, actor) {
   return { errors, records };
 }
 
-const VALIDATORS = { items: validateItems, bins: validateBins, 'opening-balance': validateOpeningBalance };
+function validateStocktakeCounts(rows, actor, options = {}) {
+  const stocktakeId = Number(options.stocktakeId);
+  if (!Number.isInteger(stocktakeId) || stocktakeId <= 0) {
+    throw badRequest('Thiếu mã phiếu kiểm kê (stocktakeId) khi nhập Excel số đếm.');
+  }
+  const st = db().prepare('SELECT * FROM stocktakes WHERE id = ?').get(stocktakeId);
+  if (!st) throw badRequest('Không tìm thấy phiếu kiểm kê.');
+  if (st.status !== 'counting') {
+    throw ruleViolation('INVALID_STATUS', 'Chỉ nhập Excel số đếm khi phiếu kiểm kê đang ở trạng thái Đang kiểm kê (đã chụp tồn).');
+  }
+  if (actor && !canUseWarehouse(actor, st.warehouse_id)) {
+    throw ruleViolation('WAREHOUSE_FORBIDDEN', 'Bạn không được phân quyền trên kho của phiếu kiểm kê này.');
+  }
+  if (actor && actor.id !== st.created_by) {
+    throw ruleViolation('BR-D7_NOT_CREATOR', 'Chỉ người lập phiếu kiểm kê mới được nhập số đếm.');
+  }
 
-export async function validateImport(name, buffer, actor = null) {
+  const errors = [];
+  const records = [];
+  const seen = new Set();
+  const binBy = lookup('SELECT id, code, warehouse_id, zone_id, status FROM bins WHERE warehouse_id = ? AND code = ?');
+  const itemBy = lookup('SELECT id, code, group_id, lot_tracked, status FROM items WHERE code = ?');
+  const lotBy = lookup('SELECT id, lot_no FROM lots WHERE item_id = ? AND lot_no = ?');
+
+  for (const r of rows) {
+    const err = (field, message) => errors.push({ row: r._row, field, message });
+    const bin = r.bin ? binBy(st.warehouse_id, String(r.bin)) : null;
+    if (!r.bin) err('Mã ô', 'Bắt buộc.');
+    else if (!bin) err('Mã ô', `Ô "${r.bin}" không có trong kho kiểm kê.`);
+
+    const item = r.item ? itemBy(String(r.item)) : null;
+    if (!r.item) err('Mã hàng', 'Bắt buộc.');
+    else if (!item) err('Mã hàng', `Mặt hàng "${r.item}" không tồn tại.`);
+    else if (item.status !== 'active') err('Mã hàng', `Mặt hàng "${r.item}" đã ngừng theo dõi.`);
+
+    if (bin && item && !isEntryInStocktakeScope(st, bin, item)) {
+      err('Mã ô', `Ô "${r.bin}" / hàng "${r.item}" nằm ngoài phạm vi kiểm kê của phiếu ${st.doc_no}.`);
+    }
+
+    let lotId = null;
+    const lotNo = String(r.lotNo ?? '').trim();
+    if (item) {
+      if (item.lot_tracked) {
+        if (!lotNo) err('Số lô', 'Mặt hàng quản lý theo lô bắt buộc nhập số lô.');
+        else {
+          const lot = lotBy(item.id, lotNo);
+          if (!lot) err('Số lô', `Không tìm thấy lô "${lotNo}" của mặt hàng "${r.item}".`);
+          else lotId = lot.id;
+        }
+      } else if (lotNo) {
+        err('Số lô', 'Mặt hàng không quản lý theo lô, để trống cột này.');
+      }
+    }
+
+    const countedQty = num(r.countedQty);
+    if (countedQty === null || Number.isNaN(countedQty) || countedQty < 0) {
+      err('Số lượng thực tế', 'Phải là số lớn hơn hoặc bằng 0.');
+    }
+
+    const key = `${bin?.id}|${item?.id}|${lotId ?? 0}`;
+    if (bin && item) {
+      if (seen.has(key)) err('Mã hàng', 'Trùng dòng (Ô + Hàng + Lô) trong file.');
+      seen.add(key);
+    }
+
+    records.push({
+      binId: bin?.id,
+      itemId: item?.id,
+      lotId,
+      countedQty: countedQty ?? 0,
+      reason: String(r.reason ?? '').trim().slice(0, 300),
+      resolution: String(r.resolution ?? '').trim().slice(0, 300),
+    });
+  }
+  return { errors, records };
+}
+
+const VALIDATORS = {
+  items: validateItems,
+  bins: validateBins,
+  'opening-balance': validateOpeningBalance,
+  'stocktake-counts': validateStocktakeCounts,
+};
+
+export async function validateImport(name, buffer, actor = null, options = {}) {
   if (!buffer) throw badRequest('Chưa chọn file.');
   const rows = await readRows(name, buffer);
   if (!rows.length) throw badRequest('File không có dòng dữ liệu nào.');
-  const { errors, records } = VALIDATORS[name](rows, actor);
+  const { errors, records } = VALIDATORS[name](rows, actor, options);
   return { template: name, totalRows: rows.length, errors, records };
 }
 
-export async function commitImport(name, buffer, actor, ip, fileMeta = null) {
-  const { totalRows, errors, records } = await validateImport(name, buffer, actor);
+export async function commitImport(name, buffer, actor, ip, fileMeta = null, options = {}) {
+  const { totalRows, errors, records } = await validateImport(name, buffer, actor, options);
   if (errors.length) {
     for (const code of [
       'BR-OB1_WAREHOUSE_HAS_TRANSACTIONS',
@@ -583,6 +677,8 @@ export async function commitImport(name, buffer, actor, ip, fileMeta = null) {
           });
           createdDocs.push({ id: docId, docNo, docDate: g.docDate, postingDate: g.postingDate, warehouseCode: g.warehouseCode, lineCount: g.rows.length });
         }
+      } else if (name === 'stocktake-counts') {
+        applyStocktakeCounts(Number(options.stocktakeId), records, { source: 'import', importRunId }, actor, ip);
       }
 
       const resultSummary = { imported: totalRows, ...(createdDocs ? { documents: createdDocs } : {}) };

@@ -255,8 +255,96 @@ export function setLotStatus(id, status, actor, ip) {
   return after;
 }
 
-/** Truy xuất nguồn gốc. Dữ liệu xuất nguyên vật liệu cho lệnh sản xuất có từ GĐ4. */
+/**
+ * GĐ4 – Truy xuất nguồn gốc lô hàng:
+ * - Chiều ngược (lô TP): lô TP → lệnh sản xuất → các lô NVL đã xuất cho lệnh.
+ * - Chiều xuôi (lô NVL): các lệnh sản xuất đã sử dụng lô này và các lô TP được sinh ra.
+ */
 export function traceLot(id) {
   const lot = getLot(id);
-  return { lot, productionOrder: null, materialLots: [], note: 'Truy xuất theo lệnh sản xuất sẽ có từ GĐ4.' };
+
+  let productionOrder = null;
+  let materialLots = [];
+
+  if (lot.productionOrderId) {
+    const po = db()
+      .prepare(
+        `SELECT p.id, p.doc_no AS docNo, p.doc_date AS docDate, p.posting_date AS postingDate,
+                p.planned_qty_milli, p.status,
+                i.code AS itemCode, i.name AS itemName, u.code AS baseUnitCode,
+                mw.code AS materialWarehouseCode, fw.code AS finishedWarehouseCode
+         FROM production_orders p
+         JOIN items i ON i.id = p.item_id
+         JOIN units u ON u.id = i.base_unit_id
+         JOIN warehouses mw ON mw.id = p.material_warehouse_id
+         JOIN warehouses fw ON fw.id = p.finished_warehouse_id
+         WHERE p.id = ?`,
+      )
+      .get(lot.productionOrderId);
+
+    if (po) {
+      productionOrder = {
+        ...po,
+        plannedQty: fromMilli(po.planned_qty_milli),
+      };
+      delete productionOrder.planned_qty_milli;
+
+      materialLots = db()
+        .prepare(
+          `SELECT sl.item_id AS itemId, i.code AS itemCode, i.name AS itemName, u.code AS baseUnitCode,
+                  sl.lot_id AS lotId, lt.lot_no AS lotNo, lt.mfg_date AS mfgDate, lt.exp_date AS expDate,
+                  sup.name AS supplierName,
+                  d.id AS documentId, d.doc_no AS docNo, sl.posting_date AS postingDate,
+                  SUM(sl.qty_out_milli) AS qty_milli
+           FROM stock_ledger sl
+           JOIN inventory_documents d ON d.id = sl.document_id
+           JOIN items i ON i.id = sl.item_id
+           JOIN units u ON u.id = i.base_unit_id
+           LEFT JOIN lots lt ON lt.id = sl.lot_id
+           LEFT JOIN partners sup ON sup.id = lt.supplier_id
+           WHERE d.source_type = 'LSX' AND d.source_id = ? AND d.doc_type = 'XK'
+             AND d.reason = 'production_material' AND d.status = 'posted'
+           GROUP BY sl.item_id, sl.lot_id, d.id
+           ORDER BY sl.posting_date ASC, d.id ASC`,
+        )
+        .all(po.id)
+        .map(({ qty_milli, ...rest }) => ({
+          ...rest,
+          qty: fromMilli(qty_milli),
+        }));
+    }
+  }
+
+  // Truy xuôi: nếu lô này là lô NVL được xuất cho các lệnh sản xuất
+  const usedInOrders = db()
+    .prepare(
+      `SELECT DISTINCT p.id AS orderId, p.doc_no AS orderDocNo, p.doc_date AS orderDate, p.status,
+              i.code AS finishedItemCode, i.name AS finishedItemName,
+              SUM(sl.qty_out_milli) AS issued_milli
+       FROM stock_ledger sl
+       JOIN inventory_documents d ON d.id = sl.document_id
+       JOIN production_orders p ON p.id = d.source_id
+       JOIN items i ON i.id = p.item_id
+       WHERE sl.lot_id = ? AND d.source_type = 'LSX' AND d.doc_type = 'XK'
+         AND d.reason = 'production_material' AND d.status = 'posted'
+       GROUP BY p.id
+       ORDER BY p.id ASC`,
+    )
+    .all(lot.id)
+    .map(({ issued_milli, ...rest }) => {
+      const producedLots = db()
+        .prepare(
+          `SELECT l.id, l.lot_no AS lotNo, l.mfg_date AS mfgDate, l.exp_date AS expDate, i.code AS itemCode
+           FROM lots l JOIN items i ON i.id = l.item_id
+           WHERE l.production_order_id = ? ORDER BY l.id ASC`,
+        )
+        .all(rest.orderId);
+      return {
+        ...rest,
+        issuedQty: fromMilli(issued_milli),
+        producedLots,
+      };
+    });
+
+  return { lot, productionOrder, materialLots, usedInOrders };
 }

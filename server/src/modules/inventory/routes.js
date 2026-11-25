@@ -6,6 +6,7 @@ import { requirePermission } from '../../middlewares/permission.js';
 import { parsePaging, pageResult } from '../../core/paging.js';
 import * as s from './schema.js';
 import * as svc from './service.js';
+import * as tr from './transfers.js';
 import * as sug from './suggestions.js';
 import * as att from './attachments.js';
 
@@ -15,7 +16,7 @@ router.use(requireAuth);
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: att.MAX_ATTACHMENT_BYTES, files: 1 } });
 const idOf = (req, param = 'id') => z.coerce.number().int().positive().parse(req.params[param]);
 
-// ---------- Chứng từ kho (NK, XK, DK ở GĐ3) ----------
+// ---------- Chứng từ kho (NK, XK, CK, LR, DK) ----------
 
 router.get('/inventory-documents', (req, res) => {
   const paging = parsePaging(req.query);
@@ -63,6 +64,23 @@ router.post('/inventory-documents/:id/unpost', (req, res) => {
   res.json({ data: svc.unpostInventoryDoc(idOf(req), body, req.user, req.ip) });
 });
 
+// ---------- GĐ4: Bước nhận chuyển kho & Biên bản chênh lệch ----------
+
+router.post('/inventory-documents/:id/receive', (req, res) => {
+  const body = s.receiveTransferSchema.parse(req.body ?? {});
+  res.json({ data: tr.receiveTransferDocument(idOf(req), body, req.user, req.ip) });
+});
+
+router.get('/transfer-discrepancies', (req, res) => {
+  const filters = s.discrepancyListQuery.parse(req.query);
+  res.json({ data: tr.listTransferDiscrepancies(filters, req.user) });
+});
+
+router.post('/transfer-discrepancies/:id/resolve', (req, res) => {
+  const body = s.resolveDiscrepancySchema.parse(req.body ?? {});
+  res.json({ data: tr.resolveTransferDiscrepancy(idOf(req), body, req.user, req.ip) });
+});
+
 // ---------- TV7: Lịch sử chứng từ (chỉ đọc – TV8: không có PUT/DELETE) ----------
 
 router.get('/inventory-documents/:id/history', (req, res) => {
@@ -99,7 +117,7 @@ router.get('/inventory-documents/:id/import-file', (req, res) => {
   res.sendFile(file.fullPath);
 });
 
-// ---------- Gợi ý Putaway, FEFO và Tồn khả dụng ----------
+// ---------- Gợi ý Putaway, FEFO, Định mức lắp ráp, Tồn khả dụng & Hàng đang vận chuyển ----------
 
 router.get('/suggestions/putaway', (req, res) => {
   const q = s.putawayQuery.parse(req.query);
@@ -111,9 +129,19 @@ router.get('/suggestions/picking', (req, res) => {
   res.json({ data: sug.suggestPicking(q, req.user) });
 });
 
+router.get('/suggestions/assembly-bom', (req, res) => {
+  const q = s.assemblyBomQuery.parse(req.query);
+  res.json({ data: sug.suggestAssemblyBom(q) });
+});
+
 router.get('/stock/available', (req, res) => {
   const q = s.availableQuery.parse(req.query);
   res.json({ data: sug.getAvailableStock(q, req.user) });
+});
+
+router.get('/stock/in-transit', (req, res) => {
+  const q = s.inTransitQuery.parse(req.query);
+  res.json({ data: tr.getInTransitStock(q, req.user) });
 });
 
 router.get('/stock/lots', (req, res) => {

@@ -3,11 +3,20 @@ import { Tabs } from 'antd';
 import PhasePlaceholder from '../../components/PhasePlaceholder.jsx';
 import { WAREHOUSE_TABS } from '../registry.jsx';
 import { useCan } from '../../auth/usePermission.js';
+import ProcessTab from './ProcessTab.jsx';
 import InventoryDocTab from './InventoryDocTab.jsx';
+import TransfersTab from './TransfersTab.jsx';
+import ProductionOrdersTab from './ProductionOrdersTab.jsx';
+import StocktakesTab from './StocktakesTab.jsx';
 
 const TAB_RENDERERS = {
+  process: () => <ProcessTab />,
   receipts: () => <InventoryDocTab docType="NK" />,
   issues: () => <InventoryDocTab docType="XK" />,
+  transfers: () => <TransfersTab />,
+  production: () => <ProductionOrdersTab />,
+  assembly: () => <InventoryDocTab docType="LR" />,
+  stocktake: () => <StocktakesTab />,
 };
 
 /** Phân hệ Kho: thanh tab ngang như giao diện mẫu. Chỉ hiện tab người dùng được xem. */

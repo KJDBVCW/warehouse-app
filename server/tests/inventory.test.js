@@ -756,6 +756,25 @@ describe('quy tắc B1 (đơn giá), B5 (diễn giải), A2 (bắt buộc versio
   });
 
   it('B1: lý do nhập bắt buộc đơn giá > 0 (BR-C1); TP/phế liệu lấy giá kế hoạch và chặn nếu thiếu (BR-C2)', async () => {
+    // GĐ4 (G5): lý do sản xuất yêu cầu gắn LSX đã duyệt
+    const bomPlain = Number(
+      db.prepare("INSERT INTO boms (item_id, bom_type, base_qty_milli, is_active, created_by) VALUES (?, 'production', 1000, 1, 1)").run(ids.itemPlain).lastInsertRowid,
+    );
+    const bomNoPlan = Number(
+      db.prepare("INSERT INTO boms (item_id, bom_type, base_qty_milli, is_active, created_by) VALUES (?, 'production', 1000, 1, 1)").run(ids.itemNoPlan).lastInsertRowid,
+    );
+    const lsxPlain = Number(
+      db.prepare(
+        "INSERT INTO production_orders (doc_no, doc_date, posting_date, item_id, bom_id, planned_qty_milli, material_warehouse_id, finished_warehouse_id, status, note, created_by) VALUES ('LSX2026-B101', '2026-05-10', '2026-05-10', ?, ?, 10000, ?, ?, 'approved', 'Test B1', 1)",
+      ).run(ids.itemPlain, bomPlain, ids.wh1, ids.wh1).lastInsertRowid,
+    );
+    const lsxNoPlan = Number(
+      db.prepare(
+        "INSERT INTO production_orders (doc_no, doc_date, posting_date, item_id, bom_id, planned_qty_milli, material_warehouse_id, finished_warehouse_id, status, note, created_by) VALUES ('LSX2026-B102', '2026-05-10', '2026-05-10', ?, ?, 10000, ?, ?, 'approved', 'Test B1 no plan', 1)",
+      ).run(ids.itemNoPlan, bomNoPlan, ids.wh1, ids.wh1).lastInsertRowid,
+    );
+    ids.lsxB1 = lsxPlain;
+
     const zeroOther = await staff.post('/api/inventory-documents').send({
       docType: 'NK',
       docDate: '2026-05-11',
@@ -772,6 +791,8 @@ describe('quy tắc B1 (đơn giá), B5 (diễn giải), A2 (bắt buộc versio
       docDate: '2026-05-11',
       reason: 'production_finished',
       warehouseId: ids.wh1,
+      sourceType: 'LSX',
+      sourceId: lsxPlain,
       note: 'Nhập TP lấy giá kế hoạch',
       lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 2, binId: ids.binFree }],
     });
@@ -784,6 +805,8 @@ describe('quy tắc B1 (đơn giá), B5 (diễn giải), A2 (bắt buộc versio
       docDate: '2026-05-11',
       reason: 'production_finished',
       warehouseId: ids.wh1,
+      sourceType: 'LSX',
+      sourceId: lsxNoPlan,
       note: 'Nhập TP thiếu giá kế hoạch',
       lines: [{ itemId: ids.itemNoPlan, unitId: ids.cai, qty: 2, binId: ids.binFree }],
     });
@@ -1365,8 +1388,10 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
       docDate: '2026-05-16',
       reason: 'production_material',
       warehouseId: ids.wh1,
+      sourceType: 'LSX',
+      sourceId: ids.lsxB1,
       note: 'Thử xuất SX lô hết hạn',
-      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 10, lotId: lotExpId, binId: ids.binSame }],
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 10, lotId: lotExpId, binId: ids.binSame, overBomReason: 'test' }],
     });
     expect(prodExp.status).toBe(422);
     expect(prodExp.body.error.code).toBe('BR-L2_LOT_EXPIRED');
@@ -1408,8 +1433,18 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
         reason,
         warehouseId: ids.wh1,
         ...(reason === 'sales' ? { partnerId: ids.kh } : {}),
+        ...(reason === 'production_material' ? { sourceType: 'LSX', sourceId: ids.lsxB1 } : {}),
         note: `Thử xuất ${reason} lô cách ly`,
-        lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 5, lotId: lotQId, binId: ids.binSame }],
+        lines: [
+          {
+            itemId: ids.itemLot,
+            unitId: ids.kg,
+            qty: 5,
+            lotId: lotQId,
+            binId: ids.binSame,
+            ...(reason === 'production_material' ? { overBomReason: 'test' } : {}),
+          },
+        ],
       });
       expect(r.status, reason).toBe(422);
       expect(r.body.error.code, reason).toBe('BR-L2_LOT_NOT_AVAILABLE');

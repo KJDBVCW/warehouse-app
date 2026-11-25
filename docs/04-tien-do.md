@@ -17,6 +17,81 @@ Mẫu:
 
 ---
 
+## GĐ4 – Chuyển kho, lắp ráp, lệnh sản xuất, kiểm kê, trang Quy trình (25/11/2026, Gemini, nhánh `gd4-kho-mo-rong`)
+
+### Sửa G1–G6 theo `docs/review/gd4-lan1.md` (lần 1 → gửi kiểm tra lần 2)
+- **Migration mới `009_gd4_review_fixes.sql`** (không sửa `001_`–`008_`): tạo bảng sổ vận chuyển riêng `in_transit_ledger` và bảng lưu trữ `in_transit_ledger_archives`; mở rộng ràng buộc `transfer_discrepancies` hỗ trợ trạng thái `in_progress` và 2 phương án xử lý thừa `supplement_transfer`, `return_surplus_physical`.
+- **G1 (Khóa phiếu thừa/thiếu kiểm kê & phiếu xử lý chênh lệch đã ghi sổ):** phiếu có `source_type = 'KK'` bị chặn bỏ ghi sổ, sửa và hủy riêng lẻ (`BR-K2_STOCKTAKE_DOC_LOCKED`); phiếu có `source_type = 'TRANSFER_DISCREPANCY'` đã ghi sổ bị chặn bỏ ghi sổ riêng lẻ (`BR-CK2_DISCREPANCY_DOC_LOCKED`). Muốn điều chỉnh thì lập phiếu kiểm kê mới hoặc chứng từ điều chỉnh (TV5).
+- **G2 (Nhận thừa khi chuyển kho không tạo tồn ảo):** khi nhận hàng chuyển kho (`receiveTransferDocument`), số lượng ghi sổ kho đến bị giới hạn **tối đa bằng SL xuất đi** (`Math.min(received, shipped)`); phần thừa chưa vào sổ, chỉ ghi vào biên bản chênh lệch ở trạng thái Chờ xử lý. Biên bản thừa có 2 hướng xử lý:
+  - `(a) supplement_transfer`: xác nhận kho đi xuất thiếu sổ → sinh phiếu `CK` bổ sung (kho đi → kho đến), kiểm tra tồn kho đi (BR03) và duyệt 2 cấp bình thường; khi ghi sổ xuất kho đi + nhập kho đến phần thừa trong cùng transaction.
+  - `(b) return_surplus_physical`: trả lại hàng thừa cho kho đi ngoài sổ (hàng chưa từng vào sổ kho đến) → không sinh phiếu kho, không ghi sổ kho, đóng biên bản kèm lý do bắt buộc.
+  - Tổng tồn công ty (tồn vật lý + đang vận chuyển) không thay đổi sau mọi bước chuyển kho.
+- **G3 (Vòng đời biên bản chênh lệch & kiểm tra quyền kho sinh phiếu):** biên bản chênh lệch đi đủ 3 trạng thái **Chờ xử lý (`pending`) → Đang xử lý (`in_progress`, khi sinh phiếu nháp) → Đã xử lý (`resolved`, chỉ khi phiếu xử lý đã duyệt cấp 2 & ghi sổ)**. Hủy phiếu xử lý đang nháp tự động đưa biên bản về `pending` (trong cùng transaction + ghi nhật ký). Người bấm xử lý bắt buộc có quyền `create` của loại phiếu sinh ra và quyền kho trên đúng `warehouse_id` của phiếu sinh ra (BR17); thiếu trả 403, không sinh gì.
+- **G4 (Sổ vận chuyển riêng `in_transit_ledger`, không ghi dòng ảo vào thẻ kho):**
+  - Cách làm: dùng bảng sổ vận chuyển riêng `in_transit_ledger` (do duy nhất `server/src/core/posting/` ghi, kèm `in_transit_ledger_archives` khi bỏ ghi sổ phiếu đang vận chuyển).
+  - Bước xuất đi CK 2 bước: xuất `stock_ledger` tại kho đi + nhập `in_transit_ledger` (`entry_type = 'ship'`).
+  - Bước nhận CK: xuất `in_transit_ledger` (`entry_type = 'receive'`) + nhập `stock_ledger` tại kho đến (tối đa SL xuất).
+  - Phiếu `XK` hao hụt chuyển kho (`transfer_loss`): **chỉ ghi xuất `in_transit_ledger` (`entry_type = 'loss'`)**, không ghi bất kỳ dòng nhập/xuất ảo nào vào `stock_ledger` hay thẻ kho kho đi (không làm lệch giá bình quân GĐ6).
+  - Phiếu `CK` ngược trả hàng thiếu đang vận chuyển (`return_transfer`): xuất `in_transit_ledger` (`entry_type = 'return'`) + nhập `stock_ledger` tại kho đi.
+  - Tra cứu hàng đang vận chuyển (`GET /api/stock/in-transit`) tính trực tiếp từ `SUM(qty_in_milli - qty_out_milli)` trên `in_transit_ledger`; `rebuildStockBalances()` dựng lại tồn kho thật khớp 100%.
+- **G5 (Bắt buộc gắn LSX cho các lý do sản xuất):** từ GĐ4, lập/sửa/gửi duyệt phiếu `NK` lý do `production_finished`, `production_scrap`, `material_return` và `XK` lý do `production_material` bắt buộc có `sourceType = 'LSX'` và `sourceId` là lệnh sản xuất đã duyệt, chưa đóng (`BR-SX2_PRODUCTION_ORDER_REQUIRED`). Giao diện `InventoryDocModal` hiển thị ô chọn Lệnh sản xuất bắt buộc khi chọn các lý do này.
+- **G6 (Chặn trùng phạm vi giữa 2 phiếu kiểm kê đang mở):** khi chụp tồn (`POST /api/stocktakes/:id/snapshot`), kiểm tra giao phạm vi (`warehouse`, `zone`, `bin`, `item_group` đệ quy) với mọi phiếu kiểm kê khác đang ở trạng thái `counting` / `pending_l1` / `pending_l2` trong cùng kho; nếu giao nhau báo `BR-K3_STOCKTAKE_OVERLAP`. Hai ô rời nhau trong cùng kho vẫn chụp tồn song song được.
+- **Kiểm thử tự động sau sửa lần 2:** **78/78 ca đạt** (`gd4.test.js`: 10 ca phủ đủ G1–G6, `inventory.test.js`: 27 ca cập nhật phần test B1/B4 gắn LSX theo G5, `auth`: 7, `admin`: 19, `catalog`: 15); `npm run build` đạt; không đụng `server/data`.
+
+### Đã làm
+- **Migration mới `008_gd4_warehouse_extended.sql`** (không sửa `001_`–`007_`): bổ sung `inventory_documents.received_date`, `inventory_document_lines.over_bom_reason` và tạo 5 bảng mới `transfer_discrepancies`, `production_orders`, `production_order_materials`, `stocktakes`, `stocktake_lines`.
+- **Mở rộng lõi duyệt & ghi sổ (`server/src/core/approval/`, `server/src/core/posting/`):**
+  - Máy duyệt 2 cấp hỗ trợ thêm `production_orders` (`approved`, kiểm tra quyền trên cả kho NVL và kho TP) và `stocktakes` (`draft → counting → pending_l1 → pending_l2 → posted`, từ chối về `counting`), áp dụng đầy đủ toàn bộ quy tắc GĐ3 (A2 bắt buộc `version`, B2 ADMIN không duyệt, B3 người lập/từng sửa không duyệt, TV1 audit trong transaction, TV2 bắt buộc lý do).
+  - Service ghi sổ duy nhất `core/posting/` mở rộng cho `CK` (1 bước chuyển vị trí + 2 bước giữa hai kho + bước nhận `postTransferReceiveEntries` giữ giá xuất kho đi BR15 + CK ngược trả thiếu / XK `transfer_loss`), `LR` (lắp ráp & tháo dỡ trong 1 transaction, giá bộ = tổng giá trị thành phần), tự sinh lô `<số LSX>-<2 chữ số thứ tự>` khi ghi sổ `NK` thành phẩm từ LSX, đồng bộ NVL xuất/trả trên LSX, khóa ghi sổ/bỏ ghi sổ/nhận chuyển kho khi đang kiểm kê (`BR-K1_STOCKTAKE_IN_PROGRESS`), chặn bỏ ghi sổ phiếu CK đã nhận (`BR-CK1_ALREADY_RECEIVED`) và phiếu thuộc LSX đã đóng (`BR16_PRODUCTION_ORDER_CLOSED`).
+- **Chuyển kho (`CK`, MH18):**
+  - Chuyển giữa 2 kho (`transfer`, chặn cùng kho `BR10_SAME_WAREHOUSE`) và chuyển vị trí trong cùng kho (`relocate`, chặn cùng ô `BR10_SAME_BIN`).
+  - Bước nhận (`POST /api/inventory-documents/:id/receive`): chỉ Thủ kho có quyền kho đến (không phải ADMIN, không phải người lập), ngày nhận ≥ ngày xuất (`BR-D8_RECEIVE_BEFORE_SHIP`), mở thẳng bằng quét `DOC:<số phiếu>`.
+  - Thiếu/thừa tự sinh biên bản chênh lệch (`transfer_discrepancies`); xử lý (`POST /api/transfer-discrepancies/:id/resolve`, Thủ kho hoặc Kế toán kho) sinh phiếu `XK` lý do `transfer_loss` hoặc `CK` ngược qua duyệt 2 cấp bình thường; chặn lập tay `transfer_loss` (`BR-R1_SYSTEM_REASON_ONLY`).
+  - Tra cứu hàng đang vận chuyển (`GET /api/stock/in-transit`) dựng lại trực tiếp từ sổ kho; `rebuildStockBalances()` khớp 100%.
+  - Giao diện `TransfersTab.jsx` gồm 3 tab con: Phiếu chuyển kho, Hàng đang vận chuyển, Biên bản chênh lệch.
+- **Lắp ráp / tháo dỡ (`LR`, MH20):**
+  - Hỗ trợ vai trò dòng `component` / `finished`, gợi ý thành phần từ định mức loại `assembly` (`GET /api/suggestions/assembly-bom`), chặn thiếu thành phần (`BR03_NEGATIVE_STOCK`, không ghi gì vào sổ kho), hỗ trợ tạo lô mới và Putaway/FEFO theo chiều nhập/xuất của từng dòng.
+- **Lệnh sản xuất (`LSX`, MH19) & Truy xuất lô:**
+  - Module `server/src/modules/production/`: lập theo định mức hiệu lực, tự tính NVL, duyệt 2 cấp theo `approval_configs` (vẫn để trống mặc định → báo `APPROVAL_NOT_CONFIGURED` đến khi cấu hình).
+  - Liên kết chứng từ gốc thật (`sourceType: 'LSX'`, từ chối mọi giá trị không hợp lệ giữ nguyên B5-a): xuất NVL (`production_material`, cho phép xuất phế liệu nghiền lại từ kho phế liệu), nhập TP (`production_finished`, tự sinh lô `<số LSX>-01`, giá kế hoạch B1), nhập phế liệu (`production_scrap` vào kho phế liệu), trả NVL thừa (`material_return`).
+  - Xuất NVL vượt định mức: cảnh báo `BR-SX1_OVER_BOM` và bắt buộc nhập `overBomReason` (`BR-SX1_OVER_BOM_REASON_REQUIRED`), hiển thị trong báo cáo định mức – thực tế (`GET /api/production-orders/:id/variance`).
+  - Đóng lệnh (`POST /api/production-orders/:id/close`): chặn nếu còn phiếu nháp/chờ duyệt (`BR16_OPEN_DOCS_EXIST`), sau khi đóng chặn lập thêm phiếu (`BR16_PRODUCTION_ORDER_CLOSED`).
+  - Truy xuất nguồn gốc lô (`GET /api/lots/:id/trace` & hộp thoại trong `LotsTab.jsx`, mở trực tiếp từ danh sách lô hoặc quét `LOT:`): truy ngược lô TP → LSX → các lô NVL đã xuất, đồng thời truy xuôi lô NVL → LSX → lô TP.
+- **Kiểm kê (`KK`, MH21):**
+  - Module `server/src/modules/stocktake/`: lập phiếu (kho, phạm vi toàn kho / nhóm hàng / khu / ô, thời điểm chốt), chụp tồn (`POST /api/stocktakes/:id/snapshot`), nhập số đếm (`PUT /api/stocktakes/:id/counts` bằng tay / quét QR hoặc Import Excel mẫu `stocktake-counts` có lưu `import_runs` TV6).
+  - Bắt buộc nguyên nhân và hướng xử lý cho dòng chênh lệch (`BR-K2_DIFF_REASON_REQUIRED`).
+  - Duyệt 2 cấp (`STOCKTAKE_BOARD` → `BOD`): duyệt cấp 2 xong trong cùng transaction tự sinh & tự ghi sổ `NK` (`stocktake_surplus`) và `XK` (`stocktake_shortage`) đúng ngày chốt; chặn chọn tay 2 lý do này (`BR-R1_SYSTEM_REASON_ONLY`).
+- **Trang Quy trình (MH14) & Mở rộng chung:**
+  - `ProcessTab.jsx`: sơ đồ 7 bước như mẫu MISA; bước 6 Tính giá xuất kho hiện "Sẽ có ở GĐ6" (không bấm được); các bước khác mở trực tiếp form lập mới dùng chung; bước thiếu quyền `create` bị làm mờ.
+  - Mở rộng Danh sách chờ duyệt (`GET /api/approvals/pending` & `ApprovalsPage.jsx`), quét QR `DOC:` (`CK`, `LR`, `LSX`, `KK`), Lịch sử chỉ đọc (TV7–TV8), đính kèm và Thẻ kho cho toàn bộ chứng từ mới.
+
+### Chưa làm / để giai đoạn sau
+- Đơn mua, đơn bán, hóa đơn và đối chiếu (GĐ5).
+- Tính giá xuất kho bình quân cuối kỳ, khóa sổ, báo cáo 01-VT / 02-VT / S12-DN / NXT (GĐ6).
+- Dashboard, biểu đồ kho, tra cứu chứng từ tổng hợp, dữ liệu mẫu `demo.sqlite` (GĐ7).
+- Cài đặt ẩn/hiện trường theo lý do phiếu (để sau theo chốt 25/11/2026).
+
+### Quyết định tự đưa ra – cần xác nhận
+- **Sổ vận chuyển riêng (`in_transit_ledger`, G4):** chọn tách bảng `in_transit_ledger` (+ `in_transit_ledger_archives` khi bỏ ghi sổ) do duy nhất `core/posting/` ghi thay vì tạo kho ảo trong bảng `warehouses`, giúp tránh mọi rủi ro kho ảo lọt vào danh mục/báo cáo/phân quyền kho, đồng thời thẻ kho và tính giá bình quân (GĐ6) hoàn toàn sạch không có dòng ảo, hàng đang vận chuyển vẫn truy vấn và đối chiếu trực tiếp từ sổ.
+- **Mã biên bản chênh lệch:** dùng định dạng `BBCL-<số phiếu CK>-<2 chữ số dòng>` để không sửa danh sách tiền tố chứng từ `DOC_PREFIXES` của GĐ1.
+- **Tỷ lệ phân bổ giá trị khi tháo dỡ (LR `disassembly`):** khi tháo dỡ 1 bộ thành nhiều thành phần, tổng giá trị nhập các thành phần = đúng giá trị xuất của bộ, phân bổ theo trọng số `SL × giá kế hoạch` (hoặc theo `SL` nếu chưa có giá kế hoạch) và dồn phần làm tròn về dòng cuối.
+
+### Câu hỏi cho chủ dự án
+- Với phiếu `XK` xuất hao hụt chuyển kho (`transfer_loss`) và `CK` ngược trả hàng thiếu từ biên bản chênh lệch: hiện tại người lập là Thủ kho hoặc Kế toán kho bấm "Xử lý" và phiếu sinh ra vẫn đi qua duyệt 2 cấp (Thủ kho → Kế toán kho). Trường hợp kho đi và kho đến chỉ có 1 Thủ kho mỗi kho, cần người xử lý khác vai trò/kho với người duyệt cấp 1 — chủ dự án xác nhận giữ nguyên nguyên tắc tách quyền chặt (BR-D1) này hay có yêu cầu khác?
+
+### Cách kiểm tra thủ công
+1. Chạy `npm run dev`. Đăng nhập `admin`, cấu hình quyền cho `WH_STAFF`, `STOREKEEPER`, `WH_ACCOUNTANT`, `PRODUCTION`, `STOCKTAKE_BOARD`, `BOD` và cấu hình duyệt 2 cấp cho `PRODUCTION_ORDER` (ví dụ `PRODUCTION` → `BOD`).
+2. Vào **Kho → Quy trình**: kiểm tra sơ đồ 7 bước; bước 6 "Tính giá xuất kho" hiện nhãn "Sẽ có ở GĐ6" và không bấm được; thử đăng nhập tài khoản không có quyền `create` một loại phiếu sẽ thấy ô đó mờ đi.
+3. **Chuyển kho:** lập phiếu CK giữa 2 kho → duyệt 2 cấp → kiểm tra tab **Hàng đang vận chuyển** thấy đúng SL → đăng nhập Thủ kho kho đến, quét `DOC:<số CK>` → bấm **Nhận hàng tại kho đến** (thử nhận đủ và thử nhận thiếu) → vào tab **Biên bản chênh lệch** bấm **Xử lý** (hao hụt hoặc trả về kho đi) → duyệt 2 cấp phiếu sinh ra → kiểm tra tồn và hàng đang vận chuyển về 0. Thử chuyển vị trí nội bộ 1 bước trong cùng kho.
+4. **Lắp ráp / tháo dỡ:** vào **Kho → Lắp ráp, tháo dỡ** → chọn thành phẩm bộ và bấm **Điền thành phần** từ định mức lắp ráp → duyệt 2 cấp → kiểm tra thành phần giảm, bộ tăng; làm tương tự chiều Tháo dỡ.
+5. **Lệnh sản xuất & truy xuất lô:** lập LSX theo định mức hiệu lực → duyệt 2 cấp → từ màn hình LSX bấm **Xuất NVL** (thử xuất vượt định mức để kiểm tra cảnh báo và bắt buộc lý do vượt), **Nhập thành phẩm** (để trống lô để hệ thống tự sinh `<số LSX>-01`), **Nhập phế liệu**, **Trả NVL thừa** → duyệt hết các phiếu → bấm **Đóng lệnh SX** → xem tab **Định mức – Thực tế** → sang **Hàng hóa và kho → Lô hàng** bấm **Truy xuất** trên lô `<số LSX>-01` để thấy LSX và các lô hạt nhựa đã xuất.
+6. **Kiểm kê:** đăng nhập Thủ kho → **Kho → Kiểm kê** → lập phiếu chọn phạm vi & thời điểm chốt → bấm **Chụp tồn sổ sách** → thử duyệt ghi sổ một phiếu kho chạm ô trong phạm vi với ngày HT ≤ ngày chốt (bị chặn `BR-K1`) → nhập số đếm bằng tay hoặc bấm **Nhập Excel số đếm** (tải file mẫu `stocktake-counts`) → nhập nguyên nhân & hướng xử lý cho dòng lệch → gửi duyệt → Hội đồng kiểm kê duyệt cấp 1 → BGĐ duyệt cấp 2 → mở 2 phiếu NK thừa / XK thiếu tự sinh đã ghi sổ.
+
+### Kiểm thử tự động
+76 ca đạt (`server/tests/auth.test.js`: 7, `admin.test.js`: 19, `catalog.test.js`: 15, `inventory.test.js`: 27, `gd4.test.js`: 8). `npm run build` đạt.
+
+---
+
 ## GĐ4 – Chuẩn bị (25/11/2026, Claude)
 
 Phạm vi và điều kiện hoàn thành: `GEMINI.md` mục 5. Chủ dự án yêu cầu làm tiếp hết các giai đoạn, phần dữ liệu mẫu để thử và cài đặt trường để sửa sau.
