@@ -10,6 +10,7 @@ Chủ dự án yêu cầu ngày 25/11/2026. **Làm sau khi GĐ6 đạt kiểm tr
 > 5. **Sơ đồ tổng quan nhà máy vẽ theo vị trí thật** (không phải danh sách kho) – người có quyền **kéo thả** trên phần mềm (A2 mới).
 > 6. Không sửa `012_`: tạo migration **`013_`** xóa các bảng cảm biến và Microsoft 365 (chưa có dữ liệu thật). Ghi lại trong tiến độ.
 > 7. Tệp `docs/huong-dan/ket-noi-microsoft-365.md` (nếu có) **không dùng nữa** – xóa cùng phần M365. Mọi yêu cầu trước đó "giữ M365 cho nhân viên tự kết nối" đã bị thay bằng quyết định bỏ M365 (22:42, 25/11/2026).
+> 9. **POG có chức năng thật – xem Phần G** (quy cách đóng gói, sức chứa theo kiện, chặn vượt sức chứa, chặn ngoài POG, Kho hàng mới, bổ sung hàng).
 > 8. Sơ đồ nhà máy (A2): khai báo kích thước khuôn viên, cổng, đường nội bộ, bãi xe, xưởng; mỗi kho có vị trí x, y và xoay 0°/90° trên khuôn viên; có hướng Bắc + thước tỷ lệ; biểu tượng cảnh báo trên khối kho (lô hết hạn / sai điều kiện / chờ xử lý).
 
 Tham khảo cách vẽ sơ đồ kho bằng Excel của MISA AMIS: https://amis.misa.vn/236409/ve-so-do-kho-hang-trong-excel/ (khảo sát mặt bằng, mã vị trí thống nhất, sheet sơ đồ tách sheet dữ liệu, bảng màu có chú giải, đánh dấu cửa và lối đi, giữ sơ đồ đơn giản).
@@ -133,6 +134,51 @@ Quy tắc chung:
 - Sơ đồ kho: lọc "hàng đang để sai điều kiện" (hàng đã nằm sẵn trước khi khai báo điều kiện) – chỉ hiện, không tự chuyển.
 
 ## Phần F – (ĐÃ BỎ 25/11/2026: cảm biến nhiệt độ, độ ẩm – không làm)
+
+## Phần G – POG có chức năng thật (chủ dự án chốt 25/11/2026)
+
+### G1. Quy cách đóng gói của mặt hàng (mọi vật tư)
+- Mỗi mặt hàng có **quy cách đóng gói chính**: dạng kiện (`bao`, `thùng`, `cuộn`, `ống/thanh`, `chai/can`, `phuy`, `pallet`, `khác`), **số lượng mỗi kiện** (theo ĐVT chính), **kích thước kiện D × R × C (cm)**, trọng lượng kiện (kg), **số lớp xếp chồng tối đa**, hướng đặt (nằm / đứng). Nhập ở form vật tư và Excel danh mục vật tư.
+- Mặt hàng **chưa khai báo quy cách** thì không gán POG được (`BR-PG0_PACKAGING_REQUIRED`) và chỉ cất ở kho/khu không áp POG (G3).
+- Mặt đứng kệ vẽ **đúng dạng kiện và đúng tỷ lệ kích thước kiện trong ô** (bao bo tròn, thùng vuông, cuộn tròn có lõi, ống dài, chai, phuy, pallet có đế); số kiện vẽ = số kiện thực có; kiện còn trống trong sức chứa vẽ nét đứt.
+
+### G2. POG của từng ô
+- Mỗi ô: danh sách **mặt hàng được phép** + thứ tự ưu tiên; **sức chứa tối đa (số kiện)** – hệ thống **gợi ý** = ⌊rộng ô / rộng kiện⌋ × ⌊sâu ô / sâu kiện⌋ × min(⌊cao ô / cao kiện⌋, số lớp tối đa) (thử cả 2 hướng xoay ngang, lấy số lớn hơn), người có quyền sửa được nhưng **không lớn hơn số gợi ý**; **mức tối thiểu (số kiện)** để bổ sung.
+- Nhập/sửa POG: sheet **"POG"** trong tệp Excel sơ đồ (mã ô, mã hàng, ưu tiên, tối đa kiện – để trống = gợi ý, tối thiểu kiện) và trên màn hình chi tiết ô. Kiểm tra như Phần C (lỗi theo địa chỉ ô, xem trước, xác nhận, nhật ký).
+- Số kiện của một lượng hàng = **làm tròn lên** (SL / SL mỗi kiện) – kiện lẻ tính 1 kiện.
+
+### G3. Chặn (áp dụng khi lưu, gửi duyệt, ghi sổ, nhận chuyển kho, chuyển vị trí, sinh/áp dụng sơ đồ)
+- **Vượt sức chứa ô theo kiện → chặn** (`BR-PG1_BIN_CAPACITY_EXCEEDED`, nêu ô, đang có, thêm, tối đa). Thay cho cảnh báo vượt sức chứa kg cũ (BR-V2) ở các ô đã có POG.
+- **Cất vào ô không có POG cho mặt hàng đó → chặn** (`BR-PG2_NOT_IN_POG`, gợi ý các ô POG còn chỗ, hoặc **Kho hàng mới** nếu mặt hàng chưa có POG ở kho đó).
+- **Phạm vi áp POG**: khu lưu trữ của kho NVL, kho thành phẩm, kho hàng hóa. **Không áp** cho: khu nhận hàng, khu xuất hàng, ô sàn tạm, Kho xử lý, Kho hủy, Kho tái chế, **Kho hàng mới**.
+- Tồn **đang có sẵn** sai POG khi bắt đầu áp dụng: không tự chuyển; hiện trong báo cáo tuân thủ (G6); chỉ chặn các lần cất mới.
+
+### G4. Kho hàng mới (loại kho mới)
+- Nhận **hàng chưa có POG** (mặt hàng mới, hoặc chưa được gán ô ở kho đích). Vào: phiếu nhập (mọi lý do hợp lệ) và chuyển kho. **Ra: chỉ chuyển kho** sang kho có POG cho mặt hàng đó (ô đến phải có POG và còn sức chứa); mọi lý do xuất khác bị chặn (`BR-WH3_NEW_ITEMS_TRANSFER_ONLY`).
+- Trên sơ đồ nhà máy là một khối riêng (màu riêng trong chú giải); danh sách "Hàng chờ xếp POG" (mặt hàng, SL, số ngày nằm chờ) để thủ kho gán POG.
+
+### G5. Bổ sung hàng
+- Sau mỗi lần ghi sổ làm giảm tồn một ô POG, nếu số kiện còn lại **< mức tối thiểu** → tạo **việc "Bổ sung"** cho thủ kho kho đó (một việc mở cho mỗi ô + mặt hàng, không tạo trùng): ô cần bổ sung, cần thêm bao nhiêu kiện để đạt tối đa, **gợi ý ô nguồn** (ô khác cùng mặt hàng ưu tiên thấp hơn / khu dự trữ, theo FEFO).
+- Thực hiện bằng **chuyển vị trí trong kho** (quét QR B6) – vẫn theo quy trình duyệt hiện có; khi ô đạt ≥ mức tối thiểu thì việc **tự đóng**. Hủy việc phải có lý do. Lịch sử việc lưu đầy đủ (truy vết).
+- Màn hình "Việc bổ sung": lọc theo kho/khu/trạng thái; số việc mở hiện trên sơ đồ kho (biểu tượng trên kệ).
+
+### G6. Báo cáo tuân thủ POG
+- Hàng nằm **sai ô POG**, ô POG **đang trống**, ô **dưới mức tối thiểu**, tỷ lệ lấp đầy (kiện) theo kệ/khu/kho, hàng nằm Kho hàng mới quá lâu (hiện số ngày, **chưa có ngưỡng** – không cảnh báo tự động). Xuất Excel/PDF.
+
+### G7. Soạn hàng và kiểm kê theo kiện
+- Danh sách soạn hàng ghi **số kiện + số lẻ** tại từng ô.
+- Kiểm kê: số đếm theo kiện quy đổi; số đếm > sức chứa ô → cảnh báo nhập nhầm.
+
+### Điều kiện hoàn thành bổ sung (Phần G)
+- [ ] Công thức gợi ý sức chứa đúng (có test với số liệu cụ thể, cả 2 hướng xoay, giới hạn số lớp); sửa tối đa không được vượt gợi ý.
+- [ ] Vượt sức chứa theo kiện và ngoài POG bị chặn ở mọi điểm G3; ngoại lệ đúng phạm vi; tồn cũ sai POG không bị chặn khi xuất.
+- [ ] Kho hàng mới chỉ ra bằng chuyển kho tới ô có POG còn chỗ.
+- [ ] Việc bổ sung tự tạo, không trùng, tự đóng; gợi ý ô nguồn đúng FEFO.
+- [ ] Báo cáo tuân thủ đúng số liệu; mặt đứng kệ vẽ đúng dạng kiện và số kiện.
+
+### Quyết định Phần G
+18. Chặn vượt sức chứa ô theo kiện; chặn cất ngoài POG; hàng chưa có POG vào **Kho hàng mới** (kho riêng, chỉ ra bằng chuyển kho); có việc bổ sung hàng (chủ dự án chốt).
+19. Claude đề xuất (chủ dự án xác nhận sau): kiện lẻ tính 1 kiện; sức chứa sửa tay không vượt gợi ý; POG chỉ áp cho khu lưu trữ của kho NVL/thành phẩm/hàng hóa; tồn cũ sai POG chỉ báo cáo; chưa có ngưỡng ngày cho hàng nằm Kho hàng mới.
 
 ---
 

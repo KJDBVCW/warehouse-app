@@ -27,6 +27,9 @@ Bỏ toàn bộ Phần F. Gỡ route `/api/sensor-*`, `/api/sensors/*`, endpoint
 ### H2 – BỎ kết nối Microsoft 365 (thay bằng vẽ Excel rồi tải lên)
 Gỡ OAuth, Graph, token, `MS365_*` trong `.env.example`/config, màn hình kết nối, `docs/huong-dan/ket-noi-microsoft-365.md`, test M365; `013_` xóa bảng token/M365. Làm **Phần C mới** trong `docs/yeu-cau/gd6b-so-do-kho-va-qr.md` (tệp mẫu, tải lên, đối chiếu sheet Mặt bằng ↔ Kệ, lỗi theo địa chỉ ô, xem trước + xác nhận, lưu tệp mỗi lần tải, link hướng dẫn MISA) và **A4 mới** (tự sinh chỉ xuất tệp Excel, không ghi CSDL).
 
+### H6 – Làm Phần G (POG có chức năng thật) trong `docs/yeu-cau/gd6b-so-do-kho-va-qr.md`
+Quy cách đóng gói, sức chứa theo kiện, chặn vượt sức chứa và ngoài POG, Kho hàng mới, việc bổ sung hàng, báo cáo tuân thủ, soạn hàng/kiểm kê theo kiện. H4 (số khối theo số lượng) làm theo G1.
+
 ### H3 – Kệ trên mặt bằng tô màu sai mức đầy
 Kệ đầy 60% (24/40 ô) tô màu **Gần đầy (≥ 80%)** vì đang lấy "trạng thái xấu nhất" của các ô. A0 mục 2: kệ tô **theo mức đầy** (≥ 80% gần đầy, 40–80% đang dùng, < 40% còn trống). Trạng thái đặc biệt (có lô hết hạn, sai điều kiện, khóa, chờ kiểm tra) hiện bằng **biểu tượng/viền cảnh báo** trên khối kệ, không đổi màu mức đầy. Chú giải cập nhật tương ứng.
 
