@@ -3,6 +3,7 @@ import { forbidden, notFound, ruleViolation } from '../../core/errors/index.js';
 import { writeAudit } from '../../core/audit.js';
 import { nextDocNumber } from '../../core/numbering.js';
 import { assertPeriodOpen } from '../../core/periods.js';
+import { assertBinMeetsItemStorage } from '../../core/storageConditions.js';
 import { fromMilli, toMilli } from '../../core/qty.js';
 import { allowedWarehouseIds, assertWarehouseAccess, canUseWarehouse } from '../../core/warehouseScope.js';
 import { hasPermission, isAdmin } from '../../core/permissions/index.js';
@@ -162,6 +163,10 @@ export function receiveTransferDocument(id, input, actor, ip) {
       throw ruleViolation('BIN_NOT_ACTIVE', `Dòng ${idx + 1}: Ô "${bin.code}" đang khóa hoặc ngừng theo dõi.`, [
         { field: `lines.${idx}.destBinId`, message: 'Ô không hoạt động.' },
       ]);
+    }
+    // Phần E: Chặn nhận chuyển kho vào ô thuộc khu không đáp ứng điều kiện bảo quản
+    if (inp.receivedQty > 0) {
+      assertBinMeetsItemStorage(l.item_id, bin.id, { field: `lines.${idx}.destBinId`, prefix: `Dòng ${idx + 1}` });
     }
     const receivedQtyMilli = toMilli(inp.receivedQty);
     const receivedBaseQtyMilli = toMilli(inp.receivedQty * l.ratio);

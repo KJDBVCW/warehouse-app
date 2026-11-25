@@ -3,6 +3,7 @@ import { notFound } from '../../core/errors/index.js';
 import { fromMilli, toMilli } from '../../core/qty.js';
 import { allowedWarehouseIds, assertWarehouseAccess } from '../../core/warehouseScope.js';
 import { ALLOW_NON_AVAILABLE_LOT_REASONS } from '../../core/posting/index.js';
+import { evaluateStorageCondition } from '../../core/storageConditions.js';
 
 const db = () => getDb();
 const today = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
@@ -99,19 +100,40 @@ export function checkBinCapacityWarnings(lines) {
  */
 export function suggestPutaway({ itemId, warehouseId, lotId = null, qty = 0 }, user) {
   assertWarehouseAccess(user, warehouseId);
-  const item = db().prepare('SELECT id, code, name, group_id, item_type FROM items WHERE id = ?').get(itemId);
+  const item = db()
+    .prepare('SELECT id, code, name, group_id, item_type, storage_conditions_json, max_temp, max_humidity FROM items WHERE id = ?')
+    .get(itemId);
   if (!item) throw notFound('Không tìm thấy vật tư hàng hóa.');
+  const wh = db()
+    .prepare('SELECT id, type, storage_conditions_json, design_temp_max, design_humidity_max FROM warehouses WHERE id = ?')
+    .get(warehouseId);
 
   const qtyMilli = toMilli(qty) ?? 0;
-  const bins = db()
+  const rawBins = db()
     .prepare(
-      `SELECT b.*, z.code AS zone_code, z.name AS zone_name, z.type AS zone_type
+      `SELECT b.*, z.code AS zone_code, z.name AS zone_name, z.type AS zone_type,
+              z.storage_conditions_json AS zone_storage_conditions_json,
+              z.design_temp_max AS zone_design_temp_max,
+              z.design_humidity_max AS zone_design_humidity_max
        FROM bins b
        JOIN zones z ON z.id = b.zone_id
        WHERE b.warehouse_id = ? AND b.status = 'active' AND z.status = 'active'
        ORDER BY z.code, b.code`,
     )
     .all(warehouseId);
+  // Phần E: Putaway chỉ gợi ý các ô thuộc khu/kho đáp ứng đủ điều kiện bảo quản của mặt hàng
+  const bins = rawBins.filter(
+    (b) =>
+      evaluateStorageCondition(
+        item,
+        {
+          storage_conditions_json: b.zone_storage_conditions_json,
+          design_temp_max: b.zone_design_temp_max,
+          design_humidity_max: b.zone_design_humidity_max,
+        },
+        wh,
+      ).ok,
+  );
 
   // Tải tồn hiện tại theo ô
   const balRows = db()
@@ -210,8 +232,8 @@ export function suggestPutaway({ itemId, warehouseId, lotId = null, qty = 0 }, u
     }
   }
 
-  // Bước 4: ô trống bất kỳ trong khu lưu trữ (phế liệu ưu tiên khu phế liệu trước)
-  const targetZoneTypes = item.item_type === 'scrap' ? ['scrap', 'storage'] : ['storage'];
+  // Bước 4: ô trống bất kỳ trong khu lưu trữ (phế liệu trong kho tái chế ưu tiên khu phế liệu / lưu trữ)
+  const targetZoneTypes = item.item_type === 'scrap' || wh?.type === 'recycling' ? ['scrap', 'storage'] : ['storage'];
   for (const zt of targetZoneTypes) {
     for (const b of bins) {
       if (b.zone_type !== zt) continue;

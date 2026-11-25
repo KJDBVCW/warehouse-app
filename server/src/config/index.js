@@ -50,4 +50,13 @@ export const config = {
   cookieSecure: process.env.COOKIE_SECURE === 'true',
   cookieName: 'wh_token',
   clientDist: path.resolve(SERVER_ROOT, '..', 'client', 'dist'),
+  // Phần C: Kết nối Microsoft 365 / Excel Online – đọc từ .env, không ghi vào mã nguồn hay nhật ký
+  ms365: {
+    tenantId: process.env.MS365_TENANT_ID || '',
+    clientId: process.env.MS365_CLIENT_ID || '',
+    clientSecret: process.env.MS365_CLIENT_SECRET || '',
+    redirectUri: process.env.MS365_REDIRECT_URI || '',
+    driveId: process.env.MS365_DRIVE_ID || '',
+    folderPath: process.env.MS365_FOLDER_PATH || '/SoDoKho',
+  },
 };

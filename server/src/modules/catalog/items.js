@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from '../../config/index.js';
+import { assertBinMeetsItemStorage, parseConditions, serializeConditions } from '../../core/storageConditions.js';
 import { notFound, ruleViolation, badRequest } from '../../core/errors/index.js';
 import { itemHasTransactions } from '../../core/usage.js';
 import { fromMilli, toMilli } from '../../core/qty.js';
@@ -114,6 +115,9 @@ const mapItem = (r) => ({
   costingByWarehouse: !!r.costing_by_warehouse,
   spec: r.spec,
   color: r.color,
+  storageConditions: parseConditions(r.storage_conditions_json),
+  maxTemp: r.max_temp ?? null,
+  maxHumidity: r.max_humidity ?? null,
   hasImage: !!r.image_file,
   status: r.status,
   qrCode: `ITM:${r.code}`,
@@ -181,6 +185,9 @@ const itemParams = (i) => [
   i.costingByWarehouse ? 1 : 0,
   i.spec,
   i.color,
+  serializeConditions(i.storageConditions),
+  i.maxTemp ?? null,
+  i.maxHumidity ?? null,
 ];
 
 /** Thêm vật tư (không ghi nhật ký; dùng chung cho nhập Excel). */
@@ -189,8 +196,8 @@ export function insertItem(input, actorId) {
     db()
       .prepare(
         `INSERT INTO items (code, name, item_type, group_id, base_unit_id, lot_tracked, default_warehouse_id, min_stock_milli,
-           max_stock_milli, planned_cost, costing_by_warehouse, spec, color, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           max_stock_milli, planned_cost, costing_by_warehouse, spec, color, storage_conditions_json, max_temp, max_humidity, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(...itemParams(input), actorId).lastInsertRowid,
   );
@@ -248,6 +255,7 @@ export function updateItem(id, input, actor, ip) {
     .prepare(
       `UPDATE items SET code = ?, name = ?, item_type = ?, group_id = ?, base_unit_id = ?, lot_tracked = ?, default_warehouse_id = ?,
          min_stock_milli = ?, max_stock_milli = ?, planned_cost = ?, costing_by_warehouse = ?, spec = ?, color = ?,
+         storage_conditions_json = ?, max_temp = ?, max_humidity = ?,
          updated_at = ${NOW}, updated_by = ? WHERE id = ?`,
     )
     .run(...itemParams(input), actor.id, id);
@@ -315,6 +323,8 @@ export function setItemBins(itemId, bins, actor, ip) {
     if (!row || row.status === 'inactive') {
       throw ruleViolation('INVALID_REF', 'Ô không tồn tại hoặc đã ngừng theo dõi.', [{ field: `bins.${i}.binId`, message: 'Ô không hợp lệ.' }]);
     }
+    // Phần E: Chặn gán POG vào ô thuộc khu không đáp ứng điều kiện bảo quản của mặt hàng
+    assertBinMeetsItemStorage(itemId, b.binId, { field: `bins.${i}.binId`, prefix: `POG dòng ${i + 1}` });
   });
   tx(() => {
     db().prepare('DELETE FROM item_bin_assignments WHERE item_id = ?').run(itemId);

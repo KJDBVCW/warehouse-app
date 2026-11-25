@@ -1,6 +1,7 @@
 import { getDb } from '../../db/connection.js';
 import { ruleViolation, notFound } from '../errors/index.js';
 import { fromMilli } from '../qty.js';
+import { assertBinMeetsItemStorage, assertWarehouseTypeDocRules } from '../storageConditions.js';
 
 /**
  * Service ghi sổ DUY NHẤT (Thiết kế Phần 1 mục 1 & 7, GEMINI.md mục 4).
@@ -433,9 +434,35 @@ function validateLinesAtPosting(doc, lines, effectivePostingDate) {
   if (!lines.length) {
     throw ruleViolation('DOC_NO_LINES', 'Chứng từ phải có ít nhất một dòng hàng.');
   }
+
+  // Phần D: Kiểm tra lại quy tắc loại kho tại thời điểm ghi sổ
+  const srcWh = db().prepare('SELECT id, code, name, type FROM warehouses WHERE id = ?').get(doc.warehouse_id);
+  const dstWh = doc.dest_warehouse_id
+    ? db().prepare('SELECT id, code, name, type FROM warehouses WHERE id = ?').get(doc.dest_warehouse_id)
+    : null;
+  assertWarehouseTypeDocRules({
+    docType: doc.doc_type,
+    reason: doc.reason,
+    warehouse: srcWh,
+    destWarehouse: dstWh,
+    inspectionResult: doc.inspection_result,
+    allowSystemReason: doc.source_type === 'KK' || doc.source_type === 'TRANSFER_DISCREPANCY',
+  });
+
   const shortageReturn = isShortageReturnTransfer(doc);
+  const isLineInbound = (l) =>
+    doc.doc_type === 'NK' ||
+    doc.doc_type === 'DK' ||
+    (doc.doc_type === 'LR' &&
+      ((doc.reason === 'assembly' && l.line_role === 'finished') || (doc.reason === 'disassembly' && l.line_role === 'component')));
   const lotErrors = [];
   lines.forEach((l, idx) => {
+    // Phần E: Kiểm tra lại điều kiện bảo quản tại thời điểm ghi sổ
+    if (isLineInbound(l) || shortageReturn) {
+      assertBinMeetsItemStorage(l.item_id, l.bin_id, { field: `lines.${idx}.binId`, prefix: `Dòng ${idx + 1}` });
+    } else if (doc.doc_type === 'CK' && doc.reason === 'relocate' && l.dest_bin_id) {
+      assertBinMeetsItemStorage(l.item_id, l.dest_bin_id, { field: `lines.${idx}.destBinId`, prefix: `Dòng ${idx + 1}` });
+    }
     // Với CK ngược xử lý thiếu đang vận chuyển, bin_id là ô trả về tại dest_warehouse_id
     const checkBinWarehouse = shortageReturn ? doc.dest_warehouse_id : doc.warehouse_id;
     if (l.bin_warehouse_id !== checkBinWarehouse) {
