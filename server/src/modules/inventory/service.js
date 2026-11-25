@@ -32,6 +32,13 @@ import {
 import { DOC_TYPE_META, SYSTEM_ONLY_REASONS } from './schema.js';
 import { checkBinCapacityWarnings } from './suggestions.js';
 import { listAttachmentsForDoc, listRemovedAttachmentsForDoc } from './attachments.js';
+import {
+  assertBinMeetsItemStorage,
+  assertWarehouseTypeDocRules,
+  isNewItemsWarehouse,
+  isRecyclingWarehouse,
+} from '../../core/storageConditions.js';
+import { assertInboundPogAndCapacity, assertNewItemsTransferDestinationHasPog } from '../../core/pog.js';
 
 const db = () => getDb();
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -179,6 +186,7 @@ function mapDocHeader(r) {
     postedAt: r.posted_at,
     postedBy: r.posted_by,
     postedByName: r.posted_by_name ?? null,
+    inspectionResult: r.inspection_result ?? '',
     note: r.note,
     version: r.version,
     lineCount: r.line_count ?? 0,
@@ -249,6 +257,9 @@ function getDocLines(docId) {
       keepManualCost: !!r.keep_manual_cost,
       sourceLineId: r.source_line_id ?? null,
       overBomReason: r.over_bom_reason ?? '',
+      scannedConfirmed: !!r.scanned_confirmed,
+      scannedAt: r.scanned_at ?? null,
+      scannedBy: r.scanned_by ?? null,
       note: r.note,
     }));
 }
@@ -502,10 +513,10 @@ function validateSourceReference(input, wh, { currentDocId = null, allowSystemRe
     }
 
     if (input.docType === 'XK' && input.reason === 'production_material') {
-      if (input.warehouseId !== order.material_warehouse_id && wh.type !== 'scrap') {
+      if (input.warehouseId !== order.material_warehouse_id && !isRecyclingWarehouse(wh)) {
         throw ruleViolation(
           'INVALID_SOURCE_WAREHOUSE',
-          'Xuất NVL cho lệnh sản xuất phải xuất từ kho NVL của lệnh hoặc từ kho phế liệu (nghiền lại).',
+          'Xuất NVL cho lệnh sản xuất phải xuất từ kho NVL của lệnh hoặc từ kho phế liệu tái chế.',
           [{ field: 'warehouseId', message: 'Kho không khớp với lệnh sản xuất.' }],
         );
       }
@@ -516,14 +527,14 @@ function validateSourceReference(input, wh, { currentDocId = null, allowSystemRe
         ]);
       }
     } else if (input.docType === 'NK' && input.reason === 'production_scrap') {
-      if (wh.type !== 'scrap') {
-        throw ruleViolation('INVALID_SOURCE_WAREHOUSE', 'Nhập phế liệu sản xuất phải nhập vào kho loại Phế liệu.', [
-          { field: 'warehouseId', message: 'Phải chọn kho phế liệu.' },
+      if (!isRecyclingWarehouse(wh)) {
+        throw ruleViolation('INVALID_SOURCE_WAREHOUSE', 'Nhập phế liệu sản xuất phải nhập vào kho loại Phế liệu tái chế.', [
+          { field: 'warehouseId', message: 'Phải chọn kho phế liệu tái chế.' },
         ]);
       }
     } else if (input.docType === 'NK' && input.reason === 'material_return') {
-      if (input.warehouseId !== order.material_warehouse_id && wh.type !== 'scrap') {
-        throw ruleViolation('INVALID_SOURCE_WAREHOUSE', 'Trả NVL thừa phải nhập về kho NVL của lệnh hoặc kho phế liệu.', [
+      if (input.warehouseId !== order.material_warehouse_id && !isRecyclingWarehouse(wh)) {
+        throw ruleViolation('INVALID_SOURCE_WAREHOUSE', 'Trả NVL thừa phải nhập về kho NVL của lệnh hoặc kho phế liệu tái chế.', [
           { field: 'warehouseId', message: 'Kho trả NVL không khớp với lệnh.' },
         ]);
       }
@@ -1048,20 +1059,32 @@ function prepareHeaderAndLines(input, { currentDocId = null, allowSystemReason =
   }
 
   let destWarehouseId = null;
+  let destWh = null;
   if (input.docType === 'CK' && input.reason === 'transfer') {
     if (input.destWarehouseId === input.warehouseId) {
       throw ruleViolation('BR10_SAME_WAREHOUSE', 'Kho đến phải khác kho đi (BR10).', [
         { field: 'destWarehouseId', message: 'Kho đến phải khác kho đi.' },
       ]);
     }
-    const dwh = db().prepare('SELECT id, status FROM warehouses WHERE id = ?').get(input.destWarehouseId);
+    const dwh = db().prepare('SELECT id, code, name, type, status FROM warehouses WHERE id = ?').get(input.destWarehouseId);
     if (!dwh || dwh.status !== 'active') {
       throw ruleViolation('INVALID_REF', 'Kho đến không tồn tại hoặc đã ngừng theo dõi.', [
         { field: 'destWarehouseId', message: 'Kho đến không hợp lệ.' },
       ]);
     }
     destWarehouseId = dwh.id;
+    destWh = dwh;
   }
+
+  // Phần D1, D2: Kiểm tra quy tắc Kho xử lý & Kho hủy ngay khi lập/sửa phiếu
+  assertWarehouseTypeDocRules({
+    docType: input.docType,
+    reason: input.reason,
+    warehouse: wh,
+    destWarehouse: destWh,
+    inspectionResult: input.inspectionResult,
+    allowSystemReason,
+  });
 
   const sourceCtx = validateSourceReference(input, wh, { currentDocId, allowSystemReason });
   const isShortageReturnTransfer =
@@ -1225,6 +1248,15 @@ function prepareHeaderAndLines(input, { currentDocId = null, allowSystemReason =
 
     const outboundLine = isLineOut(l);
     const inboundLine = isLineIn(l);
+
+    // Phần E: Chặn lưu phiếu khi ô nhập / ô đích không đáp ứng điều kiện bảo quản của mặt hàng
+    if (inboundLine) {
+      assertBinMeetsItemStorage(item.id, bin.id, { field: `lines.${idx}.binId`, prefix: `Dòng ${idx + 1}` });
+    } else if (input.docType === 'CK' && input.reason === 'relocate' && destBinId) {
+      assertBinMeetsItemStorage(item.id, destBinId, { field: `lines.${idx}.destBinId`, prefix: `Dòng ${idx + 1}` });
+    } else if (isShortageReturnTransfer) {
+      assertBinMeetsItemStorage(item.id, bin.id, { field: `lines.${idx}.binId`, prefix: `Dòng ${idx + 1}` });
+    }
     const autoLotFromLsx =
       sourceCtx?.type === 'LSX' && input.docType === 'NK' && input.reason === 'production_finished' && item.lot_tracked;
 
@@ -1390,7 +1422,31 @@ function prepareHeaderAndLines(input, { currentDocId = null, allowSystemReason =
     warnings.push(...checkOverBomForProductionIssue(sourceCtx.order.id, prepared, currentDocId));
   }
 
-  // BR-V2: cảnh báo vượt sức chứa ô cho các dòng nhập (NK, DK, LR nhập)
+  // Phần G3: Chặn vượt sức chứa theo kiện (BR-PG1) và cất ngoài POG (BR-PG2) ngay khi lưu
+  const isShortageReturnForPog = input.docType === 'CK' && input.sourceType === 'TRANSFER_DISCREPANCY' && !!(prepared[0]?.destBinId === prepared[0]?.binId);
+  const pogInboundEntries = [];
+  for (const p of prepared) {
+    if (p._isIn) {
+      pogInboundEntries.push({ binId: p.binId, itemId: p.itemId, baseQtyMilli: p.baseQtyMilli, fieldPrefix: `lines.${p.origIdx}`, lineNo: p.lineNo });
+    } else if (input.docType === 'CK' && input.reason === 'relocate' && p.destBinId) {
+      pogInboundEntries.push({ binId: p.destBinId, itemId: p.itemId, baseQtyMilli: p.baseQtyMilli, fieldPrefix: `lines.${p.origIdx}`, lineNo: p.lineNo });
+    }
+  }
+  if (pogInboundEntries.length && !isShortageReturnForPog && input.sourceType !== 'KK') {
+    assertInboundPogAndCapacity(pogInboundEntries, {
+      fieldKey: input.docType === 'CK' && input.reason === 'relocate' ? 'destBinId' : 'binId',
+    });
+  }
+  // Phần G4: Chuyển kho từ Kho hàng mới bắt buộc kho đích có POG & còn sức chứa
+  if (input.docType === 'CK' && input.reason === 'transfer') {
+    const srcWhRow = db().prepare('SELECT id, code, type FROM warehouses WHERE id = ?').get(input.warehouseId);
+    const dstWhRow = destWarehouseId ? db().prepare('SELECT id, code, type FROM warehouses WHERE id = ?').get(destWarehouseId) : null;
+    if (isNewItemsWarehouse(srcWhRow)) {
+      assertNewItemsTransferDestinationHasPog(dstWhRow, prepared);
+    }
+  }
+
+  // BR-V2: cảnh báo vượt sức chứa ô cho các dòng nhập (NK, DK, LR nhập) – bỏ qua ô đã áp POG (G3)
   const inLines = prepared.filter((l) => l._isIn);
   if (inLines.length) {
     warnings.push(...checkBinCapacityWarnings(inLines));
@@ -1460,8 +1516,8 @@ export function createDocument(input, actor, ip) {
           `INSERT INTO inventory_documents
             (doc_no, doc_date, posting_date, doc_type, reason, warehouse_id, dest_warehouse_id, partner_id,
              source_type, source_id, contact_partner_id, contact_name, attached_doc_count,
-             external_doc_no, external_doc_date, adjusted_document_id, status, note, version, created_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, 1, ?)`,
+             external_doc_no, external_doc_date, adjusted_document_id, inspection_result, status, note, version, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, 1, ?)`,
         )
         .run(
           docNo,
@@ -1480,6 +1536,7 @@ export function createDocument(input, actor, ip) {
           input.externalDocNo,
           input.externalDocDate,
           input.adjustedDocumentId,
+          input.inspectionResult ?? '',
           input.note,
           actor.id,
         ).lastInsertRowid,
@@ -1543,7 +1600,7 @@ export function updateDocument(id, input, actor, ip) {
         `UPDATE inventory_documents
          SET doc_date = ?, posting_date = ?, reason = ?, warehouse_id = ?, dest_warehouse_id = ?, partner_id = ?,
              source_type = ?, source_id = ?, contact_partner_id = ?, contact_name = ?, attached_doc_count = ?,
-             external_doc_no = ?, external_doc_date = ?, adjusted_document_id = ?,
+             external_doc_no = ?, external_doc_date = ?, adjusted_document_id = ?, inspection_result = ?,
              note = ?, status = 'draft', version = version + 1, updated_at = ${NOW}, updated_by = ?
          WHERE id = ? AND version = ?`,
       )
@@ -1562,6 +1619,7 @@ export function updateDocument(id, input, actor, ip) {
         input.externalDocNo,
         input.externalDocDate,
         input.adjustedDocumentId,
+        input.inspectionResult ?? '',
         input.note,
         actor.id,
         id,
@@ -1674,12 +1732,56 @@ function validateBeforeSubmitDoc(doc) {
     (doc.doc_type === 'LR' &&
       ((doc.reason === 'assembly' && r.line_role === 'component') || (doc.reason === 'disassembly' && r.line_role === 'finished')));
 
-  // A3-a: kiểm tra lại lệch NSX/HSD cho lô mới trước khi gửi duyệt
+  // Phần D & E: Kiểm tra lại quy tắc loại kho và điều kiện bảo quản trước khi gửi duyệt
+  const srcWh = db().prepare('SELECT id, code, name, type FROM warehouses WHERE id = ?').get(doc.warehouse_id);
+  const dstWh = doc.dest_warehouse_id
+    ? db().prepare('SELECT id, code, name, type FROM warehouses WHERE id = ?').get(doc.dest_warehouse_id)
+    : null;
+  assertWarehouseTypeDocRules({
+    docType: doc.doc_type,
+    reason: doc.reason,
+    warehouse: srcWh,
+    destWarehouse: dstWh,
+    inspectionResult: doc.inspection_result,
+    allowSystemReason: doc.source_type === 'KK' || doc.source_type === 'TRANSFER_DISCREPANCY',
+  });
+
+  // A3-a + Phần E: kiểm tra lại lệch NSX/HSD cho lô mới và điều kiện bảo quản trước khi gửi duyệt
   rows.forEach((r, idx) => {
-    if (isInbound(r) && !r.lot_id && r.new_lot_no) {
-      assertPendingLotNoMismatch(r.item_id, r.item_code, r.new_lot_no, r.new_lot_mfg_date, r.new_lot_exp_date, `lines.${idx}.newLot.lotNo`);
+    if (isInbound(r)) {
+      if (!r.lot_id && r.new_lot_no) {
+        assertPendingLotNoMismatch(r.item_id, r.item_code, r.new_lot_no, r.new_lot_mfg_date, r.new_lot_exp_date, `lines.${idx}.newLot.lotNo`);
+      }
+      assertBinMeetsItemStorage(r.item_id, r.bin_id, { field: `lines.${idx}.binId`, prefix: `Dòng ${idx + 1}` });
+    } else if (doc.doc_type === 'CK' && doc.reason === 'relocate' && r.dest_bin_id) {
+      assertBinMeetsItemStorage(r.item_id, r.dest_bin_id, { field: `lines.${idx}.destBinId`, prefix: `Dòng ${idx + 1}` });
+    } else if (isShortageReturn) {
+      assertBinMeetsItemStorage(r.item_id, r.bin_id, { field: `lines.${idx}.binId`, prefix: `Dòng ${idx + 1}` });
     }
   });
+
+  // Phần G3 & G4: Kiểm tra lại POG, sức chứa kiện và Kho hàng mới trước khi gửi duyệt
+  if (doc.source_type !== 'KK' && !isShortageReturn) {
+    const pogEntries = [];
+    rows.forEach((r, idx) => {
+      if (isInbound(r)) {
+        pogEntries.push({ binId: r.bin_id, itemId: r.item_id, baseQtyMilli: r.base_qty_milli, fieldPrefix: `lines.${idx}`, lineNo: r.line_no });
+      } else if (doc.doc_type === 'CK' && doc.reason === 'relocate' && r.dest_bin_id) {
+        pogEntries.push({ binId: r.dest_bin_id, itemId: r.item_id, baseQtyMilli: r.base_qty_milli, fieldPrefix: `lines.${idx}`, lineNo: r.line_no });
+      }
+    });
+    if (pogEntries.length) {
+      assertInboundPogAndCapacity(pogEntries, {
+        fieldKey: doc.doc_type === 'CK' && doc.reason === 'relocate' ? 'destBinId' : 'binId',
+      });
+    }
+    if (doc.doc_type === 'CK' && doc.reason === 'transfer' && isNewItemsWarehouse(srcWh)) {
+      assertNewItemsTransferDestinationHasPog(
+        dstWh,
+        rows.map((r) => ({ itemId: r.item_id, baseQtyMilli: r.base_qty_milli })),
+      );
+    }
+  }
 
   if (doc.doc_type === 'DK' || (doc.doc_type === 'NK' && REQUIRE_POSITIVE_COST_NK_REASONS.has(doc.reason))) {
     for (const r of rows) {

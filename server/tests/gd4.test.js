@@ -91,7 +91,7 @@ beforeAll(async () => {
   // 1. Tạo danh mục kho (NVL, TP, Phế liệu), khu, ô
   ids.wh1 = (await admin.post('/api/warehouses').send({ code: 'K-NVL', name: 'Kho NVL', type: 'raw' })).body.data.id;
   ids.wh2 = (await admin.post('/api/warehouses').send({ code: 'K-TP', name: 'Kho Thành phẩm', type: 'finished' })).body.data.id;
-  ids.whScrap = (await admin.post('/api/warehouses').send({ code: 'K-PL', name: 'Kho Phế liệu', type: 'scrap' })).body.data.id;
+  ids.whScrap = (await admin.post('/api/warehouses').send({ code: 'K-PL', name: 'Kho Phế liệu tái chế', type: 'recycling' })).body.data.id;
 
   ids.z1 = (await admin.post('/api/zones').send({ warehouseId: ids.wh1, code: 'A', name: 'Khu A', type: 'storage' })).body.data.id;
   ids.z2 = (await admin.post('/api/zones').send({ warehouseId: ids.wh2, code: 'B', name: 'Khu B', type: 'storage' })).body.data.id;

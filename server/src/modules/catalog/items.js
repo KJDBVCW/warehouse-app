@@ -1,6 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from '../../config/index.js';
+import { assertBinMeetsItemStorage, parseConditions, serializeConditions } from '../../core/storageConditions.js';
+import {
+  PACK_TYPES,
+  calcSuggestedMaxPacks,
+  hasPackagingSpec,
+  isBinPogLayoutManaged,
+  resolveAndValidatePogLimits,
+} from '../../core/pog.js';
 import { notFound, ruleViolation, badRequest } from '../../core/errors/index.js';
 import { itemHasTransactions } from '../../core/usage.js';
 import { fromMilli, toMilli } from '../../core/qty.js';
@@ -114,6 +122,19 @@ const mapItem = (r) => ({
   costingByWarehouse: !!r.costing_by_warehouse,
   spec: r.spec,
   color: r.color,
+  storageConditions: parseConditions(r.storage_conditions_json),
+  maxTemp: r.max_temp ?? null,
+  maxHumidity: r.max_humidity ?? null,
+  packType: r.pack_type ?? null,
+  packTypeLabel: r.pack_type ? PACK_TYPES[r.pack_type] ?? r.pack_type : null,
+  packQty: fromMilli(r.pack_qty_milli),
+  packLengthCm: r.pack_length_cm ?? null,
+  packWidthCm: r.pack_width_cm ?? null,
+  packHeightCm: r.pack_height_cm ?? null,
+  packWeightKg: r.pack_weight_kg ?? null,
+  packMaxStack: r.pack_max_stack ?? null,
+  packOrientation: r.pack_orientation ?? null,
+  hasPackaging: hasPackagingSpec(r),
   hasImage: !!r.image_file,
   status: r.status,
   qrCode: `ITM:${r.code}`,
@@ -181,6 +202,17 @@ const itemParams = (i) => [
   i.costingByWarehouse ? 1 : 0,
   i.spec,
   i.color,
+  serializeConditions(i.storageConditions),
+  i.maxTemp ?? null,
+  i.maxHumidity ?? null,
+  i.packType ?? null,
+  toMilli(i.packQty),
+  i.packLengthCm ?? null,
+  i.packWidthCm ?? null,
+  i.packHeightCm ?? null,
+  i.packWeightKg ?? null,
+  i.packMaxStack ?? null,
+  i.packOrientation ?? null,
 ];
 
 /** Thêm vật tư (không ghi nhật ký; dùng chung cho nhập Excel). */
@@ -189,8 +221,9 @@ export function insertItem(input, actorId) {
     db()
       .prepare(
         `INSERT INTO items (code, name, item_type, group_id, base_unit_id, lot_tracked, default_warehouse_id, min_stock_milli,
-           max_stock_milli, planned_cost, costing_by_warehouse, spec, color, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           max_stock_milli, planned_cost, costing_by_warehouse, spec, color, storage_conditions_json, max_temp, max_humidity,
+           pack_type, pack_qty_milli, pack_length_cm, pack_width_cm, pack_height_cm, pack_weight_kg, pack_max_stack, pack_orientation, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(...itemParams(input), actorId).lastInsertRowid,
   );
@@ -248,6 +281,9 @@ export function updateItem(id, input, actor, ip) {
     .prepare(
       `UPDATE items SET code = ?, name = ?, item_type = ?, group_id = ?, base_unit_id = ?, lot_tracked = ?, default_warehouse_id = ?,
          min_stock_milli = ?, max_stock_milli = ?, planned_cost = ?, costing_by_warehouse = ?, spec = ?, color = ?,
+         storage_conditions_json = ?, max_temp = ?, max_humidity = ?,
+         pack_type = ?, pack_qty_milli = ?, pack_length_cm = ?, pack_width_cm = ?, pack_height_cm = ?,
+         pack_weight_kg = ?, pack_max_stack = ?, pack_orientation = ?,
          updated_at = ${NOW}, updated_by = ? WHERE id = ?`,
     )
     .run(...itemParams(input), actor.id, id);
@@ -298,28 +334,60 @@ export function setItemUnits(itemId, units, actor, ip) {
 // ---------- Vị trí cố định (POG) ----------
 
 export function getItemBins(itemId) {
+  const item = db().prepare('SELECT * FROM items WHERE id = ?').get(itemId);
   return db()
     .prepare(
-      `SELECT a.bin_id AS binId, a.priority, b.code AS binCode, w.id AS warehouseId, w.code AS warehouseCode, z.code AS zoneCode
+      `SELECT a.bin_id AS binId, a.priority, a.max_packs AS maxPacks, a.min_packs AS minPacks,
+              b.code AS binCode, b.width_cm, b.depth_cm, b.height_cm,
+              w.id AS warehouseId, w.code AS warehouseCode, z.code AS zoneCode
        FROM item_bin_assignments a JOIN bins b ON b.id = a.bin_id JOIN zones z ON z.id = b.zone_id JOIN warehouses w ON w.id = b.warehouse_id
        WHERE a.item_id = ? ORDER BY a.priority, w.code, b.code`,
     )
-    .all(itemId);
+    .all(itemId)
+    .map((r) => ({
+      binId: r.binId,
+      priority: r.priority,
+      maxPacks: r.maxPacks ?? null,
+      minPacks: r.minPacks ?? null,
+      suggestedMaxPacks: item ? calcSuggestedMaxPacks(r, item) : null,
+      binCode: r.binCode,
+      warehouseId: r.warehouseId,
+      warehouseCode: r.warehouseCode,
+      zoneCode: r.zoneCode,
+    }));
 }
 
 export function setItemBins(itemId, bins, actor, ip) {
-  mustGet('items', itemId, 'vật tư hàng hóa');
+  const item = mustGet('items', itemId, 'vật tư hàng hóa');
   const before = getItemBins(itemId);
+  const resolved = [];
   bins.forEach((b, i) => {
-    const row = db().prepare('SELECT status FROM bins WHERE id = ?').get(b.binId);
+    const row = db()
+      .prepare(
+        `SELECT b.*, w.length_cm AS w_length_cm, w.width_cm AS w_width_cm, w.type AS w_type
+         FROM bins b JOIN warehouses w ON w.id = b.warehouse_id WHERE b.id = ?`,
+      )
+      .get(b.binId);
     if (!row || row.status === 'inactive') {
       throw ruleViolation('INVALID_REF', 'Ô không tồn tại hoặc đã ngừng theo dõi.', [{ field: `bins.${i}.binId`, message: 'Ô không hợp lệ.' }]);
     }
+    // Phần E: Chặn gán POG vào ô thuộc khu không đáp ứng điều kiện bảo quản của mặt hàng
+    assertBinMeetsItemStorage(itemId, b.binId, { field: `bins.${i}.binId`, prefix: `POG dòng ${i + 1}` });
+    // Phần G1 & G2: Khi ô thuộc sơ đồ POG (hoặc có nhập maxPacks/minPacks), bắt buộc mặt hàng có quy cách đóng gói & kiểm tra sức chứa gợi ý
+    const whLike = { length_cm: row.w_length_cm, width_cm: row.w_width_cm, type: row.w_type };
+    const requirePack = isBinPogLayoutManaged(row, whLike) || b.maxPacks != null || b.minPacks != null;
+    const limits = resolveAndValidatePogLimits(row, item, {
+      maxPacks: b.maxPacks ?? null,
+      minPacks: b.minPacks ?? null,
+      field: `bins.${i}.maxPacks`,
+      requirePackaging: requirePack,
+    });
+    resolved.push({ binId: b.binId, priority: b.priority, maxPacks: limits.maxPacks, minPacks: limits.minPacks });
   });
   tx(() => {
     db().prepare('DELETE FROM item_bin_assignments WHERE item_id = ?').run(itemId);
-    const ins = db().prepare('INSERT OR REPLACE INTO item_bin_assignments (item_id, bin_id, priority) VALUES (?, ?, ?)');
-    for (const b of bins) ins.run(itemId, b.binId, b.priority);
+    const ins = db().prepare('INSERT OR REPLACE INTO item_bin_assignments (item_id, bin_id, priority, max_packs, min_packs) VALUES (?, ?, ?, ?, ?)');
+    for (const b of resolved) ins.run(itemId, b.binId, b.priority, b.maxPacks, b.minPacks);
   });
   const after = getItemBins(itemId);
   audit(actor, ip, 'ITEM_BINS_UPDATE', 'items', itemId, before, after);

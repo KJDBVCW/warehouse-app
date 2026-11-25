@@ -16,6 +16,8 @@ import salesRoutes from './modules/sales/routes.js';
 import invoiceRoutes from './modules/invoices/routes.js';
 import costingRoutes from './modules/costing/routes.js';
 import reportsRoutes from './modules/reports/routes.js';
+import layoutRoutes from './modules/layout/routes.js';
+import qrOpsRoutes from './modules/qrOps/routes.js';
 
 export function createApp() {
   const app = express();
@@ -42,6 +44,9 @@ export function createApp() {
   // GĐ6: Tính giá xuất kho & Báo cáo (01-VT, 02-VT, S12-DN, NXT)
   app.use('/api', costingRoutes);
   app.use('/api', reportsRoutes);
+  // GĐ6B: Sơ đồ kho (POG layout, Excel 50cm/ô, nhà máy kéo thả, POG Phần G) & QR vận hành
+  app.use('/api', layoutRoutes);
+  app.use('/api', qrOpsRoutes);
 
   app.use('/api', apiNotFound);
 

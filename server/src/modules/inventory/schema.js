@@ -116,6 +116,7 @@ export const createDocSchema = z
       .optional()
       .transform((v) => v ?? null),
     sourceId: optId,
+    inspectionResult: z.string().trim().max(500).optional().default(''),
     note: z.string().trim().max(500).optional().default(''),
     lines: z.array(lineSchema).min(1, 'Phiếu phải có ít nhất một dòng hàng.').max(500),
   })

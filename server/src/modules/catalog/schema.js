@@ -1,10 +1,21 @@
 import { z } from 'zod';
+import { STORAGE_CONDITION_CODES } from '../../core/storageConditions.js';
+import { PACK_TYPE_CODES } from '../../core/pog.js';
 
-export const WAREHOUSE_TYPES = { raw: 'Nguyên vật liệu', finished: 'Thành phẩm', scrap: 'Phế liệu', goods: 'Hàng hóa' };
+export const WAREHOUSE_TYPES = {
+  raw: 'Nguyên vật liệu',
+  finished: 'Thành phẩm',
+  goods: 'Hàng hóa',
+  processing: 'Kho xử lý',
+  recycling: 'Kho phế liệu tái chế',
+  disposal: 'Kho hủy',
+  new_items: 'Kho hàng mới',
+  scrap: 'Kho hủy (cũ)',
+};
 export const ZONE_TYPES = {
   receiving: 'Nhận hàng',
   storage: 'Lưu trữ',
-  quarantine: 'Chờ kiểm tra',
+  quarantine: 'Cách ly (cũ)',
   shipping: 'Xuất hàng',
   scrap: 'Phế liệu',
 };
@@ -31,12 +42,39 @@ const id = z.number().int().positive();
 const optId = id.nullable().optional().transform((v) => v ?? null);
 const qty = z.number().min(0, 'Không được âm.').max(1e12);
 const optQty = qty.nullable().optional().transform((v) => v ?? null);
+const posCm = z.number().int('Kích thước phải là số nguyên (cm).').positive('Kích thước phải > 0 cm.').max(100000);
+const optPosCm = posCm.nullable().optional().transform((v) => v ?? null);
+const coordCm = z.number().int('Tọa độ phải là số nguyên (cm).').min(0, 'Tọa độ phải ≥ 0 cm.').max(100000);
+const optCoordCm = coordCm.nullable().optional().transform((v) => v ?? null);
+const optTemp = z.number().min(-100).max(200).nullable().optional().transform((v) => v ?? null);
+const optHumidity = z.number().min(0).max(100).nullable().optional().transform((v) => v ?? null);
+const storageConditions = z.array(z.enum(STORAGE_CONDITION_CODES)).max(20).optional().default([]);
+const hexColor = z.string().trim().max(30).optional().default('');
 const date = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày dạng YYYY-MM-DD.')
   .nullable()
   .optional()
   .transform((v) => v ?? null);
+
+const doorSchema = z.object({
+  id: z.string().trim().min(1).max(40).optional(),
+  type: z.enum(['in', 'out']),
+  label: z.string().trim().max(80).default(''),
+  wall: z.enum(['top', 'bottom', 'left', 'right']),
+  offsetCm: coordCm,
+  widthCm: posCm,
+});
+
+const aisleSchema = z.object({
+  id: z.string().trim().min(1).max(40).optional(),
+  code: z.string().trim().max(40).default(''),
+  kind: z.enum(['main', 'sub']).default('main'),
+  xCm: coordCm,
+  yCm: coordCm,
+  lengthCm: posCm,
+  widthCm: posCm,
+});
 
 export const listQuery = z.object({
   q: z.string().trim().optional(),
@@ -49,6 +87,14 @@ export const warehouseSchema = z.object({
   address: text(),
   type: z.enum(Object.keys(WAREHOUSE_TYPES)),
   keeperUserId: optId,
+  lengthCm: optPosCm,
+  widthCm: optPosCm,
+  displayColor: hexColor,
+  storageConditions,
+  designTempMax: optTemp,
+  designHumidityMax: optHumidity,
+  doors: z.array(doorSchema).max(50).optional(),
+  aisles: z.array(aisleSchema).max(200).optional(),
 });
 
 export const zoneSchema = z.object({
@@ -57,6 +103,27 @@ export const zoneSchema = z.object({
   name,
   type: z.enum(Object.keys(ZONE_TYPES)),
   itemGroupIds: z.array(id).max(200).default([]),
+  xCm: optCoordCm,
+  yCm: optCoordCm,
+  lengthCm: optPosCm,
+  widthCm: optPosCm,
+  displayColor: hexColor,
+  storageConditions,
+  designTempMax: optTemp,
+  designHumidityMax: optHumidity,
+});
+
+export const rackSchema = z.object({
+  zoneId: id,
+  code,
+  xCm: coordCm,
+  yCm: coordCm,
+  lengthCm: posCm,
+  depthCm: posCm,
+  orientation: z.enum(['horizontal', 'vertical']).default('horizontal'),
+  heightCm: posCm,
+  levels: z.number().int().min(1).max(30),
+  baysPerLevel: z.number().int().min(1).max(100),
 });
 
 export const binSchema = z
@@ -68,6 +135,14 @@ export const binSchema = z
     capacityUnit: z.enum(['pallet', 'kg']).nullable().optional().transform((v) => v ?? null),
     allowMixedItems: z.boolean().default(false),
     allowMixedLots: z.boolean().default(true),
+    rackId: optId,
+    levelNo: z.number().int().min(1).max(30).nullable().optional().transform((v) => v ?? null),
+    bayNo: z.number().int().min(1).max(100).nullable().optional().transform((v) => v ?? null),
+    xCm: optCoordCm,
+    yCm: optCoordCm,
+    widthCm: optPosCm,
+    depthCm: optPosCm,
+    heightCm: optPosCm,
   })
   .refine((v) => (v.capacity === null) === (v.capacityUnit === null), {
     path: ['capacityUnit'],
@@ -106,6 +181,18 @@ export const itemSchema = z
     costingByWarehouse: z.boolean().default(true),
     spec: text(),
     color: text(100),
+    storageConditions,
+    maxTemp: optTemp,
+    maxHumidity: optHumidity,
+    // G1: Quy cách đóng gói chính của mặt hàng
+    packType: z.enum(PACK_TYPE_CODES).nullable().optional().transform((v) => v ?? null),
+    packQty: z.number().positive('SL mỗi kiện phải > 0.').max(1e9).nullable().optional().transform((v) => v ?? null),
+    packLengthCm: optPosCm,
+    packWidthCm: optPosCm,
+    packHeightCm: optPosCm,
+    packWeightKg: z.number().positive('Trọng lượng kiện phải > 0.').max(1e6).nullable().optional().transform((v) => v ?? null),
+    packMaxStack: z.number().int('Số lớp tối đa phải là số nguyên.').min(1, 'Tối thiểu 1 lớp.').max(100).nullable().optional().transform((v) => v ?? null),
+    packOrientation: z.enum(['flat', 'upright']).nullable().optional().transform((v) => v ?? null),
   })
   .refine((v) => v.minStock === null || v.maxStock === null || v.minStock <= v.maxStock, {
     path: ['maxStock'],
@@ -117,7 +204,16 @@ export const itemUnitsSchema = z.object({
 });
 
 export const itemBinsSchema = z.object({
-  bins: z.array(z.object({ binId: id, priority: z.number().int().min(1).max(99).default(1) })).max(50),
+  bins: z
+    .array(
+      z.object({
+        binId: id,
+        priority: z.number().int().min(1).max(99).default(1),
+        maxPacks: z.number().int().min(1).max(100000).nullable().optional().transform((v) => v ?? null),
+        minPacks: z.number().int().min(0).max(100000).nullable().optional().transform((v) => v ?? null),
+      }),
+    )
+    .max(50),
 });
 
 export const bomSchema = z.object({

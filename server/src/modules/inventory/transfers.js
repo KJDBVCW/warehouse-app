@@ -3,6 +3,8 @@ import { forbidden, notFound, ruleViolation } from '../../core/errors/index.js';
 import { writeAudit } from '../../core/audit.js';
 import { nextDocNumber } from '../../core/numbering.js';
 import { assertPeriodOpen } from '../../core/periods.js';
+import { assertBinMeetsItemStorage } from '../../core/storageConditions.js';
+import { assertInboundPogAndCapacity } from '../../core/pog.js';
 import { fromMilli, toMilli } from '../../core/qty.js';
 import { allowedWarehouseIds, assertWarehouseAccess, canUseWarehouse } from '../../core/warehouseScope.js';
 import { hasPermission, isAdmin } from '../../core/permissions/index.js';
@@ -163,6 +165,10 @@ export function receiveTransferDocument(id, input, actor, ip) {
         { field: `lines.${idx}.destBinId`, message: 'Ô không hoạt động.' },
       ]);
     }
+    // Phần E: Chặn nhận chuyển kho vào ô thuộc khu không đáp ứng điều kiện bảo quản
+    if (inp.receivedQty > 0) {
+      assertBinMeetsItemStorage(l.item_id, bin.id, { field: `lines.${idx}.destBinId`, prefix: `Dòng ${idx + 1}` });
+    }
     const receivedQtyMilli = toMilli(inp.receivedQty);
     const receivedBaseQtyMilli = toMilli(inp.receivedQty * l.ratio);
     // G2: Không tạo tồn từ hư không — chỉ ghi sổ tối đa bằng SL xuất đi; phần thừa ghi vào biên bản
@@ -200,11 +206,25 @@ export function receiveTransferDocument(id, input, actor, ip) {
     }
   });
 
+  // Phần G3: Kiểm tra POG & sức chứa kiện trên các ô đích khi nhận chuyển kho
+  const pogReceiveEntries = receiveEntries
+    .map((r, idx) => ({
+      binId: r.destBinId,
+      itemId: r.itemId,
+      baseQtyMilli: r.ledgerReceiveBaseQtyMilli,
+      fieldPrefix: `lines.${idx}`,
+      lineNo: r.lineNo,
+    }))
+    .filter((e) => e.baseQtyMilli > 0);
+  if (pogReceiveEntries.length) {
+    assertInboundPogAndCapacity(pogReceiveEntries, { fieldKey: 'destBinId' });
+  }
+
   const nextTransferStatus = discrepanciesToCreate.length > 0 ? 'discrepancy' : 'received';
   const createdDiscrepancies = [];
 
   db().transaction(() => {
-    postTransferReceiveEntries(doc, receiveEntries, input.receivedDate);
+    postTransferReceiveEntries(doc, receiveEntries, input.receivedDate, { actorId: actor.id, ip });
 
     const updLine = db().prepare('UPDATE inventory_document_lines SET dest_bin_id = ?, received_qty_milli = ? WHERE id = ?');
     for (const r of receiveEntries) {

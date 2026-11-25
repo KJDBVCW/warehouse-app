@@ -25,10 +25,22 @@ export function runMigrations(db) {
   for (const file of files) {
     if (applied.has(file)) continue;
     const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');
-    db.transaction(() => {
-      db.exec(sql);
-      db.prepare('INSERT INTO schema_migrations (name) VALUES (?)').run(file);
-    })();
+    const needFkOff = sql.startsWith('-- pragma:foreign_keys_off');
+    if (needFkOff) db.pragma('foreign_keys = OFF');
+    try {
+      db.transaction(() => {
+        db.exec(sql);
+        if (needFkOff) {
+          const violations = db.pragma('foreign_key_check');
+          if (violations.length > 0) {
+            throw new Error(`Migration ${file} vi phạm khóa ngoại: ${JSON.stringify(violations[0])}`);
+          }
+        }
+        db.prepare('INSERT INTO schema_migrations (name) VALUES (?)').run(file);
+      })();
+    } finally {
+      if (needFkOff) db.pragma('foreign_keys = ON');
+    }
     done.push(file);
   }
   return done;

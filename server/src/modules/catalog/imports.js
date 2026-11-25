@@ -76,6 +76,14 @@ export const TEMPLATES = {
       { key: 'ratio1', header: 'Tỷ lệ 1', example: 25, note: '1 ĐVT phụ = bao nhiêu ĐVT chính' },
       { key: 'alt2', header: 'Mã ĐVT phụ 2', example: 'TAN' },
       { key: 'ratio2', header: 'Tỷ lệ 2', example: 1000 },
+      { key: 'packType', header: 'Dạng kiện', example: 'Bao', note: 'Bao, Thùng, Cuộn, Ống / thanh, Chai / can, Phuy, Pallet, Khác (hoặc bag/box/roll/tube/bottle/drum/pallet/other)' },
+      { key: 'packQty', header: 'SL mỗi kiện', example: 25, note: 'Số lượng theo ĐVT chính trong 1 kiện' },
+      { key: 'packLengthCm', header: 'Dài kiện (cm)', example: 60 },
+      { key: 'packWidthCm', header: 'Rộng kiện (cm)', example: 40 },
+      { key: 'packHeightCm', header: 'Cao kiện (cm)', example: 20 },
+      { key: 'packWeightKg', header: 'Trọng lượng kiện (kg)', example: 25 },
+      { key: 'packMaxStack', header: 'Số lớp tối đa', example: 5 },
+      { key: 'packOrientation', header: 'Hướng đặt', example: 'Nằm', note: 'Nằm (flat) hoặc Đứng (upright)' },
     ],
   },
   bins: {
@@ -273,6 +281,43 @@ function validateItems(rows) {
       if (uid && ratio > 0) units.push({ unitId: uid, ratio });
     }
 
+    const PACK_TYPE_ALIASES = {
+      bao: 'bag', bag: 'bag',
+      thùng: 'box', thung: 'box', box: 'box',
+      cuộn: 'roll', cuon: 'roll', roll: 'roll',
+      'ống / thanh': 'tube', 'ống/thanh': 'tube', ong: 'tube', thanh: 'tube', tube: 'tube',
+      'chai / can': 'bottle', 'chai/can': 'bottle', chai: 'bottle', can: 'bottle', bottle: 'bottle',
+      phuy: 'drum', drum: 'drum',
+      pallet: 'pallet',
+      khác: 'other', khac: 'other', other: 'other',
+    };
+    const PACK_ORIENT_ALIASES = { nằm: 'flat', nam: 'flat', flat: 'flat', đứng: 'upright', dung: 'upright', upright: 'upright' };
+    let packType = null;
+    if (r.packType) {
+      packType = PACK_TYPE_ALIASES[String(r.packType).toLowerCase()];
+      if (!packType) err('Dạng kiện', 'Không hợp lệ. Dùng Bao, Thùng, Cuộn, Ống / thanh, Chai / can, Phuy, Pallet, Khác.');
+    }
+    const posNumField = (v, field, intOnly = false) => {
+      const n = num(v);
+      if (n === null) return null;
+      if (Number.isNaN(n) || n <= 0 || (intOnly && !Number.isInteger(n))) {
+        err(field, intOnly ? 'Phải là số nguyên dương.' : 'Phải là số lớn hơn 0.');
+        return null;
+      }
+      return n;
+    };
+    const packQty = posNumField(r.packQty, 'SL mỗi kiện');
+    const packLengthCm = posNumField(r.packLengthCm, 'Dài kiện (cm)', true);
+    const packWidthCm = posNumField(r.packWidthCm, 'Rộng kiện (cm)', true);
+    const packHeightCm = posNumField(r.packHeightCm, 'Cao kiện (cm)', true);
+    const packWeightKg = posNumField(r.packWeightKg, 'Trọng lượng kiện (kg)');
+    const packMaxStack = posNumField(r.packMaxStack, 'Số lớp tối đa', true);
+    let packOrientation = null;
+    if (r.packOrientation) {
+      packOrientation = PACK_ORIENT_ALIASES[String(r.packOrientation).toLowerCase()];
+      if (!packOrientation) err('Hướng đặt', 'Ghi Nằm hoặc Đứng.');
+    }
+
     records.push({
       code,
       name: String(r.name ?? '').slice(0, 300),
@@ -287,6 +332,14 @@ function validateItems(rows) {
       costingByWarehouse: costingByWarehouse !== false,
       spec: String(r.spec ?? '').slice(0, 500),
       color: String(r.color ?? '').slice(0, 100),
+      packType,
+      packQty,
+      packLengthCm,
+      packWidthCm,
+      packHeightCm,
+      packWeightKg,
+      packMaxStack,
+      packOrientation,
       units,
     });
   }

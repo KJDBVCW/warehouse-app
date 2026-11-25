@@ -17,6 +17,122 @@ Mẫu:
 
 ---
 
+## GĐ6B – Sơ đồ kho (POG layout), QR vận hành, vẽ Excel 50cm/ô, loại kho, điều kiện bảo quản và POG có chức năng thật (25/11/2026, Gemini, nhánh `gd6b-so-do-kho`)
+
+### Cập nhật theo quyết định chủ dự án & sửa H1–H6 + điểm nhỏ theo `docs/review/gd6b-lan1.md` (lần 1 → gửi kiểm tra lần 2)
+- **Migration mới `013_gd6b_lan2_pog_factory_cleanup.sql`** (giữ nguyên `001_`–`012_`):
+  - Xóa hoàn toàn các bảng cảm biến (`sensor_devices`, `sensor_readings`, `manual_reading_tasks`, `sensor_signal_events`) và Microsoft 365 (`ms365_user_tokens`, `warehouse_excel_links`).
+  - Dựng lại bảng `warehouse_excel_imports` lưu mọi lần tải tệp Excel (kể cả `rejected`), bổ sung loại kho `new_items` (`Kho hàng mới`) và vị trí nhà máy (`site_x_cm`, `site_y_cm`, `site_length_cm`, `site_width_cm`, `site_rotation`) trên `warehouses`, bổ sung khuôn viên nhà máy trên `company_info` (`site_length_cm`, `site_width_cm`, `site_layout_json`), chiều cao từng tầng (`level_heights_json`) trên `racks`, quy cách đóng gói (G1) trên `items`, `max_packs`/`min_packs` (G2) trên `item_bin_assignments` và bảng `replenishment_tasks` (G5).
+- **H1 – Bỏ hoàn toàn cảm biến:** gỡ sạch `server/src/modules/sensors/`, `client/src/modules/catalog/SensorsTab.jsx`, route `/api/sensor-*`, cảnh báo cảm biến trên sơ đồ kho và kiểm thử cảm biến. Giữ nguyên Phần E (điều kiện bảo quản `BR-ST1`, nhiệt độ/độ ẩm thiết kế của khu).
+- **H2 – Bỏ Microsoft 365 / Excel Online, thay bằng Phần C mới & A4 mới:**
+  - Gỡ sạch `server/src/modules/excelOnline/`, OAuth, Graph, biến `MS365_*` trong `server/src/config/index.js` và `server/.env.example`.
+  - **Phần C mới (`server/src/modules/layout/excelLayout.js`):** tệp mẫu 5 sheet (`Hướng dẫn` kèm link MISA AMIS, `Mặt bằng` lưới 50 cm/ô với ô gộp `KHU:`/`KE:`/`SAN:`/`LOIDI`/`CUA:`, `Kệ`, `Ô sàn`, `POG`); tải lên đọc ô gộp, đối chiếu 2 chiều `Mặt bằng ↔ Kệ`, báo lỗi chính xác theo `Sheet!Cell`, lưu mọi tệp đã tải (kể cả bị từ chối) và cho tải lại tệp cũ; xem trước so sánh mặt bằng hiện tại/mới + bảng thay đổi rồi bấm **Xác nhận** áp dụng nguyên tử trong 1 transaction (ô trống bị bỏ → `inactive`, ô đang có tồn/phát sinh bị bỏ → chặn `BR-LY2_BIN_IN_USE`).
+  - **A4 mới (`POST /api/layout/generate/preview`, `/generate/excel`):** gỡ `/generate/commit`; tự sinh chỉ tính số kệ/ô, xem trước và **xuất ra tệp Excel đúng mẫu Phần C**, tuyệt đối không ghi thẳng vào CSDL.
+- **H3 – Kệ trên mặt bằng tô màu đúng mức đầy:** kệ tô màu theo mức đầy (`0%` trống, `< 40%` còn trống, `40–79%` đang dùng, `≥ 80%` gần đầy); mọi trạng thái đặc biệt (lô hết hạn, sai ĐK, khóa, chờ kiểm tra, cần bổ sung) hiển thị bằng biểu tượng góc + viền cảnh báo riêng, không ghi đè màu mức đầy; cập nhật bảng chú giải tương ứng.
+- **H4 & G1 – Mặt đứng kệ Planogram theo dạng kiện & số kiện thực tế:** vẽ đúng dạng kiện (`bag`, `box`, `roll`, `tube`, `bottle`, `drum`, `pallet`, `other`) và số khối theo số kiện thực có (`Math.ceil(SL / SL mỗi kiện)`, tối đa 24 khối + nhãn `× số kiện`), ô trống còn lại trong sức chứa POG vẽ nét đứt; mặt hàng không có đơn vị đóng gói vẽ 1 khối độ rộng theo `%` sức chứa ô.
+- **H5 – Sơ đồ tổng quan khuôn viên nhà máy (A2 mới):** khai báo kích thước khuôn viên (`company_info` + trực tiếp trên màn hình sơ đồ), cổng, đường nội bộ, công trình không chứa hàng (xưởng, bãi xe/container, khu nhận/xuất tạm ngoài trời); mỗi kho đặt vị trí `(x, y)` và xoay `0° / 90°` trên khuôn viên đúng tỷ lệ, có hướng Bắc + thước tỷ lệ + biểu tượng cảnh báo; khay **"Chưa xếp vị trí"** cho kho chưa đặt; chế độ chỉnh sửa kéo thả / đổi kích thước bước 1m / Lưu có xác nhận / Hủy (`CAT_WAREHOUSE:update`), chặn vượt khuôn viên (`BR-LY1`) và chồng lấn kho/đường/công trình (`BR-LY3`), ghi nhật ký `FACTORY_LAYOUT_UPDATE`.
+- **H6 – Làm trọn bộ Phần G (POG có chức năng thật) (`server/src/core/pog.js`, `server/src/modules/layout/pogReports.js`, `client/src/modules/catalog/PogOpsTab.jsx`):**
+  - **G1:** Quy cách đóng gói chính trên form vật tư và Excel nhập danh mục vật tư; chặn gán POG cho mặt hàng chưa có quy cách (`BR-PG0_PACKAGING_REQUIRED`).
+  - **G2:** Công thức gợi ý `⌊R ô / R kiện⌋ × ⌊S ô / S kiện⌋ × min(⌊C ô / C kiện⌋, số lớp)` thử cả 2 hướng xoay ngang, lấy số lớn hơn; sửa tối đa tay không vượt gợi ý (`BR-PG1_MAX_PACKS_EXCEEDED_SUGGESTED`); chỉnh trực tiếp trên ô hoặc qua sheet `POG` của Excel sơ đồ.
+  - **G3:** Chặn cứng vượt sức chứa theo kiện (`BR-PG1_BIN_CAPACITY_EXCEEDED`) và cất ngoài POG (`BR-PG2_NOT_IN_POG`, kèm gợi ý ô POG còn chỗ hoặc Kho hàng mới) tại lưu, gửi duyệt, ghi sổ, nhận chuyển kho, chuyển vị trí; phạm vi áp đúng khu lưu trữ của kho NVL/TP/HH (ngoại lệ khu nhận, khu xuất, ô sàn, Kho xử lý/hủy/tái chế/Kho hàng mới); tồn cũ sai POG vẫn xuất được bình thường.
+  - **G4:** Loại kho mới **Kho hàng mới** (`new_items`) – chỉ ra bằng chuyển kho sang kho có POG còn sức chứa (`BR-WH3_NEW_ITEMS_TRANSFER_ONLY`); kèm danh sách **"Hàng chờ xếp POG"** hiển thị số ngày nằm chờ.
+  - **G5:** Tự động sinh 1 việc bổ sung hàng (không trùng) khi ghi sổ làm tồn ô POG `< min_packs` kèm gợi ý ô nguồn theo FEFO; tự động đóng khi bổ sung (qua B6/nhập) đạt `≥ min_packs`; hủy việc bắt buộc lý do (`BR-D2`), có nhật ký đầy đủ và tab **Bổ sung & Tuân thủ POG**.
+  - **G6:** Báo cáo tuân thủ POG (hàng sai ô POG, ô POG trống, ô dưới mức tối thiểu, tỷ lệ lấp đầy kiện theo kho/khu/kệ, hàng nằm Kho hàng mới + số ngày) hỗ trợ JSON, xuất Excel (.xlsx) và PDF.
+  - **G7:** Gợi ý soạn hàng ghi rõ `số kiện + số lẻ`; kiểm kê hỗ trợ nhập số đếm theo kiện quy đổi và cảnh báo khi số kiện đếm vượt sức chứa ô (`STOCKTAKE_OVER_BIN_CAPACITY`).
+- **3 điểm nhỏ đã sửa:**
+  1. `server/src/db/migrate.js`: chuyển `PRAGMA foreign_key_check` vào **bên trong** transaction để nếu vi phạm khóa ngoại thì rollback sạch toàn bộ migration.
+  2. `server/src/core/storageConditions.js`: NK thẳng vào kho hủy báo mã đúng chiều vào `BR-WH2_DISPOSAL_IN_TRANSFER_ONLY`.
+  3. `client/src/modules/catalog/WarehouseLayoutTab.jsx`: chừa lề trong (`INSET = 2px`) và kẹp kích thước khi làm tròn tỷ lệ trên mặt bằng kho để kệ sát mép không bao giờ đè viền kho.
+- **Quyết định tự đưa ra (cần xác nhận):**
+  - Ràng buộc cứng G3 (`BR-PG1`, `BR-PG2`) và G1 (`BR-PG0`) tự động kích hoạt trên các kho/ô đã có cấu hình bố cục POG vật lý (có kệ `rack_id`, hoặc ô có kích thước R×S×C, hoặc kho có kích thước dài/rộng, hoặc POG khai báo `max_packs`), giữ tương thích 100% với dữ liệu/kiểm thử kho danh mục đơn giản trước GĐ6B.
+- **Kiểm thử tự động sau cập nhật lần 2:** **114/114 ca đạt** (8/8 file test: `gd6b.test.js`: 11 ca bao phủ trọn bộ H1–H6, nâng cấp CSDL từ `011_` qua `012_`+`013_`, A2/H5, A4 mới, Phần C mới 50cm/ô + `BR-LY2`, Phần G1–G7, H3, H4, điểm nhỏ 1–2, A5, B1–B7; cùng 103 ca GĐ0–GĐ6). `npm run build` đạt; không đụng `server/data`.
+
+### Đã làm (lần 1 – giữ tham chiếu lịch sử)
+- **Migration mới `012_gd6b_layout_qr_storage_sensors.sql`** (không sửa `001_`–`011_`; hỗ trợ kiểm tra `PRAGMA foreign_key_check` an toàn sau khi dựng lại bảng `warehouses` trong `server/src/db/migrate.js`):
+  - Mở rộng bảng `warehouses` với đủ 6 loại kho mới (`raw`, `finished`, `goods`, `processing`, `recycling`, `disposal`, vẫn tương thích ngược dữ liệu cũ `scrap`), thêm kích thước dài/rộng/chiều cao (mét), màu phân biệt, danh sách điều kiện bảo quản (`storage_conditions`), giới hạn nhiệt độ/độ ẩm (`temp_min`, `temp_max`, `humidity_min`, `humidity_max`), vị trí cửa (`doors_json`) và lối đi (`aisles_json`).
+  - Mở rộng `zones` (tọa độ `x_m`, `y_m`, `width_m`, `length_m`, màu phân biệt, điều kiện bảo quản riêng nếu khác kho) và `bins` (liên kết `rack_id`, `tier_index`, `slot_index`, kích thước rộng/sâu/cao, tọa độ ô đặt sàn `x_m`/`y_m`, chiều rộng/dài).
+  - Bổ sung bảng `racks` (kệ nhiều tầng gắn với kho & khu, tọa độ `x_m`/`y_m`, chiều rộng/dài, xoay 0°/90°, số tầng, số ô/tầng, kích thước ô mặc định).
+  - Mở rộng `items` (`storage_conditions`, `temp_min`, `temp_max`, `humidity_min`, `humidity_max`, `default_warehouse_id` đã có), `inventory_documents` (`inspection_result` cho kết quả kiểm định Kho xử lý), `inventory_document_lines` (`scanned_confirmed`, `scanned_at`, `scanned_by` cho B3), `stocktake_lines` (`is_unexpected` cho hàng ngoài sổ khi kiểm kê B4).
+  - Bổ sung các bảng: `qr_scan_logs`, `ms365_user_tokens`, `warehouse_excel_links`, `warehouse_excel_imports`, `sensor_devices`, `sensor_readings`, `manual_reading_tasks`, `sensor_signal_events`.
+- **Phần A – Sơ đồ kho (POG layout) trực quan 4 cấp (`server/src/modules/layout/`, `server/src/core/layoutGeometry.js`, `client/src/modules/catalog/WarehouseLayoutTab.jsx`):**
+  - **Kiểm tra hình học bắt buộc phía server:** khu nằm trong kho, kệ nằm trong khu, không chồng lấn (`BR-LY1_OUT_OF_BOUNDS`, `BR-LY3_OVERLAP`), không thu nhỏ kho/khu làm lòi khu/kệ/ô ra ngoài (`BR-LY4_SHRINK_VIOLATION`), ô đã phát sinh không sửa cấu trúc/kệ (`BR-LY2_BIN_IN_USE`), có thể bổ sung kệ/ô và chỉnh kích thước tự do trên mặt bằng.
+  - **4 cấp hiển thị thống nhất bảng màu** (kho theo loại kho, khu theo màu cấu hình, mức đầy ô: Trống / Đang dùng / Gần đầy ≥ 80% / Đầy 100% / Hết hạn / Sai điều kiện / Khóa):
+    - Cấp 1: Tổng quan các kho (theo đúng quyền kho `BR17`), gồm số khu/kệ/ô, tỷ lệ đầy, trạng thái nhiệt độ/độ ẩm hiện tại, cảnh báo.
+    - Cấp 2: Mặt bằng kho theo tỷ lệ mét thật (SVG) hiển thị cửa, lối đi, khu (tô màu + nhãn), kệ & ô đặt sàn, **bộ lọc nhanh** (Trống, Đang dùng, Hết hạn, Sai điều kiện, Khóa, theo Mặt hàng/Lô) và chế độ dựng/sửa vị trí kéo–chỉnh.
+    - Cấp 3: Mặt cắt đứng kệ (Planogram) theo từng tầng × khoang hiển thị mã ô, mặt hàng, số lượng, hạn dùng, sức chứa, cảnh báo, nút in nhãn QR kệ (`RCK:`) và toàn bộ ô trên kệ.
+    - Cấp 4: Panel chi tiết ô (tồn thực tế theo mặt hàng/lô, đối chiếu POG, tình trạng sức chứa & điều kiện bảo quản, nút lập nhanh phiếu nhập/xuất/chuyển vị trí từ ô, khóa/mở khóa ô, in nhãn QR ô).
+  - **A4 – Sinh hàng loạt Kệ/Ô chuẩn POG (`POST /api/layout/warehouses/:id/generate`):** cho phép xem trước (preview) rồi sinh hàng loạt theo dãy kệ × số tầng × số khoang/tầng kèm quy tắc đặt mã tự động, gán POG hàng loạt (có kiểm tra `BR-ST1`), thực thi nguyên tử trong 1 transaction và ghi nhật ký.
+  - **A5 – Danh sách in kiểm kê theo đường đi (`GET /api/layout/warehouses/:id/stocktake-sheet`):** sắp xếp theo Khu → Kệ → Tầng → Ô; **mặc định đếm mù** (ẩn SL sổ sách); chỉ người có quyền duyệt kiểm kê (`INV_STOCKTAKE:approve`) mới được bật in kèm SL sổ sách (`403` nếu không đủ quyền); xuất PDF (font DejaVu + QR từng ô) và Excel (.xlsx) tương thích nạp ngược vào màn hình kiểm kê; xuất trực tiếp từ phiếu kiểm kê hoặc từ màn hình Sơ đồ kho.
+- **Phần B – QR vận hành 7 kịch bản (B1–B7) (`server/src/modules/qrOps/`, `server/src/modules/catalog/qr.js`, `server/src/modules/reports/export.js`, `client/src/components/QrCameraModal.jsx`, `client/src/modules/catalog/QrGuideTab.jsx`):**
+  - Mở rộng giải mã QR hỗ trợ thêm `RCK:<mã kho>/<mã kệ>` và ép chặt quyền kho (`BR17`) cho mọi loại mã; thêm in nhãn QR kệ (`POST /api/qr/labels` hỗ trợ `type = 'rack'`).
+  - Bổ sung in mã QR `DOC:<số chứng từ>` trực tiếp lên góc trên mẫu in PDF **01-VT** và **02-VT** (`server/src/modules/reports/export.js`).
+  - Hỗ trợ cả **máy quét USB/Bluetooth** và **camera trình duyệt / tablet** (`html5-qrcode` trong `QrCameraModal.jsx`) tại ô quét đầu trang, trên phiếu kho, kiểm kê và màn hình chuyển vị trí nhanh.
+  - Đủ 7 kịch bản vận hành + nhật ký quét (`qr_scan_logs`, lưu trong transaction, chỉ thêm):
+    - **B1 (Nhập kho):** quét `ITM:` / `LOT:` / `LOC:` điền dòng nhập, gọi gợi ý Putaway, cảnh báo nếu sai POG hoặc sai điều kiện bảo quản (`BR-ST1`).
+    - **B2 (Nhận chuyển kho):** quét `DOC:<số phiếu CK>` mở thẳng phiếu đang vận chuyển; quét đối chiếu từng dòng để nhận hàng.
+    - **B3 (Xuất kho / soạn hàng):** quét `LOC:` + `LOT:`/`ITM:` đối chiếu đúng dòng phiếu xuất, đánh dấu xác nhận (`scanned_confirmed`, hiện `x/y dòng đã quét`), cảnh báo sai lô/ô/hết hạn.
+    - **B4 (Kiểm kê):** quét `LOC:` → quét `LOT:`/`ITM:` → nhập số đếm; nếu quét gặp mặt hàng/lô không có trong sổ sách tại ô đó thì tự ghi dòng **hàng ngoài sổ** (`is_unexpected = 1`, SL sổ = 0) đúng phạm vi kiểm kê.
+    - **B5 (Tra cứu nhanh):** quét ở thanh đầu trang cho `LOC:`, `RCK:`, `ITM:`, `LOT:`, `DOC:` mở thẳng panel/màn hình tương ứng (kèm nút truy xuất nguồn gốc cho `LOT:`).
+    - **B6 (Chuyển vị trí nhanh trong kho):** quét ô nguồn → chọn/quét lô/mặt hàng & SL → quét ô đích → lập phiếu chuyển vị trí (`CK relocate`, đi qua quy trình duyệt 2 cấp chuẩn, không tự ghi sổ tắt).
+    - **B7 (In & dán nhãn chuẩn):** hướng dẫn quy chuẩn gắn nhãn + nút in nhanh nhãn ô/kệ/mặt hàng/lô trong tab **Hướng dẫn QR & B6** (`QrGuideTab.jsx`).
+- **Phần C – Soạn sơ đồ trên Excel Online Microsoft 365 & chế độ dự phòng ngoại tuyến (`server/src/modules/excelOnline/`, tích hợp trong `WarehouseLayoutTab.jsx`):**
+  - Đọc cấu hình từ `.env` (`MS365_TENANT_ID`, `MS365_CLIENT_ID`, `MS365_CLIENT_SECRET`, `MS365_REDIRECT_URI`, `MS365_DRIVE_ID`, `MS365_FOLDER_PATH`), mã hóa OAuth token bằng **AES-256-GCM** trước khi lưu DB (`ms365_user_tokens`), tuyệt đối không ghi secret/token vào mã nguồn hay nhật ký.
+  - Chu trình đầy đủ: tạo/mở workbook 5 sheet chuẩn (`1_Kho`, `2_Khu`, `3_Ke`, `4_O`, `5_POG`) trên SharePoint/OneDrive qua Microsoft Graph API (`POST /api/layout/warehouses/:id/excel-online/open`), đồng bộ đọc về để xem trước diff & lỗi theo dòng/cột (`sync-preview`), áp dụng nguyên tử trong 1 transaction (`apply`) có chặn thu nhỏ/chồng lấn/ô đang dùng/sai điều kiện bảo quản và lưu lịch sử `warehouse_excel_imports`.
+  - **Chế độ dự phòng ngoại tuyến không phụ thuộc Microsoft 365:** tải xuống workbook 5 sheet `.xlsx` (`export-xlsx`), nạp file `.xlsx` kiểm tra 2 bước (`import-preview` → `import-apply`), chạy trơn tru ngay cả khi chưa cấu hình `MS365_*`.
+- **Phần D – Phân loại kho mới (Kho xử lý, Kho hủy, Kho tái chế, bỏ Khu cách ly) (`server/src/core/storageConditions.js`, `catalog/warehouses.js`, `inventory/service.js`, `core/posting/index.js`):**
+  - Hỗ trợ đủ 6 loại kho: **Kho nguyên vật liệu** (`raw`), **Kho thành phẩm** (`finished`), **Kho hàng hóa** (`goods`), **Kho xử lý** (`processing`), **Kho tái chế** (`recycling`, thay thế tên cũ "Kho phế liệu"), **Kho hủy** (`disposal`).
+  - **D1 (Kho xử lý):** lưu kết quả kiểm định (`inspection_result`); hàng từ Kho xử lý chỉ được ra theo 4 hướng hợp lệ: (1) chuyển về kho tốt đạt yêu cầu, (2) chuyển sang Kho tái chế, (3) chuyển sang Kho hủy, (4) xuất trả nhà cung cấp (`supplier_return`). Mọi phiếu xuất bán / xuất sản xuất / xuất khác trực tiếp từ Kho xử lý bị chặn (`BR-WH1_PROCESSING_OUT_NOT_ALLOWED`).
+  - **D2 (Kho hủy):** chỉ cho phép xuất kho với lý do xuất hủy (`disposal`) kèm diễn giải/biên bản bắt buộc; chặn mọi phiếu xuất bán/sản xuất/chuyển kho đi (`BR-WH2_DISPOSAL_OUT_ONLY`).
+  - **D3 (Kho tái chế & Khu cách ly):** chặn tạo mới khu loại `quarantine` (`BR-WH3_QUARANTINE_ZONE_DEPRECATED`); khu cách ly cũ (nếu có từ dữ liệu trước) chỉ giữ ở chế độ đọc/điều chuyển ra, không cho nhập mới.
+  - **D4 (Đổi loại kho):** chỉ cho phép đổi loại kho khi kho trống tồn (`stock_balances` = 0) và không còn chứng từ mở/đang vận chuyển (`BR-WH4_WAREHOUSE_TYPE_LOCKED`).
+- **Phần E – Điều kiện bảo quản (`server/src/core/storageConditions.js`, kiểm tra tại `catalog/items.js`, `catalog/warehouses.js`, `inventory/service.js`, `inventory/suggestions.js`, `core/posting/index.js`):**
+  - Danh mục chuẩn điều kiện bảo quản (khô ráo, mát/lạnh, tránh nắng trực tiếp, dễ cháy/hóa chất, chống tĩnh điện, dễ vỡ...) kèm dải nhiệt độ (°C) và độ ẩm (%) yêu cầu trên mặt hàng và đáp ứng trên kho/khu (khu ghi đè kho nếu khai báo riêng).
+  - Kiểm tra **chặn cứng** (`BR-ST1_STORAGE_CONDITION`) khi lưu, gửi duyệt và ghi sổ phiếu nhập/chuyển kho đến/số dư đầu kỳ/gán POG nếu ô/khu/kho không đáp ứng điều kiện bảo quản hoặc dải nhiệt độ/độ ẩm của mặt hàng; gợi ý Putaway tự động loại bỏ ô không đáp ứng điều kiện bảo quản.
+  - Hàng đã nằm sẵn trong kho trước khi siết điều kiện bảo quản vẫn được phát hiện và đánh dấu cảnh báo **"Sai điều kiện"** trên sơ đồ kho (bộ lọc `wrongConditionOnly`).
+- **Phần F – Cảm biến nhiệt độ / độ ẩm & cơ chế ghi tay dự phòng (`server/src/modules/sensors/`, `client/src/modules/catalog/SensorsTab.jsx`):**
+  - Quản lý thiết bị cảm biến gắn với kho hoặc khu (`CRUD /api/sensors`), cấp/xoay khóa API riêng (`X-Sensor-Key`, lưu băm SHA-256, chỉ hiển thị khóa gốc một lần khi tạo/xoay).
+  - Endpoint nhận dữ liệu tự động `POST /api/sensor-readings` (xác thực qua `X-Sensor-Key`, không cần cookie đăng nhập, mounted độc lập trước `requireAuth`) và endpoint nhập tay dự phòng `POST /api/sensors/:id/manual-reading` (ghi rõ `source = 'manual'`, người đo, ghi chú).
+  - Tự động phát hiện **mất tín hiệu** (quá `offline_threshold_minutes` không có bản ghi mới) và **vượt ngưỡng** nhiệt độ/độ ẩm so với dải của kho/khu (`sensor_signal_events`); khi cảm biến mất tín hiệu hoặc đang bảo trì, sinh tác vụ **ghi tay định kỳ** (`manual_reading_tasks`) và hiển thị cảnh báo trên Sơ đồ kho và tab **Cảm biến & Bảo quản**.
+
+### Chưa làm / để giai đoạn sau
+- GĐ6C (chuẩn hóa danh sách, phân trang, tìm kiếm, cột tham chiếu chứng từ – `docs/yeu-cau/gd6c-danh-sach-va-tham-chieu.md`).
+- GĐ7 (Dashboard tổng quan, tab Biểu đồ kho, tra cứu chứng từ tổng hợp, bộ dữ liệu giả lập đầy đủ, kiểm thử tổng thể và kiểm tra tablet).
+- Kết nối phần cứng cảm biến qua giao thức riêng (MQTT/Modbus) và cấu hình Azure AD thật (hệ thống đã sẵn HTTP ingest + OAuth Microsoft Graph, chỉ cần điền `.env` khi triển khai).
+
+### Quyết định tự đưa ra – cần xác nhận
+- **B6 (Chuyển vị trí nhanh bằng QR):** tạo phiếu chuyển kho nội bộ (`CK relocate`) ở trạng thái Nháp và đi qua đúng luồng duyệt 2 cấp chuẩn (không tự ghi sổ tắt), bảo đảm nguyên tắc không ghi sổ ngoài quy trình kiểm soát.
+- **Thứ tự kiểm tra khi thu nhỏ kích thước kho (`updateWarehouse`):** kiểm tra chứa đủ khu/kệ/ô đặt sàn (`BR-LY4_SHRINK_VIOLATION`) trước khi kiểm tra cửa/lối đi (`BR-LY1_OUT_OF_BOUNDS`) để báo đúng nguyên nhân nếu người dùng thu nhỏ kho đụng khu/kệ hiện có.
+- **Lịch tạo ca ghi tay khi mất tín hiệu cảm biến:** tạm dùng khung giờ làm việc mặc định `08:00–17:00` (mỗi 2 giờ) khi sinh `manual_reading_tasks` tự động (chờ chủ dự án chốt khung giờ làm việc ở mục Câu hỏi).
+- **Ký hiệu màu bảng màu sơ đồ kho:** dùng bộ màu Ant Design tương phản rõ theo từng loại kho (6 màu) và 7 trạng thái ô (Trống, Đang dùng, Gần đầy ≥ 80%, Đầy 100%, Hết hạn, Sai điều kiện, Khóa) để đồng nhất giữa Cấp 1–4.
+
+### Câu hỏi cho chủ dự án
+1. **Giờ làm việc cho tác vụ ghi tay dự phòng (Phần F):** Hiện hệ thống chưa có cấu hình giờ làm việc doanh nghiệp. Chủ dự án chốt khung giờ làm việc (ví dụ 07:30–16:30 hay 08:00–17:00, có làm thứ 7 / ca đêm không) để hệ thống sinh đúng ca ghi tay 2 giờ/lần khi cảm biến mất tín hiệu?
+2. **Ngưỡng cảnh báo "lô sắp hết hạn" trên sơ đồ kho (Phần A3):** Theo SRS mục 10, ngưỡng số ngày sắp hết hạn chưa được chốt nên hiện sơ đồ chỉ tô lô **đã hết hạn**. Chủ dự án muốn chốt ngưỡng bao nhiêu ngày (chung toàn hệ thống hay theo nhóm vật tư)?
+3. **Mức độ bắt buộc quét QR xác nhận soạn hàng ở B3 (Phiếu xuất kho):** Hiện tại hệ thống cho phép quét QR ô/lô để xác nhận từng dòng (`x/y dòng đã quét`) nhưng không chặn gửi duyệt nếu chưa quét đủ 100% để tránh kẹt khi hỏng máy quét. Chủ dự án xác nhận giữ tùy chọn như hiện tại hay muốn bắt buộc quét đủ 100% dòng trước khi gửi duyệt phiếu xuất?
+4. **Thông tin triển khai thật Microsoft 365 (Phần C), cảm biến thật (Phần F) & khổ tem nhãn QR kệ (`RCK:`):**
+   - Chủ dự án cần cung cấp thông tin ứng dụng Azure AD / Entra ID (`MS365_TENANT_ID`, `MS365_CLIENT_ID`, `MS365_CLIENT_SECRET`, `MS365_REDIRECT_URI`, `MS365_DRIVE_ID`, `MS365_FOLDER_PATH`) để cấu hình vào `server/.env` khi chạy Excel Online thật.
+   - Thiết bị cảm biến nhiệt độ/độ ẩm dự kiến dùng hãng/giao thức gì (nếu đẩy HTTP JSON kèm `X-Sensor-Key` vào `POST /api/sensor-readings` là chạy ngay được)?
+   - Khổ tem in nhãn QR kệ (`RCK:`) có giữ chung mẫu A4 (3 × 8 tem) như nhãn ô/mặt hàng/lô hay cần khổ tem lớn riêng để dán đầu dãy kệ?
+
+### Cách kiểm tra thủ công
+1. Chạy `npm run dev`, đăng nhập `admin`, vào **Hàng hóa và kho**:
+   - Tab **Kho, khu, ô**: tạo thử Kho xử lý (`processing`), Kho hủy (`disposal`), Kho tái chế (`recycling`), khai báo kích thước dài × rộng (m), điều kiện bảo quản & dải nhiệt độ/độ ẩm; thử đổi loại kho đang có tồn → bị chặn `BR-WH4_WAREHOUSE_TYPE_LOCKED`.
+   - Tab **Sơ đồ kho**: xem Cấp 1 (tổng quan các kho kèm tỷ lệ đầy và nhiệt độ/độ ẩm) → bấm vào một kho xem Cấp 2 (mặt bằng theo tỷ lệ mét thật, lọc Trống/Hết hạn/Sai điều kiện/Khóa) → bấm **Sinh hàng loạt Kệ/Ô (POG)** để xem trước & tạo dãy kệ → bấm vào kệ xem Cấp 3 (Planogram mặt cắt đứng từng tầng) → bấm vào ô xem Cấp 4 (chi tiết tồn, sức chứa, POG, in QR ô/kệ).
+   - Bấm **Excel Online / File .xlsx** trên Sơ đồ kho: thử tải workbook 5 sheet `.xlsx`, sửa thêm kệ/ô rồi nạp lại qua bước Xem trước & Áp dụng (hoặc kết nối Microsoft 365 nếu đã điền `MS365_*` trong `server/.env`).
+   - Bấm **In danh sách kiểm kê theo đường đi**: kiểm tra mặc định đếm mù (ẩn SL sổ), xuất PDF có QR từng ô và Excel nạp ngược được vào phiếu kiểm kê.
+2. **QR vận hành (B1–B7):**
+   - Vào **Hàng hóa và kho → Hướng dẫn QR & B6**: xem hướng dẫn 7 kịch bản, thử quét bằng camera (`QrCameraModal`) hoặc gõ mã `LOC:`, `RCK:`, `ITM:`, `LOT:`, `DOC:` trên thanh đầu trang; thử lập phiếu chuyển vị trí nhanh B6.
+   - Mở phiếu Nhập / Xuất / Kiểm kê / Nhận chuyển kho: dùng thanh quét QR tích hợp (hoặc nút camera) để đối chiếu dòng soạn hàng B3 (`x/y dòng đã quét`) và ghi hàng ngoài sổ B4.
+   - In **01-VT** hoặc **02-VT** từ phiếu đã ghi sổ → kiểm tra mã QR `DOC:<số phiếu>` hiển thị ở góc trên phiếu in.
+3. **Điều kiện bảo quản (Phần E) & Cảm biến (Phần F):**
+   - Khai báo vật tư yêu cầu `dry` + nhiệt độ ≤ 25°C → thử nhập vào kho không đáp ứng → bị chặn `BR-ST1_STORAGE_CONDITION`.
+   - Vào **Hàng hóa và kho → Cảm biến & Bảo quản**: tạo cảm biến cho kho/khu (lưu `X-Sensor-Key` hiện một lần), thử gửi dữ liệu vượt ngưỡng hoặc bấm **Ghi tay dự phòng** khi mất tín hiệu, kiểm tra cảnh báo hiển thị ngay trên Sơ đồ kho.
+
+### Kiểm thử tự động
+**112/112 ca đạt** across 8 file kiểm thử (`server/tests/gd6b.test.js`: 9 ca bao phủ trọn bộ Phần A1–A5 hình học & sinh POG & in kiểm kê đếm mù/quyền duyệt, Phần B1–B7 QR vận hành + `RCK:` + QR trên 01-VT/02-VT + `qr_scan_logs`, Phần C Excel Online qua mock Microsoft Graph + mã hóa token AES-256-GCM + chế độ dự phòng `.xlsx` 5 sheet, Phần D1–D4 Kho xử lý/Kho hủy/Kho tái chế/chặn tạo khu cách ly/khóa đổi loại kho, Phần E điều kiện bảo quản `BR-ST1` + Putaway + lọc `wrongConditionOnly`, Phần F cảm biến `X-Sensor-Key` + vượt ngưỡng + mất tín hiệu + tác vụ ghi tay dự phòng + cách ly hoàn toàn `server/data`; cùng 103 ca GĐ0–GĐ6: `auth`: 7, `admin`: 19, `catalog`: 15, `inventory`: 27, `gd4`: 10, `gd5`: 13, `gd6`: 12). `npm run build` đạt; không đụng `server/data`.
+
+---
+
 ## GĐ6 – Tính giá bình quân cuối kỳ, khóa sổ, báo cáo 01-VT, 02-VT, S12-DN, NXT (25/11/2026, Gemini, nhánh `gd6-tinh-gia`)
 
 ### Sửa K1, K2 và điểm nhỏ theo `docs/review/gd6-lan1.md` (lần 1 → gửi kiểm tra lần 2)

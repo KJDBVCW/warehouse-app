@@ -44,9 +44,15 @@ export const updateCountsSchema = z.object({
         binId: z.coerce.number().int().positive('Bắt buộc chọn ô.'),
         itemId: z.coerce.number().int().positive('Bắt buộc chọn mặt hàng.'),
         lotId: optId,
-        countedQty: z.coerce.number().min(0, 'Số lượng thực tế không được âm.'),
+        countedQty: z.coerce.number().min(0, 'Số lượng thực tế không được âm.').optional(),
+        countedPacks: z.coerce.number().min(0, 'Số kiện thực tế không được âm.').nullable().optional(),
+        countedRemainderQty: z.coerce.number().min(0, 'Số lẻ không được âm.').nullable().optional(),
         reason: z.string().trim().max(300).optional().default(''),
         resolution: z.string().trim().max(300).optional().default(''),
+      })
+      .refine((v) => v.countedQty !== undefined || v.countedPacks != null, {
+        path: ['countedQty'],
+        message: 'Nhập số lượng thực tế hoặc số kiện thực tế.',
       }),
     )
     .min(1, 'Cần nhập ít nhất một dòng số đếm.'),

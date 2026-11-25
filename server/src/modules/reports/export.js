@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import PDFDocument from 'pdfkit';
 import ExcelJS from 'exceljs';
+import QRCode from 'qrcode';
 
 const require = createRequire(import.meta.url);
 const FONT_REG = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf');
@@ -175,8 +176,14 @@ export async function buildVoucherPdf(data) {
       align: 'center',
     });
 
-  // Tiêu đề & Nợ / Có (để trống theo SRS / GEMINI.md)
-  let y = Math.max(leftEndY, doc.y) + 12;
+  // Tiêu đề, QR DOC: (B7) & Nợ / Có (để trống theo SRS / GEMINI.md)
+  let y = Math.max(leftEndY, doc.y) + 10;
+  const docQrText = `DOC:${data.docNo}`;
+  const docQrBuf = await QRCode.toBuffer(docQrText, { errorCorrectionLevel: 'M', margin: 0, width: 140 });
+  doc.image(docQrBuf, left, y - 2, { width: 46, height: 46 });
+  doc.font('regular').fontSize(6).fillColor('#555').text(docQrText, left, y + 45, { width: 64 });
+  doc.fillColor('#000');
+
   doc.font('bold').fontSize(15).text(data.title, left, y, { width: usableW, align: 'center' });
   const titleY = doc.y;
   doc.font('italic').fontSize(9.5).text(fmtLongDateVn(data.postingDate), left, titleY + 2, { width: usableW, align: 'center' });
@@ -186,7 +193,7 @@ export async function buildVoucherPdf(data) {
   doc.font('regular').fontSize(8.5).text('Nợ: ................................', left + usableW - 140, titleY + 2, { width: 140 });
   doc.font('regular').fontSize(8.5).text('Có: ................................', left + usableW - 140, titleY + 15, { width: 140 });
 
-  y = Math.max(doc.y, titleY + 34) + 6;
+  y = Math.max(doc.y, titleY + 34, y + 54) + 4;
 
   if (data.isProvisionalCost) {
     doc
