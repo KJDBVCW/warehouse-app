@@ -19,6 +19,18 @@ Mẫu:
 
 ## GĐ6 – Tính giá bình quân cuối kỳ, khóa sổ, báo cáo 01-VT, 02-VT, S12-DN, NXT (25/11/2026, Gemini, nhánh `gd6-tinh-gia`)
 
+### Sửa K1, K2 và điểm nhỏ theo `docs/review/gd6-lan1.md` (lần 1 → gửi kiểm tra lần 2)
+- **K1 (Loại chuyển kho nội bộ khỏi `period_item_costs` không theo kho và báo cáo NXT toàn công ty):**
+  - Trong `server/src/modules/costing/service.js`: với mặt hàng không theo kho (`!byWarehouse`), loại các dòng chuyển kho nội bộ (`ck_ship_out`, `ck_receive_in`, `ck_shortage_return_in`, `ck_relocate_*`) khỏi tổng hợp cột nhập/xuất của `period_item_costs` (và tồn đầu / làm tròn tồn cuối = 0), chỉ cộng hao hụt vận chuyển (`in_transit_ledger` `entry_type = 'loss'`) vào cột xuất.
+  - Trong `server/src/modules/reports/service.js` (`getInventorySummary`): khi báo cáo **toàn công ty (không lọc kho, không tách theo kho)**, loại các chứng từ chuyển kho nội bộ (`d.doc_type = 'CK'`) khỏi cột nhập/xuất và cộng thêm `in_transit_ledger` `entry_type = 'loss'` vào cột xuất; khi báo cáo **lọc theo một kho** (hoặc tách theo kho), vẫn hiển thị đầy đủ CK đi/đến giữa các kho (chỉ loại chuyển vị trí `relocate` nội bộ trong cùng kho).
+  - Kiểm thử tự động đối chiếu đúng bộ số tháng 08/2026: nhập **170 / 1.890.000**, xuất **100 / 1.111.765**, tồn cuối **70 / 778.235**; lọc kho K1 hiện CK đi 30, lọc kho K2 hiện CK đến 30.
+- **K2 (BR14 nhất quán phương pháp theo kho / không theo kho khi chạy tính giá trong cùng năm tài chính):**
+  - Trong `server/src/modules/costing/service.js` (`runCosting`): trước khi sao lưu và mở transaction, kiểm tra `period_item_costs` của từng năm tài chính trong khoảng chạy; phương pháp của lần tính đầu tiên trong năm quyết định cho cả năm đối với từng mặt hàng — nếu lựa chọn `byWarehouseMode` khi chạy khác phương pháp đã dùng trong năm thì chặn ngay với `422 BR14_COSTING_METHOD_LOCKED` và không ghi gì vào DB. Màn hình `CostingTab` giữ mặc định `item_default` (theo thiết lập từng mặt hàng).
+- **Điểm nhỏ (01-VT / 02-VT không chồng chữ khối chữ ký) & sửa nhỏ `ReportsPage`:**
+  - Trong `server/src/modules/reports/export.js`: tách hàm `computeVoucherSignatureLayout` đo động chiều cao tiêu đề và dòng phụ nhiều dòng (`"Kế toán trưởng"` / `"(Hoặc bộ phận có nhu cầu nhập/xuất)"`), tự kiểm tra sang trang và đặt dòng `"(Ký, họ tên)"` cách dưới tiêu đề cao nhất tối thiểu 4pt (không còn chồng dòng).
+  - Sửa lời gọi danh sách nhóm vật tư trong `client/src/modules/reports/ReportsPage.jsx` (`catalogApi.groups`).
+- **Kiểm thử tự động sau sửa lần 2:** **103/103 ca đạt** (`gd6.test.js`: 12 ca gồm 3 ca mới kiểm chứng K1 đúng bộ số tháng 08/2026, K2 chặn `BR14_COSTING_METHOD_LOCKED` và bố cục chữ ký 01-VT/02-VT; cùng 91 ca GĐ0–GĐ5); `npm run build` đạt; không đụng `server/data`.
+
 ### Đã làm
 - **Migration mới `011_gd6_costing_and_periods.sql`** (không sửa `001_`–`010_`): tạo bảng `costing_runs` (lưu lịch sử mỗi lần chạy tính giá, phạm vi, file sao lưu, cảnh báo, trạng thái) và `period_item_costs` (tồn đầu, nhập, xuất, tồn cuối SL & GT và đơn giá bình quân theo kỳ tháng × mặt hàng × kho/toàn công ty để kết chuyển sang kỳ sau).
 - **Lõi ghi sổ & khóa đồng thời (`server/src/core/posting/index.js`):**

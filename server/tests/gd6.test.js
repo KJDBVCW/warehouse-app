@@ -14,6 +14,7 @@ import { uploadRootDir } from '../src/modules/inventory/attachments.js';
 import { rebuildStockBalances, setCostingInProgress } from '../src/core/posting/index.js';
 import { runCosting } from '../src/modules/costing/service.js';
 import { numberToVietnameseMoney } from '../src/modules/reports/vietnameseMoney.js';
+import { computeVoucherSignatureLayout } from '../src/modules/reports/export.js';
 
 let app;
 let db;
@@ -666,9 +667,13 @@ describe('GĐ6-2: Tính giá bình quân gia quyền cuối kỳ – khớp bả
     const transitRow = db.prepare('SELECT unit_cost, value_in FROM in_transit_ledger WHERE transfer_document_id = ?').get(ids.ckATransit);
     expect(transitRow).toMatchObject({ unit_cost: 12000, value_in: 120000 });
 
-    // ĐỐI CHIẾU 2) ITEM-B (không theo kho – CK nội bộ loại khỏi bình quân)
+    // ĐỐI CHIẾU 2) ITEM-B (không theo kho – CK nội bộ loại khỏi bình quân và loại khỏi cột nhập/xuất của period_item_costs)
     expect(findCost(202605, ids.itemB, null)).toMatchObject({
       unitCost: 15000,
+      inQty: 200,
+      inValue: 3000000,
+      outQty: 40,
+      outValue: 600000,
       closingQty: 160,
       closingValue: 2400000,
     });
@@ -1038,5 +1043,256 @@ describe('GĐ6-5: Báo cáo 01-VT, 02-VT, S12-DN, Nhập-Xuất-Tồn (JSON / Ex
     expect(path.resolve(backupDir()).startsWith(realDataDir)).toBe(false);
     expect(path.resolve(backupDir()).startsWith(path.resolve(os.tmpdir()))).toBe(true);
     expect(path.resolve(uploadRootDir()).startsWith(realDataDir)).toBe(false);
+  });
+});
+
+describe('GĐ6-6: Sửa review lần 1 (K1, K2, điểm nhỏ chữ ký 01-VT / 02-VT)', () => {
+  let itemK1Nw;
+  let itemK2Bw;
+
+  it('K1: mặt hàng không theo kho & báo cáo NXT toàn công ty loại CK nội bộ; NXT lọc theo 1 kho vẫn hiện CK đi/đến (bộ số tháng 08/2026)', async () => {
+    // Tạo 2 mặt hàng mới cho tháng 08/2026: 1 không theo kho (K1), 1 theo kho (K1 + K2)
+    itemK1Nw = (
+      await admin.post('/api/items').send({
+        code: 'ITEM-K1-NW',
+        name: 'Vật tư K1 không theo kho',
+        itemType: 'raw',
+        groupId: ids.grp,
+        baseUnitId: ids.kg,
+        lotTracked: false,
+        plannedCost: 10000,
+        costingByWarehouse: false,
+      })
+    ).body.data.id;
+    itemK2Bw = (
+      await admin.post('/api/items').send({
+        code: 'ITEM-K2-BW',
+        name: 'Vật tư K2 theo kho',
+        itemType: 'raw',
+        groupId: ids.grp,
+        baseUnitId: ids.kg,
+        lotTracked: false,
+        plannedCost: 10000,
+        costingByWarehouse: true,
+      })
+    ).body.data.id;
+
+    // Bộ số liệu độc lập tháng 08/2026 (áp dụng giống nhau cho cả itemK1Nw và itemK2Bw):
+    // K1 nhập 100×10.000 và 50×13.000; K2 nhập 20×12.000; K1 xuất 60; CK K1→K2 30 (nhận đủ); K2 xuất 40.
+    for (const itemId of [itemK1Nw, itemK2Bw]) {
+      await postDoc(staff, keeper, accountant, {
+        docType: 'NK',
+        docDate: '2026-08-02',
+        reason: 'other',
+        warehouseId: ids.wh1,
+        note: 'K1 nhập đợt 1',
+        lines: [{ itemId, unitId: ids.kg, qty: 100, binId: ids.bin1, unitCost: 10000 }],
+      });
+      await postDoc(staff, keeper, accountant, {
+        docType: 'NK',
+        docDate: '2026-08-05',
+        reason: 'other',
+        warehouseId: ids.wh1,
+        note: 'K1 nhập đợt 2',
+        lines: [{ itemId, unitId: ids.kg, qty: 50, binId: ids.bin1, unitCost: 13000 }],
+      });
+      await postDoc(staff, keeper, accountant, {
+        docType: 'NK',
+        docDate: '2026-08-06',
+        reason: 'other',
+        warehouseId: ids.wh2,
+        note: 'K2 nhập',
+        lines: [{ itemId, unitId: ids.kg, qty: 20, binId: ids.bin2, unitCost: 12000 }],
+      });
+      await postDoc(staff, keeper, accountant, {
+        docType: 'XK',
+        docDate: '2026-08-10',
+        reason: 'other',
+        warehouseId: ids.wh1,
+        note: 'K1 xuất 60',
+        lines: [{ itemId, unitId: ids.kg, qty: 60, binId: ids.bin1 }],
+      });
+      const ck = await postDoc(staff, keeper, accountant, {
+        docType: 'CK',
+        docDate: '2026-08-12',
+        reason: 'transfer',
+        warehouseId: ids.wh1,
+        destWarehouseId: ids.wh2,
+        note: 'CK K1 -> K2 30',
+        lines: [{ itemId, unitId: ids.kg, qty: 30, binId: ids.bin1, destBinId: ids.bin2 }],
+      });
+      const rec = await keeper.post(`/api/inventory-documents/${ck.id}/receive`).send({
+        version: ck.version,
+        receivedDate: '2026-08-13',
+        lines: [{ lineId: ck.lines[0].id, receivedQty: 30, destBinId: ids.bin2 }],
+      });
+      expect(rec.status, JSON.stringify(rec.body)).toBe(200);
+      await postDoc(staff, keeper, accountant, {
+        docType: 'XK',
+        docDate: '2026-08-18',
+        reason: 'other',
+        warehouseId: ids.wh2,
+        note: 'K2 xuất 40',
+        lines: [{ itemId, unitId: ids.kg, qty: 40, binId: ids.bin2 }],
+      });
+    }
+
+    // Chạy tính giá tháng 08/2026 (mặc định theo thiết lập từng mặt hàng)
+    const run8 = await accountant.post('/api/costing-runs').send({
+      year: 2026,
+      month: 8,
+      scope: 'all',
+      byWarehouseMode: 'item_default',
+    });
+    expect(run8.status, JSON.stringify(run8.body)).toBe(201);
+    const costs8 = run8.body.data.itemCosts;
+
+    // 1) period_item_costs mặt hàng KHÔNG theo kho: CK nội bộ loại hoàn toàn khỏi nhập & xuất
+    const nwCost = costs8.find((c) => c.periodYm === 202608 && c.itemId === itemK1Nw && c.warehouseId === null);
+    expect(nwCost).toMatchObject({
+      openingQty: 0,
+      openingValue: 0,
+      inQty: 170,
+      inValue: 1890000,
+      outQty: 100,
+      outValue: 1111765,
+      closingQty: 70,
+      closingValue: 778235,
+    });
+
+    // 2) period_item_costs mặt hàng THEO kho: K1 và K2 vẫn tính CK đi/đến
+    const bwK1 = costs8.find((c) => c.periodYm === 202608 && c.itemId === itemK2Bw && c.warehouseId === ids.wh1);
+    const bwK2 = costs8.find((c) => c.periodYm === 202608 && c.itemId === itemK2Bw && c.warehouseId === ids.wh2);
+    expect(bwK1).toMatchObject({ unitCost: 11000, inQty: 150, inValue: 1650000, outQty: 90, outValue: 990000, closingQty: 60, closingValue: 660000 });
+    expect(bwK2).toMatchObject({ unitCost: 11400, inQty: 50, inValue: 570000, outQty: 40, outValue: 456000, closingQty: 10, closingValue: 114000 });
+
+    // 3) Báo cáo NXT TOÀN CÔNG TY (không lọc kho): loại CK nội bộ cho CẢ mặt hàng không theo kho lẫn theo kho!
+    const nxtAllNw = (
+      await accountant.get(`/api/reports/inventory-summary?from=2026-08-01&to=2026-08-31&itemId=${itemK1Nw}`)
+    ).body.data;
+    expect(nxtAllNw.rows).toHaveLength(1);
+    expect(nxtAllNw.rows[0]).toMatchObject({
+      openingQty: 0,
+      openingValue: 0,
+      inQty: 170,
+      inValue: 1890000,
+      outQty: 100,
+      outValue: 1111765,
+      closingQty: 70,
+      closingValue: 778235,
+    });
+
+    const nxtAllBw = (
+      await accountant.get(`/api/reports/inventory-summary?from=2026-08-01&to=2026-08-31&itemId=${itemK2Bw}`)
+    ).body.data;
+    expect(nxtAllBw.rows).toHaveLength(1);
+    expect(nxtAllBw.rows[0]).toMatchObject({
+      inQty: 170,
+      inValue: 1890000,
+      outQty: 100,
+      outValue: 1116000, // K1 XK 60×11.000 (660.000) + K2 XK 40×11.400 (456.000)
+      closingQty: 70,
+      closingValue: 774000, // 660.000 + 114.000
+    });
+
+    // 4) Báo cáo NXT LỌC THEO MỘT KHO: vẫn hiện CK đi của K1 và CK đến của K2!
+    const nxtK1Nw = (
+      await accountant.get(`/api/reports/inventory-summary?from=2026-08-01&to=2026-08-31&warehouseId=${ids.wh1}&itemId=${itemK1Nw}`)
+    ).body.data;
+    expect(nxtK1Nw.rows[0]).toMatchObject({ inQty: 150, inValue: 1650000, outQty: 90, closingQty: 60 });
+
+    const nxtK2Nw = (
+      await accountant.get(`/api/reports/inventory-summary?from=2026-08-01&to=2026-08-31&warehouseId=${ids.wh2}&itemId=${itemK1Nw}`)
+    ).body.data;
+    expect(nxtK2Nw.rows[0]).toMatchObject({ inQty: 50, outQty: 40, closingQty: 10 });
+  });
+
+  it('K2 (BR14): chặn đổi chế độ theo kho / không theo kho khi chạy tính giá trong cùng năm tài chính', async () => {
+    // Phát sinh tháng 09/2026: xuất hết 60 tồn K1 của itemK2Bw
+    const xk9 = await postDoc(staff, keeper, accountant, {
+      docType: 'XK',
+      docDate: '2026-09-05',
+      reason: 'other',
+      warehouseId: ids.wh1,
+      note: 'Xuất hết 60 tồn K1 tháng 09',
+      lines: [{ itemId: itemK2Bw, unitId: ids.kg, qty: 60, binId: ids.bin1 }],
+    });
+
+    const runsBefore = db.prepare('SELECT COUNT(*) FROM costing_runs').pluck().get();
+    const ledgerBefore = db.prepare('SELECT id, unit_cost, value_in, value_out FROM stock_ledger ORDER BY id').all();
+
+    // 1) Tháng 09 chạy company_wide cho toàn bộ (itemK2Bw đã tính theo kho ở T08) → 422 BR14_COSTING_METHOD_LOCKED
+    const conflictAll = await accountant.post('/api/costing-runs').send({
+      year: 2026,
+      month: 9,
+      scope: 'all',
+      byWarehouseMode: 'company_wide',
+    });
+    expect(conflictAll.status).toBe(422);
+    expect(conflictAll.body.error.code).toBe('BR14_COSTING_METHOD_LOCKED');
+
+    // 2) Tháng 09 chạy company_wide riêng cho itemK2Bw → cũng bị chặn BR14
+    const conflictSelBw = await accountant.post('/api/costing-runs').send({
+      year: 2026,
+      month: 9,
+      scope: 'selected',
+      itemIds: [itemK2Bw],
+      byWarehouseMode: 'company_wide',
+    });
+    expect(conflictSelBw.status).toBe(422);
+    expect(conflictSelBw.body.error.code).toBe('BR14_COSTING_METHOD_LOCKED');
+
+    // 3) Tháng 09 chạy by_warehouse riêng cho itemK1Nw (đã tính không theo kho ở T08) → cũng bị chặn BR14
+    const conflictSelNw = await accountant.post('/api/costing-runs').send({
+      year: 2026,
+      month: 9,
+      scope: 'selected',
+      itemIds: [itemK1Nw],
+      byWarehouseMode: 'by_warehouse',
+    });
+    expect(conflictSelNw.status).toBe(422);
+    expect(conflictSelNw.body.error.code).toBe('BR14_COSTING_METHOD_LOCKED');
+
+    // 4) Thử chạy lại chính tháng 08 bằng company_wide cho itemK2Bw → vẫn bị chặn BR14 (lần tính đầu tiên trong năm quyết định)
+    const conflictSameMonth = await accountant.post('/api/costing-runs').send({
+      year: 2026,
+      month: 8,
+      scope: 'selected',
+      itemIds: [itemK2Bw],
+      byWarehouseMode: 'company_wide',
+    });
+    expect(conflictSameMonth.status).toBe(422);
+    expect(conflictSameMonth.body.error.code).toBe('BR14_COSTING_METHOD_LOCKED');
+
+    // Không ghi gì vào DB khi bị chặn
+    expect(db.prepare('SELECT COUNT(*) FROM costing_runs').pluck().get()).toBe(runsBefore);
+    expect(db.prepare('SELECT id, unit_cost, value_in, value_out FROM stock_ledger ORDER BY id').all()).toEqual(ledgerBefore);
+
+    // 5) Chạy tháng 09 đúng phương pháp đã dùng trong năm (item_default) → 201 và xuất hết 60 tồn K1 = 660.000đ, tồn 0 = 0đ
+    const ok9 = await accountant.post('/api/costing-runs').send({
+      year: 2026,
+      month: 9,
+      scope: 'all',
+      byWarehouseMode: 'item_default',
+    });
+    expect(ok9.status, JSON.stringify(ok9.body)).toBe(201);
+    expect(db.prepare('SELECT value_out FROM stock_ledger WHERE document_id = ?').pluck().get(xk9.id)).toBe(660000);
+    const c9K1 = ok9.body.data.itemCosts.find((c) => c.periodYm === 202609 && c.itemId === itemK2Bw && c.warehouseId === ids.wh1);
+    expect(c9K1).toMatchObject({ openingQty: 60, openingValue: 660000, outQty: 60, outValue: 660000, closingQty: 0, closingValue: 0 });
+  });
+
+  it('Điểm nhỏ 01-VT / 02-VT: tiêu đề cột chữ ký nhiều dòng không chồng lên dòng "(Ký, họ tên)"', () => {
+    for (const form of ['01-VT', '02-VT']) {
+      const layout = computeVoucherSignatureLayout(form);
+      expect(layout.cols.length).toBe(form === '01-VT' ? 4 : 5);
+      const chiefCol = layout.cols.find((c) => c.title.includes('Kế toán trưởng'));
+      expect(chiefCol).toBeTruthy();
+      expect(chiefCol.sub).toBeTruthy();
+      // Dòng "(Ký, họ tên)" nằm hoàn toàn bên dưới tiêu đề cao nhất (kể cả dòng phụ xuống nhiều dòng), cách ít nhất 4pt
+      for (const col of layout.cols) {
+        expect(layout.hintOffsetY).toBeGreaterThanOrEqual(col.totalH + 4);
+      }
+      expect(layout.hintOffsetY).toBeGreaterThan(24);
+    }
   });
 });
