@@ -60,9 +60,9 @@ File này dành cho Gemini (và các trợ lý AI khác – xem `AGENTS.md`, cù
 - Bỏ ghi sổ: **xóa** dòng sổ kho của chứng từ rồi trừ/cộng lại tồn (quyết định T2), chỉ khi kỳ chưa khóa; chứng từ về Nháp.
 - Duyệt 2 cấp, duyệt xong cấp 2 **tự ghi sổ**; người duyệt theo vai trò trong `approval_configs` (role_id NULL = chưa cấu hình → không ai duyệt được, báo lỗi rõ ràng).
 
-> **Sau GĐ6:** khi GĐ6 đạt kiểm tra và đã merge `main`, làm tiếp **GĐ6B** theo `docs/yeu-cau/gd6b-so-do-kho-va-qr.md` (nhánh `gd6b-so-do-kho`); sau đó **GĐ6C** theo `docs/yeu-cau/gd6c-danh-sach-va-tham-chieu.md` (nhánh `gd6c-danh-sach-tham-chieu`); rồi mới GĐ7.
+> **VIỆC TIẾP THEO (25/11/2026): GĐ6 đã đạt và đã merge `main` – làm ngay GĐ6B.** Làm **GĐ6B** theo `docs/yeu-cau/gd6b-so-do-kho-va-qr.md` (nhánh `gd6b-so-do-kho`); sau đó **GĐ6C** theo `docs/yeu-cau/gd6c-danh-sach-va-tham-chieu.md` (nhánh `gd6c-danh-sach-tham-chieu`); rồi mới GĐ7.
 
-## 5. GĐ6 – Tính giá bình quân cuối kỳ, khóa sổ, báo cáo 01-VT, 02-VT, S12-DN, NXT (việc tiếp theo)
+## 5. GĐ6 – Tính giá bình quân cuối kỳ, khóa sổ, báo cáo 01-VT, 02-VT, S12-DN, NXT (ĐÃ XONG – giữ làm tài liệu)
 
 Nhánh: `gd6-tinh-gia`. GĐ3–GĐ5 đã xong trên `main` (đọc `docs/review/*.md`). Mọi quy tắc đã chốt vẫn áp dụng (khóa kỳ, quyền kho, nhật ký trong transaction, truy vết, không xóa cứng, `npm test` không đụng `server/data`).
 
@@ -102,7 +102,7 @@ Tài liệu: `docs/01-srs.md` mục 5.7 và **mục 6 (Tính giá xuất kho –
 
 ## 6. Quy trình bàn giao mỗi giai đoạn (để Claude kiểm tra)
 
-1. Làm trên **nhánh riêng** của giai đoạn (GĐ6: `git checkout -b gd6-tinh-gia`). Không commit thẳng vào `main`.
+1. Làm trên **nhánh riêng** của giai đoạn (GĐ6B: `git checkout -b gd6b-so-do-kho`). Không commit thẳng vào `main`.
 2. Commit nhỏ, thông điệp tiếng Việt rõ ràng.
 3. Cuối giai đoạn cập nhật `docs/04-tien-do.md`: đã làm gì, chưa làm gì, quyết định tự đưa ra, câu hỏi, cách kiểm tra thủ công.
 4. Cập nhật `README.md` (mục "Phạm vi GĐx") và `docs/03-ke-hoach.md` (cột Trạng thái).
