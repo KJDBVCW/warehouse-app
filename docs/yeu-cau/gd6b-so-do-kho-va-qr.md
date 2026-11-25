@@ -10,11 +10,15 @@ Tham khảo cách vẽ sơ đồ kho bằng Excel của MISA AMIS: https://amis.
 
 ## Phần A – Sơ đồ kho (POG layout)
 
-### A0. Mẫu giao diện (chủ dự án đã xem 25/11/2026)
-Giao diện tối giản, cùng màu xanh với trang Quy trình, 4 cấp:
-1. **Tổng quan các kho**: mỗi kho một khối, tên kho, số ô, % đang dùng, thanh tỷ lệ Trống / Đang dùng / Gần đầy / Khóa; chú giải màu luôn hiện; bấm vào kho → cấp 2.
-2. **Mặt bằng kho**: vẽ đúng tỷ lệ, thước tỷ lệ (ví dụ 10 m); khu tô màu theo loại khu; kệ tô màu theo mức đầy, ghi mã kệ, số tầng × số ngăn; ghi bề rộng lối đi; bấm vào kệ → cấp 3.
-3. **Mặt đứng kệ**: lưới tầng (trên cao ở trên) × ngăn; mỗi ô ghi mã ô, mặt hàng · lô; ô có POG cố định đang trống viền nét đứt; ô đang chọn viền đậm; dòng kích thước ô dưới lưới; bấm vào ô → cấp 4.
+### A0. Mẫu giao diện (chủ dự án đã xem và chốt 25/11/2026)
+Phong cách chung: **nền trắng**, khối màu nổi (mỗi khối có cạnh bóng đậm cùng màu, tạo cảm giác 3D, rê chuột khối nhích lên), có **mốc định hướng** ở trên cùng và **bảng chú giải bo tròn** ở dưới (màu + tên + số liệu ngắn) – kiểu sơ đồ chỗ ngồi sự kiện.
+
+1. **Tổng quan nhà máy**: mốc trên cùng "CỔNG NHẬP – XUẤT"; mỗi kho/khu tạm là một khối **tô màu theo loại kho** (NVL, thành phẩm, hàng hóa, kho xử lý, kho tái chế, kho hủy, khu nhận hàng, khu xuất hàng; bãi xe/container không chứa hàng). Trên khối: tên kho (chữ lớn), số ô, % đang dùng, lưu ý ngắn (gần đầy, số lô chờ xử lý/chờ hủy). Chú giải dưới: màu – loại kho – số ô · %. Bấm khối → cấp 2. Màu loại kho dùng thống nhất ở mọi màn hình.
+2. **Bên trong kho** (mặt bằng đúng tỷ lệ): mốc trên cùng "CỬA NHẬP", "CỬA XUẤT" (theo vị trí cửa khai báo); khu tô theo loại khu; **kệ tô theo mức đầy** (gần đầy ≥ 80% · đang dùng · còn trống < 40%; lô chờ kiểm tra; lô hết hạn/sai điều kiện bảo quản); lối đi màu xám ghi bề rộng; ô sàn; trên khối kệ ghi mã kệ, tầng × ngăn, % đầy. Chú giải dưới. Bấm kệ → cấp 3.
+3. **Mặt đứng kệ – kiểu planogram** (nhìn chính diện):
+   - Thước bên trái ghi **số tầng và chiều cao từng tầng (cm)**; các **khoang kệ đặt cạnh nhau**, tên trên đầu (ví dụ `A-01 · 2/4`), **khoang đang chọn viền đỏ**; thước chiều rộng khoang (cm) dưới mỗi khoang.
+   - Hàng trên từng tầng vẽ bằng **khối màu** (không dùng ảnh sản phẩm): bao = khối bo tròn, thùng = khối vuông, số khối theo số lượng (quy về đơn vị đóng gói), mỗi mặt hàng một màu cố định, ghi mã hàng × số lượng; tầng trống ghi "Trống"; ô vuông nhỏ góc tầng = nhãn QR ô. Chú giải màu – mã – tên – quy cách dưới sơ đồ.
+   - Ô có POG cố định đang trống: viền nét đứt. Bấm vào tầng/ô → cấp 4.
 4. **Chi tiết ô**: kích thước, vị trí (tầng, ngăn), sức chứa và % đang dùng, hàng + lô + HSD + SL, POG cố định, mã QR `LOC:`; nút In nhãn QR ô, Thẻ kho, Danh sách kiểm kê của kệ.
 
 ### A1. Dữ liệu kích thước (đơn vị: **cm, số nguyên**)
@@ -124,7 +128,8 @@ Người dùng xem và sửa sơ đồ kho bằng **Excel Online của tài kho�
 - **Mất tín hiệu** (đề xuất ít rủi ro): quá **3 chu kỳ gửi liên tiếp** không nhận được số đo, **và không quá 15 phút** kể từ số đo cuối – lấy mốc nào đến trước → khu chuyển trạng thái "Mất tín hiệu", cảnh báo cho thủ kho kho đó.
 - **Ghi tay khi cảm biến hỏng / mất tín hiệu**: trong thời gian khu mất tín hiệu, hệ thống tạo việc **"Cần ghi tay"** cho thủ kho kho đó:
   - Thủ kho nhập số đo tay (nhiệt độ, độ ẩm, thời điểm đo, ghi chú, có thể đính kèm ảnh nhiệt kế); lưu nguồn = **ghi tay**, người ghi, lúc ghi; không sửa/xóa được, chỉ thêm bản điều chỉnh có lý do.
-  - Tần suất ghi tay: **chưa chốt – ghi câu hỏi** (đề xuất: mỗi 2 giờ trong giờ làm việc). Quá hạn chưa ghi → cảnh báo lên Trưởng kho.
+  - Tần suất ghi tay: **2 giờ một lần trong giờ làm việc** (chủ dự án chốt 25/11/2026; giờ làm việc lấy theo thiết lập doanh nghiệp – chưa có thì ghi câu hỏi). Quá hạn chưa ghi → cảnh báo lên Trưởng kho.
+  - Lý do giữ ghi tay: không để khoảng trống dữ liệu điều kiện bảo quản – phát hiện kịp hạt hút ẩm bị ẩm, có bằng chứng khi khiếu nại chất lượng / đánh giá ISO, truy vết lô lỗi.
   - Số đo tay cũng được so với ngưỡng như số đo cảm biến.
   - Khi cảm biến gửi lại số đo hợp lệ → hết "Mất tín hiệu", dừng việc ghi tay; lịch sử ghi rõ khoảng thời gian dùng ghi tay.
 - Ngưỡng cảnh báo lấy từ điều kiện thiết kế của khu (Phần E). Vượt ngưỡng → cảnh báo trên sơ đồ kho và danh sách cảnh báo.
@@ -135,7 +140,7 @@ Người dùng xem và sửa sơ đồ kho bằng **Excel Online của tài kho�
 
 ## Điều kiện hoàn thành (Claude sẽ kiểm tra)
 - [ ] Ràng buộc kích thước: chồng lấn, nằm ngoài, thu nhỏ làm rơi đối tượng → bị chặn; ô có tồn/đã phát sinh không xóa, không đổi mã, không chuyển kệ.
-- [ ] Trang tổng quan đúng màu theo mức sử dụng; bấm kho → mặt bằng đúng tỷ lệ → kệ → mặt đứng → ô chi tiết đúng số liệu tồn.
+- [ ] Giao diện đúng mẫu A0 (nền trắng, khối màu nổi, mốc cổng/cửa, chú giải; tổng quan màu theo loại kho; mặt đứng kệ kiểu planogram có chiều cao tầng, khoang chọn viền đỏ, khối màu theo số lượng); trang tổng quan đúng số liệu; bấm kho → mặt bằng đúng tỷ lệ → kệ → mặt đứng → ô chi tiết đúng số liệu tồn.
 - [ ] Sinh sơ đồ: xem trước không ghi gì; xác nhận tạo đúng số kệ/ô, mã không trùng; ô trống chưa phát sinh → Ngừng theo dõi; ô có tồn → `BR-LY2`, không ghi gì.
 - [ ] Danh sách kiểm kê: đúng thứ tự đường đi, mặc định không có SL sổ sách, có QR ô; Excel nhập ngược lại được; có nhật ký.
 - [ ] B1–B7 chạy được bằng ô quét (giả lập máy quét USB) và camera; quét sai ô/lô ở B3 báo lỗi; không tự ghi sổ; có lưu vết quét.
@@ -157,5 +162,5 @@ Người dùng xem và sửa sơ đồ kho bằng **Excel Online của tài kho�
 9. Khu cách ly cũ giữ dữ liệu, không cho tạo mới.
 10. Cảm biến: mỗi thiết bị một khóa API; GĐ6B làm API + giả lập, nối thiết bị thật sau.
 11. Mất tín hiệu: quá 3 chu kỳ gửi hoặc 15 phút (mốc nào đến trước); số đo ngoài dải đo coi như thiết bị lỗi.
-12. Ghi tay dự phòng khi mất tín hiệu; tần suất ghi tay chưa chốt (đề xuất 2 giờ).
+12. Ghi tay dự phòng khi mất tín hiệu, 2 giờ một lần trong giờ làm việc (đã chốt).
 13. Đổi loại kho chỉ khi kho không còn tồn và không có phiếu đang mở.
