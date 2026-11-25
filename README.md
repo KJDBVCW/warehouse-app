@@ -3,7 +3,7 @@
 Ứng dụng web quản lý kho cho doanh nghiệp sản xuất nhựa (giả lập).
 Frontend React + Vite + Ant Design, backend Node.js + Express, database SQLite (better-sqlite3).
 
-**Trạng thái: đã xong GĐ0 (khung dự án), GĐ1 (quản trị, phân quyền), GĐ2 (danh mục), GĐ3 (lõi kho), GĐ4 (chuyển kho, lắp ráp, lệnh SX, kiểm kê, trang Quy trình), GĐ5 (đơn mua, đơn bán, sinh phiếu kho từ đơn, hóa đơn & đối chiếu).** Xem các mục "Phạm vi" bên dưới.
+**Trạng thái: đã xong GĐ0 (khung dự án), GĐ1 (quản trị, phân quyền), GĐ2 (danh mục), GĐ3 (lõi kho), GĐ4 (chuyển kho, lắp ráp, lệnh SX, kiểm kê, trang Quy trình), GĐ5 (đơn mua, đơn bán, sinh phiếu kho từ đơn, hóa đơn & đối chiếu), GĐ6 (tính giá bình quân cuối kỳ, khóa sổ, báo cáo 01-VT, 02-VT, S12-DN, NXT).** Xem các mục "Phạm vi" bên dưới.
 
 ## Tài liệu
 
@@ -168,6 +168,19 @@ Menu **Hàng hóa và kho**:
 - **Trả hàng nhà cung cấp & Hàng bán bị trả lại:** từ GĐ5, các lý do thương mại (`NK purchase`, `XK sales`, `XK supplier_return`, `NK sales_return`) bắt buộc gắn chứng từ nguồn tương ứng (`BR-MB1`); trả hàng NCC gắn phiếu nhập mua đã ghi sổ (cùng NCC, cùng kho, đúng hàng/lô); hàng bán bị trả lại gắn phiếu xuất bán đã ghi sổ và **tự khóa đơn giá = giá xuất gốc**.
 - **Hóa đơn & Đối chiếu (MH13):** menu **Hóa đơn**, nhập hóa đơn mua vào / bán ra với tiền hàng, tiền thuế, tổng tự tính; chống trùng `(chiều + đối tác + ký hiệu + số)`; không xóa cứng (chỉ Hủy bắt buộc lý do); chặn thao tác trong kỳ khóa (BR08); liên kết chỉ với phiếu kho đã ghi sổ, cùng đối tác, đúng chiều; đối chiếu số lượng từng mặt hàng (trả hàng tính âm) hiển thị **Khớp / Lệch** và tab **Chưa đối chiếu** (`/api/invoices/unmatched`).
 - **Mở rộng chung:** toàn bộ quy tắc kiểm soát & truy vết GĐ3–GĐ4 (hai ngày, `version`, chỉ người lập sửa/gửi/hủy, ADMIN không duyệt, đính kèm L1–L4, Lịch sử chứng từ chỉ đọc, chờ duyệt, QR `DOC:DMH`/`DOC:DBH`) áp dụng đầy đủ cho Đơn mua, Đơn bán và Hóa đơn.
+
+## Phạm vi GĐ6 – Tính giá bình quân cuối kỳ, khóa sổ và báo cáo kho
+
+- **Tính giá bình quân gia quyền cuối kỳ (MH22, tab Kho → Tính giá xuất kho & bật nút trên Trang Quy trình):**
+  - Chạy cho tất cả hoặc vật tư đã chọn, chọn nhanh theo tháng hoặc từ ngày – đến ngày (chạy lần lượt từng tháng, kết chuyển tồn cuối sang tồn đầu kỳ sau qua `period_item_costs`); hỗ trợ theo kho / không theo kho mặc định theo thiết lập từng mặt hàng; chặn đổi "tính giá theo kho" khi mặt hàng đã phát sinh trong năm tài chính hiện tại (`BR14`).
+  - Xử lý đầy đủ chuyển kho 2 bước (cập nhật đồng bộ sổ vận chuyển `in_transit_ledger`), chuyển kho vòng giữa các kho (lặp điểm cố định đến khi hội tụ < 1 đồng, tối đa 100 vòng, lỗi `BR-C4`), lắp ráp/tháo dỡ (giá bộ = tổng thành phần), hàng bán bị trả lại (lấy giá xuất gốc, không tham gia bình quân), dòng giữ giá tay (`keep_manual_cost`), làm tròn số nguyên đồng (tồn cuối SL = 0 → GT = 0).
+  - An toàn vận hành: tự sao lưu SQLite trước khi chạy, khóa ghi sổ trong lúc chạy (`BR-C3`), thực thi trong một transaction (lỗi rollback sạch), chặn kỳ khóa (`BR08`) và kiểm kê chưa hoàn tất (`BR-C1`), cảnh báo chứng từ nháp/chờ duyệt khác trong khoảng.
+- **Khóa sổ / Mở khóa kỳ (MH29, Tổng hợp → Kỳ và khóa sổ):** chỉ khóa kỳ đã tính giá (`costed`, không `needs_recost`), khóa theo thứ tự tháng có phát sinh, mở khóa chỉ kỳ khóa gần nhất kèm lý do bắt buộc, ghi nhật ký đầy đủ.
+- **Báo cáo & Mẫu in (MH30, phân hệ Báo cáo, xuất Excel / PDF font DejaVu tiếng Việt):**
+  - **01-VT Phiếu nhập kho** và **02-VT Phiếu xuất kho** (in trực tiếp từ phiếu NK/DK/XK/CK/LR đã ghi sổ, có số tiền bằng chữ tiếng Việt).
+  - **S12-DN Thẻ kho** (mở rộng thêm đơn giá, thành tiền nhập/xuất, giá trị tồn; xuất Excel/PDF).
+  - **Báo cáo Nhập – Xuất – Tồn** (theo kỳ/khoảng ngày, kho, nhóm, mặt hàng; khớp 100% tồn hiện tại và sổ kho; xuất Excel/PDF).
+  - Hiển thị cảnh báo **"Giá tạm – kỳ chưa tính giá"** khi kỳ chưa tính giá hoặc cần tính lại.
 
 ## Ghi chú kỹ thuật
 
