@@ -56,6 +56,8 @@ import {
   inventoryApi,
   partnerRoleForReason,
   productionApi,
+  purchaseOrderApi,
+  salesOrderApi,
 } from '../../api/inventory.js';
 import { fmtQty } from '../../components/catalog.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
@@ -79,6 +81,7 @@ const blankLine = (overrides = {}) => ({
   unitCost: undefined,
   keepManualCost: false,
   overBomReason: '',
+  sourceLineId: null,
   note: '',
   ...overrides,
 });
@@ -117,6 +120,10 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
   const [receiveModal, setReceiveModal] = useState({ open: false, receivedDate: dayjs(), note: '', rows: [] });
   // GĐ4: Gợi ý định mức lắp ráp (LR)
   const [bomPicker, setBomPicker] = useState({ itemId: null, qty: 1 });
+  // GĐ5: Đối chiếu quét QR ô/lô khi xuất bán (tùy chọn) & hộp thoại lập phiếu trả hàng nhanh
+  const [verifyScanText, setVerifyScanText] = useState('');
+  const [verifiedMarks, setVerifiedMarks] = useState({});
+  const [returnModal, setReturnModal] = useState({ open: false, docType: 'XK', initialValues: null });
 
   const resolvedDocType = docType;
   const cfg = DOC_CONFIG[resolvedDocType] ?? DOC_CONFIG.NK;
@@ -137,7 +144,8 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
         reason: initialValues?.reason ?? cfg.defaultReason,
         warehouseId: initialValues?.warehouseId ?? undefined,
         destWarehouseId: undefined,
-        partnerId: undefined,
+        partnerId: initialValues?.partnerId ?? undefined,
+        commercialSourceId: initialValues?.sourceId ?? undefined,
         contactPartnerId: undefined,
         contactName: '',
         attachedDocCount: 0,
@@ -195,11 +203,46 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
   const selectedReason = Form.useWatch('reason', form) ?? effectiveCfg.defaultReason;
   const selectedLsxId = Form.useWatch('lsxSourceId', form);
   const needsProductionOrder = ['production_finished', 'production_scrap', 'material_return', 'production_material'].includes(selectedReason);
+  const commercialSourceKind =
+    effectiveType === 'NK' && selectedReason === 'purchase'
+      ? 'DMH'
+      : effectiveType === 'XK' && selectedReason === 'sales'
+        ? 'DBH'
+        : effectiveType === 'XK' && selectedReason === 'supplier_return'
+          ? 'NK'
+          : effectiveType === 'NK' && selectedReason === 'sales_return'
+            ? 'XK'
+            : null;
+  const isSalesReturnCostLocked = effectiveType === 'NK' && selectedReason === 'sales_return';
 
   const approvedOrdersQ = useQuery({
     queryKey: ['production-orders-approved'],
     queryFn: () => productionApi.list({ status: 'approved', pageSize: 100 }).then((r) => r.data),
     enabled: open && needsProductionOrder && can('PRODUCTION_ORDER', 'view'),
+  });
+
+  const approvedPosQ = useQuery({
+    queryKey: ['purchase-orders-approved'],
+    queryFn: () => purchaseOrderApi.list({ status: 'approved', pageSize: 100 }).then((r) => r.data),
+    enabled: open && commercialSourceKind === 'DMH' && can('PURCHASE_ORDER', 'view'),
+  });
+
+  const approvedSosQ = useQuery({
+    queryKey: ['sales-orders-approved'],
+    queryFn: () => salesOrderApi.list({ status: 'approved', pageSize: 100 }).then((r) => r.data),
+    enabled: open && commercialSourceKind === 'DBH' && can('SALES_ORDER', 'view'),
+  });
+
+  const postedSourceReceiptsQ = useQuery({
+    queryKey: ['posted-nk-purchase'],
+    queryFn: () => inventoryApi.list({ type: 'NK', status: 'posted', pageSize: 100 }).then((r) => r.data.filter((d) => d.reason === 'purchase')),
+    enabled: open && commercialSourceKind === 'NK' && can('INV_RECEIPT', 'view'),
+  });
+
+  const postedSourceIssuesQ = useQuery({
+    queryKey: ['posted-xk-sales'],
+    queryFn: () => inventoryApi.list({ type: 'XK', status: 'posted', pageSize: 100 }).then((r) => r.data.filter((d) => d.reason === 'sales')),
+    enabled: open && commercialSourceKind === 'XK' && can('INV_ISSUE', 'view'),
   });
 
   const binsQ = useQuery({
@@ -272,6 +315,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
       externalDocDate: doc.externalDocDate ? dayjs(doc.externalDocDate) : null,
       adjustedDocumentId: doc.adjustedDocumentId ?? undefined,
       lsxSourceId: doc.sourceType === 'LSX' ? doc.sourceId ?? undefined : undefined,
+      commercialSourceId: ['DMH', 'DBH', 'NK', 'XK'].includes(doc.sourceType) ? doc.sourceId ?? undefined : undefined,
       note: doc.note,
     });
     setLines(
@@ -291,6 +335,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
         unitCost: l.unitCost,
         keepManualCost: l.keepManualCost,
         overBomReason: l.overBomReason ?? '',
+        sourceLineId: l.sourceLineId ?? null,
         note: l.note,
       })),
     );
@@ -450,6 +495,162 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
     }
   };
 
+  const onSelectCommercialSource = async (srcId) => {
+    if (!srcId || !commercialSourceKind) return;
+    setBusy(true);
+    try {
+      if (commercialSourceKind === 'DMH') {
+        const rem = await purchaseOrderApi.remaining(srcId);
+        form.setFieldsValue({ partnerId: rem.supplierId });
+        if (rem.lines?.length) {
+          setLines(
+            rem.lines.map((l) =>
+              blankLine({
+                itemId: l.itemId,
+                unitId: l.unitId,
+                qty: l.remainingQty,
+                unitCost: l.unitPrice,
+                sourceLineId: l.lineId,
+              }),
+            ),
+          );
+          rem.lines.forEach((l) => ensureItemMeta(l.itemId));
+          message.success(`Đã gợi ý ${rem.lines.length} dòng còn lại từ đơn mua ${rem.docNo}.`);
+        } else {
+          message.warning(`Đơn mua ${rem.docNo} không còn số lượng chờ nhận.`);
+        }
+      } else if (commercialSourceKind === 'DBH') {
+        const rem = await salesOrderApi.remaining(srcId);
+        form.setFieldsValue({ partnerId: rem.customerId });
+        if (rem.lines?.length) {
+          setLines(
+            rem.lines.map((l) =>
+              blankLine({
+                itemId: l.itemId,
+                unitId: l.unitId,
+                qty: l.remainingQty,
+                unitCost: 0,
+                sourceLineId: l.lineId,
+              }),
+            ),
+          );
+          rem.lines.forEach((l) => ensureItemMeta(l.itemId));
+          message.success(`Đã gợi ý ${rem.lines.length} dòng còn lại từ đơn bán ${rem.docNo}.`);
+        } else {
+          message.warning(`Đơn bán ${rem.docNo} không còn số lượng chờ giao.`);
+        }
+      } else if (commercialSourceKind === 'NK' || commercialSourceKind === 'XK') {
+        const ret = await inventoryApi.returnable(srcId);
+        form.setFieldsValue({
+          partnerId: ret.partnerId,
+          ...(commercialSourceKind === 'NK' ? { warehouseId: ret.warehouseId } : {}),
+        });
+        if (ret.lines?.length) {
+          setLines(
+            ret.lines.map((l) =>
+              blankLine({
+                itemId: l.itemId,
+                unitId: l.unitId,
+                qty: l.remainingQty,
+                lotId: l.lotId,
+                binId: commercialSourceKind === 'NK' ? l.binId : null,
+                unitCost: commercialSourceKind === 'XK' ? l.unitCost : 0,
+              }),
+            ),
+          );
+          ret.lines.forEach((l) => ensureItemMeta(l.itemId));
+          message.success(`Đã điền ${ret.lines.length} dòng có thể trả từ phiếu ${ret.docNo}.`);
+        } else {
+          message.warning(`Phiếu ${ret.docNo} không còn số lượng có thể trả.`);
+        }
+      }
+    } catch (err) {
+      message.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onVerifySalesQr = async (val) => {
+    const code = val.trim();
+    if (!code) return;
+    setVerifyScanText('');
+    try {
+      const r = await catalogApi.scan(code);
+      if (r.type === 'bin') {
+        const matched = lines.filter((l) => l.binId === r.id);
+        if (matched.length) {
+          setVerifiedMarks((prev) => {
+            const next = { ...prev };
+            matched.forEach((l) => {
+              next[l._key] = { ...(next[l._key] ?? {}), bin: true };
+            });
+            return next;
+          });
+          message.success(`Đối chiếu khớp ô: ${r.label} (${matched.length} dòng).`);
+        } else {
+          message.warning(`Ô vừa quét (${r.label}) không khớp với dòng nào trên phiếu xuất.`);
+        }
+      } else if (r.type === 'lot') {
+        const matched = lines.filter((l) => l.lotId === r.id);
+        if (matched.length) {
+          setVerifiedMarks((prev) => {
+            const next = { ...prev };
+            matched.forEach((l) => {
+              next[l._key] = { ...(next[l._key] ?? {}), lot: true };
+            });
+            return next;
+          });
+          message.success(`Đối chiếu khớp lô: ${r.label} (${matched.length} dòng).`);
+        } else {
+          message.warning(`Lô vừa quét (${r.label}) không khớp với dòng nào trên phiếu xuất.`);
+        }
+      } else {
+        message.info(`Mã quét "${r.label}" không phải mã ô hoặc lô.`);
+      }
+    } catch (err) {
+      message.error(err.message);
+    }
+  };
+
+  const onOpenQuickReturn = async () => {
+    if (!doc) return;
+    setBusy(true);
+    try {
+      const ret = await inventoryApi.returnable(doc.id);
+      if (!ret.lines?.length) {
+        message.info(`Phiếu ${doc.docNo} không còn số lượng có thể trả.`);
+        return;
+      }
+      const isSupplierRet = doc.docType === 'NK' && doc.reason === 'purchase';
+      setReturnModal({
+        open: true,
+        docType: isSupplierRet ? 'XK' : 'NK',
+        initialValues: {
+          reason: isSupplierRet ? 'supplier_return' : 'sales_return',
+          warehouseId: isSupplierRet ? doc.warehouseId : undefined,
+          partnerId: doc.partnerId,
+          sourceType: doc.docType,
+          sourceId: doc.id,
+          sourceDocNo: doc.docNo,
+          note: isSupplierRet ? `Trả hàng NCC theo phiếu ${doc.docNo}` : `Hàng bán bị trả lại theo phiếu ${doc.docNo}`,
+          lines: ret.lines.map((l) => ({
+            itemId: l.itemId,
+            unitId: l.unitId,
+            qty: l.remainingQty,
+            lotId: l.lotId,
+            binId: isSupplierRet ? l.binId : null,
+            unitCost: isSupplierRet ? 0 : l.unitCost,
+          })),
+        },
+      });
+    } catch (err) {
+      message.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const loadPutaway = async (line) => {
     if (!selectedWarehouseId || !line.itemId) {
       message.warning('Chọn kho và mặt hàng trước khi gợi ý ô.');
@@ -528,6 +729,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
         ...(hasUnitCost ? { unitCost: Number(l.unitCost) } : {}),
         keepManualCost: !!l.keepManualCost,
         overBomReason: l.overBomReason ?? '',
+        ...(l.sourceLineId ? { sourceLineId: l.sourceLineId } : {}),
         note: l.note ?? '',
       };
       if (item?.lotTracked) {
@@ -543,8 +745,18 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
       }
       return base;
     });
-    const resolvedSourceType = effectiveSourceType ?? (needsProductionOrder && header.lsxSourceId ? 'LSX' : null);
-    const resolvedSourceId = effectiveSourceId ?? (needsProductionOrder && header.lsxSourceId ? header.lsxSourceId : null);
+    const resolvedSourceType =
+      commercialSourceKind && header.commercialSourceId
+        ? commercialSourceKind
+        : needsProductionOrder && header.lsxSourceId
+          ? 'LSX'
+          : effectiveSourceType;
+    const resolvedSourceId =
+      commercialSourceKind && header.commercialSourceId
+        ? header.commercialSourceId
+        : needsProductionOrder && header.lsxSourceId
+          ? header.lsxSourceId
+          : effectiveSourceId;
     return {
       docType: effectiveType,
       docDate: header.docDate.format('YYYY-MM-DD'),
@@ -576,6 +788,12 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
     qc.invalidateQueries({ queryKey: ['transfer-discrepancies'] });
     qc.invalidateQueries({ queryKey: ['production-orders'] });
     qc.invalidateQueries({ queryKey: ['production-order'] });
+    qc.invalidateQueries({ queryKey: ['purchase-orders'] });
+    qc.invalidateQueries({ queryKey: ['purchase-order'] });
+    qc.invalidateQueries({ queryKey: ['sales-orders'] });
+    qc.invalidateQueries({ queryKey: ['sales-order'] });
+    qc.invalidateQueries({ queryKey: ['invoices'] });
+    qc.invalidateQueries({ queryKey: ['invoices-unmatched'] });
     qc.invalidateQueries({ queryKey: ['pending-approvals'] });
     onChanged?.(updated);
   };
@@ -1091,21 +1309,24 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
         ]
       : []),
     {
-      title: effectiveType === 'NK' || effectiveType === 'DK' ? 'Đơn giá *' : 'Đơn giá (tạm)',
-      width: 125,
+      title: isSalesReturnCostLocked ? 'Đơn giá (theo XK gốc)' : effectiveType === 'NK' || effectiveType === 'DK' ? 'Đơn giá *' : 'Đơn giá (tạm)',
+      width: 135,
       render: (_, r) =>
         editing ? (
           <div>
             <InputNumber
               min={0}
+              disabled={isSalesReturnCostLocked}
               style={{ width: '100%' }}
               value={r.unitCost}
               placeholder={
-                effectiveType === 'NK' || effectiveType === 'DK'
-                  ? selectedReason === 'production_finished' || selectedReason === 'production_scrap'
-                    ? 'Trống = giá KH'
-                    : '> 0'
-                  : 'Tự lấy giá tạm'
+                isSalesReturnCostLocked
+                  ? 'Tự lấy giá XK gốc'
+                  : effectiveType === 'NK' || effectiveType === 'DK'
+                    ? selectedReason === 'production_finished' || selectedReason === 'production_scrap'
+                      ? 'Trống = giá KH'
+                      : '> 0'
+                    : 'Tự lấy giá tạm'
               }
               onChange={(v) => updateLine(r._key, { unitCost: v })}
             />
@@ -1117,6 +1338,12 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
               >
                 Giữ giá tay
               </Checkbox>
+            )}
+            {verifiedMarks[r._key] && (
+              <div style={{ marginTop: 2 }}>
+                {verifiedMarks[r._key].bin && <Tag color="green">QR Ô ✓</Tag>}
+                {verifiedMarks[r._key].lot && <Tag color="green">QR Lô ✓</Tag>}
+              </div>
             )}
           </div>
         ) : (
@@ -1225,6 +1452,16 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
         {doc?.canReceiveNow && (
           <Button type="primary" icon={<InboxOutlined />} onClick={openReceiveModal} loading={busy}>
             Nhận hàng tại kho đến
+          </Button>
+        )}
+        {isPosted && effectiveType === 'NK' && doc?.reason === 'purchase' && can('INV_ISSUE', 'create') && (
+          <Button onClick={onOpenQuickReturn} loading={busy}>
+            Trả hàng NCC
+          </Button>
+        )}
+        {isPosted && effectiveType === 'XK' && doc?.reason === 'sales' && can('INV_RECEIPT', 'create') && (
+          <Button onClick={onOpenQuickReturn} loading={busy}>
+            Hàng bán bị trả lại
           </Button>
         )}
         {isPosted && effectiveType !== 'XK' && can('CAT_QR', 'print') && (
@@ -1479,6 +1716,56 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                           </Col>
                         )}
                       </Row>
+
+                      {commercialSourceKind && editing && (
+                        <Row gutter={12}>
+                          <Col span={12}>
+                            <Form.Item
+                              name="commercialSourceId"
+                              label={
+                                commercialSourceKind === 'DMH'
+                                  ? 'Đơn mua hàng (DMH) *'
+                                  : commercialSourceKind === 'DBH'
+                                    ? 'Đơn bán hàng (DBH) *'
+                                    : commercialSourceKind === 'NK'
+                                      ? 'Phiếu nhập mua gốc (NK đã ghi sổ) *'
+                                      : 'Phiếu xuất bán gốc (XK đã ghi sổ) *'
+                              }
+                              rules={[{ required: true, message: 'Bắt buộc chọn chứng từ gốc (BR-MB1).' }]}
+                            >
+                              <Select
+                                showSearch
+                                optionFilterProp="label"
+                                placeholder="Chọn chứng từ gốc để điền số lượng còn lại"
+                                onChange={onSelectCommercialSource}
+                                options={
+                                  commercialSourceKind === 'DMH'
+                                    ? (approvedPosQ.data ?? []).map((o) => ({ value: o.id, label: `${o.docNo} – ${o.supplierName}` }))
+                                    : commercialSourceKind === 'DBH'
+                                      ? (approvedSosQ.data ?? []).map((o) => ({ value: o.id, label: `${o.docNo} – ${o.customerName}` }))
+                                      : commercialSourceKind === 'NK'
+                                        ? (postedSourceReceiptsQ.data ?? []).map((d) => ({ value: d.id, label: `${d.docNo} (${d.warehouseCode})` }))
+                                        : (postedSourceIssuesQ.data ?? []).map((d) => ({ value: d.id, label: `${d.docNo} (${d.warehouseCode})` }))
+                                }
+                              />
+                            </Form.Item>
+                          </Col>
+                          {effectiveType === 'XK' && selectedReason === 'sales' && (
+                            <Col span={12}>
+                              <Form.Item label="Quét QR ô / lô để đối chiếu xuất bán (tùy chọn)">
+                                <Input.Search
+                                  value={verifyScanText}
+                                  onChange={(e) => setVerifyScanText(e.target.value)}
+                                  onSearch={onVerifySalesQr}
+                                  prefix={<QrcodeOutlined />}
+                                  placeholder="Quét LOC:... hoặc LOT:... để kiểm tra khớp dòng xuất"
+                                  enterButton="Đối chiếu"
+                                />
+                              </Form.Item>
+                            </Col>
+                          )}
+                        </Row>
+                      )}
 
                       <Row gutter={12}>
                         {(effectiveType === 'NK' || effectiveType === 'XK' || effectiveType === 'DK') && (
@@ -1789,6 +2076,17 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
           placeholder="Nhập lý do..."
         />
       </Modal>
+
+      {returnModal.open && (
+        <InventoryDocModal
+          docType={returnModal.docType}
+          docId={null}
+          initialValues={returnModal.initialValues}
+          open={returnModal.open}
+          onClose={() => setReturnModal({ open: false, docType: 'XK', initialValues: null })}
+          onChanged={() => notifyAndRefresh(doc)}
+        />
+      )}
     </>
   );
 }

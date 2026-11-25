@@ -7,8 +7,10 @@ import { DOC_CONFIG, fmtMoney, inventoryApi } from '../../api/inventory.js';
 import InventoryDocModal, { DocStatusTag } from '../warehouse/InventoryDocModal.jsx';
 import ProductionOrderModal from '../warehouse/ProductionOrderModal.jsx';
 import StocktakeModal from '../warehouse/StocktakeModal.jsx';
+import PurchaseOrderModal from '../purchasing/PurchaseOrderModal.jsx';
+import SalesOrderModal from '../sales/SalesOrderModal.jsx';
 
-/** MH25 – Danh sách chờ duyệt của tôi (hỗ trợ NK, XK, CK, LR, DK, LSX, KK). */
+/** MH25 – Danh sách chờ duyệt của tôi (hỗ trợ NK, XK, CK, LR, DK, LSX, KK, DMH, DBH). */
 export default function ApprovalsPage() {
   const qc = useQueryClient();
   const [selected, setSelected] = useState(null);
@@ -67,7 +69,7 @@ export default function ApprovalsPage() {
           },
           {
             title: 'Kho',
-            render: (_, r) => `${r.warehouseCode} – ${r.warehouseName}`,
+            render: (_, r) => (r.warehouseCode ? `${r.warehouseCode} – ${r.warehouseName}` : 'Toàn công ty'),
           },
           { title: 'Người lập', dataIndex: 'createdByName', width: 140 },
           {
@@ -104,7 +106,13 @@ export default function ApprovalsPage() {
       {selected && selected.docType === 'KK' && (
         <StocktakeModal stocktakeId={selected.id} open onClose={() => setSelected(null)} onChanged={refresh} />
       )}
-      {selected && !['LSX', 'KK'].includes(selected.docType) && (
+      {selected && selected.docType === 'DMH' && (
+        <PurchaseOrderModal orderId={selected.id} open onClose={() => setSelected(null)} onChanged={refresh} />
+      )}
+      {selected && selected.docType === 'DBH' && (
+        <SalesOrderModal orderId={selected.id} open onClose={() => setSelected(null)} onChanged={refresh} />
+      )}
+      {selected && !['LSX', 'KK', 'DMH', 'DBH'].includes(selected.docType) && (
         <InventoryDocModal
           docType={selected.docType}
           docId={selected.id}

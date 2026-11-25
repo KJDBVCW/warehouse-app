@@ -11,6 +11,9 @@ import GeneralPage from './modules/general/GeneralPage.jsx';
 import CatalogPage from './modules/catalog/CatalogPage.jsx';
 import OpeningBalancePage from './modules/opening-balance/OpeningBalancePage.jsx';
 import ApprovalsPage from './modules/approvals/ApprovalsPage.jsx';
+import PurchasingPage from './modules/purchasing/PurchasingPage.jsx';
+import SalesPage from './modules/sales/SalesPage.jsx';
+import InvoicesPage from './modules/invoices/InvoicesPage.jsx';
 import PhasePlaceholder from './components/PhasePlaceholder.jsx';
 import Forbidden from './components/Forbidden.jsx';
 import { MODULES } from './modules/registry.jsx';
@@ -49,6 +52,9 @@ function Home() {
 
 const PAGES = {
   warehouse: { path: '/warehouse/:tab?', element: <WarehousePage /> },
+  purchasing: { path: '/purchasing', element: <PurchasingPage /> },
+  sales: { path: '/sales', element: <SalesPage /> },
+  invoices: { path: '/invoices', element: <InvoicesPage /> },
   admin: { path: '/admin/:tab?', element: <AdminPage /> },
   general: { path: '/general/:tab?', element: <GeneralPage /> },
   catalog: { path: '/catalog/:tab?', element: <CatalogPage /> },
