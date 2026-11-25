@@ -1,7 +1,7 @@
 # Kết quả kiểm tra GĐ6B – lần 1 (Claude, 25/11/2026)
 
 Nhánh `gd6b-so-do-kho` – commit `98fe738` … `0c14b1b` `[SAN-SANG-KIEM-TRA]`.
-Kết luận: **CHƯA ĐẠT – chưa merge.** 2 lỗi nghiêm trọng, 2 lỗi phải sửa, vài điểm nhỏ. Phần lớn chức năng đạt.
+Kết luận: **CHƯA ĐẠT – chưa merge.** Cập nhật theo quyết định chủ dự án: bỏ cảm biến (H1), M365 nhân viên tự kết nối + sửa bảo mật (H2), 2 lỗi hiển thị (H3, H4), sơ đồ tổng quan dạng mặt bằng nhà máy (H5), vài điểm nhỏ. Phần lớn chức năng đạt.
 
 `npm test` 112/112 pass (tệp mồi trong `server/data/uploads`, `server/data/backups` còn nguyên), client build OK, thêm `html5-qrcode` (đúng danh sách cho phép). Migration `012_` không sửa file cũ.
 **Nâng cấp dữ liệu thật**: Claude tạo CSDL bằng mã `main` (kho NVL, kho phế liệu, khu cách ly, ô, mặt hàng, phiếu đã ghi sổ, tồn) rồi chạy mã GĐ6B → áp dụng `012`, không mất dòng nào, khóa ngoại sạch, `integrity_check` ok, khóa ngoại bật lại; kho `scrap` cũ hiển thị là Kho hủy, khu cách ly cũ giữ nguyên (đúng D2, D4).
@@ -21,16 +21,23 @@ Giao diện: Claude chạy ứng dụng, sinh sơ đồ 2 khu × 6 kệ × 5 t�
 
 ## Lỗi phải sửa
 
-### H1 – NGHIÊM TRỌNG: "Mất tín hiệu" không bao giờ tự phát hiện; người dùng thường giả được thời gian
-- Không có tác vụ nền nào kiểm tra tín hiệu: trạng thái chỉ đổi khi ai đó gọi `POST /api/sensors/check-signals`. Thực tế cảm biến hỏng mà không ai bấm → không cảnh báo, không sinh việc ghi tay (trái F).
-- API đó nhận `nowIso` từ người dùng chỉ có quyền **xem** (`CAT_WAREHOUSE view`): Claude gọi bằng nhân viên kho với `2099-01-01` → 200, làm đổi trạng thái/việc ghi tay theo thời gian giả (sai dữ liệu truy vết).
-Sửa: server tự chạy kiểm tra **mỗi phút** (bật khi chạy thật, tắt khi test – test gọi hàm nội bộ với thời gian giả). API thủ công (nếu giữ) chỉ cho quyền `CAT_WAREHOUSE update`, **luôn dùng giờ máy chủ**, không nhận `nowIso`; ghi nhật ký.
+### H1 – BỎ chức năng cảm biến (chủ dự án quyết định 25/11/2026)
+Thay cho lỗi H1 cũ (mất tín hiệu không tự phát hiện): **bỏ toàn bộ Phần F – cảm biến, ghi tay nhiệt độ/độ ẩm**.
+- Gỡ route `/api/sensor-*`, `/api/sensors/*`, endpoint nhận số đo công khai, tab "Cảm biến T/H", cảnh báo cảm biến trên sơ đồ, test cảm biến.
+- Bảng cảm biến đã tạo ở `012_`: **không sửa migration cũ**; tạo `013_` xóa các bảng cảm biến (chưa có dữ liệu thật). Ghi lại trong tiến độ.
+- **Giữ** Phần E (điều kiện bảo quản của mặt hàng và kho/khu, chặn `BR-ST1`) và các trường nhiệt độ/độ ẩm **thiết kế** của khu (thông tin khai báo, không đo).
 
-### H2 – NGHIÊM TRỌNG (bảo mật): Kết nối Microsoft 365 không kiểm tra `state`, luồng thật không chạy
-- `POST /api/ms365/callback` chỉ nhận `code`, **không kiểm tra `state`** → kẻ xấu có thể khiến người dùng liên kết vào tài khoản Microsoft của kẻ xấu (người dùng xuất/nhập sơ đồ vào tệp do kẻ xấu kiểm soát).
-- `state` hiện là HMAC cố định theo user → dùng lại được mãi.
-- `MS365_REDIRECT_URI` mặc định `/api/integrations/microsoft365/callback` (GET) **không có route nào** → sau khi đăng nhập Microsoft người dùng gặp trang lỗi; chỉ chạy được với Graph giả lập trong test.
-Sửa: `state` ngẫu nhiên, lưu kèm user + hạn 10 phút, **dùng một lần**; callback bắt buộc `state` khớp đúng user, sai/hết hạn → từ chối, ghi nhật ký. Redirect URI trỏ tới **trang của ứng dụng web** (ví dụ `/ms365/callback`) đọc `code` + `state` rồi gọi API. Khóa mã hóa token dùng biến riêng `MS365_TOKEN_KEY` (bắt buộc khi bật M365) thay vì suy ra từ `JWT_SECRET` (đổi JWT không làm hỏng token, và ngược lại). Test: state sai, state dùng lại, state của user khác, hết hạn.
+### H2 – NGHIÊM TRỌNG (bảo mật): Kết nối Microsoft 365 – nhân viên tự đăng nhập, phải kiểm tra `state`; luồng thật đang hỏng
+Chủ dự án chốt: **có màn hình để từng nhân viên tự đăng nhập kết nối Microsoft 365 của mình**, kèm hướng dẫn.
+- `POST /api/ms365/callback` hiện chỉ nhận `code`, **không kiểm tra `state`** → kẻ xấu có thể khiến người dùng liên kết vào tài khoản Microsoft của kẻ xấu. `state` hiện là HMAC cố định theo user → dùng lại được mãi.
+- `MS365_REDIRECT_URI` mặc định trỏ `/api/integrations/microsoft365/callback` – **không có route** → kết nối thật lỗi, chỉ chạy với Graph giả lập.
+Sửa:
+- **Màn hình "Kết nối Microsoft 365"** (Tài khoản ▸ Kết nối Microsoft 365, và nút "Excel Online" trên Sơ đồ kho): trạng thái (chưa cấu hình / chưa kết nối / đã kết nối: email), nút **Kết nối**, **Ngắt kết nối**, liên kết **Hướng dẫn** mở `docs/huong-dan/ket-noi-microsoft-365.md` (hiển thị trong ứng dụng). Chưa cấu hình trên máy chủ → hiện "Quản trị chưa cấu hình kết nối Microsoft 365" + hướng dẫn Phần 1.
+- **Trang web `/ms365/callback`** của ứng dụng đọc `code` + `state` từ địa chỉ rồi gọi API; mặc định `MS365_REDIRECT_URI=<địa chỉ ứng dụng>/ms365/callback`.
+- `state` **ngẫu nhiên**, lưu kèm user + hạn **10 phút**, **dùng một lần**; callback bắt buộc `state` khớp đúng user đang đăng nhập; sai/hết hạn/đã dùng → từ chối, ghi nhật ký.
+- Khóa mã hóa token: biến riêng **`MS365_TOKEN_KEY`** (bắt buộc khi bật M365), không suy ra từ `JWT_SECRET`. Thêm vào `.env.example`.
+- Test: state sai, dùng lại, của user khác, hết hạn; chưa cấu hình; ngắt kết nối xóa token.
+- Hướng dẫn đã có sẵn: `docs/huong-dan/ket-noi-microsoft-365.md` (Claude soạn) – cập nhật nếu tên menu/route thực tế khác.
 
 ### H3 – Kệ trên mặt bằng tô màu sai mức đầy
 Kệ đầy 60% (24/40 ô) tô màu **Gần đầy (≥ 80%)** vì đang lấy "trạng thái xấu nhất" của các ô. A0 mục 2: kệ tô **theo mức đầy** (≥ 80% gần đầy, 40–80% đang dùng, < 40% còn trống). Trạng thái đặc biệt (có lô hết hạn, sai điều kiện, khóa, chờ kiểm tra) hiện bằng **biểu tượng/viền cảnh báo** trên khối kệ, không đổi màu mức đầy. Chú giải cập nhật tương ứng.
@@ -38,13 +45,20 @@ Kệ đầy 60% (24/40 ô) tô màu **Gần đầy (≥ 80%)** vì đang lấy "
 ### H4 – Khối hàng trên mặt đứng kệ không theo số lượng
 Ô 200 kg, 600 kg, 950 kg đều vẽ **8 khối** giống nhau. A0 mục 3: số khối theo số lượng quy về đơn vị đóng gói (ví dụ bao 25 kg → 8 khối = 200 kg); quá nhiều thì vẽ tối đa N khối kèm "× số lượng". Mặt hàng không có đơn vị đóng gói → 1 khối, độ rộng theo % sức chứa ô.
 
+### H5 – Sơ đồ tổng quan chỉ là danh sách kho, chưa giống mặt bằng nhà máy (chủ dự án yêu cầu 25/11/2026)
+Hiện các kho xếp thành lưới thẻ. Yêu cầu: **mặt bằng khuôn viên nhà máy vẽ đúng tỷ lệ**, các kho nằm **đúng vị trí thực tế**, theo mẫu Claude đề xuất trong `docs/yeu-cau/gd6b-so-do-kho-va-qr.md` mục A0.1:
+- Khai báo **khuôn viên** (dài, rộng – cm, trong thông tin doanh nghiệp), **cổng** (vị trí trên cạnh, bề rộng, nhãn), **đường nội bộ**, **bãi xe/container**, **khu nhận/xuất tạm ngoài trời** (vị trí, kích thước – chỉ để vẽ, không chứa hàng).
+- Mỗi kho có **vị trí và kích thước trên khuôn viên** (x, y; dài/rộng lấy từ kích thước kho; xoay 0°/90°). Ràng buộc: nằm trong khuôn viên, không chồng nhau, không đè đường nội bộ (`BR-LY…`).
+- Vẽ: nền trắng, viền khuôn viên, cổng như mốc "STAGE", đường nội bộ xám có nhãn, mỗi kho là **khối màu nổi theo loại kho** đúng hình dáng, trên khối: tên kho, % đang dùng, thanh tỷ lệ nhỏ, biểu tượng cảnh báo (có lô hết hạn / sai điều kiện / chờ xử lý); hướng Bắc + thước tỷ lệ; chú giải dưới. Bấm kho → mặt bằng kho (đã có).
+- Kho **chưa đặt vị trí**: nằm ở khay "Chưa đặt vị trí" bên cạnh; người có quyền `CAT_WAREHOUSE update` **kéo thả** vào khuôn viên hoặc nhập số; lưu trong transaction, ghi nhật ký.
+
 ## Điểm nhỏ (sửa cùng lúc)
 - `db/migrate.js`: `foreign_key_check` đang chạy **sau** khi đã commit migration → nếu vi phạm thì migration vẫn đã ghi. Chạy kiểm tra **trong** transaction, vi phạm thì rollback.
 - NK thẳng vào kho hủy báo mã `BR-WH2_DISPOSAL_OUT_ONLY` – đổi mã/thông báo cho đúng chiều vào (ví dụ `BR-WH2_DISPOSAL_IN_TRANSFER_ONLY`).
 - Mặt bằng: kệ hàng cuối khu B vẽ đè lên viền kho (lệch vài px) – kiểm tra làm tròn tỷ lệ.
 
 ## Tiêu chí đạt lần 2
-1. H1–H4 và điểm nhỏ có test và pass; `npm test` toàn bộ pass; build OK; không đụng `server/data`.
+1. H1–H5 và điểm nhỏ có test và pass; `npm test` toàn bộ pass; build OK; không đụng `server/data`.
 2. Các mục "Đạt" vẫn đạt; nâng cấp CSDL từ `main` vẫn không mất dữ liệu.
 3. Commit cuối có `[SAN-SANG-KIEM-TRA]`.
 
