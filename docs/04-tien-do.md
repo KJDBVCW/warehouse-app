@@ -154,6 +154,18 @@ Mẫu:
 
 ---
 
+## GĐ6 – Chuẩn bị (25/11/2026, Claude)
+
+GĐ5 đạt kiểm tra lần 2, đã merge `main`. Trang Quy trình đổi sang sơ đồ dạng trục, giao diện tối giản (chủ dự án chọn). Phạm vi GĐ6: `GEMINI.md` mục 5.
+
+### Quyết định của Claude khi soạn GĐ6 – chủ dự án xác nhận sau
+1. Kỳ có SL tồn đầu + nhập = 0: đơn giá lấy tháng trước → giá kế hoạch → 0.
+2. Hội tụ chuyển kho vòng: dừng khi chênh lệch < 1 đồng, tối đa 100 vòng.
+3. Làm tròn: tồn cuối SL 0 thì GT 0, lệch dồn vào dòng xuất cuối kỳ.
+4. Phiếu nháp/chờ duyệt trong kỳ: chỉ cảnh báo; kiểm kê chưa xong: chặn tính giá.
+5. Khóa sổ theo thứ tự tháng; mở khóa chỉ kỳ khóa gần nhất, bắt buộc lý do.
+6. 01-VT/02-VT: cột "SL theo chứng từ" và TK Nợ/Có để trống.
+
 ## GĐ5 – Chuẩn bị (25/11/2026, Claude)
 
 GĐ4 đạt kiểm tra lần 2, đã merge `main`. Phạm vi GĐ5: `GEMINI.md` mục 5.
