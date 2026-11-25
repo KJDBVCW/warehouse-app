@@ -21,7 +21,9 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 | 4 | Chuyển kho 2 bước + biên bản chênh lệch, lắp ráp / tháo dỡ, lệnh sản xuất, kiểm kê, trang Quy trình | Một lệnh SX chạy trọn vòng, truy xuất được lô TP về lô hạt nhựa | ✅ Xong |
 | 5 | Đơn mua, đơn bán, sinh phiếu kho từ đơn, hóa đơn và đối chiếu | Đơn mua nhận 2 lần: "nhận một phần" rồi "đã nhận đủ" | ✅ Xong |
 | 6 | Tính giá bình quân cuối kỳ (theo kho / không theo kho), khóa sổ, 01-VT, 02-VT, S12-DN, NXT, xuất Excel / PDF | Số liệu tính giá khớp bảng tính tay cho cùng bộ dữ liệu | ✅ Xong |
-| **7** | **Dashboard, tab Biểu đồ kho, tra cứu chứng từ, dữ liệu giả lập đầy đủ, kiểm thử tổng thể, kiểm tra tablet** | Chạy một tháng nghiệp vụ giả lập từ đầu đến khóa sổ | ⏭ Tiếp theo |
+| 6B | Sơ đồ kho (POG layout 4 cấp, hình học mét thật, sinh kệ/ô, in kiểm kê đường đi), QR vận hành B1–B7 + camera, Excel Online M365 & dự phòng `.xlsx`, phân loại kho (xử lý/hủy/tái chế), điều kiện bảo quản, cảm biến nhiệt độ/độ ẩm & ghi tay dự phòng | Sơ đồ 4 cấp khớp tồn; QR B1–B7 hoạt động; Excel 5 sheet đồng bộ nguyên tử; BR-ST1, BR-WH1–4, cảm biến & ghi tay đều có test đạt | ✅ Xong |
+| **6C** | **Chuẩn hóa danh sách, phân trang, tìm kiếm và cột tham chiếu chứng từ** | Toàn bộ màn hình danh sách chuẩn hóa theo `docs/yeu-cau/gd6c-danh-sach-va-tham-chieu.md` | ⏭ Tiếp theo |
+| 7 | Dashboard, tab Biểu đồ kho, tra cứu chứng từ, dữ liệu giả lập đầy đủ, kiểm thử tổng thể, kiểm tra tablet | Chạy một tháng nghiệp vụ giả lập từ đầu đến khóa sổ | ⬜ Chưa làm |
 
 ## Dữ liệu giả lập
 
