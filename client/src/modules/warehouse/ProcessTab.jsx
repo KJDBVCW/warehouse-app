@@ -30,7 +30,7 @@ const W = 860;
 const H = 400;
 const AXIS_Y = 215;
 const TILE = 56;
-const GREEN = '#4caf50';
+const GREEN = '#3b6d11';
 
 const NODES = [
   { key: 'LSX', x: 110, y: 70, title: 'Lệnh sản xuất', fn: 'PRODUCTION_ORDER', Icon: ScheduleOutlined },
@@ -84,21 +84,23 @@ function ProcessNode({ node, allowed, onOpen }) {
           flexDirection: 'column',
           alignItems: 'center',
           cursor: allowed ? 'pointer' : 'not-allowed',
-          opacity: allowed ? 1 : 0.4,
+          opacity: allowed ? 1 : 0.5,
         }}
       >
         <div
+          className="process-tile"
           style={{
             width: TILE,
             height: TILE,
-            borderRadius: 8,
-            background: allowed ? GREEN : '#bdbdbd',
+            borderRadius: 12,
+            border: `1.5px solid ${allowed ? GREEN : '#bfbfbf'}`,
+            background: '#fff',
             display: 'grid',
             placeItems: 'center',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.15)',
+            transition: 'background .15s',
           }}
         >
-          <Icon style={{ fontSize: 28, color: '#fff' }} />
+          <Icon style={{ fontSize: 26, color: allowed ? GREEN : '#bfbfbf' }} />
         </div>
         <Typography.Text style={{ marginTop: 6, textAlign: 'center', lineHeight: 1.3 }}>{node.title}</Typography.Text>
         {node.phaseLocked && (
@@ -115,7 +117,7 @@ export default function ProcessTab() {
   const { can } = useCan();
   const navigate = useNavigate();
   const [openKey, setOpenKey] = useState(null);
-  const line = { stroke: '#b7c9b0', strokeWidth: 2.5, fill: 'none' };
+  const line = { stroke: '#b4b2a9', strokeWidth: 1.5, fill: 'none' };
 
   return (
     <div style={{ maxWidth: 900, margin: '0 auto' }}>
@@ -128,7 +130,7 @@ export default function ProcessTab() {
             <svg width={W} height={H} style={{ position: 'absolute', inset: 0 }} aria-hidden="true">
               <defs>
                 <marker id="process-axis-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
-                  <path d="M0,0 L10,5 L0,10" fill="none" stroke="#b7c9b0" strokeWidth="2" />
+                  <path d="M0,0 L10,5 L0,10" fill="none" stroke="#b4b2a9" strokeWidth="1.5" />
                 </marker>
               </defs>
               {/* Ngoặc nối Lệnh sản xuất và Lắp ráp, tháo dỡ vào trục */}
@@ -178,7 +180,7 @@ export default function ProcessTab() {
                     opacity: allowed ? 1 : 0.4,
                   }}
                 >
-                  <Icon style={{ fontSize: 22, color: GREEN }} />
+                  <Icon style={{ fontSize: 22, color: allowed ? GREEN : '#bfbfbf' }} />
                   <div style={{ marginTop: 4 }}>{s.label}</div>
                 </div>
               </Tooltip>

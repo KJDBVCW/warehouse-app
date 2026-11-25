@@ -63,3 +63,7 @@ body {
 .perm-group-row > td {
   background: #f0f7f8 !important;
 }
+
+/* Trang Quy trình: hiệu ứng khi rê chuột vào nghiệp vụ được phép bấm */
+.process-node[aria-disabled='false']:hover .process-tile { background: #eaf3de !important; }
+.process-shortcut[aria-disabled='false']:hover { background: #f6f9f2; }
