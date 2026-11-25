@@ -48,6 +48,7 @@ import {
 import { fmtQty } from '../../components/catalog.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
+import { DocumentReferencesBar } from '../../components/ReferenceLinks.jsx';
 import InventoryDocModal, { DocStatusTag } from '../warehouse/InventoryDocModal.jsx';
 
 let lineSeq = 1;
@@ -648,6 +649,12 @@ export default function PurchaseOrderModal({ orderId, open, onClose, onChanged }
                         <Input placeholder="Ghi chú đơn mua hàng" />
                       </Form.Item>
                     </Form>
+
+                    {activeId && (
+                      <div style={{ padding: '6px 10px', background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 6, marginBottom: 10 }}>
+                        <DocumentReferencesBar docType="DMH" docId={activeId} />
+                      </div>
+                    )}
 
                     {editing && (
                       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>

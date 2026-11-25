@@ -17,6 +17,7 @@ import InvoicesPage from './modules/invoices/InvoicesPage.jsx';
 import ReportsPage from './modules/reports/ReportsPage.jsx';
 import PhasePlaceholder from './components/PhasePlaceholder.jsx';
 import Forbidden from './components/Forbidden.jsx';
+import { ReferenceModalHostProvider } from './components/ReferenceModalHost.jsx';
 import { MODULES } from './modules/registry.jsx';
 
 function RequireAuth({ children }) {
@@ -70,7 +71,9 @@ export default function App() {
       <Route
         element={
           <RequireAuth>
-            <MainLayout />
+            <ReferenceModalHostProvider>
+              <MainLayout />
+            </ReferenceModalHostProvider>
           </RequireAuth>
         }
       >

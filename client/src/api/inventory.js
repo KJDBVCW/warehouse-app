@@ -39,6 +39,8 @@ export const inventoryApi = {
   history: (id) => apiFetch(`/inventory-documents/${id}/history`),
 
   discrepancies: (params) => apiFetch(`/transfer-discrepancies${qs(params)}`),
+  discrepanciesPaged: (params) => listFetch(`/transfer-discrepancies${qs(params)}`),
+  getDiscrepancy: (id) => apiFetch(`/transfer-discrepancies/${id}`),
   resolveDiscrepancy: (id, body) => apiFetch(`/transfer-discrepancies/${id}/resolve`, { method: 'POST', body }),
 
   attachments: (id) => apiFetch(`/inventory-documents/${id}/attachments`),
@@ -156,6 +158,50 @@ export const costingApi = {
   list: (params) => listFetch(`/costing-runs${qs(params)}`),
   get: (id) => apiFetch(`/costing-runs/${id}`),
   run: (body) => apiFetch('/costing-runs', { method: 'POST', body }),
+};
+
+async function postFile(path, body, { filename } = {}) {
+  const res = await fetch(`/api${path}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  });
+  if (!res.ok) {
+    let json = null;
+    try {
+      json = await res.json();
+    } catch {
+      // ignore
+    }
+    const e = json?.error;
+    throw new ApiError(res.status, e?.code ?? 'HTTP_' + res.status, e?.message ?? 'Không thể tải tệp.', e?.details ?? []);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  if (filename) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } else {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+}
+
+export const documentApi = {
+  references: (type, id) => apiFetch(`/documents/${type}/${id}/references`),
+  creators: () => apiFetch('/documents/creators'),
+  getColumnConfig: (screenKey) => apiFetch(`/list-column-configs/${screenKey}`),
+  saveColumnConfig: (screenKey, columns) =>
+    apiFetch(`/list-column-configs/${screenKey}`, { method: 'PUT', body: { columns } }),
+  batchPrint: (ids, form) => postFile('/documents/batch-print', { ids, form }),
+  exportExcel: (payload, filename = 'danh-sach.xlsx') =>
+    postFile('/documents/export-excel', payload, { filename }),
 };
 
 export const reportApi = {

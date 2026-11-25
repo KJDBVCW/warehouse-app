@@ -64,6 +64,7 @@ import {
 import { fmtQty } from '../../components/catalog.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
+import { DocumentReferencesBar } from '../../components/ReferenceLinks.jsx';
 import DocumentHistoryTab from './DocumentHistoryTab.jsx';
 
 let lineKeySeq = 1;
@@ -99,7 +100,16 @@ export function TransferStatusTag({ status }) {
   return <Tag color={s.color}>{s.label}</Tag>;
 }
 
-export default function InventoryDocModal({ docType, docId, open, onClose, onChanged, initialValues = null }) {
+export default function InventoryDocModal({
+  docType,
+  docId,
+  open,
+  onClose,
+  onChanged,
+  initialValues = null,
+  viewMode = 'warehouse',
+  initialTab = 'detail',
+}) {
   const { message, modal } = App.useApp();
   const { user } = useAuth();
   const { can } = useCan();
@@ -107,6 +117,8 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
   const [form] = Form.useForm();
 
   const [activeId, setActiveId] = useState(docId);
+  const [activeTab, setActiveTab] = useState(initialTab);
+  const [linePage, setLinePage] = useState(1);
   const [editing, setEditing] = useState(!docId);
   const [lines, setLines] = useState([blankLine()]);
   const [warnings, setWarnings] = useState([]);
@@ -135,6 +147,8 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
 
   useEffect(() => {
     setActiveId(docId);
+    setActiveTab(initialTab || 'detail');
+    setLinePage(1);
     setEditing(!docId);
     setWarnings([]);
     setApproveComment('');
@@ -1509,9 +1523,19 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
         destroyOnClose
         title={
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingRight: 28 }}>
-            <Space>
-              <span>{effectiveCfg.title}</span>
-              {doc && <Tag color="blue">{doc.docNo}</Tag>}
+            <Space wrap>
+              <span>
+                {viewMode === 'purchasing' && effectiveType === 'NK'
+                  ? 'Chứng từ mua hàng'
+                  : viewMode === 'purchasing' && effectiveType === 'XK'
+                    ? 'Chứng từ trả lại hàng mua'
+                    : viewMode === 'sales' && effectiveType === 'XK'
+                      ? 'Chứng từ xuất bán hàng'
+                      : viewMode === 'sales' && effectiveType === 'NK'
+                        ? 'Chứng từ hàng bán trả lại'
+                        : effectiveCfg.title}
+                {doc ? ` ${doc.docNo}` : ''}
+              </span>
               {doc && <DocStatusTag status={doc.status} />}
               {doc?.transferStatus && <TransferStatusTag status={doc.transferStatus} />}
               {doc && (
@@ -1527,7 +1551,9 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
               )}
             </Space>
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 11, color: '#888', fontWeight: 400 }}>Tổng tiền</div>
+              <div style={{ fontSize: 11, color: '#888', fontWeight: 400 }}>
+                {viewMode === 'purchasing' ? 'Tổng tiền hàng' : 'Tổng tiền'}
+              </div>
               <div style={{ fontSize: 20, fontWeight: 700, color: '#1677ff', lineHeight: 1.1 }}>{fmtMoney(totalAmount)} đ</div>
             </div>
           </div>
@@ -1540,6 +1566,8 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
           </div>
         ) : (
           <Tabs
+            activeKey={activeTab}
+            onChange={setActiveTab}
             items={[
               {
                 key: 'detail',
@@ -1650,6 +1678,43 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                           </Space>
                         }
                       />
+                    )}
+
+                    {viewMode === 'purchasing' && doc && (
+                      <div
+                        style={{
+                          background: '#f6faff',
+                          border: '1px solid #d6e4ff',
+                          borderRadius: 6,
+                          padding: '8px 12px',
+                          marginBottom: 12,
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          gap: 18,
+                          fontSize: 13,
+                        }}
+                      >
+                        <span>
+                          <Typography.Text type="secondary">Nhà cung cấp: </Typography.Text>
+                          <b>{doc.partnerCode ? `${doc.partnerCode} – ${doc.partnerName}` : '—'}</b>
+                        </span>
+                        {doc.partnerAddress && (
+                          <span>
+                            <Typography.Text type="secondary">Địa chỉ: </Typography.Text>
+                            {doc.partnerAddress}
+                          </span>
+                        )}
+                        {doc.purchaserName && (
+                          <span>
+                            <Typography.Text type="secondary">Nhân viên mua hàng: </Typography.Text>
+                            <b>{doc.purchaserName}</b>
+                          </span>
+                        )}
+                        <span>
+                          <Typography.Text type="secondary">Số hóa đơn: </Typography.Text>
+                          <b>{doc.linkedInvoiceNos?.length ? doc.linkedInvoiceNos.join(', ') : 'Chưa gắn hóa đơn'}</b>
+                        </span>
+                      </div>
                     )}
 
                     <Form form={form} layout="vertical" disabled={!editing}>
@@ -1863,11 +1928,34 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                         name="note"
                         label={effectiveSourceType ? 'Diễn giải' : 'Diễn giải (bắt buộc khi không có chứng từ gốc)'}
                         rules={effectiveSourceType ? [] : [{ required: true, whitespace: true, message: 'Bắt buộc nhập diễn giải.' }]}
-                        style={{ marginBottom: 12 }}
+                        style={{ marginBottom: 8 }}
                       >
                         <Input placeholder="Nhập diễn giải lý do lập phiếu" />
                       </Form.Item>
                     </Form>
+
+                    {activeId && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          alignItems: 'center',
+                          gap: 20,
+                          padding: '6px 10px',
+                          background: '#fafafa',
+                          border: '1px solid #f0f0f0',
+                          borderRadius: 6,
+                          marginBottom: 10,
+                          fontSize: 13,
+                        }}
+                      >
+                        <span>
+                          <Typography.Text type="secondary">Kèm theo: </Typography.Text>
+                          <b>{doc?.attachedDocCount ?? 0}</b> chứng từ gốc
+                        </span>
+                        <DocumentReferencesBar docType={effectiveType} docId={activeId} />
+                      </div>
+                    )}
 
                     {editing && effectiveType === 'LR' && (
                       <div style={{ background: '#f5f9ff', border: '1px solid #d6e4ff', borderRadius: 6, padding: '8px 12px', marginBottom: 10 }}>
@@ -1919,7 +2007,11 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                     <Table
                       size="small"
                       rowKey="_key"
-                      pagination={false}
+                      pagination={
+                        lines.length > 20
+                          ? { current: linePage, pageSize: 20, onChange: setLinePage, showSizeChanger: false, size: 'small' }
+                          : false
+                      }
                       scroll={{ x: 1100 }}
                       dataSource={lines}
                       columns={lineColumns}
@@ -1935,6 +2027,53 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                         </Table.Summary.Row>
                       )}
                     />
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        marginTop: 8,
+                        gap: 8,
+                      }}
+                    >
+                      <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                        Tổng số: <b>{lines.length}</b> bản ghi
+                      </Typography.Text>
+                      {editing && (
+                        <Space>
+                          <Button
+                            size="small"
+                            icon={<PlusOutlined />}
+                            onClick={() => setLines((prev) => [...prev, blankLine({ lineRole: effectiveType === 'LR' ? 'component' : null })])}
+                          >
+                            Thêm dòng
+                          </Button>
+                          <Button
+                            size="small"
+                            danger
+                            icon={<DeleteOutlined />}
+                            disabled={lines.length === 0}
+                            onClick={() => {
+                              modal.confirm({
+                                title: 'Xóa hết các dòng hàng?',
+                                content: 'Toàn bộ dòng hàng đang nhập trên phiếu sẽ được xóa để nhập lại từ đầu.',
+                                okText: 'Xóa hết',
+                                okButtonProps: { danger: true },
+                                cancelText: 'Hủy',
+                                onOk: () => {
+                                  setLines([blankLine({ lineRole: effectiveType === 'LR' ? 'component' : null })]);
+                                  setLinePage(1);
+                                },
+                              });
+                            }}
+                          >
+                            Xóa hết dòng
+                          </Button>
+                        </Space>
+                      )}
+                    </div>
 
                     {doc && (
                       <>

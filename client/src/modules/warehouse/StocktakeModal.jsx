@@ -40,6 +40,7 @@ import { AUDIT_ACTION_LABELS, STOCKTAKE_SCOPES, fmtMoney, inventoryApi, stocktak
 import { fmtQty } from '../../components/catalog.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
+import { DocumentReferencesBar } from '../../components/ReferenceLinks.jsx';
 import InventoryDocModal, { DocStatusTag } from './InventoryDocModal.jsx';
 
 export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }) {
@@ -570,6 +571,12 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                         <Input placeholder="VD: Kiểm kê cuối tháng 06/2026" />
                       </Form.Item>
                     </Form>
+
+                    {activeId && (
+                      <div style={{ padding: '6px 10px', background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 6, marginBottom: 10 }}>
+                        <DocumentReferencesBar docType="KK" docId={activeId} />
+                      </div>
+                    )}
 
                     {canEditCounts && (
                       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
