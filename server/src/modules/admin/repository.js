@@ -203,12 +203,28 @@ export function listAuditActions() {
 // ---------- Thông tin doanh nghiệp ----------
 
 export function getCompany() {
-  const r = getDb().prepare('SELECT name, address, tax_code, updated_at FROM company_info WHERE id = 1').get();
-  return { name: r.name, address: r.address, taxCode: r.tax_code, updatedAt: r.updated_at };
+  const r = getDb()
+    .prepare('SELECT name, address, tax_code, site_length_cm, site_width_cm, updated_at FROM company_info WHERE id = 1')
+    .get();
+  return {
+    name: r.name,
+    address: r.address,
+    taxCode: r.tax_code,
+    siteLengthCm: r.site_length_cm ?? null,
+    siteWidthCm: r.site_width_cm ?? null,
+    updatedAt: r.updated_at,
+  };
 }
 
-export function updateCompany({ name, address, taxCode }, actorId) {
+export function updateCompany({ name, address, taxCode, siteLengthCm, siteWidthCm }, actorId) {
+  const cur = getDb().prepare('SELECT site_length_cm, site_width_cm FROM company_info WHERE id = 1').get();
+  const nextLen = siteLengthCm !== undefined ? siteLengthCm : cur?.site_length_cm ?? null;
+  const nextWid = siteWidthCm !== undefined ? siteWidthCm : cur?.site_width_cm ?? null;
   getDb()
-    .prepare(`UPDATE company_info SET name = ?, address = ?, tax_code = ?, updated_at = ${NOW}, updated_by = ? WHERE id = 1`)
-    .run(name, address, taxCode, actorId);
+    .prepare(
+      `UPDATE company_info
+       SET name = ?, address = ?, tax_code = ?, site_length_cm = ?, site_width_cm = ?, updated_at = ${NOW}, updated_by = ?
+       WHERE id = 1`,
+    )
+    .run(name, address, taxCode, nextLen, nextWid, actorId);
 }

@@ -4,6 +4,14 @@ import { fromMilli, toMilli } from '../../core/qty.js';
 import { allowedWarehouseIds, assertWarehouseAccess } from '../../core/warehouseScope.js';
 import { ALLOW_NON_AVAILABLE_LOT_REASONS } from '../../core/posting/index.js';
 import { evaluateStorageCondition } from '../../core/storageConditions.js';
+import {
+  PACK_TYPES,
+  calcPackCount,
+  calcSuggestedMaxPacks,
+  getCurrentBinPacks,
+  isBinInPogScope,
+  splitQtyToPacks,
+} from '../../core/pog.js';
 
 const db = () => getDb();
 const today = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
@@ -59,11 +67,19 @@ function currentBinLoad(bin) {
 export function checkBinCapacityWarnings(lines) {
   const warnings = [];
   const addedByBin = new Map();
-  const binStmt = db().prepare('SELECT id, code, capacity_milli, capacity_unit FROM bins WHERE id = ?');
+  const binStmt = db().prepare(
+    `SELECT b.*, z.type AS z_type, w.type AS w_type, w.length_cm AS w_length_cm, w.width_cm AS w_width_cm
+     FROM bins b JOIN zones z ON z.id = b.zone_id JOIN warehouses w ON w.id = b.warehouse_id WHERE b.id = ?`,
+  );
 
   lines.forEach((l, idx) => {
     const bin = binStmt.get(l.binId);
-    if (!bin || !bin.capacity_milli || !bin.capacity_unit) return;
+    if (!bin) return;
+    // G3: Ô áp POG đã chặn cứng theo kiện (BR-PG1), không hiện cảnh báo kg cũ (BR-V2)
+    if (isBinInPogScope(bin, { type: bin.z_type }, { type: bin.w_type, length_cm: bin.w_length_cm, width_cm: bin.w_width_cm })) {
+      return;
+    }
+    if (!bin.capacity_milli || !bin.capacity_unit) return;
     const cap = fromMilli(bin.capacity_milli);
     const incoming = toCapacityUnits(l.itemId, l.baseQtyMilli, bin.capacity_unit);
     if (incoming === null) return;
@@ -101,11 +117,15 @@ export function checkBinCapacityWarnings(lines) {
 export function suggestPutaway({ itemId, warehouseId, lotId = null, qty = 0 }, user) {
   assertWarehouseAccess(user, warehouseId);
   const item = db()
-    .prepare('SELECT id, code, name, group_id, item_type, storage_conditions_json, max_temp, max_humidity FROM items WHERE id = ?')
+    .prepare(
+      `SELECT id, code, name, group_id, item_type, storage_conditions_json, max_temp, max_humidity,
+              pack_type, pack_qty_milli, pack_length_cm, pack_width_cm, pack_height_cm, pack_max_stack
+       FROM items WHERE id = ?`,
+    )
     .get(itemId);
   if (!item) throw notFound('Không tìm thấy vật tư hàng hóa.');
   const wh = db()
-    .prepare('SELECT id, type, storage_conditions_json, design_temp_max, design_humidity_max FROM warehouses WHERE id = ?')
+    .prepare('SELECT id, type, length_cm, width_cm, storage_conditions_json, design_temp_max, design_humidity_max FROM warehouses WHERE id = ?')
     .get(warehouseId);
 
   const qtyMilli = toMilli(qty) ?? 0;
@@ -190,30 +210,39 @@ export function suggestPutaway({ itemId, warehouseId, lotId = null, qty = 0 }, u
     });
   };
 
-  // Bước 1: ô cố định theo POG
-  const pogIds = db()
+  const pogRows = db()
     .prepare(
-      `SELECT a.bin_id FROM item_bin_assignments a
+      `SELECT a.bin_id, a.priority, a.max_packs, a.min_packs FROM item_bin_assignments a
        JOIN bins b ON b.id = a.bin_id
        WHERE a.item_id = ? AND b.warehouse_id = ?
        ORDER BY a.priority ASC, b.code ASC`,
     )
-    .pluck()
     .all(itemId, warehouseId);
-  for (const bid of pogIds) {
-    const info = infos.get(bid);
-    if (info && info.compatible) push(info, 1, 'Ô cố định theo POG');
+  const pogByBin = new Map(pogRows.map((p) => [p.bin_id, p]));
+
+  // Bước 1: ô cố định theo POG (ưu tiên ô còn đủ sức chứa kiện)
+  for (const p of pogRows) {
+    const info = infos.get(p.bin_id);
+    if (!info || !info.compatible) continue;
+    const maxPacks = p.max_packs ?? calcSuggestedMaxPacks(info.bin, item);
+    if (maxPacks != null && qtyMilli > 0 && item.pack_qty_milli) {
+      const { totalPacks } = getCurrentBinPacks(p.bin_id);
+      const addPacks = calcPackCount(qtyMilli, item.pack_qty_milli) ?? 0;
+      if (totalPacks + addPacks > maxPacks) info.overCapacity = true;
+    }
+    if (!info.overCapacity) push(info, 1, 'Ô cố định theo POG');
   }
 
-  // Bước 2: ô đang chứa cùng mặt hàng cùng lô còn sức chứa
+  // Bước 2: ô đang chứa cùng mặt hàng cùng lô còn sức chứa (bỏ qua ô áp POG mà không có POG cho mặt hàng)
   for (const b of bins) {
     const info = infos.get(b.id);
     if (info.isEmpty || info.overCapacity || !info.compatible) continue;
+    if (isBinInPogScope(b, { type: b.zone_type }, wh) && !pogByBin.has(b.id)) continue;
     const sameItemLot = info.stocks.some((s) => s.item_id === itemId && (lotId ? s.lot_id === lotId : true));
     if (sameItemLot) push(info, 2, 'Ô đang chứa cùng mặt hàng / lô còn sức chứa');
   }
 
-  // Bước 3: ô trống thuộc khu gán cho nhóm hàng
+  // Bước 3: ô trống thuộc khu gán cho nhóm hàng (bỏ qua ô áp POG không có POG)
   if (item.group_id) {
     const groupZones = new Set(
       db()
@@ -227,16 +256,18 @@ export function suggestPutaway({ itemId, warehouseId, lotId = null, qty = 0 }, u
     );
     for (const b of bins) {
       if (!groupZones.has(b.zone_id)) continue;
+      if (isBinInPogScope(b, { type: b.zone_type }, wh) && !pogByBin.has(b.id)) continue;
       const info = infos.get(b.id);
       if (info.isEmpty && !info.overCapacity) push(info, 3, 'Ô trống thuộc khu gán cho nhóm hàng');
     }
   }
 
-  // Bước 4: ô trống bất kỳ trong khu lưu trữ (phế liệu trong kho tái chế ưu tiên khu phế liệu / lưu trữ)
+  // Bước 4: ô trống bất kỳ trong khu lưu trữ (bỏ qua ô áp POG không có POG)
   const targetZoneTypes = item.item_type === 'scrap' || wh?.type === 'recycling' ? ['scrap', 'storage'] : ['storage'];
   for (const zt of targetZoneTypes) {
     for (const b of bins) {
       if (b.zone_type !== zt) continue;
+      if (isBinInPogScope(b, { type: b.zone_type }, wh) && !pogByBin.has(b.id)) continue;
       const info = infos.get(b.id);
       if (info.isEmpty && !info.overCapacity) {
         push(info, 4, zt === 'scrap' ? 'Ô trống trong khu phế liệu' : 'Ô trống trong khu lưu trữ');
@@ -254,14 +285,19 @@ export function suggestPutaway({ itemId, warehouseId, lotId = null, qty = 0 }, u
  */
 export function suggestPicking({ itemId, warehouseId, qty = 0, reason = 'sales' }, user) {
   assertWarehouseAccess(user, warehouseId);
-  const item = db().prepare('SELECT id, code, name, lot_tracked FROM items WHERE id = ?').get(itemId);
+  const item = db()
+    .prepare(
+      `SELECT i.id, i.code, i.name, i.lot_tracked, i.pack_type, i.pack_qty_milli, u.code AS base_unit_code
+       FROM items i JOIN units u ON u.id = i.base_unit_id WHERE i.id = ?`,
+    )
+    .get(itemId);
   if (!item) throw notFound('Không tìm thấy vật tư hàng hóa.');
 
   const curDate = today();
   const rows = db()
     .prepare(
       `SELECT sb.bin_id, sb.lot_id, sb.qty_milli,
-              b.code AS bin_code, z.code AS zone_code,
+              b.code AS bin_code, b.level_no, b.bay_no, z.code AS zone_code, rk.code AS rack_code,
               l.lot_no, l.exp_date, l.status AS lot_status,
               (SELECT MIN(sl.posting_date)
                FROM stock_ledger sl
@@ -270,13 +306,14 @@ export function suggestPicking({ itemId, warehouseId, qty = 0, reason = 'sales' 
        FROM stock_balances sb
        JOIN bins b ON b.id = sb.bin_id
        JOIN zones z ON z.id = b.zone_id
+       LEFT JOIN racks rk ON rk.id = b.rack_id
        LEFT JOIN lots l ON l.id = sb.lot_id
        WHERE sb.warehouse_id = ? AND sb.item_id = ? AND sb.qty_milli > 0 AND b.status = 'active'
        ORDER BY
          CASE WHEN l.exp_date IS NULL THEN 1 ELSE 0 END ASC,
          l.exp_date ASC,
          COALESCE(first_in_date, '9999-12-31') ASC,
-         b.code ASC`,
+         z.code ASC, COALESCE(rk.code, 'ZZZZ') ASC, COALESCE(b.level_no, 0) ASC, COALESCE(b.bay_no, 0) ASC, b.code ASC`,
     )
     .all(warehouseId, itemId);
 
@@ -291,15 +328,21 @@ export function suggestPicking({ itemId, warehouseId, qty = 0, reason = 'sales' 
 
   let remainingMilli = toMilli(qty) ?? 0;
   let totalAvailableMilli = 0;
+  const packTypeLabel = item.pack_type ? PACK_TYPES[item.pack_type] ?? item.pack_type : null;
+
   const allocations = eligible.map((r) => {
     totalAvailableMilli += r.qty_milli;
     const takeMilli = remainingMilli > 0 ? Math.min(remainingMilli, r.qty_milli) : 0;
     remainingMilli -= takeMilli;
     const isExpired = r.lot_status === 'expired' || (!!r.exp_date && r.exp_date < curDate);
+    // G7: Số kiện + số lẻ tại từng ô
+    const availSplit = splitQtyToPacks(r.qty_milli, item.pack_qty_milli);
+    const takeSplit = splitQtyToPacks(takeMilli, item.pack_qty_milli);
     return {
       binId: r.bin_id,
       binCode: r.bin_code,
       zoneCode: r.zone_code,
+      rackCode: r.rack_code ?? null,
       lotId: r.lot_id,
       lotNo: r.lot_no,
       expDate: r.exp_date,
@@ -308,12 +351,25 @@ export function suggestPicking({ itemId, warehouseId, qty = 0, reason = 'sales' 
       firstInDate: r.first_in_date,
       availableQty: fromMilli(r.qty_milli),
       suggestedQty: fromMilli(takeMilli),
+      availableFullPacks: availSplit.fullPacks,
+      availableRemainderQty: availSplit.remainderQty,
+      suggestedFullPacks: takeSplit.fullPacks,
+      suggestedRemainderQty: takeSplit.remainderQty,
+      suggestedTotalPacks: takeSplit.totalPacks,
+      packLabel:
+        takeSplit.fullPacks !== null
+          ? `${takeSplit.fullPacks} ${packTypeLabel ?? 'kiện'}${takeSplit.remainderQty > 0 ? ` + ${takeSplit.remainderQty} ${item.base_unit_code}` : ''}`
+          : null,
     };
   });
 
   return {
     itemId: item.id,
     warehouseId,
+    baseUnitCode: item.base_unit_code,
+    packType: item.pack_type ?? null,
+    packTypeLabel,
+    packQty: fromMilli(item.pack_qty_milli),
     requestedQty: qty,
     totalAvailable: fromMilli(totalAvailableMilli),
     shortage: fromMilli(Math.max(0, remainingMilli)),

@@ -1,20 +1,27 @@
 import { getDb } from '../../db/connection.js';
 import { forbidden, notFound, ruleViolation } from '../../core/errors/index.js';
 import { writeAudit } from '../../core/audit.js';
-import { fromMilli, toMilli } from '../../core/qty.js';
+import { fromMilli } from '../../core/qty.js';
 import { allowedWarehouseIds, assertWarehouseAccess } from '../../core/warehouseScope.js';
 import { hasPermission } from '../../core/permissions/index.js';
-import { binHasStock, binHasTransactions } from '../../core/usage.js';
 import {
   BIN_STATUS_COLORS,
+  RACK_FILL_COLORS,
   WAREHOUSE_TYPE_COLORS,
   ZONE_TYPE_COLORS,
-  assertBinMeetsItemStorage,
   evaluateStorageCondition,
   parseConditions,
 } from '../../core/storageConditions.js';
-import { rackFootprint, rectInside, warehouseBounds, zoneFootprint } from '../../core/layoutGeometry.js';
+import { rackFootprint, rectInside, rectsOverlap, zoneFootprint } from '../../core/layoutGeometry.js';
+import {
+  PACK_TYPES,
+  calcPackCount,
+  calcSuggestedMaxPacks,
+  hasPackagingSpec,
+  splitQtyToPacks,
+} from '../../core/pog.js';
 import { WAREHOUSE_TYPES, ZONE_TYPES } from '../catalog/schema.js';
+import { CELL_CM, buildLayoutWorkbookBuffer } from './excelLayout.js';
 
 const db = () => getDb();
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -47,6 +54,21 @@ function parseJsonArr(raw) {
   }
 }
 
+function parseSiteLayout(raw) {
+  const def = { gates: [], roads: [], structures: [] };
+  if (!raw) return def;
+  try {
+    const v = JSON.parse(raw);
+    return {
+      gates: Array.isArray(v?.gates) ? v.gates : [],
+      roads: Array.isArray(v?.roads) ? v.roads : [],
+      structures: Array.isArray(v?.structures) ? v.structures : [],
+    };
+  } catch {
+    return def;
+  }
+}
+
 /** Đổi SL theo ĐVT chính sang đơn vị sức chứa của ô ('kg' hoặc 'pallet'), trả null nếu không quy đổi được. */
 function convertQtyToCapUnit(itemId, baseQtyMilli, capUnit, baseUnitCodeMap, altUnitsByItem) {
   if (!capUnit || !baseQtyMilli) return 0;
@@ -59,99 +81,97 @@ function convertQtyToCapUnit(itemId, baseQtyMilli, capUnit, baseUnitCodeMap, alt
   return null;
 }
 
-/** Tính hình dạng (bao = bo tròn, thùng = vuông) và số khối cho planogram A0.3. */
-function computePlanogramBlocks(item, qtyBase, altUnits) {
-  const specLower = `${item.spec ?? ''} ${item.baseUnitCode ?? ''}`.toLowerCase();
+/**
+ * H4 + G1: Tính dạng kiện, số kiện thực tế và tham số vẽ planogram cho 1 dòng tồn trong ô.
+ * - Có quy cách đóng gói (G1): vẽ đúng dạng kiện (bag/box/roll/tube/bottle/drum/pallet/other),
+ *   số khối = số kiện thực có (làm tròn lên, tối đa 24 khối + nhãn `× N kiện`).
+ * - Không có quy cách đóng gói nhưng có ĐVT phụ (bao/thùng): quy đổi theo ĐVT phụ.
+ * - Không có đơn vị đóng gói: vẽ 1 khối, độ rộng theo % sức chứa ô.
+ */
+function computePlanogramBlocks(itemRow, qtyMilli, altUnits, binFillPct) {
+  const qtyBase = fromMilli(qtyMilli);
+  const VISUAL_MAX = 24;
+
+  if (itemRow.pack_qty_milli && itemRow.pack_qty_milli > 0) {
+    const split = splitQtyToPacks(qtyMilli, itemRow.pack_qty_milli);
+    const totalPacks = split.totalPacks ?? 1;
+    const shape = itemRow.pack_type || 'box';
+    return {
+      hasPackaging: hasPackagingSpec(itemRow),
+      shape,
+      packTypeLabel: PACK_TYPES[shape] ?? shape,
+      packQty: split.packQty,
+      packLengthCm: itemRow.pack_length_cm ?? null,
+      packWidthCm: itemRow.pack_width_cm ?? null,
+      packHeightCm: itemRow.pack_height_cm ?? null,
+      packMaxStack: itemRow.pack_max_stack ?? null,
+      packOrientation: itemRow.pack_orientation ?? null,
+      displayUnitCode: PACK_TYPES[shape] ?? 'kiện',
+      displayQty: totalPacks,
+      fullPacks: split.fullPacks,
+      remainderQty: split.remainderQty,
+      packCount: totalPacks,
+      blockCount: Math.max(1, Math.min(VISUAL_MAX, totalPacks)),
+      overflowPacks: totalPacks > VISUAL_MAX ? totalPacks - VISUAL_MAX : 0,
+      fillWidthPct: null,
+    };
+  }
+
+  // Fallback ĐVT phụ (bao/thùng) cho mặt hàng chưa khai báo G1
   const bagAlt = (altUnits ?? []).find((a) => /bao|tui|túi|bag/i.test(`${a.unitCode} ${a.unitName}`));
   const boxAlt = (altUnits ?? []).find((a) => /thung|thùng|hop|hộp|carton|box|pallet|plt/i.test(`${a.unitCode} ${a.unitName}`));
-
-  let displayUnitCode = item.baseUnitCode;
-  let displayQty = qtyBase;
-  let shape = 'box';
-
-  if (bagAlt && bagAlt.ratio > 0) {
-    displayUnitCode = bagAlt.unitCode;
-    displayQty = Number((qtyBase / bagAlt.ratio).toFixed(2));
-    shape = 'bag';
-  } else if (boxAlt && boxAlt.ratio > 0) {
-    displayUnitCode = boxAlt.unitCode;
-    displayQty = Number((qtyBase / boxAlt.ratio).toFixed(2));
-    shape = 'box';
-  } else if (/bao|tui|túi|bag/i.test(specLower)) {
-    shape = 'bag';
-  }
-
-  const blockCount = Math.max(1, Math.min(20, Math.round(displayQty)));
-  return { shape, displayUnitCode, displayQty, blockCount };
-}
-
-/** Tải thông tin trạng thái cảm biến gần nhất theo khu (Phần F). */
-function loadZoneSensorStatusMap(warehouseIds = null) {
-  const result = new Map();
-  const hasDevices = !!db().prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sensor_devices'").get();
-  if (!hasDevices) return result;
-
-  const where = ["status = 'active'"];
-  const params = [];
-  if (warehouseIds !== null) {
-    if (!warehouseIds.length) return result;
-    where.push(`warehouse_id IN (${warehouseIds.map(() => '?').join(',')})`);
-    params.push(...warehouseIds);
-  }
-  const devices = db().prepare(`SELECT * FROM sensor_devices WHERE ${where.join(' AND ')}`).all(...params);
-  const nowMs = Date.now();
-
-  const latestReadingStmt = db().prepare(
-    `SELECT * FROM sensor_readings WHERE zone_id = ? AND is_anomaly = 0 ORDER BY measured_at DESC, id DESC LIMIT 1`,
-  );
-  const openTasksStmt = db().prepare(
-    `SELECT COUNT(*) FROM manual_reading_tasks WHERE zone_id = ? AND status = 'open'`,
-  );
-
-  for (const dev of devices) {
-    const cur = result.get(dev.zone_id) ?? {
-      deviceCount: 0,
-      signalLost: false,
-      thresholdAlert: false,
-      openManualTasks: 0,
-      latestReading: null,
+  const alt = bagAlt || boxAlt;
+  if (alt && alt.ratio > 0) {
+    const totalPacks = Math.max(1, Math.ceil(qtyBase / alt.ratio));
+    const shape = bagAlt ? 'bag' : 'box';
+    return {
+      hasPackaging: false,
+      shape,
+      packTypeLabel: PACK_TYPES[shape],
+      packQty: alt.ratio,
+      packLengthCm: null,
+      packWidthCm: null,
+      packHeightCm: null,
+      packMaxStack: null,
+      packOrientation: null,
+      displayUnitCode: alt.unitCode,
+      displayQty: Number((qtyBase / alt.ratio).toFixed(2)),
+      fullPacks: Math.floor(qtyBase / alt.ratio),
+      remainderQty: Number((qtyBase % alt.ratio).toFixed(3)),
+      packCount: totalPacks,
+      blockCount: Math.max(1, Math.min(VISUAL_MAX, totalPacks)),
+      overflowPacks: totalPacks > VISUAL_MAX ? totalPacks - VISUAL_MAX : 0,
+      fillWidthPct: null,
     };
-    cur.deviceCount += 1;
-
-    // Kiểm tra mất tín hiệu: quá 3 chu kỳ gửi liên tiếp HOẶC quá 15 phút (mốc nào đến trước)
-    const timeoutMinutes = Math.min(dev.interval_minutes * 3, 15);
-    const refTime = dev.last_reading_at ?? dev.created_at;
-    const elapsedMin = refTime ? (nowMs - new Date(refTime).getTime()) / 60000 : Infinity;
-    if (dev.signal_lost_since || elapsedMin > timeoutMinutes) {
-      cur.signalLost = true;
-    }
-
-    if (!cur.latestReading) {
-      const lr = latestReadingStmt.get(dev.zone_id);
-      if (lr) {
-        cur.latestReading = {
-          id: lr.id,
-          source: lr.source,
-          measuredAt: lr.measured_at,
-          temperature: lr.temperature,
-          humidity: lr.humidity,
-          isTempAlert: !!lr.is_temp_alert,
-          isHumidityAlert: !!lr.is_humidity_alert,
-        };
-        if (lr.is_temp_alert || lr.is_humidity_alert) cur.thresholdAlert = true;
-      }
-      cur.openManualTasks = openTasksStmt.pluck().get(dev.zone_id) ?? 0;
-    }
-
-    result.set(dev.zone_id, cur);
   }
-  return result;
+
+  // H4: Mặt hàng không có đơn vị đóng gói → 1 khối, độ rộng theo % sức chứa ô
+  const pct = binFillPct !== null && binFillPct !== undefined ? Math.max(15, Math.min(100, binFillPct)) : 60;
+  return {
+    hasPackaging: false,
+    shape: 'bulk',
+    packTypeLabel: itemRow.base_unit_code,
+    packQty: null,
+    packLengthCm: null,
+    packWidthCm: null,
+    packHeightCm: null,
+    packMaxStack: null,
+    packOrientation: null,
+    displayUnitCode: itemRow.base_unit_code,
+    displayQty: qtyBase,
+    fullPacks: null,
+    remainderQty: null,
+    packCount: null,
+    blockCount: 1,
+    overflowPacks: 0,
+    fillWidthPct: pct,
+  };
 }
 
 /** Tính trạng thái & tồn chi tiết cho tất cả các ô trong tập kho cho trước. */
 function computeBinsSnapshot(warehouseIds) {
   if (warehouseIds !== null && warehouseIds.length === 0) {
-    return { binDetailsById: new Map(), warehousesById: new Map(), zonesById: new Map() };
+    return { binDetailsById: new Map(), warehousesById: new Map(), zonesById: new Map(), openReplenByBin: new Map() };
   }
   const whFilter = warehouseIds !== null ? `WHERE w.id IN (${warehouseIds.map(() => '?').join(',')})` : '';
   const whParams = warehouseIds ?? [];
@@ -187,7 +207,10 @@ function computeBinsSnapshot(warehouseIds) {
   const stocks = db()
     .prepare(
       `SELECT sb.warehouse_id, sb.bin_id, sb.item_id, sb.lot_id, sb.qty_milli,
-              i.code AS item_code, i.name AS item_name, i.spec, i.storage_conditions_json, i.max_temp, i.max_humidity,
+              i.code AS item_code, i.name AS item_name, i.spec,
+              i.storage_conditions_json, i.max_temp, i.max_humidity,
+              i.pack_type, i.pack_qty_milli, i.pack_length_cm, i.pack_width_cm, i.pack_height_cm,
+              i.pack_weight_kg, i.pack_max_stack, i.pack_orientation,
               u.code AS base_unit_code, u.name AS base_unit_name,
               lt.lot_no, lt.mfg_date, lt.exp_date, lt.status AS lot_status
        FROM stock_balances sb
@@ -220,7 +243,10 @@ function computeBinsSnapshot(warehouseIds) {
   const pogsByBin = new Map();
   const pogRows = db()
     .prepare(
-      `SELECT a.bin_id, a.item_id, a.priority, i.code AS item_code, i.name AS item_name
+      `SELECT a.bin_id, a.item_id, a.priority, a.max_packs, a.min_packs,
+              b.width_cm, b.depth_cm, b.height_cm,
+              i.code AS item_code, i.name AS item_name, i.pack_type, i.pack_qty_milli,
+              i.pack_length_cm, i.pack_width_cm, i.pack_height_cm, i.pack_max_stack
        FROM item_bin_assignments a
        JOIN items i ON i.id = a.item_id
        JOIN bins b ON b.id = a.bin_id
@@ -230,7 +256,30 @@ function computeBinsSnapshot(warehouseIds) {
     .all(...whParams);
   for (const p of pogRows) {
     if (!pogsByBin.has(p.bin_id)) pogsByBin.set(p.bin_id, []);
-    pogsByBin.get(p.bin_id).push({ itemId: p.item_id, itemCode: p.item_code, itemName: p.item_name, priority: p.priority });
+    const suggestedMaxPacks = calcSuggestedMaxPacks(p, p);
+    pogsByBin.get(p.bin_id).push({
+      itemId: p.item_id,
+      itemCode: p.item_code,
+      itemName: p.item_name,
+      priority: p.priority,
+      maxPacks: p.max_packs ?? suggestedMaxPacks ?? null,
+      rawMaxPacks: p.max_packs ?? null,
+      minPacks: p.min_packs ?? null,
+      suggestedMaxPacks,
+      packType: p.pack_type ?? null,
+      packQty: fromMilli(p.pack_qty_milli),
+    });
+  }
+
+  // G5: Đếm việc bổ sung đang mở theo ô
+  const openReplenByBin = new Map();
+  const hasReplenTable = !!db().prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'replenishment_tasks'").get();
+  if (hasReplenTable) {
+    const rFilter = warehouseIds !== null ? `AND warehouse_id IN (${warehouseIds.map(() => '?').join(',')})` : '';
+    const rRows = db()
+      .prepare(`SELECT bin_id, COUNT(*) AS cnt FROM replenishment_tasks WHERE status = 'open' ${rFilter} GROUP BY bin_id`)
+      .all(...whParams);
+    for (const rr of rRows) openReplenByBin.set(rr.bin_id, rr.cnt);
   }
 
   const stocksByBin = new Map();
@@ -253,6 +302,50 @@ function computeBinsSnapshot(warehouseIds) {
     let hasWrongCondition = false;
     let totalQtyMilli = 0;
 
+    // Tính sức chứa cũ (kg/pallet) trước để hỗ trợ H4 fallback cho hàng không có đơn vị đóng gói
+    let load = null;
+    let capFillPct = null;
+    const cap = b.capacity_milli ? fromMilli(b.capacity_milli) : null;
+    if (cap && b.capacity_unit) {
+      let sum = 0;
+      let measurable = true;
+      for (const s of binStocks) {
+        const c = convertQtyToCapUnit(s.item_id, s.qty_milli, b.capacity_unit, baseUnitCodeMap, altUnitsByItem);
+        if (c === null) {
+          measurable = false;
+          break;
+        }
+        sum += c;
+      }
+      if (measurable) {
+        load = Number(sum.toFixed(3));
+        capFillPct = Math.round((sum / cap) * 100);
+      }
+    }
+
+    // G2: Sức chứa theo kiện từ POG (nếu ô có POG với maxPacks)
+    let currentPacks = 0;
+    let hasPackCount = false;
+    const qtyByItem = new Map();
+    for (const s of binStocks) {
+      qtyByItem.set(s.item_id, {
+        qtyMilli: (qtyByItem.get(s.item_id)?.qtyMilli ?? 0) + s.qty_milli,
+        packQtyMilli: s.pack_qty_milli,
+      });
+    }
+    for (const g of qtyByItem.values()) {
+      const p = calcPackCount(g.qtyMilli, g.packQtyMilli);
+      if (p !== null) {
+        currentPacks += p;
+        hasPackCount = true;
+      }
+    }
+    const primaryPog = pogs[0] ?? null;
+    const pogMaxPacks = primaryPog?.maxPacks ?? null;
+    const pogMinPacks = primaryPog?.minPacks ?? null;
+    const packFillPct = pogMaxPacks && pogMaxPacks > 0 ? Math.round((currentPacks / pogMaxPacks) * 100) : null;
+    const fillPct = packFillPct !== null ? packFillPct : capFillPct;
+
     const mappedStocks = binStocks.map((s) => {
       totalQtyMilli += s.qty_milli;
       const isExpired = !!(s.lot_id && (s.lot_status === 'expired' || (s.exp_date && s.exp_date < td)));
@@ -263,11 +356,7 @@ function computeBinsSnapshot(warehouseIds) {
       if (!condRes.ok) hasWrongCondition = true;
 
       const qtyBase = fromMilli(s.qty_milli);
-      const visual = computePlanogramBlocks(
-        { spec: s.spec, baseUnitCode: s.base_unit_code },
-        qtyBase,
-        altUnitsByItem.get(s.item_id),
-      );
+      const visual = computePlanogramBlocks(s, s.qty_milli, altUnitsByItem.get(s.item_id), fillPct);
       return {
         itemId: s.item_id,
         itemCode: s.item_code,
@@ -288,27 +377,6 @@ function computeBinsSnapshot(warehouseIds) {
         ...visual,
       };
     });
-
-    // Sức chứa & % đầy (chỉ với ô đo được sức chứa – A2)
-    let load = null;
-    let fillPct = null;
-    const cap = b.capacity_milli ? fromMilli(b.capacity_milli) : null;
-    if (cap && b.capacity_unit) {
-      let sum = 0;
-      let measurable = true;
-      for (const s of binStocks) {
-        const c = convertQtyToCapUnit(s.item_id, s.qty_milli, b.capacity_unit, baseUnitCodeMap, altUnitsByItem);
-        if (c === null) {
-          measurable = false;
-          break;
-        }
-        sum += c;
-      }
-      if (measurable) {
-        load = Number(sum.toFixed(3));
-        fillPct = Math.round((sum / cap) * 100);
-      }
-    }
 
     const isEmpty = mappedStocks.length === 0;
     const isNearlyFull = fillPct !== null && fillPct >= 80;
@@ -351,6 +419,11 @@ function computeBinsSnapshot(warehouseIds) {
       capacityUnit: b.capacity_unit ?? null,
       load,
       fillPct,
+      currentPacks: hasPackCount || pogMaxPacks != null ? currentPacks : null,
+      pogMaxPacks,
+      pogMinPacks,
+      emptyPackSlots: pogMaxPacks != null ? Math.max(0, pogMaxPacks - currentPacks) : 0,
+      openReplenishmentCount: openReplenByBin.get(b.id) ?? 0,
       totalQty: fromMilli(totalQtyMilli),
       hasExpiredLot,
       hasQuarantineLot,
@@ -361,32 +434,49 @@ function computeBinsSnapshot(warehouseIds) {
     });
   }
 
-  return { binDetailsById, warehousesById, zonesById };
+  return { binDetailsById, warehousesById, zonesById, openReplenByBin };
 }
 
-const STATUS_SEVERITY = {
-  expired_lot: 6,
-  wrong_condition: 5,
-  quarantine_lot: 4,
-  nearly_full: 3,
-  locked: 2,
-  in_use: 1,
-  empty: 0,
-};
+// =========================================================================
+// H5 (A2 mới): Sơ đồ tổng quan khuôn viên nhà máy (vẽ đúng tỷ lệ, kéo thả)
+// =========================================================================
 
-/**
- * A0.1 & A2: Trang đầu – Sơ đồ tổng quan các kho trong nhà máy (chỉ kho được phân quyền).
- */
 export function getFactoryOverview(actor) {
   const allowed = allowedWarehouseIds(actor);
-  const { binDetailsById, warehousesById, zonesById } = computeBinsSnapshot(allowed);
-  const sensorByZone = loadZoneSensorStatusMap(allowed);
+  const { binDetailsById, warehousesById } = computeBinsSnapshot(allowed);
+
+  const company = db()
+    .prepare('SELECT name, site_length_cm, site_width_cm, site_layout_json FROM company_info WHERE id = 1')
+    .get();
+  const siteLayout = parseSiteLayout(company?.site_layout_json);
+  const siteLengthCm = company?.site_length_cm ?? 10000; // mặc định 100 m khi chưa khai báo
+  const siteWidthCm = company?.site_width_cm ?? 6000; // mặc định 60 m
 
   const binsByWh = new Map();
   for (const bd of binDetailsById.values()) {
     if (!binsByWh.has(bd.warehouseId)) binsByWh.set(bd.warehouseId, []);
     binsByWh.get(bd.warehouseId).push(bd);
   }
+
+  // Đếm việc bổ sung đang mở theo kho (G5)
+  const replenByWh = new Map();
+  const hasReplen = !!db().prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'replenishment_tasks'").get();
+  if (hasReplen) {
+    const rows = db().prepare("SELECT warehouse_id, COUNT(*) AS cnt FROM replenishment_tasks WHERE status = 'open' GROUP BY warehouse_id").all();
+    for (const r of rows) replenByWh.set(r.warehouse_id, r.cnt);
+  }
+
+  // Đếm số mặt hàng chờ xếp POG tại Kho hàng mới (G4)
+  const waitingItemsByWh = new Map();
+  const waitingRows = db()
+    .prepare(
+      `SELECT sb.warehouse_id, COUNT(DISTINCT sb.item_id) AS cnt
+       FROM stock_balances sb JOIN warehouses w ON w.id = sb.warehouse_id
+       WHERE w.type = 'new_items' AND sb.qty_milli > 0
+       GROUP BY sb.warehouse_id`,
+    )
+    .all();
+  for (const r of waitingRows) waitingItemsByWh.set(r.warehouse_id, r.cnt);
 
   const warehouses = [...warehousesById.values()]
     .filter((w) => w.status === 'active')
@@ -400,24 +490,22 @@ export function getFactoryOverview(actor) {
       const quarantineLotBins = bins.filter((b) => b.hasQuarantineLot).length;
       const expiredLotBins = bins.filter((b) => b.hasExpiredLot).length;
       const wrongConditionBins = bins.filter((b) => b.hasWrongCondition).length;
+      const openReplenishmentCount = replenByWh.get(w.id) ?? 0;
+      const waitingPogItemCount = waitingItemsByWh.get(w.id) ?? 0;
       const usagePct = totalBins > 0 ? Math.round((inUseBins / totalBins) * 100) : 0;
-
-      const whZones = [...zonesById.values()].filter((z) => z.warehouse_id === w.id && z.status === 'active');
-      let signalLostZones = 0;
-      let sensorAlertZones = 0;
-      for (const z of whZones) {
-        const s = sensorByZone.get(z.id);
-        if (s?.signalLost) signalLostZones += 1;
-        if (s?.thresholdAlert) sensorAlertZones += 1;
-      }
 
       const notes = [];
       if (usagePct >= 80 && totalBins > 0) notes.push(`Gần đầy (${usagePct}%)`);
       if (quarantineLotBins > 0) notes.push(`${quarantineLotBins} ô chờ kiểm tra`);
       if (expiredLotBins > 0) notes.push(`${expiredLotBins} ô hết hạn`);
       if (wrongConditionBins > 0) notes.push(`${wrongConditionBins} ô sai ĐK bảo quản`);
-      if (signalLostZones > 0) notes.push(`${signalLostZones} khu mất tín hiệu CB`);
-      if (sensorAlertZones > 0) notes.push(`${sensorAlertZones} khu vượt ngưỡng T/H`);
+      if (openReplenishmentCount > 0) notes.push(`${openReplenishmentCount} việc bổ sung`);
+      if (waitingPogItemCount > 0) notes.push(`${waitingPogItemCount} mã chờ xếp POG`);
+
+      const isPlaced = w.site_x_cm != null && w.site_y_cm != null;
+      const rawLen = w.site_length_cm || w.length_cm || 1600;
+      const rawWid = w.site_width_cm || w.width_cm || 1000;
+      const rotation = w.site_rotation === 90 ? 90 : 0;
 
       return {
         id: w.id,
@@ -428,6 +516,14 @@ export function getFactoryOverview(actor) {
         displayColor: w.display_color || WAREHOUSE_TYPE_COLORS[w.type] || '#1677ff',
         lengthCm: w.length_cm ?? null,
         widthCm: w.width_cm ?? null,
+        siteXCm: w.site_x_cm ?? null,
+        siteYCm: w.site_y_cm ?? null,
+        siteLengthCm: rawLen,
+        siteWidthCm: rawWid,
+        siteRotation: rotation,
+        siteFootprintW: rotation === 90 ? rawWid : rawLen,
+        siteFootprintH: rotation === 90 ? rawLen : rawWid,
+        isPlaced,
         storageConditions: parseConditions(w.storage_conditions_json),
         designTempMax: w.design_temp_max ?? null,
         designHumidityMax: w.design_humidity_max ?? null,
@@ -439,14 +535,13 @@ export function getFactoryOverview(actor) {
         quarantineLotBins,
         expiredLotBins,
         wrongConditionBins,
-        signalLostZones,
-        sensorAlertZones,
+        openReplenishmentCount,
+        waitingPogItemCount,
         usagePct,
         notes,
       };
     });
 
-  // Tổng hợp chú giải theo loại kho
   const typeSummaryMap = new Map();
   for (const w of warehouses) {
     const cur = typeSummaryMap.get(w.type) ?? {
@@ -468,23 +563,185 @@ export function getFactoryOverview(actor) {
   }));
 
   return {
-    gateLabel: 'CỔNG NHẬP – XUẤT',
+    companyName: company?.name ?? '',
+    gateLabel: siteLayout.gates?.[0]?.label || 'CỔNG NHẬP – XUẤT',
+    site: {
+      lengthCm: siteLengthCm,
+      widthCm: siteWidthCm,
+      hasConfiguredDimensions: !!(company?.site_length_cm && company?.site_width_cm),
+      gates: siteLayout.gates,
+      roads: siteLayout.roads,
+      structures: siteLayout.structures,
+    },
     warehouses,
+    placedWarehouses: warehouses.filter((w) => w.isPlaced),
+    unplacedWarehouses: warehouses.filter((w) => !w.isPlaced),
     warehouseTypeLegend,
     binStatusLegend: Object.entries(BIN_STATUS_COLORS).map(([key, v]) => ({ key, ...v })),
   };
 }
 
-/**
- * A0.2, A0.3, A3: Mặt bằng kho (đúng tỷ lệ cm) → Kệ → Mặt đứng kệ (Planogram) → Ô.
- */
+/** H5 (A2 mới): Lưu sơ đồ tổng quan khuôn viên nhà máy trong 1 transaction, chặn ra ngoài biên & chồng lấn. */
+export function saveFactoryLayout(input, actor, ip) {
+  const siteBounds = { x: 0, y: 0, w: input.siteLengthCm, h: input.siteWidthCm };
+
+  // Kiểm tra cổng trên cạnh khuôn viên
+  input.gates.forEach((g, idx) => {
+    const edgeLen = g.wall === 'top' || g.wall === 'bottom' ? siteBounds.w : siteBounds.h;
+    if (g.offsetCm + g.widthCm > edgeLen) {
+      throw ruleViolation(
+        'BR-LY1_OUT_OF_BOUNDS',
+        `Cổng "${g.label}" vượt chiều dài cạnh khuôn viên (${edgeLen} cm).`,
+        [{ field: `gates.${idx}`, message: 'Cổng vượt cạnh khuôn viên.' }],
+      );
+    }
+  });
+
+  // Kiểm tra đường nội bộ nằm trong khuôn viên
+  const roadRects = input.roads.map((r, idx) => {
+    const rect = { x: r.xCm, y: r.yCm, w: r.lengthCm, h: r.widthCm };
+    if (!rectInside(rect, siteBounds)) {
+      throw ruleViolation(
+        'BR-LY1_OUT_OF_BOUNDS',
+        `Đường nội bộ "${r.label}" nằm ngoài khuôn viên nhà máy (${siteBounds.w}×${siteBounds.h} cm).`,
+        [{ field: `roads.${idx}`, message: 'Đường nội bộ vượt khuôn viên.' }],
+      );
+    }
+    return { ...r, rect };
+  });
+
+  // Kiểm tra công trình không chứa hàng nằm trong khuôn viên
+  const structRects = input.structures.map((st, idx) => {
+    const rect = { x: st.xCm, y: st.yCm, w: st.lengthCm, h: st.widthCm };
+    if (!rectInside(rect, siteBounds)) {
+      throw ruleViolation(
+        'BR-LY1_OUT_OF_BOUNDS',
+        `Công trình "${st.label}" nằm ngoài khuôn viên nhà máy.`,
+        [{ field: `structures.${idx}`, message: 'Công trình vượt khuôn viên.' }],
+      );
+    }
+    return { ...st, rect };
+  });
+
+  // Kiểm tra các kho được đặt vị trí (nằm trong khuôn viên, không chồng nhau, không đè đường / công trình)
+  const placedRects = [];
+  for (let i = 0; i < input.warehouses.length; i++) {
+    const w = input.warehouses[i];
+    assertWarehouseAccess(actor, w.warehouseId);
+    const row = db().prepare('SELECT id, code, name, length_cm, width_cm FROM warehouses WHERE id = ?').get(w.warehouseId);
+    if (!row) throw notFound(`Không tìm thấy kho #${w.warehouseId}.`);
+
+    if (w.siteXCm === null || w.siteYCm === null) continue; // kéo ra khay chưa đặt vị trí
+    const len = w.siteLengthCm ?? row.length_cm ?? 1600;
+    const wid = w.siteWidthCm ?? row.width_cm ?? 1000;
+    const rot = w.siteRotation === 90 ? 90 : 0;
+    const fpW = rot === 90 ? wid : len;
+    const fpH = rot === 90 ? len : wid;
+    const rect = { x: w.siteXCm, y: w.siteYCm, w: fpW, h: fpH };
+
+    if (!rectInside(rect, siteBounds)) {
+      throw ruleViolation(
+        'BR-LY1_OUT_OF_BOUNDS',
+        `Kho "${row.code}" (${w.siteXCm},${w.siteYCm} ${fpW}×${fpH} cm) nằm ra ngoài khuôn viên nhà máy (${siteBounds.w}×${siteBounds.h} cm).`,
+        [{ field: `warehouses.${i}`, message: `Kho "${row.code}" vượt khuôn viên.` }],
+      );
+    }
+    for (const prev of placedRects) {
+      if (rectsOverlap(rect, prev.rect)) {
+        throw ruleViolation(
+          'BR-LY3_OVERLAP',
+          `Kho "${row.code}" bị chồng lấn với kho "${prev.code}" trên sơ đồ nhà máy.`,
+          [{ field: `warehouses.${i}`, message: `Chồng lấn với kho "${prev.code}".` }],
+        );
+      }
+    }
+    for (const rd of roadRects) {
+      if (rectsOverlap(rect, rd.rect)) {
+        throw ruleViolation(
+          'BR-LY3_OVERLAP',
+          `Kho "${row.code}" bị đè lên đường nội bộ "${rd.label}".`,
+          [{ field: `warehouses.${i}`, message: `Đè lên đường "${rd.label}".` }],
+        );
+      }
+    }
+    for (const st of structRects) {
+      if (rectsOverlap(rect, st.rect)) {
+        throw ruleViolation(
+          'BR-LY3_OVERLAP',
+          `Kho "${row.code}" bị chồng lấn với công trình "${st.label}".`,
+          [{ field: `warehouses.${i}`, message: `Chồng lấn với "${st.label}".` }],
+        );
+      }
+    }
+    placedRects.push({ ...w, code: row.code, len, wid, rot, rect });
+  }
+
+  db().transaction(() => {
+    const beforeCompany = db()
+      .prepare('SELECT site_length_cm, site_width_cm, site_layout_json FROM company_info WHERE id = 1')
+      .get();
+    const beforeWhs = db()
+      .prepare('SELECT id, code, site_x_cm, site_y_cm, site_length_cm, site_width_cm, site_rotation FROM warehouses ORDER BY id')
+      .all();
+
+    const layoutJson = JSON.stringify({
+      gates: input.gates,
+      roads: input.roads,
+      structures: input.structures,
+    });
+    db()
+      .prepare(
+        `UPDATE company_info
+         SET site_length_cm = ?, site_width_cm = ?, site_layout_json = ?, updated_at = ${NOW}, updated_by = ?
+         WHERE id = 1`,
+      )
+      .run(input.siteLengthCm, input.siteWidthCm, layoutJson, actor.id);
+
+    const updWh = db().prepare(
+      `UPDATE warehouses
+       SET site_x_cm = ?, site_y_cm = ?, site_length_cm = ?, site_width_cm = ?, site_rotation = ?,
+           updated_at = ${NOW}, updated_by = ?
+       WHERE id = ?`,
+    );
+    for (const w of input.warehouses) {
+      if (w.siteXCm === null || w.siteYCm === null) {
+        updWh.run(null, null, w.siteLengthCm ?? null, w.siteWidthCm ?? null, w.siteRotation ?? 0, actor.id, w.warehouseId);
+      } else {
+        updWh.run(w.siteXCm, w.siteYCm, w.siteLengthCm ?? null, w.siteWidthCm ?? null, w.siteRotation ?? 0, actor.id, w.warehouseId);
+      }
+    }
+
+    writeAudit({
+      userId: actor.id,
+      action: 'FACTORY_LAYOUT_UPDATE',
+      entity: 'company_info',
+      entityId: 1,
+      before: { site: beforeCompany, warehouses: beforeWhs },
+      after: {
+        siteLengthCm: input.siteLengthCm,
+        siteWidthCm: input.siteWidthCm,
+        gatesCount: input.gates.length,
+        roadsCount: input.roads.length,
+        structuresCount: input.structures.length,
+        warehouses: input.warehouses,
+      },
+      ip,
+    });
+  })();
+
+  return getFactoryOverview(actor);
+}
+
+// =========================================================================
+// A0.2, A0.3, A3, H3, H4: Mặt bằng kho → Kệ → Mặt đứng kệ (Planogram) → Ô
+// =========================================================================
+
 export function getWarehouseFloorPlan(warehouseId, filters = {}, actor) {
   assertWarehouseAccess(actor, warehouseId);
   const whRow = db().prepare('SELECT * FROM warehouses WHERE id = ?').get(warehouseId);
   if (!whRow) throw notFound('Không tìm thấy kho.');
 
   const { binDetailsById, zonesById } = computeBinsSnapshot([warehouseId]);
-  const sensorByZone = loadZoneSensorStatusMap([warehouseId]);
 
   const rawRacks = db()
     .prepare("SELECT * FROM racks WHERE warehouse_id = ? AND status = 'active' ORDER BY code")
@@ -536,27 +793,25 @@ export function getWarehouseFloorPlan(warehouseId, filters = {}, actor) {
 
   const zones = [...zonesById.values()]
     .filter((z) => z.status === 'active')
-    .map((z) => {
-      const sensor = sensorByZone.get(z.id) ?? null;
-      return {
-        id: z.id,
-        warehouseId: z.warehouse_id,
-        code: z.code,
-        name: z.name,
-        type: z.type,
-        typeLabel: ZONE_TYPES[z.type] ?? z.type,
-        xCm: z.x_cm ?? null,
-        yCm: z.y_cm ?? null,
-        lengthCm: z.length_cm ?? null,
-        widthCm: z.width_cm ?? null,
-        displayColor: z.display_color || ZONE_TYPE_COLORS[z.type] || '#95de64',
-        storageConditions: parseConditions(z.storage_conditions_json),
-        designTempMax: z.design_temp_max ?? null,
-        designHumidityMax: z.design_humidity_max ?? null,
-        sensorStatus: sensor,
-      };
-    });
+    .map((z) => ({
+      id: z.id,
+      warehouseId: z.warehouse_id,
+      code: z.code,
+      name: z.name,
+      type: z.type,
+      typeLabel: ZONE_TYPES[z.type] ?? z.type,
+      xCm: z.x_cm ?? null,
+      yCm: z.y_cm ?? null,
+      lengthCm: z.length_cm ?? null,
+      widthCm: z.width_cm ?? null,
+      displayColor: z.display_color || ZONE_TYPE_COLORS[z.type] || '#95de64',
+      storageConditions: parseConditions(z.storage_conditions_json),
+      designTempMax: z.design_temp_max ?? null,
+      designHumidityMax: z.design_humidity_max ?? null,
+    }));
 
+  // H3: Kệ tô màu STRICTLY theo mức đầy (0% trống, < 40% còn trống, 40–79% đang dùng, >= 80% gần đầy).
+  // Trạng thái đặc biệt (hết hạn, sai ĐK, khóa, chờ kiểm tra, cần bổ sung) trả về trong `alerts` để vẽ biểu tượng/viền riêng.
   const racks = rawRacks.map((r) => {
     const rBins = (binsByRack.get(r.id) ?? []).sort(
       (a, b) => (a.levelNo ?? 0) - (b.levelNo ?? 0) || (a.bayNo ?? 0) - (b.bayNo ?? 0) || a.code.localeCompare(b.code),
@@ -565,15 +820,24 @@ export function getWarehouseFloorPlan(warehouseId, filters = {}, actor) {
     const usedBins = rBins.filter((b) => b.stocks.length > 0).length;
     const fillPct = totalSlots > 0 ? Math.round((usedBins / totalSlots) * 100) : 0;
 
-    let worstStatus = fillPct >= 80 ? 'nearly_full' : usedBins > 0 ? 'in_use' : 'empty';
-    for (const b of rBins) {
-      if ((STATUS_SEVERITY[b.displayStatus] ?? 0) > (STATUS_SEVERITY[worstStatus] ?? 0)) {
-        worstStatus = b.displayStatus;
-      }
-    }
+    let fillLevelStatus = 'empty';
+    if (usedBins === 0) fillLevelStatus = 'empty';
+    else if (fillPct >= 80) fillLevelStatus = 'nearly_full';
+    else if (fillPct >= 40) fillLevelStatus = 'medium';
+    else fillLevelStatus = 'low';
+
+    const expiredCount = rBins.filter((b) => b.hasExpiredLot).length;
+    const wrongConditionCount = rBins.filter((b) => b.hasWrongCondition).length;
+    const quarantineCount = rBins.filter((b) => b.hasQuarantineLot).length;
+    const lockedCount = rBins.filter((b) => b.status === 'locked').length;
+    const openReplenishmentCount = rBins.reduce((s, b) => s + (b.openReplenishmentCount ?? 0), 0);
+
     const fp = rackFootprint(r);
     const zone = zonesById.get(r.zone_id);
+    const parsedHeights = parseJsonArr(r.level_heights_json);
     const levelHeightCm = Math.round(r.height_cm / r.levels);
+    const levelHeightsCm =
+      parsedHeights.length === r.levels ? parsedHeights : Array.from({ length: r.levels }, () => levelHeightCm);
     const bayWidthCm = Math.round(r.length_cm / r.bays_per_level);
 
     return {
@@ -594,19 +858,35 @@ export function getWarehouseFloorPlan(warehouseId, filters = {}, actor) {
       levels: r.levels,
       baysPerLevel: r.bays_per_level,
       levelHeightCm,
+      levelHeightsCm,
       bayWidthCm,
       totalSlots,
       usedBins,
       fillPct,
-      displayStatus: worstStatus,
-      statusColor: BIN_STATUS_COLORS[worstStatus]?.color ?? '#f0f0f0',
-      statusBorder: BIN_STATUS_COLORS[worstStatus]?.border ?? '#bfbfbf',
+      displayStatus: fillLevelStatus,
+      fillLevelStatus,
+      statusColor: RACK_FILL_COLORS[fillLevelStatus]?.color ?? '#f5f5f5',
+      statusBorder: RACK_FILL_COLORS[fillLevelStatus]?.border ?? '#bfbfbf',
+      statusLabel: RACK_FILL_COLORS[fillLevelStatus]?.label ?? fillLevelStatus,
+      alerts: {
+        hasExpiredLot: expiredCount > 0,
+        expiredCount,
+        hasWrongCondition: wrongConditionCount > 0,
+        wrongConditionCount,
+        hasQuarantineLot: quarantineCount > 0,
+        quarantineCount,
+        hasLockedBin: lockedCount > 0,
+        lockedCount,
+        openReplenishmentCount,
+        hasAnyAlert:
+          expiredCount > 0 || wrongConditionCount > 0 || quarantineCount > 0 || lockedCount > 0 || openReplenishmentCount > 0,
+      },
       highlighted: highlightedRackSet.has(r.id),
       bins: rBins,
     };
   });
 
-  // Bảng chú giải mặt hàng xuất hiện trong kho (cho mặt đứng kệ Planogram A0.3)
+  // Bảng chú giải mặt hàng xuất hiện trong kho (cho mặt đứng kệ Planogram A0.3 / G1)
   const itemLegendMap = new Map();
   for (const b of bins) {
     for (const s of b.stocks) {
@@ -618,6 +898,9 @@ export function getWarehouseFloorPlan(warehouseId, filters = {}, actor) {
           spec: s.spec,
           color: s.color,
           shape: s.shape,
+          packTypeLabel: s.packTypeLabel,
+          packQty: s.packQty,
+          baseUnitCode: s.baseUnitCode,
         });
       }
     }
@@ -646,6 +929,7 @@ export function getWarehouseFloorPlan(warehouseId, filters = {}, actor) {
     highlightedBinIds,
     highlightedRackIds: [...highlightedRackSet],
     itemLegend: [...itemLegendMap.values()],
+    rackFillLegend: Object.entries(RACK_FILL_COLORS).map(([key, v]) => ({ key, ...v })),
     binStatusLegend: Object.entries(BIN_STATUS_COLORS).map(([key, v]) => ({ key, ...v })),
   };
 }
@@ -662,7 +946,7 @@ export function getBinDetail(binId, actor) {
 }
 
 // =========================================================================
-// A4: Sinh sơ đồ POG layout (Xem trước & Xác nhận trong 1 transaction)
+// A4 mới: Tự sinh sơ đồ → CHỈ xem trước & xuất tệp Excel đúng mẫu Phần C (KHÔNG ghi CSDL)
 // =========================================================================
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -681,7 +965,6 @@ function computeGeneratedPlan(input) {
     ]);
   }
 
-  // Kiểm tra ô nằm vừa trong kệ
   if (input.binWidthCm * input.baysPerLevel > input.rackLengthCm) {
     throw ruleViolation(
       'BR-LY1_OUT_OF_BOUNDS',
@@ -704,39 +987,26 @@ function computeGeneratedPlan(input) {
     );
   }
 
-  // Kiểm tra nếu thu nhỏ kho thì các khu khác không bị nằm ra ngoài
   const newWhBounds = { x: 0, y: 0, w: whLen, h: whWid };
-  const otherZones = db()
-    .prepare("SELECT * FROM zones WHERE warehouse_id = ? AND id <> ? AND status = 'active'")
-    .all(input.warehouseId, input.zoneId);
-  for (const oz of otherZones) {
-    const oRect = zoneFootprint(oz);
-    if (oRect && !rectInside(oRect, newWhBounds)) {
-      throw ruleViolation(
-        'BR-LY4_SHRINK_VIOLATION',
-        `Không thể thu nhỏ kho xuống ${whLen}×${whWid} cm vì khu "${oz.code}" sẽ nằm ngoài mặt bằng kho.`,
-        [{ field: 'warehouseLengthCm', message: `Khu "${oz.code}" nằm ngoài kích thước mới.` }],
-      );
-    }
-  }
-
-  // Khu vực xếp kệ: dùng tọa độ khu nếu đã có, nếu chưa thì dùng toàn bộ mặt bằng kho
   const zRect = zoneFootprint(zone) ?? newWhBounds;
   if (!rectInside(zRect, newWhBounds)) {
     throw ruleViolation(
       'BR-LY4_SHRINK_VIOLATION',
       `Khu "${zone.code}" nằm ngoài kích thước mặt bằng kho (${whLen}×${whWid} cm).`,
-      [{ field: 'warehouseLengthCm', message: `Khu "${zone.code}" vượt kích thước kho mới.` }],
+      [{ field: 'warehouseLengthCm', message: `Khu "${zone.code}" vượt kích thước kho.` }],
     );
   }
 
-  // Tính số kệ xếp vừa trên mặt bằng khu với bề rộng lối đi `aisleWidthCm`
+  // Dành 1 dòng đầu khu (50 cm) cho thanh nhãn `KHU:` trên sheet Mặt bằng Excel để không bao giờ đè ô gộp
+  const bannerOffsetY = zRect.h > CELL_CM * 2 ? CELL_CM : 0;
+  const usableH = zRect.h - bannerOffsetY;
+
   const fpW = input.orientation === 'vertical' ? input.rackDepthCm : input.rackLengthCm;
   const fpH = input.orientation === 'vertical' ? input.rackLengthCm : input.rackDepthCm;
   const aisle = input.aisleWidthCm;
 
   const cols = Math.floor((zRect.w + aisle) / (fpW + aisle));
-  const rows = Math.floor((zRect.h + aisle) / (fpH + aisle));
+  const rows = Math.floor((usableH + aisle) / (fpH + aisle));
   if (cols < 1 || rows < 1) {
     throw ruleViolation(
       'BR-LY1_OUT_OF_BOUNDS',
@@ -745,35 +1015,41 @@ function computeGeneratedPlan(input) {
     );
   }
 
-  // Kiểm tra POG (nếu truyền pogItemIds) có thỏa điều kiện bảo quản của khu không (Phần E)
-  const pogViolations = [];
+  // Kiểm tra POG (nếu truyền pogItemIds) thỏa điều kiện bảo quản (Phần E) & quy cách đóng gói (G1)
+  const pogItems = [];
   if (input.pogItemIds?.length) {
     for (const iid of input.pogItemIds) {
-      const it = db()
-        .prepare('SELECT id, code, name, storage_conditions_json, max_temp, max_humidity FROM items WHERE id = ?')
-        .get(iid);
+      const it = db().prepare('SELECT * FROM items WHERE id = ?').get(iid);
       if (!it) throw ruleViolation('INVALID_REF', `Không tìm thấy vật tư #${iid}.`);
       const cond = evaluateStorageCondition(it, zone, wh);
       if (!cond.ok) {
-        pogViolations.push(`Vật tư "${it.code}": thiếu ${cond.missing.join('; ')}`);
+        throw ruleViolation(
+          'BR-ST1_STORAGE_CONDITION',
+          `Khu "${zone.code}" không đáp ứng điều kiện bảo quản cho "${it.code}": thiếu ${cond.missing.join('; ')}.`,
+          [{ field: 'pogItemIds', message: `Vật tư "${it.code}" thiếu điều kiện bảo quản.` }],
+        );
       }
+      if (!hasPackagingSpec(it)) {
+        throw ruleViolation(
+          'BR-PG0_PACKAGING_REQUIRED',
+          `Vật tư "${it.code}" chưa khai báo đủ quy cách đóng gói, không thể gán POG.`,
+          [{ field: 'pogItemIds', message: `Vật tư "${it.code}" thiếu quy cách đóng gói.` }],
+        );
+      }
+      pogItems.push(it);
     }
-  }
-  if (pogViolations.length) {
-    throw ruleViolation(
-      'BR-ST1_STORAGE_CONDITION',
-      `Khu "${zone.code}" không đáp ứng điều kiện bảo quản cho POG đã chọn: ${pogViolations.join(' | ')}.`,
-      pogViolations.map((m) => ({ field: 'pogItemIds', message: m })),
-    );
   }
 
   const generatedRacks = [];
   const generatedBins = [];
   const generatedAisles = [];
+  const generatedPogs = [];
   let rackSeq = 0;
+  const lvHeight = Math.floor(input.rackHeightCm / input.levels);
+  const levelHeightsCm = Array.from({ length: input.levels }, () => lvHeight);
 
   for (let r = 0; r < rows; r++) {
-    const ry = zRect.y + r * (fpH + aisle);
+    const ry = zRect.y + bannerOffsetY + r * (fpH + aisle);
     if (r > 0) {
       generatedAisles.push({
         code: `${zone.code}-LD-${pad2(r)}`,
@@ -788,9 +1064,9 @@ function computeGeneratedPlan(input) {
       rackSeq += 1;
       const rx = zRect.x + c * (fpW + aisle);
       const rackCode = `${zone.code}-${pad2(rackSeq)}`;
-      const rackObj = {
+      generatedRacks.push({
         code: rackCode,
-        zoneId: zone.id,
+        zoneCode: zone.code,
         xCm: rx,
         yCm: ry,
         lengthCm: input.rackLengthCm,
@@ -801,8 +1077,15 @@ function computeGeneratedPlan(input) {
         heightCm: input.rackHeightCm,
         levels: input.levels,
         baysPerLevel: input.baysPerLevel,
-      };
-      generatedRacks.push(rackObj);
+        levelHeightsCm,
+        binWidthCm: input.binWidthCm,
+        binDepthCm: input.binDepthCm,
+        binHeightCm: input.binHeightCm,
+        capacity: input.capacity,
+        capacityUnit: input.capacityUnit,
+        allowMixedItems: input.allowMixedItems,
+        allowMixedLots: input.allowMixedLots,
+      });
 
       for (let lv = 1; lv <= input.levels; lv++) {
         for (let bay = 1; bay <= input.baysPerLevel; bay++) {
@@ -816,281 +1099,129 @@ function computeGeneratedPlan(input) {
             depthCm: input.binDepthCm,
             heightCm: input.binHeightCm,
           });
+          for (const it of pogItems) {
+            const sug = calcSuggestedMaxPacks(
+              { width_cm: input.binWidthCm, depth_cm: input.binDepthCm, height_cm: input.binHeightCm },
+              it,
+            );
+            generatedPogs.push({
+              binCode,
+              itemCode: it.code,
+              priority: 1,
+              maxPacks: sug ?? '',
+              minPacks: sug ? Math.max(1, Math.floor(sug * 0.25)) : '',
+            });
+          }
         }
       }
     }
   }
 
-  // Kiểm tra trùng mã ô với các ô đang hoạt động thuộc KHU KHÁC trong cùng kho
-  const newCodeSet = new Set(generatedBins.map((b) => b.code.toLowerCase()));
-  const otherZoneBins = db()
-    .prepare("SELECT code FROM bins WHERE warehouse_id = ? AND zone_id <> ? AND status <> 'inactive'")
-    .all(input.warehouseId, input.zoneId);
-  const conflictingOtherZone = otherZoneBins.filter((b) => newCodeSet.has(b.code.toLowerCase()));
-  if (conflictingOtherZone.length) {
-    throw ruleViolation(
-      'DUPLICATE_CODE',
-      `Mã ô sinh ra bị trùng với ô đã có ở khu khác: ${conflictingOtherZone.map((x) => x.code).join(', ')}.`,
-    );
-  }
-
-  // Phân loại ô cũ trong khu này
-  const existingZoneBins = db()
-    .prepare('SELECT id, code, status, rack_id FROM bins WHERE warehouse_id = ? AND zone_id = ?')
-    .all(input.warehouseId, input.zoneId);
-  const existingByLower = new Map(existingZoneBins.map((b) => [b.code.toLowerCase(), b]));
-
-  const binsToCreate = [];
-  const binsToReuse = [];
-  for (const gb of generatedBins) {
-    const ex = existingByLower.get(gb.code.toLowerCase());
-    if (ex) binsToReuse.push({ ...gb, existingId: ex.id, previousStatus: ex.status });
-    else binsToCreate.push(gb);
-  }
-
-  const binsToDeactivate = [];
-  const blockingBins = [];
-  for (const eb of existingZoneBins) {
-    if (eb.status === 'inactive') continue;
-    if (newCodeSet.has(eb.code.toLowerCase())) continue;
-    const hasStock = binHasStock(eb.id);
-    const hasTx = binHasTransactions(eb.id);
-    if (hasStock || hasTx) {
-      blockingBins.push({
-        id: eb.id,
-        code: eb.code,
-        hasStock,
-        hasTransactions: hasTx,
-        reason: hasStock ? 'Đang có tồn kho' : 'Đã có phát sinh chứng từ',
-      });
-    } else {
-      binsToDeactivate.push({ id: eb.id, code: eb.code });
-    }
-  }
-
   return {
     warehouse: { id: wh.id, code: wh.code, name: wh.name, lengthCm: whLen, widthCm: whWid },
-    zone: { id: zone.id, code: zone.code, name: zone.name, xCm: zRect.x, yCm: zRect.y, lengthCm: zRect.w, widthCm: zRect.h },
-    canCommit: blockingBins.length === 0,
-    blockingBins,
+    zone: { id: zone.id, code: zone.code, name: zone.name, type: zone.type, xCm: zRect.x, yCm: zRect.y, lengthCm: zRect.w, widthCm: zRect.h, displayColor: zone.display_color },
     rackCount: generatedRacks.length,
     binCount: generatedBins.length,
-    binsToCreateCount: binsToCreate.length,
-    binsToReuseCount: binsToReuse.length,
-    binsToDeactivateCount: binsToDeactivate.length,
-    binsToDeactivate,
     racks: generatedRacks,
-    binsToCreate,
-    binsToReuse,
+    bins: generatedBins,
     aisles: generatedAisles,
+    pogs: generatedPogs,
+    doors: parseJsonArr(wh.doors_json),
   };
 }
 
-/** A4: Xem trước sinh sơ đồ – không ghi gì vào DB. */
+/** A4 mới: Xem trước tự sinh sơ đồ – không ghi gì vào CSDL. */
 export function previewGenerateLayout(input, actor) {
   assertWarehouseAccess(actor, input.warehouseId);
   const plan = computeGeneratedPlan(input);
   return {
     warehouse: plan.warehouse,
     zone: plan.zone,
-    canCommit: plan.canCommit,
-    blockingBins: plan.blockingBins,
     rackCount: plan.rackCount,
     binCount: plan.binCount,
-    binsToCreateCount: plan.binsToCreateCount,
-    binsToReuseCount: plan.binsToReuseCount,
-    binsToDeactivateCount: plan.binsToDeactivateCount,
-    binsToDeactivate: plan.binsToDeactivate,
     racks: plan.racks,
     aisles: plan.aisles,
-    sampleBinCodes: [...plan.binsToCreate, ...plan.binsToReuse].slice(0, 12).map((b) => b.code),
+    sampleBinCodes: plan.bins.slice(0, 12).map((b) => b.code),
+    note: 'Tự sinh chỉ xuất ra tệp Excel đúng mẫu để chỉnh sửa rồi tải lên (không ghi thẳng vào CSDL).',
   };
 }
 
-/** A4: Xác nhận sinh sơ đồ – chạy toàn bộ trong MỘT transaction, chặn nếu có ô đang dùng (BR-LY2). */
-export function commitGenerateLayout(input, actor, ip) {
+/** A4 mới: Xuất tệp Excel đúng mẫu Phần C từ cấu hình tự sinh – TUYỆT ĐỐI không ghi vào CSDL. */
+export async function exportGeneratedLayoutExcel(input, actor) {
   assertWarehouseAccess(actor, input.warehouseId);
   const plan = computeGeneratedPlan(input);
-  if (!plan.canCommit) {
-    throw ruleViolation(
-      'BR-LY2_BIN_IN_USE',
-      `Không thể áp dụng sơ đồ mới vì còn ${plan.blockingBins.length} ô đang có tồn hoặc đã phát sinh không còn chỗ (${plan.blockingBins.map((b) => b.code).join(', ')}). Cần chuyển hàng khỏi các ô này trước.`,
-      plan.blockingBins.map((b) => ({ field: 'zoneId', message: `Ô ${b.code}: ${b.reason}.` })),
-    );
-  }
 
-  let createdBinIds = [];
-  db().transaction(() => {
-    const whBefore = db().prepare('SELECT length_cm, width_cm, aisles_json FROM warehouses WHERE id = ?').get(input.warehouseId);
-    const zBefore = db().prepare('SELECT x_cm, y_cm, length_cm, width_cm FROM zones WHERE id = ?').get(input.zoneId);
+  // Giữ lại các khu/kệ hiện có của kho ở các khu KHÁC để tệp Excel không vô tình xóa khu khác
+  const otherZones = db()
+    .prepare("SELECT * FROM zones WHERE warehouse_id = ? AND id <> ? AND status = 'active' ORDER BY code")
+    .all(input.warehouseId, input.zoneId)
+    .map((z) => ({
+      code: z.code,
+      name: z.name,
+      type: z.type,
+      xCm: z.x_cm,
+      yCm: z.y_cm,
+      lengthCm: z.length_cm,
+      widthCm: z.width_cm,
+      displayColor: z.display_color,
+    }));
 
-    // 1. Cập nhật kích thước kho & khu (nếu chưa có hoặc có thay đổi)
-    db()
-      .prepare(`UPDATE warehouses SET length_cm = ?, width_cm = ?, updated_at = ${NOW}, updated_by = ? WHERE id = ?`)
-      .run(plan.warehouse.lengthCm, plan.warehouse.widthCm, actor.id, input.warehouseId);
-    if (zBefore.x_cm === null || zBefore.length_cm === null) {
-      db()
-        .prepare(`UPDATE zones SET x_cm = ?, y_cm = ?, length_cm = ?, width_cm = ?, updated_at = ${NOW}, updated_by = ? WHERE id = ?`)
-        .run(plan.zone.xCm, plan.zone.yCm, plan.zone.lengthCm, plan.zone.widthCm, actor.id, input.zoneId);
-    }
+  const otherRacks = db()
+    .prepare(
+      `SELECT r.*, z.code AS zone_code
+       FROM racks r JOIN zones z ON z.id = r.zone_id
+       WHERE r.warehouse_id = ? AND r.zone_id <> ? AND r.status = 'active' ORDER BY r.code`,
+    )
+    .all(input.warehouseId, input.zoneId)
+    .map((r) => ({
+      code: r.code,
+      zoneCode: r.zone_code,
+      xCm: r.x_cm,
+      yCm: r.y_cm,
+      lengthCm: r.length_cm,
+      depthCm: r.depth_cm,
+      orientation: r.orientation,
+      heightCm: r.height_cm,
+      levels: r.levels,
+      baysPerLevel: r.bays_per_level,
+      levelHeightsCm: parseJsonArr(r.level_heights_json),
+    }));
 
-    // 2. Ngừng theo dõi các ô trống chưa phát sinh không còn chỗ (BR11 – không xóa)
-    const deactBinStmt = db().prepare(`UPDATE bins SET status = 'inactive', updated_at = ${NOW}, updated_by = ? WHERE id = ?`);
-    for (const b of plan.binsToDeactivate) {
-      deactBinStmt.run(actor.id, b.id);
-    }
+  const otherFloorBins = db()
+    .prepare(
+      `SELECT b.*, z.code AS zone_code
+       FROM bins b JOIN zones z ON z.id = b.zone_id
+       WHERE b.warehouse_id = ? AND b.zone_id <> ? AND b.rack_id IS NULL AND b.status <> 'inactive'
+       ORDER BY b.code`,
+    )
+    .all(input.warehouseId, input.zoneId)
+    .map((fb) => ({
+      code: fb.code,
+      zoneCode: fb.zone_code,
+      xCm: fb.x_cm,
+      yCm: fb.y_cm,
+      widthCm: fb.width_cm,
+      depthCm: fb.depth_cm,
+      heightCm: fb.height_cm,
+      capacity: fb.capacity_milli ? fromMilli(fb.capacity_milli) : null,
+      capacityUnit: fb.capacity_unit ?? null,
+      allowMixedItems: !!fb.allow_mixed_items,
+      allowMixedLots: !!fb.allow_mixed_lots,
+    }));
 
-    // 3. Upsert kệ trong khu (ngừng kệ cũ không còn trong bố cục mới)
-    const existingRacks = db()
-      .prepare('SELECT id, code FROM racks WHERE warehouse_id = ? AND zone_id = ?')
-      .all(input.warehouseId, input.zoneId);
-    const existingRackByLower = new Map(existingRacks.map((r) => [r.code.toLowerCase(), r]));
-    const newRackCodes = new Set(plan.racks.map((r) => r.code.toLowerCase()));
-
-    for (const er of existingRacks) {
-      if (!newRackCodes.has(er.code.toLowerCase())) {
-        db().prepare(`UPDATE racks SET status = 'inactive', updated_at = ${NOW}, updated_by = ? WHERE id = ?`).run(actor.id, er.id);
-      }
-    }
-
-    const rackIdByCode = new Map();
-    const insRack = db().prepare(
-      `INSERT INTO racks
-        (warehouse_id, zone_id, code, x_cm, y_cm, length_cm, depth_cm, orientation, height_cm, levels, bays_per_level, status, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)`,
-    );
-    const updRack = db().prepare(
-      `UPDATE racks
-       SET x_cm = ?, y_cm = ?, length_cm = ?, depth_cm = ?, orientation = ?, height_cm = ?, levels = ?, bays_per_level = ?,
-           status = 'active', updated_at = ${NOW}, updated_by = ?
-       WHERE id = ?`,
-    );
-
-    for (const r of plan.racks) {
-      const ex = existingRackByLower.get(r.code.toLowerCase());
-      if (ex) {
-        updRack.run(r.xCm, r.yCm, r.lengthCm, r.depthCm, r.orientation, r.heightCm, r.levels, r.baysPerLevel, actor.id, ex.id);
-        rackIdByCode.set(r.code, ex.id);
-      } else {
-        const rid = Number(
-          insRack.run(
-            input.warehouseId,
-            input.zoneId,
-            r.code,
-            r.xCm,
-            r.yCm,
-            r.lengthCm,
-            r.depthCm,
-            r.orientation,
-            r.heightCm,
-            r.levels,
-            r.baysPerLevel,
-            actor.id,
-          ).lastInsertRowid,
-        );
-        rackIdByCode.set(r.code, rid);
-      }
-    }
-
-    // 4. Tạo mới & cập nhật ô
-    const insBin = db().prepare(
-      `INSERT INTO bins
-        (zone_id, warehouse_id, code, bin_type, capacity_milli, capacity_unit, allow_mixed_items, allow_mixed_lots,
-         rack_id, level_no, bay_no, width_cm, depth_cm, height_cm, status, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)`,
-    );
-    const updBin = db().prepare(
-      `UPDATE bins
-       SET rack_id = ?, level_no = ?, bay_no = ?, width_cm = ?, depth_cm = ?, height_cm = ?,
-           bin_type = ?, capacity_milli = ?, capacity_unit = ?, allow_mixed_items = ?, allow_mixed_lots = ?,
-           status = CASE WHEN status = 'inactive' THEN 'active' ELSE status END,
-           updated_at = ${NOW}, updated_by = ?
-       WHERE id = ?`,
-    );
-
-    const allGeneratedBinIds = [];
-    for (const b of plan.binsToCreate) {
-      const bid = Number(
-        insBin.run(
-          input.zoneId,
-          input.warehouseId,
-          b.code,
-          input.binType,
-          toMilli(input.capacity),
-          input.capacityUnit,
-          input.allowMixedItems ? 1 : 0,
-          input.allowMixedLots ? 1 : 0,
-          rackIdByCode.get(b.rackCode),
-          b.levelNo,
-          b.bayNo,
-          b.widthCm,
-          b.depthCm,
-          b.heightCm,
-          actor.id,
-        ).lastInsertRowid,
-      );
-      createdBinIds.push(bid);
-      allGeneratedBinIds.push(bid);
-    }
-    for (const b of plan.binsToReuse) {
-      updBin.run(
-        rackIdByCode.get(b.rackCode),
-        b.levelNo,
-        b.bayNo,
-        b.widthCm,
-        b.depthCm,
-        b.heightCm,
-        input.binType,
-        toMilli(input.capacity),
-        input.capacityUnit,
-        input.allowMixedItems ? 1 : 0,
-        input.allowMixedLots ? 1 : 0,
-        actor.id,
-        b.existingId,
-      );
-      allGeneratedBinIds.push(b.existingId);
-    }
-
-    // 5. Nếu có gán POG ngay sau khi sinh
-    if (input.pogItemIds?.length && allGeneratedBinIds.length) {
-      const insPog = db().prepare('INSERT OR IGNORE INTO item_bin_assignments (item_id, bin_id, priority) VALUES (?, ?, 1)');
-      for (const iid of input.pogItemIds) {
-        for (const bid of allGeneratedBinIds) {
-          assertBinMeetsItemStorage(iid, bid, { field: 'pogItemIds' });
-          insPog.run(iid, bid);
-        }
-      }
-    }
-
-    writeAudit({
-      userId: actor.id,
-      action: 'LAYOUT_GENERATE',
-      entity: 'zones',
-      entityId: input.zoneId,
-      before: { warehouse: whBefore, zone: zBefore },
-      after: {
-        warehouseId: input.warehouseId,
-        zoneId: input.zoneId,
-        warehouseDimensions: { lengthCm: plan.warehouse.lengthCm, widthCm: plan.warehouse.widthCm },
-        rackCount: plan.rackCount,
-        binsCreated: plan.binsToCreateCount,
-        binsReused: plan.binsToReuseCount,
-        binsDeactivated: plan.binsToDeactivate.map((b) => b.code),
-      },
-      ip,
-    });
-  })();
+  const buffer = await buildLayoutWorkbookBuffer({
+    warehouse: plan.warehouse,
+    zones: [plan.zone, ...otherZones],
+    racks: [...plan.racks, ...otherRacks],
+    floorBins: otherFloorBins,
+    aisles: plan.aisles,
+    doors: plan.doors,
+    pogs: plan.pogs,
+  });
 
   return {
-    warehouse: plan.warehouse,
-    zone: plan.zone,
-    rackCount: plan.rackCount,
-    binCount: plan.binCount,
-    binsCreatedCount: plan.binsToCreateCount,
-    binsReusedCount: plan.binsToReuseCount,
-    binsDeactivatedCount: plan.binsToDeactivateCount,
-    binsDeactivated: plan.binsToDeactivate,
-    createdBinIds,
+    fileName: `tu-sinh-so-do-${plan.warehouse.code}-${plan.zone.code}.xlsx`,
+    buffer,
   };
 }
 
@@ -1131,7 +1262,7 @@ export function buildStocktakeSheetData({ warehouseId, zoneId, rackId, stocktake
         `SELECT l.*, b.code AS bin_code, b.level_no, b.bay_no,
                 z.code AS zone_code, z.name AS zone_name,
                 rk.code AS rack_code,
-                i.code AS item_code, i.name AS item_name, u.code AS base_unit_code,
+                i.code AS item_code, i.name AS item_name, i.pack_type, i.pack_qty_milli, u.code AS base_unit_code,
                 lt.lot_no, lt.exp_date
          FROM stocktake_lines l
          JOIN bins b ON b.id = l.bin_id
@@ -1172,6 +1303,7 @@ export function buildStocktakeSheetData({ warehouseId, zoneId, rackId, stocktake
       lotNo: l.lot_no ?? '',
       expDate: l.exp_date ?? '',
       unitCode: l.base_unit_code,
+      packQty: fromMilli(l.pack_qty_milli),
       ...(includeBookQty ? { bookQty: fromMilli(l.book_qty_milli) } : {}),
       countedQty: null,
       note: '',
@@ -1187,7 +1319,7 @@ export function buildStocktakeSheetData({ warehouseId, zoneId, rackId, stocktake
 
     const where = ['b.warehouse_id = ?', "b.status <> 'inactive'"];
     const params = [warehouseId];
-    let scopeParts = [`Kho ${wh.code} – ${wh.name}`];
+    const scopeParts = [`Kho ${wh.code} – ${wh.name}`];
 
     if (zoneId) {
       const z = db().prepare('SELECT id, code, name FROM zones WHERE id = ? AND warehouse_id = ?').get(zoneId, warehouseId);
@@ -1209,7 +1341,7 @@ export function buildStocktakeSheetData({ warehouseId, zoneId, rackId, stocktake
         `SELECT b.id AS bin_id, b.code AS bin_code, b.level_no, b.bay_no,
                 z.code AS zone_code, rk.code AS rack_code,
                 sb.item_id, sb.lot_id, sb.qty_milli,
-                i.code AS item_code, i.name AS item_name, u.code AS base_unit_code,
+                i.code AS item_code, i.name AS item_name, i.pack_qty_milli, u.code AS base_unit_code,
                 lt.lot_no, lt.exp_date
          FROM bins b
          JOIN zones z ON z.id = b.zone_id
@@ -1250,6 +1382,7 @@ export function buildStocktakeSheetData({ warehouseId, zoneId, rackId, stocktake
       lotNo: r.lot_no ?? '',
       expDate: r.exp_date ?? '',
       unitCode: r.base_unit_code ?? '',
+      packQty: fromMilli(r.pack_qty_milli),
       ...(includeBookQty ? { bookQty: r.qty_milli ? fromMilli(r.qty_milli) : 0 } : {}),
       countedQty: null,
       note: '',
@@ -1257,7 +1390,6 @@ export function buildStocktakeSheetData({ warehouseId, zoneId, rackId, stocktake
     scopeAudit = { source: 'layout', warehouseId, zoneId: zoneId ?? null, rackId: rackId ?? null };
   }
 
-  // A5: Mỗi lần in / xuất danh sách kiểm kê ghi nhật ký đầy đủ (ai, phạm vi, có SL sổ sách hay không)
   writeAudit({
     userId: actor.id,
     action: 'STOCKTAKE_SHEET_PRINT',

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { STORAGE_CONDITION_CODES } from '../../core/storageConditions.js';
+import { PACK_TYPE_CODES } from '../../core/pog.js';
 
 export const WAREHOUSE_TYPES = {
   raw: 'Nguyên vật liệu',
@@ -8,6 +9,7 @@ export const WAREHOUSE_TYPES = {
   processing: 'Kho xử lý',
   recycling: 'Kho phế liệu tái chế',
   disposal: 'Kho hủy',
+  new_items: 'Kho hàng mới',
   scrap: 'Kho hủy (cũ)',
 };
 export const ZONE_TYPES = {
@@ -182,6 +184,15 @@ export const itemSchema = z
     storageConditions,
     maxTemp: optTemp,
     maxHumidity: optHumidity,
+    // G1: Quy cách đóng gói chính của mặt hàng
+    packType: z.enum(PACK_TYPE_CODES).nullable().optional().transform((v) => v ?? null),
+    packQty: z.number().positive('SL mỗi kiện phải > 0.').max(1e9).nullable().optional().transform((v) => v ?? null),
+    packLengthCm: optPosCm,
+    packWidthCm: optPosCm,
+    packHeightCm: optPosCm,
+    packWeightKg: z.number().positive('Trọng lượng kiện phải > 0.').max(1e6).nullable().optional().transform((v) => v ?? null),
+    packMaxStack: z.number().int('Số lớp tối đa phải là số nguyên.').min(1, 'Tối thiểu 1 lớp.').max(100).nullable().optional().transform((v) => v ?? null),
+    packOrientation: z.enum(['flat', 'upright']).nullable().optional().transform((v) => v ?? null),
   })
   .refine((v) => v.minStock === null || v.maxStock === null || v.minStock <= v.maxStock, {
     path: ['maxStock'],
@@ -193,7 +204,16 @@ export const itemUnitsSchema = z.object({
 });
 
 export const itemBinsSchema = z.object({
-  bins: z.array(z.object({ binId: id, priority: z.number().int().min(1).max(99).default(1) })).max(50),
+  bins: z
+    .array(
+      z.object({
+        binId: id,
+        priority: z.number().int().min(1).max(99).default(1),
+        maxPacks: z.number().int().min(1).max(100000).nullable().optional().transform((v) => v ?? null),
+        minPacks: z.number().int().min(0).max(100000).nullable().optional().transform((v) => v ?? null),
+      }),
+    )
+    .max(50),
 });
 
 export const bomSchema = z.object({

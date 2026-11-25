@@ -13,7 +13,7 @@ export const STORAGE_CONDITIONS = {
 
 export const STORAGE_CONDITION_CODES = Object.keys(STORAGE_CONDITIONS);
 
-/** Màu hiển thị mặc định theo loại kho (thống nhất ở mọi màn hình và Excel – Phần A0/A2). */
+/** Màu hiển thị mặc định theo loại kho (thống nhất ở mọi màn hình và Excel – Phần A0/A2/G4). */
 export const WAREHOUSE_TYPE_COLORS = {
   raw: '#1677ff',       // Xanh dương – Nguyên vật liệu
   finished: '#52c41a',  // Xanh lá – Thành phẩm
@@ -21,6 +21,7 @@ export const WAREHOUSE_TYPE_COLORS = {
   processing: '#fa8c16', // Cam – Kho xử lý
   recycling: '#722ed1',  // Tím – Kho phế liệu tái chế
   disposal: '#cf1322',   // Đỏ đậm – Kho hủy
+  new_items: '#eb2f96',  // Hồng đậm – Kho hàng mới (chờ xếp POG)
   scrap: '#cf1322',      // Tương thích ngược dữ liệu cũ (Kho hủy)
 };
 
@@ -31,6 +32,14 @@ export const ZONE_TYPE_COLORS = {
   quarantine: '#ffc069',
   shipping: '#5cdbd3',
   scrap: '#b37feb',
+};
+
+/** Bảng màu mức đầy kệ trên mặt bằng (H3 – A0 mục 2). */
+export const RACK_FILL_COLORS = {
+  empty: { color: '#f5f5f5', border: '#bfbfbf', label: 'Trống (0%)' },
+  low: { color: '#b7eb8f', border: '#52c41a', label: 'Còn trống (< 40%)' },
+  medium: { color: '#91caff', border: '#1677ff', label: 'Đang dùng (40–79%)' },
+  nearly_full: { color: '#ffd591', border: '#fa8c16', label: 'Gần đầy (≥ 80%)' },
 };
 
 /** Bảng màu trạng thái ô thống nhất (A2 – màn hình & Excel). */
@@ -166,6 +175,7 @@ export function assertBinMeetsItemStorage(itemId, binId, { field = 'binId', pref
 export const isProcessingWarehouse = (wh) => wh?.type === 'processing';
 export const isDisposalWarehouse = (wh) => wh?.type === 'disposal' || wh?.type === 'scrap';
 export const isRecyclingWarehouse = (wh) => wh?.type === 'recycling';
+export const isNewItemsWarehouse = (wh) => wh?.type === 'new_items';
 export const isNormalStorageWarehouse = (wh) => ['raw', 'finished', 'goods', 'recycling'].includes(wh?.type);
 
 /**
@@ -255,9 +265,41 @@ export function assertWarehouseTypeDocRules({ docType, reason, warehouse, destWa
       // Hàng vào kho hủy chỉ bằng chuyển kho (CK đến kho hủy) hoặc phiếu kiểm kê hệ thống
       if (!(allowSystemReason && reason === 'stocktake_surplus')) {
         throw ruleViolation(
-          'BR-WH2_DISPOSAL_OUT_ONLY',
+          'BR-WH2_DISPOSAL_IN_TRANSFER_ONLY',
           `Hàng vào kho hủy "${warehouse.code}" chỉ đi qua phiếu chuyển kho (từ kho xử lý / kho khác), không nhập kho trực tiếp.`,
-          [{ field: 'warehouseId', message: 'Không nhập kho trực tiếp vào kho hủy (BR-WH2).' }],
+          [{ field: 'warehouseId', message: 'Hàng vào kho hủy chỉ đi qua chuyển kho (BR-WH2).' }],
+        );
+      }
+    }
+  }
+
+  // G4: Kho hàng mới (`new_items`) – chỉ ra bằng chuyển kho (CK) sang kho có POG; chặn mọi lý do xuất / lắp ráp khác
+  if (isNewItemsWarehouse(warehouse)) {
+    if (docType === 'XK') {
+      const allowed = new Set();
+      if (allowSystemReason) {
+        allowed.add('stocktake_shortage');
+        allowed.add('transfer_loss');
+      }
+      if (!allowed.has(reason)) {
+        throw ruleViolation(
+          'BR-WH3_NEW_ITEMS_TRANSFER_ONLY',
+          `Hàng từ Kho hàng mới "${warehouse.code}" chỉ được ra bằng phiếu chuyển kho sang kho đã có POG, không được xuất trực tiếp.`,
+          [{ field: 'warehouseId', message: 'Kho hàng mới chỉ cho phép chuyển kho sang kho có POG (BR-WH3).' }],
+        );
+      }
+    } else if (docType === 'LR') {
+      throw ruleViolation(
+        'BR-WH3_NEW_ITEMS_TRANSFER_ONLY',
+        `Không được lập phiếu lắp ráp / tháo dỡ tại Kho hàng mới "${warehouse.code}".`,
+        [{ field: 'warehouseId', message: 'Kho hàng mới chỉ cho phép chuyển kho sang kho có POG (BR-WH3).' }],
+      );
+    } else if (docType === 'CK' && reason === 'transfer') {
+      if (!destWarehouse || !['raw', 'finished', 'goods'].includes(destWarehouse.type)) {
+        throw ruleViolation(
+          'BR-WH3_NEW_ITEMS_TRANSFER_ONLY',
+          `Hàng từ Kho hàng mới "${warehouse.code}" chỉ được chuyển sang kho NVL / Thành phẩm / Hàng hóa có POG cho mặt hàng.`,
+          [{ field: 'destWarehouseId', message: 'Kho đích phải là kho lưu trữ có POG (BR-WH3).' }],
         );
       }
     }

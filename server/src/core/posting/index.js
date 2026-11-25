@@ -1,7 +1,12 @@
 import { getDb } from '../../db/connection.js';
 import { ruleViolation, notFound } from '../errors/index.js';
 import { fromMilli } from '../qty.js';
-import { assertBinMeetsItemStorage, assertWarehouseTypeDocRules } from '../storageConditions.js';
+import { assertBinMeetsItemStorage, assertWarehouseTypeDocRules, isNewItemsWarehouse } from '../storageConditions.js';
+import {
+  assertInboundPogAndCapacity,
+  assertNewItemsTransferDestinationHasPog,
+  syncReplenishmentTasksForBins,
+} from '../pog.js';
 
 /**
  * Service ghi sổ DUY NHẤT (Thiết kế Phần 1 mục 1 & 7, GEMINI.md mục 4).
@@ -978,7 +983,7 @@ function postTransfer(doc, lines, effectivePostingDate, periodYm) {
  * - G2: SL ghi sổ kho đến tối đa bằng SL xuất đi (`ledgerReceiveBaseQtyMilli = Math.min(received, shipped)`).
  * - G4: Đồng thời ghi xuất khỏi `in_transit_ledger` đúng phần `ledgerReceiveBaseQtyMilli`.
  */
-export function postTransferReceiveEntries(doc, receiveItems, receivedDate) {
+export function postTransferReceiveEntries(doc, receiveItems, receivedDate, { actorId = null, ip = '' } = {}) {
   assertNoCostingInProgress();
   const periodYm = Number(receivedDate.slice(0, 4)) * 100 + Number(receivedDate.slice(5, 7));
 
@@ -1032,6 +1037,13 @@ export function postTransferReceiveEntries(doc, receiveItems, receivedDate) {
     });
     adjustBalance(doc.dest_warehouse_id, r.destBinId, r.itemId, r.lotId, qtyToBookMilli);
   }
+  // G5: Đồng bộ việc bổ sung cho các ô vừa nhận hàng (tự đóng nếu đạt >= mức tối thiểu)
+  syncReplenishmentTasksForBins(
+    receiveItems
+      .filter((r) => (r.ledgerReceiveBaseQtyMilli ?? r.receivedBaseQtyMilli) > 0)
+      .map((r) => ({ warehouseId: doc.dest_warehouse_id, binId: r.destBinId, itemId: r.itemId })),
+    { documentId: doc.id, actorId, ip },
+  );
   markPeriodNeedsRecost(receivedDate);
 }
 
@@ -1696,7 +1708,50 @@ export function postInventoryDocument(docId, { userId, skipStocktakeId = null } 
   const handler = POST_HANDLERS[doc.doc_type];
   if (!handler) throw ruleViolation('INVALID_DOC_TYPE', `Loại chứng từ không hỗ trợ ghi sổ: ${doc.doc_type}`);
 
+  // Phần G3 & G4: Kiểm tra lại POG, sức chứa kiện & Kho hàng mới tại thời điểm ghi sổ
+  if (doc.source_type !== 'KK' && !isShortageReturnTransfer(doc)) {
+    const pogEntries = [];
+    lines.forEach((l, idx) => {
+      const isIn =
+        doc.doc_type === 'NK' ||
+        doc.doc_type === 'DK' ||
+        (doc.doc_type === 'LR' &&
+          ((doc.reason === 'assembly' && l.line_role === 'finished') || (doc.reason === 'disassembly' && l.line_role === 'component')));
+      if (isIn) {
+        pogEntries.push({ binId: l.bin_id, itemId: l.item_id, baseQtyMilli: l.base_qty_milli, fieldPrefix: `lines.${idx}`, lineNo: l.line_no });
+      } else if (doc.doc_type === 'CK' && doc.reason === 'relocate' && l.dest_bin_id) {
+        pogEntries.push({ binId: l.dest_bin_id, itemId: l.item_id, baseQtyMilli: l.base_qty_milli, fieldPrefix: `lines.${idx}`, lineNo: l.line_no });
+      }
+    });
+    if (pogEntries.length) {
+      assertInboundPogAndCapacity(pogEntries, {
+        fieldKey: doc.doc_type === 'CK' && doc.reason === 'relocate' ? 'destBinId' : 'binId',
+      });
+    }
+    if (doc.doc_type === 'CK' && doc.reason === 'transfer') {
+      const srcWh = db().prepare('SELECT id, code, type FROM warehouses WHERE id = ?').get(doc.warehouse_id);
+      const dstWh = doc.dest_warehouse_id ? db().prepare('SELECT id, code, type FROM warehouses WHERE id = ?').get(doc.dest_warehouse_id) : null;
+      if (isNewItemsWarehouse(srcWh)) {
+        assertNewItemsTransferDestinationHasPog(
+          dstWh,
+          lines.map((l) => ({ itemId: l.item_id, baseQtyMilli: l.base_qty_milli })),
+        );
+      }
+    }
+  }
+
   handler(doc, lines, effectivePostingDate, periodYm);
+
+  // Phần G5: Đồng bộ việc bổ sung hàng cho mọi ô POG vừa biến động tồn (tạo mới khi < min, tự đóng khi >= min)
+  const actorIdForReplen = userId ?? doc.posted_by ?? doc.updated_by ?? doc.created_by;
+  const touchedForReplen = [];
+  for (const l of lines) {
+    touchedForReplen.push({ warehouseId: doc.warehouse_id, binId: l.bin_id, itemId: l.item_id });
+    if (doc.doc_type === 'CK' && doc.reason === 'relocate' && l.dest_bin_id) {
+      touchedForReplen.push({ warehouseId: doc.warehouse_id, binId: l.dest_bin_id, itemId: l.item_id });
+    }
+  }
+  syncReplenishmentTasksForBins(touchedForReplen, { documentId: doc.id, actorId: actorIdForReplen });
 
   // Đồng bộ số NVL đã xuất / đã trả trên LSX; trạng thái nhận DMH; trạng thái giao DBH
   if (doc.source_type === 'LSX' && doc.source_id) {

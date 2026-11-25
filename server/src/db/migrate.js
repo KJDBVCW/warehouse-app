@@ -30,14 +30,14 @@ export function runMigrations(db) {
     try {
       db.transaction(() => {
         db.exec(sql);
+        if (needFkOff) {
+          const violations = db.pragma('foreign_key_check');
+          if (violations.length > 0) {
+            throw new Error(`Migration ${file} vi phạm khóa ngoại: ${JSON.stringify(violations[0])}`);
+          }
+        }
         db.prepare('INSERT INTO schema_migrations (name) VALUES (?)').run(file);
       })();
-      if (needFkOff) {
-        const violations = db.pragma('foreign_key_check');
-        if (violations.length > 0) {
-          throw new Error(`Migration ${file} vi phạm khóa ngoại: ${JSON.stringify(violations[0])}`);
-        }
-      }
     } finally {
       if (needFkOff) db.pragma('foreign_keys = ON');
     }

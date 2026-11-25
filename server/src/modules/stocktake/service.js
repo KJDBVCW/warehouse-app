@@ -7,6 +7,7 @@ import { fromMilli, toMilli } from '../../core/qty.js';
 import { allowedWarehouseIds, assertWarehouseAccess, canUseWarehouse } from '../../core/warehouseScope.js';
 import { hasPermission, isAdmin } from '../../core/permissions/index.js';
 import { postInventoryDocument, provisionalBaseCost } from '../../core/posting/index.js';
+import { PACK_TYPES, calcPackCount, calcSuggestedMaxPacks, splitQtyToPacks } from '../../core/pog.js';
 import {
   assertVersion,
   approveDocument,
@@ -108,40 +109,61 @@ function getStocktakeLines(stocktakeId) {
   return db()
     .prepare(
       `SELECT l.*,
-              b.code AS bin_code, z.code AS zone_code,
+              b.code AS bin_code, b.width_cm, b.depth_cm, b.height_cm, z.code AS zone_code,
               i.code AS item_code, i.name AS item_name, i.lot_tracked, u.code AS base_unit_code,
+              i.pack_type, i.pack_qty_milli, i.pack_length_cm, i.pack_width_cm, i.pack_height_cm, i.pack_max_stack,
+              pog.max_packs AS pog_max_packs,
               lt.lot_no, lt.exp_date
        FROM stocktake_lines l
        JOIN bins b ON b.id = l.bin_id
        JOIN zones z ON z.id = b.zone_id
        JOIN items i ON i.id = l.item_id
        JOIN units u ON u.id = i.base_unit_id
+       LEFT JOIN item_bin_assignments pog ON pog.bin_id = l.bin_id AND pog.item_id = l.item_id
        LEFT JOIN lots lt ON lt.id = l.lot_id
        WHERE l.stocktake_id = ?
        ORDER BY b.code ASC, i.code ASC, lt.lot_no ASC`,
     )
     .all(stocktakeId)
-    .map((r) => ({
-      id: r.id,
-      binId: r.bin_id,
-      binCode: r.bin_code,
-      zoneCode: r.zone_code,
-      itemId: r.item_id,
-      itemCode: r.item_code,
-      itemName: r.item_name,
-      lotTracked: !!r.lot_tracked,
-      baseUnitCode: r.base_unit_code,
-      lotId: r.lot_id ?? null,
-      lotNo: r.lot_no ?? null,
-      expDate: r.exp_date ?? null,
-      bookQty: fromMilli(r.book_qty_milli),
-      countedQty: r.counted_qty_milli !== null && r.counted_qty_milli !== undefined ? fromMilli(r.counted_qty_milli) : null,
-      diffQty: fromMilli(r.diff_qty_milli),
-      unitCost: r.unit_cost,
-      diffValue: r.diff_value,
-      reason: r.reason ?? '',
-      resolution: r.resolution ?? '',
-    }));
+    .map((r) => {
+      const countedQty = r.counted_qty_milli !== null && r.counted_qty_milli !== undefined ? fromMilli(r.counted_qty_milli) : null;
+      const countedSplit = r.counted_qty_milli != null ? splitQtyToPacks(r.counted_qty_milli, r.pack_qty_milli) : null;
+      const maxPacks = r.pog_max_packs ?? calcSuggestedMaxPacks(r, r);
+      const overCapacityWarning =
+        countedSplit?.totalPacks != null && maxPacks != null && countedSplit.totalPacks > maxPacks
+          ? `Số đếm (${countedSplit.totalPacks} kiện) vượt sức chứa tối đa ô ${r.bin_code} (${maxPacks} kiện) – kiểm tra nhập nhầm.`
+          : null;
+      return {
+        id: r.id,
+        binId: r.bin_id,
+        binCode: r.bin_code,
+        zoneCode: r.zone_code,
+        itemId: r.item_id,
+        itemCode: r.item_code,
+        itemName: r.item_name,
+        lotTracked: !!r.lot_tracked,
+        baseUnitCode: r.base_unit_code,
+        packType: r.pack_type ?? null,
+        packTypeLabel: r.pack_type ? PACK_TYPES[r.pack_type] ?? r.pack_type : null,
+        packQty: fromMilli(r.pack_qty_milli),
+        maxPacks: maxPacks ?? null,
+        countedPacks: countedSplit?.totalPacks ?? null,
+        countedFullPacks: countedSplit?.fullPacks ?? null,
+        countedRemainderQty: countedSplit?.remainderQty ?? null,
+        overCapacityWarning,
+        isUnexpected: !!r.is_unexpected,
+        lotId: r.lot_id ?? null,
+        lotNo: r.lot_no ?? null,
+        expDate: r.exp_date ?? null,
+        bookQty: fromMilli(r.book_qty_milli),
+        countedQty,
+        diffQty: fromMilli(r.diff_qty_milli),
+        unitCost: r.unit_cost,
+        diffValue: r.diff_value,
+        reason: r.reason ?? '',
+        resolution: r.resolution ?? '',
+      };
+    });
 }
 
 function buildAuditSnapshot(stocktakeId) {
@@ -386,7 +408,19 @@ export function updateStocktake(id, input, actor, ip) {
     });
   })();
 
-  return getStocktake(id, actor);
+  const result = getStocktake(id, actor);
+  const warnings = result.lines
+    .filter((l) => l.overCapacityWarning)
+    .map((l) => ({
+      code: 'STOCKTAKE_OVER_BIN_CAPACITY',
+      binId: l.binId,
+      binCode: l.binCode,
+      itemCode: l.itemCode,
+      countedPacks: l.countedPacks,
+      maxPacks: l.maxPacks,
+      message: l.overCapacityWarning,
+    }));
+  return { ...result, warnings };
 }
 
 function descendantGroupIds(groupId) {
@@ -533,7 +567,19 @@ export function snapshotStocktake(id, { version }, actor, ip) {
     });
   })();
 
-  return getStocktake(id, actor);
+  const result = getStocktake(id, actor);
+  const warnings = result.lines
+    .filter((l) => l.overCapacityWarning)
+    .map((l) => ({
+      code: 'STOCKTAKE_OVER_BIN_CAPACITY',
+      binId: l.binId,
+      binCode: l.binCode,
+      itemCode: l.itemCode,
+      countedPacks: l.countedPacks,
+      maxPacks: l.maxPacks,
+      message: l.overCapacityWarning,
+    }));
+  return { ...result, warnings };
 }
 
 /**
@@ -561,7 +607,13 @@ export function applyStocktakeCounts(id, lines, { expectedVersion = null, source
         { field: `lines.${idx}.binId`, message: 'Ô không thuộc kho kiểm kê.' },
       ]);
     }
-    const item = db().prepare('SELECT id, code, group_id, lot_tracked, costing_by_warehouse, planned_cost, status FROM items WHERE id = ?').get(l.itemId);
+    const item = db()
+      .prepare(
+        `SELECT id, code, group_id, lot_tracked, costing_by_warehouse, planned_cost, status,
+                pack_qty_milli, pack_length_cm, pack_width_cm, pack_height_cm, pack_max_stack
+         FROM items WHERE id = ?`,
+      )
+      .get(l.itemId);
     if (!item || item.status !== 'active') {
       throw ruleViolation('INVALID_REF', `Dòng ${idx + 1}: Mặt hàng không tồn tại hoặc đã ngừng theo dõi.`, [
         { field: `lines.${idx}.itemId`, message: 'Mặt hàng không hợp lệ.' },
@@ -590,11 +642,22 @@ export function applyStocktakeCounts(id, lines, { expectedVersion = null, source
         ]);
       }
     }
+    // G7: Cho phép nhập số đếm theo kiện quy đổi (`countedPacks` + `countedRemainderQty`)
+    let effectiveCountedQty = l.countedQty;
+    if ((effectiveCountedQty === undefined || effectiveCountedQty === null) && l.countedPacks != null) {
+      if (!item.pack_qty_milli) {
+        throw ruleViolation('BR-PG0_PACKAGING_REQUIRED', `Dòng ${idx + 1} (${item.code}): Mặt hàng chưa khai báo SL mỗi kiện để quy đổi số đếm theo kiện.`, [
+          { field: `lines.${idx}.countedPacks`, message: 'Mặt hàng chưa có quy cách kiện.' },
+        ]);
+      }
+      const packQty = fromMilli(item.pack_qty_milli);
+      effectiveCountedQty = Number((Number(l.countedPacks) * packQty + Number(l.countedRemainderQty ?? 0)).toFixed(3));
+    }
     return {
       binId: bin.id,
       itemId: item.id,
       lotId: l.lotId ?? null,
-      countedQtyMilli: toMilli(l.countedQty),
+      countedQtyMilli: toMilli(effectiveCountedQty ?? 0),
       reason: String(l.reason ?? '').trim(),
       resolution: String(l.resolution ?? '').trim(),
       costingByWarehouse: !!item.costing_by_warehouse,
@@ -657,7 +720,19 @@ export function applyStocktakeCounts(id, lines, { expectedVersion = null, source
     db().transaction(runUpdate)();
   }
 
-  return getStocktake(id, actor);
+  const result = getStocktake(id, actor);
+  const warnings = result.lines
+    .filter((l) => l.overCapacityWarning)
+    .map((l) => ({
+      code: 'STOCKTAKE_OVER_BIN_CAPACITY',
+      binId: l.binId,
+      binCode: l.binCode,
+      itemCode: l.itemCode,
+      countedPacks: l.countedPacks,
+      maxPacks: l.maxPacks,
+      message: l.overCapacityWarning,
+    }));
+  return { ...result, warnings };
 }
 
 export function updateStocktakeCounts(id, input, actor, ip) {
@@ -713,7 +788,19 @@ export function submitStocktake(id, { version, comment }, actor, ip) {
     draftStatus: 'counting',
     validateBeforeSubmit: () => validateBeforeSubmitStocktake(st),
   });
-  return getStocktake(id, actor);
+  const result = getStocktake(id, actor);
+  const warnings = result.lines
+    .filter((l) => l.overCapacityWarning)
+    .map((l) => ({
+      code: 'STOCKTAKE_OVER_BIN_CAPACITY',
+      binId: l.binId,
+      binCode: l.binCode,
+      itemCode: l.itemCode,
+      countedPacks: l.countedPacks,
+      maxPacks: l.maxPacks,
+      message: l.overCapacityWarning,
+    }));
+  return { ...result, warnings };
 }
 
 /**
@@ -812,7 +899,19 @@ export function approveStocktake(id, { version, comment }, actor, ip) {
       return postStocktakeAdjustments(st, actor, ip);
     },
   });
-  return getStocktake(id, actor);
+  const result = getStocktake(id, actor);
+  const warnings = result.lines
+    .filter((l) => l.overCapacityWarning)
+    .map((l) => ({
+      code: 'STOCKTAKE_OVER_BIN_CAPACITY',
+      binId: l.binId,
+      binCode: l.binCode,
+      itemCode: l.itemCode,
+      countedPacks: l.countedPacks,
+      maxPacks: l.maxPacks,
+      message: l.overCapacityWarning,
+    }));
+  return { ...result, warnings };
 }
 
 export function rejectStocktake(id, { version, comment }, actor, ip) {
@@ -830,7 +929,19 @@ export function rejectStocktake(id, { version, comment }, actor, ip) {
     ip,
     returnStatus: 'counting',
   });
-  return getStocktake(id, actor);
+  const result = getStocktake(id, actor);
+  const warnings = result.lines
+    .filter((l) => l.overCapacityWarning)
+    .map((l) => ({
+      code: 'STOCKTAKE_OVER_BIN_CAPACITY',
+      binId: l.binId,
+      binCode: l.binCode,
+      itemCode: l.itemCode,
+      countedPacks: l.countedPacks,
+      maxPacks: l.maxPacks,
+      message: l.overCapacityWarning,
+    }));
+  return { ...result, warnings };
 }
 
 export function cancelStocktake(id, { version, comment }, actor, ip) {
@@ -848,7 +959,19 @@ export function cancelStocktake(id, { version, comment }, actor, ip) {
     ip,
     allowedStatuses: ['draft', 'counting'],
   });
-  return getStocktake(id, actor);
+  const result = getStocktake(id, actor);
+  const warnings = result.lines
+    .filter((l) => l.overCapacityWarning)
+    .map((l) => ({
+      code: 'STOCKTAKE_OVER_BIN_CAPACITY',
+      binId: l.binId,
+      binCode: l.binCode,
+      itemCode: l.itemCode,
+      countedPacks: l.countedPacks,
+      maxPacks: l.maxPacks,
+      message: l.overCapacityWarning,
+    }));
+  return { ...result, warnings };
 }
 
 /** TV7–TV8: Lịch sử phiếu kiểm kê (chỉ đọc). */

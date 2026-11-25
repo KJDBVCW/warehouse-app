@@ -76,4 +76,6 @@ export const companySchema = z.object({
   name: z.string().trim().max(300).default(''),
   address: z.string().trim().max(500).default(''),
   taxCode: z.string().trim().max(50).default(''),
+  siteLengthCm: z.number().int().positive().max(1000000).nullable().optional(),
+  siteWidthCm: z.number().int().positive().max(1000000).nullable().optional(),
 });

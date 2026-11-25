@@ -35,8 +35,10 @@ import { listAttachmentsForDoc, listRemovedAttachmentsForDoc } from './attachmen
 import {
   assertBinMeetsItemStorage,
   assertWarehouseTypeDocRules,
+  isNewItemsWarehouse,
   isRecyclingWarehouse,
 } from '../../core/storageConditions.js';
+import { assertInboundPogAndCapacity, assertNewItemsTransferDestinationHasPog } from '../../core/pog.js';
 
 const db = () => getDb();
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -1420,7 +1422,31 @@ function prepareHeaderAndLines(input, { currentDocId = null, allowSystemReason =
     warnings.push(...checkOverBomForProductionIssue(sourceCtx.order.id, prepared, currentDocId));
   }
 
-  // BR-V2: cảnh báo vượt sức chứa ô cho các dòng nhập (NK, DK, LR nhập)
+  // Phần G3: Chặn vượt sức chứa theo kiện (BR-PG1) và cất ngoài POG (BR-PG2) ngay khi lưu
+  const isShortageReturnForPog = input.docType === 'CK' && input.sourceType === 'TRANSFER_DISCREPANCY' && !!(prepared[0]?.destBinId === prepared[0]?.binId);
+  const pogInboundEntries = [];
+  for (const p of prepared) {
+    if (p._isIn) {
+      pogInboundEntries.push({ binId: p.binId, itemId: p.itemId, baseQtyMilli: p.baseQtyMilli, fieldPrefix: `lines.${p.origIdx}`, lineNo: p.lineNo });
+    } else if (input.docType === 'CK' && input.reason === 'relocate' && p.destBinId) {
+      pogInboundEntries.push({ binId: p.destBinId, itemId: p.itemId, baseQtyMilli: p.baseQtyMilli, fieldPrefix: `lines.${p.origIdx}`, lineNo: p.lineNo });
+    }
+  }
+  if (pogInboundEntries.length && !isShortageReturnForPog && input.sourceType !== 'KK') {
+    assertInboundPogAndCapacity(pogInboundEntries, {
+      fieldKey: input.docType === 'CK' && input.reason === 'relocate' ? 'destBinId' : 'binId',
+    });
+  }
+  // Phần G4: Chuyển kho từ Kho hàng mới bắt buộc kho đích có POG & còn sức chứa
+  if (input.docType === 'CK' && input.reason === 'transfer') {
+    const srcWhRow = db().prepare('SELECT id, code, type FROM warehouses WHERE id = ?').get(input.warehouseId);
+    const dstWhRow = destWarehouseId ? db().prepare('SELECT id, code, type FROM warehouses WHERE id = ?').get(destWarehouseId) : null;
+    if (isNewItemsWarehouse(srcWhRow)) {
+      assertNewItemsTransferDestinationHasPog(dstWhRow, prepared);
+    }
+  }
+
+  // BR-V2: cảnh báo vượt sức chứa ô cho các dòng nhập (NK, DK, LR nhập) – bỏ qua ô đã áp POG (G3)
   const inLines = prepared.filter((l) => l._isIn);
   if (inLines.length) {
     warnings.push(...checkBinCapacityWarnings(inLines));
@@ -1733,6 +1759,29 @@ function validateBeforeSubmitDoc(doc) {
       assertBinMeetsItemStorage(r.item_id, r.bin_id, { field: `lines.${idx}.binId`, prefix: `Dòng ${idx + 1}` });
     }
   });
+
+  // Phần G3 & G4: Kiểm tra lại POG, sức chứa kiện và Kho hàng mới trước khi gửi duyệt
+  if (doc.source_type !== 'KK' && !isShortageReturn) {
+    const pogEntries = [];
+    rows.forEach((r, idx) => {
+      if (isInbound(r)) {
+        pogEntries.push({ binId: r.bin_id, itemId: r.item_id, baseQtyMilli: r.base_qty_milli, fieldPrefix: `lines.${idx}`, lineNo: r.line_no });
+      } else if (doc.doc_type === 'CK' && doc.reason === 'relocate' && r.dest_bin_id) {
+        pogEntries.push({ binId: r.dest_bin_id, itemId: r.item_id, baseQtyMilli: r.base_qty_milli, fieldPrefix: `lines.${idx}`, lineNo: r.line_no });
+      }
+    });
+    if (pogEntries.length) {
+      assertInboundPogAndCapacity(pogEntries, {
+        fieldKey: doc.doc_type === 'CK' && doc.reason === 'relocate' ? 'destBinId' : 'binId',
+      });
+    }
+    if (doc.doc_type === 'CK' && doc.reason === 'transfer' && isNewItemsWarehouse(srcWh)) {
+      assertNewItemsTransferDestinationHasPog(
+        dstWh,
+        rows.map((r) => ({ itemId: r.item_id, baseQtyMilli: r.base_qty_milli })),
+      );
+    }
+  }
 
   if (doc.doc_type === 'DK' || (doc.doc_type === 'NK' && REQUIRE_POSITIVE_COST_NK_REASONS.has(doc.reason))) {
     for (const r of rows) {

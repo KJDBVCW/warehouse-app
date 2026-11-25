@@ -18,8 +18,6 @@ import costingRoutes from './modules/costing/routes.js';
 import reportsRoutes from './modules/reports/routes.js';
 import layoutRoutes from './modules/layout/routes.js';
 import qrOpsRoutes from './modules/qrOps/routes.js';
-import excelOnlineRoutes from './modules/excelOnline/routes.js';
-import sensorsRoutes, { sensorIngestRouter } from './modules/sensors/routes.js';
 
 export function createApp() {
   const app = express();
@@ -28,8 +26,6 @@ export function createApp() {
   app.use(cookieParser());
 
   app.get('/api/health', (req, res) => res.json({ data: { ok: true } }));
-  // Endpoint công khai nhận số đo cảm biến bằng khóa API riêng của thiết bị (Phần F)
-  app.use('/api', sensorIngestRouter);
   app.use('/api/auth', authRoutes);
   app.use('/api/periods', periodRoutes);
   // Quản trị: /api/users, /api/roles, /api/approval-configs, /api/audit-logs, /api/backups, /api/company-info
@@ -48,12 +44,9 @@ export function createApp() {
   // GĐ6: Tính giá xuất kho & Báo cáo (01-VT, 02-VT, S12-DN, NXT)
   app.use('/api', costingRoutes);
   app.use('/api', reportsRoutes);
-  // GĐ6B: Sơ đồ kho (POG layout), QR vận hành, Excel Online (Microsoft 365) & Cảm biến nhiệt độ/độ ẩm
-  // Lưu ý: sensorsRoutes đặt sau các route cần cookie? Không, chỉ POST /sensor-readings dùng X-Sensor-Key; đặt vào cuối /api
+  // GĐ6B: Sơ đồ kho (POG layout, Excel 50cm/ô, nhà máy kéo thả, POG Phần G) & QR vận hành
   app.use('/api', layoutRoutes);
   app.use('/api', qrOpsRoutes);
-  app.use('/api', excelOnlineRoutes);
-  app.use('/api', sensorsRoutes);
 
   app.use('/api', apiNotFound);
 
