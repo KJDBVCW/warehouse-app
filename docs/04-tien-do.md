@@ -154,6 +154,10 @@ Mẫu:
 
 ---
 
+## GĐ6B – Sơ đồ kho (POG layout) và QR vận hành – chờ làm (25/11/2026)
+
+Chủ dự án yêu cầu. **Làm ngay sau khi GĐ6 đạt kiểm tra lần 2 và merge `main`, trước GĐ7.** Yêu cầu chi tiết: `docs/yeu-cau/gd6b-so-do-kho-va-qr.md`.
+
 ## GĐ6 – Chuẩn bị (25/11/2026, Claude)
 
 GĐ5 đạt kiểm tra lần 2, đã merge `main`. Trang Quy trình đổi sang sơ đồ dạng trục, giao diện tối giản (chủ dự án chọn). Phạm vi GĐ6: `GEMINI.md` mục 5.

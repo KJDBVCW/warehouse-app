@@ -60,6 +60,8 @@ File này dành cho Gemini (và các trợ lý AI khác – xem `AGENTS.md`, cù
 - Bỏ ghi sổ: **xóa** dòng sổ kho của chứng từ rồi trừ/cộng lại tồn (quyết định T2), chỉ khi kỳ chưa khóa; chứng từ về Nháp.
 - Duyệt 2 cấp, duyệt xong cấp 2 **tự ghi sổ**; người duyệt theo vai trò trong `approval_configs` (role_id NULL = chưa cấu hình → không ai duyệt được, báo lỗi rõ ràng).
 
+> **Sau GĐ6:** khi GĐ6 đạt kiểm tra và đã merge `main`, làm tiếp **GĐ6B** theo `docs/yeu-cau/gd6b-so-do-kho-va-qr.md` (nhánh `gd6b-so-do-kho`), trước GĐ7.
+
 ## 5. GĐ6 – Tính giá bình quân cuối kỳ, khóa sổ, báo cáo 01-VT, 02-VT, S12-DN, NXT (việc tiếp theo)
 
 Nhánh: `gd6-tinh-gia`. GĐ3–GĐ5 đã xong trên `main` (đọc `docs/review/*.md`). Mọi quy tắc đã chốt vẫn áp dụng (khóa kỳ, quyền kho, nhật ký trong transaction, truy vết, không xóa cứng, `npm test` không đụng `server/data`).
