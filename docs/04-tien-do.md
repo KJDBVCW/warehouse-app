@@ -17,9 +17,37 @@ Mẫu:
 
 ---
 
-## GĐ6B – Sơ đồ kho (POG layout), QR vận hành, Excel Online, loại kho, điều kiện bảo quản và cảm biến (25/11/2026, Gemini, nhánh `gd6b-so-do-kho`)
+## GĐ6B – Sơ đồ kho (POG layout), QR vận hành, vẽ Excel 50cm/ô, loại kho, điều kiện bảo quản và POG có chức năng thật (25/11/2026, Gemini, nhánh `gd6b-so-do-kho`)
 
-### Đã làm
+### Cập nhật theo quyết định chủ dự án & sửa H1–H6 + điểm nhỏ theo `docs/review/gd6b-lan1.md` (lần 1 → gửi kiểm tra lần 2)
+- **Migration mới `013_gd6b_lan2_pog_factory_cleanup.sql`** (giữ nguyên `001_`–`012_`):
+  - Xóa hoàn toàn các bảng cảm biến (`sensor_devices`, `sensor_readings`, `manual_reading_tasks`, `sensor_signal_events`) và Microsoft 365 (`ms365_user_tokens`, `warehouse_excel_links`).
+  - Dựng lại bảng `warehouse_excel_imports` lưu mọi lần tải tệp Excel (kể cả `rejected`), bổ sung loại kho `new_items` (`Kho hàng mới`) và vị trí nhà máy (`site_x_cm`, `site_y_cm`, `site_length_cm`, `site_width_cm`, `site_rotation`) trên `warehouses`, bổ sung khuôn viên nhà máy trên `company_info` (`site_length_cm`, `site_width_cm`, `site_layout_json`), chiều cao từng tầng (`level_heights_json`) trên `racks`, quy cách đóng gói (G1) trên `items`, `max_packs`/`min_packs` (G2) trên `item_bin_assignments` và bảng `replenishment_tasks` (G5).
+- **H1 – Bỏ hoàn toàn cảm biến:** gỡ sạch `server/src/modules/sensors/`, `client/src/modules/catalog/SensorsTab.jsx`, route `/api/sensor-*`, cảnh báo cảm biến trên sơ đồ kho và kiểm thử cảm biến. Giữ nguyên Phần E (điều kiện bảo quản `BR-ST1`, nhiệt độ/độ ẩm thiết kế của khu).
+- **H2 – Bỏ Microsoft 365 / Excel Online, thay bằng Phần C mới & A4 mới:**
+  - Gỡ sạch `server/src/modules/excelOnline/`, OAuth, Graph, biến `MS365_*` trong `server/src/config/index.js` và `server/.env.example`.
+  - **Phần C mới (`server/src/modules/layout/excelLayout.js`):** tệp mẫu 5 sheet (`Hướng dẫn` kèm link MISA AMIS, `Mặt bằng` lưới 50 cm/ô với ô gộp `KHU:`/`KE:`/`SAN:`/`LOIDI`/`CUA:`, `Kệ`, `Ô sàn`, `POG`); tải lên đọc ô gộp, đối chiếu 2 chiều `Mặt bằng ↔ Kệ`, báo lỗi chính xác theo `Sheet!Cell`, lưu mọi tệp đã tải (kể cả bị từ chối) và cho tải lại tệp cũ; xem trước so sánh mặt bằng hiện tại/mới + bảng thay đổi rồi bấm **Xác nhận** áp dụng nguyên tử trong 1 transaction (ô trống bị bỏ → `inactive`, ô đang có tồn/phát sinh bị bỏ → chặn `BR-LY2_BIN_IN_USE`).
+  - **A4 mới (`POST /api/layout/generate/preview`, `/generate/excel`):** gỡ `/generate/commit`; tự sinh chỉ tính số kệ/ô, xem trước và **xuất ra tệp Excel đúng mẫu Phần C**, tuyệt đối không ghi thẳng vào CSDL.
+- **H3 – Kệ trên mặt bằng tô màu đúng mức đầy:** kệ tô màu theo mức đầy (`0%` trống, `< 40%` còn trống, `40–79%` đang dùng, `≥ 80%` gần đầy); mọi trạng thái đặc biệt (lô hết hạn, sai ĐK, khóa, chờ kiểm tra, cần bổ sung) hiển thị bằng biểu tượng góc + viền cảnh báo riêng, không ghi đè màu mức đầy; cập nhật bảng chú giải tương ứng.
+- **H4 & G1 – Mặt đứng kệ Planogram theo dạng kiện & số kiện thực tế:** vẽ đúng dạng kiện (`bag`, `box`, `roll`, `tube`, `bottle`, `drum`, `pallet`, `other`) và số khối theo số kiện thực có (`Math.ceil(SL / SL mỗi kiện)`, tối đa 24 khối + nhãn `× số kiện`), ô trống còn lại trong sức chứa POG vẽ nét đứt; mặt hàng không có đơn vị đóng gói vẽ 1 khối độ rộng theo `%` sức chứa ô.
+- **H5 – Sơ đồ tổng quan khuôn viên nhà máy (A2 mới):** khai báo kích thước khuôn viên (`company_info` + trực tiếp trên màn hình sơ đồ), cổng, đường nội bộ, công trình không chứa hàng (xưởng, bãi xe/container, khu nhận/xuất tạm ngoài trời); mỗi kho đặt vị trí `(x, y)` và xoay `0° / 90°` trên khuôn viên đúng tỷ lệ, có hướng Bắc + thước tỷ lệ + biểu tượng cảnh báo; khay **"Chưa xếp vị trí"** cho kho chưa đặt; chế độ chỉnh sửa kéo thả / đổi kích thước bước 1m / Lưu có xác nhận / Hủy (`CAT_WAREHOUSE:update`), chặn vượt khuôn viên (`BR-LY1`) và chồng lấn kho/đường/công trình (`BR-LY3`), ghi nhật ký `FACTORY_LAYOUT_UPDATE`.
+- **H6 – Làm trọn bộ Phần G (POG có chức năng thật) (`server/src/core/pog.js`, `server/src/modules/layout/pogReports.js`, `client/src/modules/catalog/PogOpsTab.jsx`):**
+  - **G1:** Quy cách đóng gói chính trên form vật tư và Excel nhập danh mục vật tư; chặn gán POG cho mặt hàng chưa có quy cách (`BR-PG0_PACKAGING_REQUIRED`).
+  - **G2:** Công thức gợi ý `⌊R ô / R kiện⌋ × ⌊S ô / S kiện⌋ × min(⌊C ô / C kiện⌋, số lớp)` thử cả 2 hướng xoay ngang, lấy số lớn hơn; sửa tối đa tay không vượt gợi ý (`BR-PG1_MAX_PACKS_EXCEEDED_SUGGESTED`); chỉnh trực tiếp trên ô hoặc qua sheet `POG` của Excel sơ đồ.
+  - **G3:** Chặn cứng vượt sức chứa theo kiện (`BR-PG1_BIN_CAPACITY_EXCEEDED`) và cất ngoài POG (`BR-PG2_NOT_IN_POG`, kèm gợi ý ô POG còn chỗ hoặc Kho hàng mới) tại lưu, gửi duyệt, ghi sổ, nhận chuyển kho, chuyển vị trí; phạm vi áp đúng khu lưu trữ của kho NVL/TP/HH (ngoại lệ khu nhận, khu xuất, ô sàn, Kho xử lý/hủy/tái chế/Kho hàng mới); tồn cũ sai POG vẫn xuất được bình thường.
+  - **G4:** Loại kho mới **Kho hàng mới** (`new_items`) – chỉ ra bằng chuyển kho sang kho có POG còn sức chứa (`BR-WH3_NEW_ITEMS_TRANSFER_ONLY`); kèm danh sách **"Hàng chờ xếp POG"** hiển thị số ngày nằm chờ.
+  - **G5:** Tự động sinh 1 việc bổ sung hàng (không trùng) khi ghi sổ làm tồn ô POG `< min_packs` kèm gợi ý ô nguồn theo FEFO; tự động đóng khi bổ sung (qua B6/nhập) đạt `≥ min_packs`; hủy việc bắt buộc lý do (`BR-D2`), có nhật ký đầy đủ và tab **Bổ sung & Tuân thủ POG**.
+  - **G6:** Báo cáo tuân thủ POG (hàng sai ô POG, ô POG trống, ô dưới mức tối thiểu, tỷ lệ lấp đầy kiện theo kho/khu/kệ, hàng nằm Kho hàng mới + số ngày) hỗ trợ JSON, xuất Excel (.xlsx) và PDF.
+  - **G7:** Gợi ý soạn hàng ghi rõ `số kiện + số lẻ`; kiểm kê hỗ trợ nhập số đếm theo kiện quy đổi và cảnh báo khi số kiện đếm vượt sức chứa ô (`STOCKTAKE_OVER_BIN_CAPACITY`).
+- **3 điểm nhỏ đã sửa:**
+  1. `server/src/db/migrate.js`: chuyển `PRAGMA foreign_key_check` vào **bên trong** transaction để nếu vi phạm khóa ngoại thì rollback sạch toàn bộ migration.
+  2. `server/src/core/storageConditions.js`: NK thẳng vào kho hủy báo mã đúng chiều vào `BR-WH2_DISPOSAL_IN_TRANSFER_ONLY`.
+  3. `client/src/modules/catalog/WarehouseLayoutTab.jsx`: chừa lề trong (`INSET = 2px`) và kẹp kích thước khi làm tròn tỷ lệ trên mặt bằng kho để kệ sát mép không bao giờ đè viền kho.
+- **Quyết định tự đưa ra (cần xác nhận):**
+  - Ràng buộc cứng G3 (`BR-PG1`, `BR-PG2`) và G1 (`BR-PG0`) tự động kích hoạt trên các kho/ô đã có cấu hình bố cục POG vật lý (có kệ `rack_id`, hoặc ô có kích thước R×S×C, hoặc kho có kích thước dài/rộng, hoặc POG khai báo `max_packs`), giữ tương thích 100% với dữ liệu/kiểm thử kho danh mục đơn giản trước GĐ6B.
+- **Kiểm thử tự động sau cập nhật lần 2:** **114/114 ca đạt** (8/8 file test: `gd6b.test.js`: 11 ca bao phủ trọn bộ H1–H6, nâng cấp CSDL từ `011_` qua `012_`+`013_`, A2/H5, A4 mới, Phần C mới 50cm/ô + `BR-LY2`, Phần G1–G7, H3, H4, điểm nhỏ 1–2, A5, B1–B7; cùng 103 ca GĐ0–GĐ6). `npm run build` đạt; không đụng `server/data`.
+
+### Đã làm (lần 1 – giữ tham chiếu lịch sử)
 - **Migration mới `012_gd6b_layout_qr_storage_sensors.sql`** (không sửa `001_`–`011_`; hỗ trợ kiểm tra `PRAGMA foreign_key_check` an toàn sau khi dựng lại bảng `warehouses` trong `server/src/db/migrate.js`):
   - Mở rộng bảng `warehouses` với đủ 6 loại kho mới (`raw`, `finished`, `goods`, `processing`, `recycling`, `disposal`, vẫn tương thích ngược dữ liệu cũ `scrap`), thêm kích thước dài/rộng/chiều cao (mét), màu phân biệt, danh sách điều kiện bảo quản (`storage_conditions`), giới hạn nhiệt độ/độ ẩm (`temp_min`, `temp_max`, `humidity_min`, `humidity_max`), vị trí cửa (`doors_json`) và lối đi (`aisles_json`).
   - Mở rộng `zones` (tọa độ `x_m`, `y_m`, `width_m`, `length_m`, màu phân biệt, điều kiện bảo quản riêng nếu khác kho) và `bins` (liên kết `rack_id`, `tier_index`, `slot_index`, kích thước rộng/sâu/cao, tọa độ ô đặt sàn `x_m`/`y_m`, chiều rộng/dài).

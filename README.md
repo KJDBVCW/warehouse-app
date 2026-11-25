@@ -3,7 +3,7 @@
 Ứng dụng web quản lý kho cho doanh nghiệp sản xuất nhựa (giả lập).
 Frontend React + Vite + Ant Design, backend Node.js + Express, database SQLite (better-sqlite3).
 
-**Trạng thái: đã xong GĐ0 (khung dự án), GĐ1 (quản trị, phân quyền), GĐ2 (danh mục), GĐ3 (lõi kho), GĐ4 (chuyển kho, lắp ráp, lệnh SX, kiểm kê, trang Quy trình), GĐ5 (đơn mua, đơn bán, sinh phiếu kho từ đơn, hóa đơn & đối chiếu), GĐ6 (tính giá bình quân cuối kỳ, khóa sổ, báo cáo 01-VT, 02-VT, S12-DN, NXT), GĐ6B (sơ đồ kho POG 4 cấp, QR vận hành B1–B7, Excel Online Microsoft 365 & dự phòng `.xlsx`, kho xử lý/hủy/tái chế, điều kiện bảo quản, cảm biến nhiệt độ/độ ẩm & ghi tay dự phòng).** Xem các mục "Phạm vi" bên dưới.
+**Trạng thái: đã xong GĐ0 (khung dự án), GĐ1 (quản trị, phân quyền), GĐ2 (danh mục), GĐ3 (lõi kho), GĐ4 (chuyển kho, lắp ráp, lệnh SX, kiểm kê, trang Quy trình), GĐ5 (đơn mua, đơn bán, sinh phiếu kho từ đơn, hóa đơn & đối chiếu), GĐ6 (tính giá bình quân cuối kỳ, khóa sổ, báo cáo 01-VT, 02-VT, S12-DN, NXT), GĐ6B (sơ đồ khuôn viên nhà máy kéo thả, mặt bằng kho tỷ lệ & planogram theo kiện, vẽ sơ đồ bằng Excel 50cm/ô, QR vận hành B1–B7, kho xử lý/hủy/tái chế/hàng mới, điều kiện bảo quản và POG có chức năng thật Phần G).** Xem các mục "Phạm vi" bên dưới.
 
 ## Tài liệu
 
@@ -182,20 +182,19 @@ Menu **Hàng hóa và kho**:
   - **Báo cáo Nhập – Xuất – Tồn** (theo kỳ/khoảng ngày, kho, nhóm, mặt hàng; khớp 100% tồn hiện tại và sổ kho; xuất Excel/PDF).
   - Hiển thị cảnh báo **"Giá tạm – kỳ chưa tính giá"** khi kỳ chưa tính giá hoặc cần tính lại.
 
-## Phạm vi GĐ6B – Sơ đồ kho (POG layout), QR vận hành, Excel Online, loại kho, điều kiện bảo quản và cảm biến
+## Phạm vi GĐ6B – Sơ đồ kho (POG layout), QR vận hành, vẽ Excel 50cm/ô, loại kho, điều kiện bảo quản và POG có chức năng thật
 
-- **Sơ đồ kho 4 cấp & POG layout (`Hàng hóa và kho → Sơ đồ kho`):**
-  - Cấp 1 (tổng quan các kho theo quyền kho `BR17` + tỷ lệ đầy + nhiệt độ/độ ẩm), Cấp 2 (mặt bằng tỷ lệ mét thật có cửa, lối đi, khu, kệ, ô đặt sàn và bộ lọc nhanh), Cấp 3 (mặt cắt đứng Planogram theo tầng × khoang của kệ), Cấp 4 (chi tiết ô, tồn thực tế, POG, thao tác nhanh).
-  - Kiểm tra hình học bắt buộc phía server (`BR-LY1`–`BR-LY4`); công cụ sinh hàng loạt Kệ/Ô chuẩn POG (xem trước → áp dụng nguyên tử); xuất **Danh sách in kiểm kê theo đường đi** (mặc định đếm mù, PDF có QR từng ô + Excel nạp ngược, chỉ quyền duyệt kiểm kê mới được bật cột SL sổ sách).
+- **Sơ đồ kho 4 cấp & Mặt bằng nhà máy kéo thả (`Hàng hóa và kho → Sơ đồ kho`):**
+  - Cấp 1 (mặt bằng khuôn viên nhà máy vẽ đúng tỷ lệ: ranh giới, cổng, đường nội bộ, xưởng/bãi xe/khu tạm, hướng Bắc, thước tỷ lệ, khối kho theo loại kho kèm % và cảnh báo, khay "Chưa xếp vị trí", chế độ kéo thả/đổi kích thước/xoay 0°–90°/Lưu có xác nhận), Cấp 2 (mặt bằng kho tỷ lệ mét thật: kệ tô màu theo mức đầy + biểu tượng cảnh báo riêng), Cấp 3 (mặt đứng kệ Planogram vẽ đúng dạng kiện & số kiện thực tế), Cấp 4 (chi tiết ô & chỉnh POG trực tiếp trên ô).
+  - **Vẽ sơ đồ bằng Excel 50cm/ô & Tải lên (Phần C):** tải tệp mẫu 5 sheet (`Hướng dẫn` kèm link MISA AMIS, `Mặt bằng` 1 ô = 50 cm với ô gộp `KHU:`/`KE:`/`SAN:`/`LOIDI`/`CUA:`, `Kệ`, `Ô sàn`, `POG`), tải lên đối chiếu lỗi theo `Sheet!Cell`, lưu mọi tệp đã tải (kể cả bị từ chối) cho phép tải lại, xem trước so sánh rồi bấm Xác nhận áp dụng nguyên tử. **Tự sinh sơ đồ (A4)** chỉ tính toán, xem trước và xuất tệp Excel đúng mẫu (không ghi thẳng CSDL).
+  - **Danh sách in kiểm kê theo đường đi (A5):** mặc định đếm mù, PDF có QR từng ô + Excel nạp ngược, chỉ quyền duyệt kiểm kê mới được bật cột SL sổ sách.
 - **QR vận hành 7 kịch bản (B1–B7) & camera trình duyệt/tablet (`html5-qrcode`):**
-  - Hỗ trợ `LOC:`, `RCK:` (mã kệ mới), `ITM:`, `LOT:`, `DOC:` (in kèm QR `DOC:` lên mẫu PDF 01-VT và 02-VT); hỗ trợ đầy đủ 7 kịch bản B1 nhập kho, B2 nhận chuyển kho, B3 soạn hàng xuất kho (`x/y dòng đã quét`), B4 kiểm kê (tự ghi hàng ngoài sổ `is_unexpected`), B5 tra cứu nhanh, B6 chuyển vị trí nhanh trong kho (đi qua duyệt 2 cấp), B7 hướng dẫn & in nhãn chuẩn (`Hàng hóa và kho → Hướng dẫn QR & B6`); ghi nhật ký quét `qr_scan_logs`.
-- **Soạn sơ đồ trên Excel Online (Microsoft 365) & dự phòng ngoại tuyến:**
-  - Tích hợp Microsoft Graph API (đọc `MS365_*` từ `server/.env`, mã hóa token AES-256-GCM) để tạo/mở/đồng bộ workbook 5 sheet (`1_Kho`, `2_Khu`, `3_Ke`, `4_O`, `5_POG`) kèm kiểm tra lỗi & áp dụng nguyên tử; luôn sẵn chế độ dự phòng tải/nạp file `.xlsx` ngoại tuyến khi chưa cấu hình Microsoft 365.
-- **Phân loại kho mới & Điều kiện bảo quản:**
-  - Đủ 6 loại kho: NVL (`raw`), Thành phẩm (`finished`), Hàng hóa (`goods`), **Kho xử lý** (`processing` – chỉ ra theo 4 hướng, chặn `BR-WH1`), **Kho tái chế** (`recycling`), **Kho hủy** (`disposal` – chỉ xuất hủy, chặn `BR-WH2`); chặn tạo mới khu cách ly (`BR-WH3`); chỉ đổi loại kho khi kho trống tồn & không có chứng từ mở (`BR-WH4`).
-  - Khai báo điều kiện bảo quản & dải nhiệt độ/độ ẩm trên vật tư và kho/khu; chặn cứng nhập/chuyển/POG sai điều kiện (`BR-ST1_STORAGE_CONDITION`), lọc ô sai điều kiện trên sơ đồ kho và trong gợi ý Putaway.
-- **Cảm biến nhiệt độ/độ ẩm & ghi tay dự phòng (`Hàng hóa và kho → Cảm biến & Bảo quản`):**
-  - Quản lý thiết bị cảm biến theo kho/khu với khóa `X-Sensor-Key` băm SHA-256; nhận dữ liệu tự động qua `POST /api/sensor-readings`; phát hiện mất tín hiệu & vượt ngưỡng tự động; tạo tác vụ **ghi tay định kỳ** dự phòng và hiển thị cảnh báo trực tiếp trên Sơ đồ kho.
+  - Hỗ trợ `LOC:`, `RCK:` (mã kệ mới), `ITM:`, `LOT:`, `DOC:` (in kèm QR `DOC:` lên mẫu PDF 01-VT và 02-VT); hỗ trợ đầy đủ 7 kịch bản B1–B7 (`Hàng hóa và kho → Hướng dẫn QR`) và ghi vết `qr_scan_logs`.
+- **Phân loại kho mới & Điều kiện bảo quản (Phần D, E):**
+  - Đủ 7 loại kho: NVL (`raw`), Thành phẩm (`finished`), Hàng hóa (`goods`), **Kho xử lý** (`processing` – chỉ ra theo 4 hướng, `BR-WH1`), **Kho tái chế** (`recycling`), **Kho hủy** (`disposal` – chỉ vào bằng chuyển kho `BR-WH2_DISPOSAL_IN_TRANSFER_ONLY`, chỉ xuất hủy `BR-WH2_DISPOSAL_OUT_ONLY`), **Kho hàng mới** (`new_items` – chỉ ra bằng chuyển kho sang kho có POG `BR-WH3_NEW_ITEMS_TRANSFER_ONLY`); chặn tạo mới khu cách ly (`BR-WH3`); chỉ đổi loại kho khi trống tồn & hết chứng từ mở (`BR-WH4`).
+  - Điều kiện bảo quản & nhiệt độ/độ ẩm thiết kế: chặn cứng nhập/chuyển/POG sai điều kiện (`BR-ST1_STORAGE_CONDITION`), lọc ô sai điều kiện trên sơ đồ kho và Putaway.
+- **POG có chức năng thật (Phần G – `Hàng hóa và kho → Bổ sung & Tuân thủ POG`):**
+  - Quy cách đóng gói chính trên mặt hàng (`BR-PG0`), công thức gợi ý sức chứa theo kiện thử 2 hướng xoay ngang & giới hạn số lớp (sửa tay không vượt gợi ý), chặn vượt sức chứa kiện (`BR-PG1`) & ngoài POG (`BR-PG2`) tại lưu/gửi duyệt/ghi sổ/nhận CK/chuyển vị trí, tự động tạo & tự động đóng **Việc bổ sung hàng** (gợi ý ô nguồn FEFO), **Báo cáo tuân thủ POG & Hàng chờ xếp POG** (xuất Excel/PDF), soạn hàng & kiểm kê theo kiện (kèm cảnh báo nhập nhầm khi vượt sức chứa ô).
 
 ## Ghi chú kỹ thuật
 
