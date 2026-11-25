@@ -11,6 +11,9 @@ import catalogRoutes from './modules/catalog/routes.js';
 import inventoryRoutes from './modules/inventory/routes.js';
 import productionRoutes from './modules/production/routes.js';
 import stocktakeRoutes from './modules/stocktake/routes.js';
+import purchasingRoutes from './modules/purchasing/routes.js';
+import salesRoutes from './modules/sales/routes.js';
+import invoiceRoutes from './modules/invoices/routes.js';
 
 export function createApp() {
   const app = express();
@@ -30,6 +33,10 @@ export function createApp() {
   // GĐ4: Lệnh sản xuất & Kiểm kê
   app.use('/api', productionRoutes);
   app.use('/api', stocktakeRoutes);
+  // GĐ5: Đơn mua, Đơn bán, Hóa đơn & đối chiếu
+  app.use('/api', purchasingRoutes);
+  app.use('/api', salesRoutes);
+  app.use('/api', invoiceRoutes);
 
   app.use('/api', apiNotFound);
 

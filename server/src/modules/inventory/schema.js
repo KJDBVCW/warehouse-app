@@ -15,7 +15,7 @@ const optNonNegNum = z
 export const GD4_DOC_TYPES = ['NK', 'XK', 'CK', 'LR', 'DK'];
 export const GD3_DOC_TYPES = GD4_DOC_TYPES;
 
-export const VALID_SOURCE_TYPES = ['LSX', 'CK', 'KK', 'TRANSFER_DISCREPANCY'];
+export const VALID_SOURCE_TYPES = ['LSX', 'CK', 'KK', 'TRANSFER_DISCREPANCY', 'DMH', 'DBH', 'NK', 'XK'];
 
 export const DOC_TYPE_META = {
   NK: { fn: 'INV_RECEIPT', approvalDocType: 'INV_RECEIPT', prefix: 'NK', name: 'Phiếu nhập kho' },
@@ -88,6 +88,7 @@ const lineSchema = z.object({
   unitCost: optNonNegNum,
   amount: optNonNegNum,
   keepManualCost: z.boolean().optional().default(false),
+  sourceLineId: optId,
   overBomReason: z.string().trim().max(300).optional().default(''),
   note: z.string().trim().max(300).optional().default(''),
 });
@@ -110,7 +111,7 @@ export const createDocSchema = z
     externalDocDate: optDate,
     adjustedDocumentId: optId,
     sourceType: z
-      .enum(VALID_SOURCE_TYPES, { message: 'Loại chứng từ gốc chỉ chấp nhận LSX, CK, KK hoặc TRANSFER_DISCREPANCY.' })
+      .enum(VALID_SOURCE_TYPES, { message: 'Loại chứng từ gốc không hợp lệ (LSX, CK, KK, TRANSFER_DISCREPANCY, DMH, DBH, NK, XK).' })
       .nullable()
       .optional()
       .transform((v) => v ?? null),
