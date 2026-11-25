@@ -44,9 +44,9 @@ const NODES = [
     y: 290,
     title: 'Tính giá xuất kho',
     fn: 'COSTING',
+    action: 'run',
     Icon: CalculatorOutlined,
     tick: 'down',
-    phaseLocked: 'Sẽ có ở GĐ6',
   },
   { key: 'KK', x: 740, y: 290, title: 'Kiểm kê', fn: 'STOCKTAKE', Icon: AuditOutlined, tick: 'down' },
 ];
@@ -64,8 +64,10 @@ function ProcessNode({ node, allowed, onOpen }) {
   const tip = node.phaseLocked
     ? node.phaseLocked
     : allowed
-      ? `Lập mới: ${node.title.toLowerCase()}`
-      : 'Bạn không có quyền lập mới chứng từ này';
+      ? node.key === 'COSTING'
+        ? 'Mở màn hình tính giá xuất kho'
+        : `Lập mới: ${node.title.toLowerCase()}`
+      : 'Bạn không có quyền thực hiện nghiệp vụ này';
   return (
     <Tooltip title={tip}>
       <div
@@ -148,7 +150,12 @@ export default function ProcessTab() {
             </svg>
 
             {NODES.map((n) => (
-              <ProcessNode key={n.key} node={n} allowed={!n.phaseLocked && can(n.fn, 'create')} onOpen={setOpenKey} />
+              <ProcessNode
+                key={n.key}
+                node={n}
+                allowed={!n.phaseLocked && can(n.fn, n.action ?? 'create')}
+                onOpen={(k) => (k === 'COSTING' ? navigate('/warehouse/costing') : setOpenKey(k))}
+              />
             ))}
           </div>
         </div>

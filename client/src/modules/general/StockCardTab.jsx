@@ -1,22 +1,27 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Card, Col, DatePicker, Row, Select, Space, Statistic, Table, Tag } from 'antd';
-import { SearchOutlined } from '@ant-design/icons';
+import { Alert, App, Button, Card, Col, DatePicker, Row, Select, Space, Statistic, Table, Tag } from 'antd';
+import { FileExcelOutlined, FilePdfOutlined, SearchOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { catalogApi } from '../../api/catalog.js';
-import { DOC_CONFIG, inventoryApi } from '../../api/inventory.js';
+import { DOC_CONFIG, fmtMoney, inventoryApi, reportApi } from '../../api/inventory.js';
 import { fmtQty } from '../../components/catalog.jsx';
+import { useCan } from '../../auth/usePermission.js';
 
-/** MH28 – Thẻ kho (GĐ3: theo dõi số lượng; giá trị bổ sung sau khi có tính giá ở GĐ6). */
+/** MH28 / MH30 – Thẻ kho S12-DN (đầy đủ số lượng, đơn giá, giá trị và xuất Excel / PDF). */
 export default function StockCardTab() {
+  const { message } = App.useApp();
+  const { can } = useCan();
   const navigate = useNavigate();
+
   const [warehouseId, setWarehouseId] = useState();
   const [itemId, setItemId] = useState();
   const [binId, setBinId] = useState();
   const [lotId, setLotId] = useState();
   const [range, setRange] = useState([dayjs().startOf('month'), dayjs().endOf('month')]);
   const [submitted, setSubmitted] = useState(null);
+  const [exporting, setExporting] = useState(false);
 
   const warehousesQ = useQuery({
     queryKey: ['warehouses-mine'],
@@ -56,6 +61,18 @@ export default function StockCardTab() {
     });
   };
 
+  const onExport = async (format) => {
+    if (!submitted) return;
+    setExporting(true);
+    try {
+      await reportApi.stockCardExport(submitted, format);
+    } catch (err) {
+      message.error(err.message);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const data = cardQ.data;
   const openDoc = (r) => {
     const route = DOC_CONFIG[r.docType]?.route;
@@ -67,14 +84,29 @@ export default function StockCardTab() {
     [itemsQ.data],
   );
 
+  const canExportExcel = can('REPORT', 'export') || can('STOCK_CARD', 'export');
+  const canExportPdf = can('REPORT', 'print') || can('REPORT', 'export') || can('STOCK_CARD', 'print') || can('STOCK_CARD', 'export');
+
   return (
-    <Card title="Thẻ kho (S12-DN)">
-      <Alert
-        type="info"
-        showIcon
-        style={{ marginBottom: 16 }}
-        message="Ở GĐ3, Thẻ kho hiển thị số lượng theo đơn vị tính chính (tồn đầu, nhập, xuất, tồn cuối). Cột đơn giá / thành tiền và xuất Excel/PDF sẽ bổ sung ở GĐ6."
-      />
+    <Card
+      title="Thẻ kho (Mẫu số S12-DN)"
+      extra={
+        data && (
+          <Space>
+            {canExportExcel && (
+              <Button icon={<FileExcelOutlined />} loading={exporting} onClick={() => onExport('xlsx')}>
+                Xuất Excel
+              </Button>
+            )}
+            {canExportPdf && (
+              <Button icon={<FilePdfOutlined />} loading={exporting} onClick={() => onExport('pdf')}>
+                Xuất PDF / In
+              </Button>
+            )}
+          </Space>
+        )
+      }
+    >
       <Space wrap style={{ marginBottom: 16 }}>
         <Select
           showSearch
@@ -106,7 +138,7 @@ export default function StockCardTab() {
           showSearch
           optionFilterProp="label"
           placeholder="Lọc theo ô"
-          style={{ width: 150 }}
+          style={{ width: 145 }}
           disabled={!warehouseId}
           value={binId}
           onChange={setBinId}
@@ -117,7 +149,7 @@ export default function StockCardTab() {
           showSearch
           optionFilterProp="label"
           placeholder="Lọc theo lô"
-          style={{ width: 150 }}
+          style={{ width: 145 }}
           disabled={!itemId}
           value={lotId}
           onChange={setLotId}
@@ -132,25 +164,47 @@ export default function StockCardTab() {
 
       {data && (
         <>
-          <Row gutter={16} style={{ marginBottom: 16 }}>
+          {data.isProvisionalCost && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 16 }}
+              message={data.provisionalNote || 'Giá tạm – kỳ chưa tính giá'}
+              description="Trong khoảng thời gian xem có kỳ chưa chạy tính giá xuất kho hoặc đang ở trạng thái Cần tính lại. Giá trị xuất kho hiện tại là giá tạm."
+            />
+          )}
+
+          <Row gutter={12} style={{ marginBottom: 16 }}>
             <Col xs={12} sm={6}>
               <Card size="small">
-                <Statistic title={`Tồn đầu kỳ (${data.item.baseUnitCode})`} value={data.openingQty} formatter={fmtQty} />
+                <Statistic
+                  title={`Tồn đầu kỳ (${data.item.baseUnitCode})`}
+                  value={data.openingQty}
+                  formatter={fmtQty}
+                />
+                <div style={{ fontSize: 12, color: '#666' }}>Giá trị: {fmtMoney(data.openingValue)} đ</div>
               </Card>
             </Col>
             <Col xs={12} sm={6}>
               <Card size="small">
-                <Statistic title="Tổng nhập trong kỳ" value={data.totalInQty} valueStyle={{ color: '#3f8600' }} formatter={fmtQty} />
+                <Statistic title="Tổng nhập" value={data.totalInQty} valueStyle={{ color: '#3f8600' }} formatter={fmtQty} />
+                <div style={{ fontSize: 12, color: '#3f8600' }}>Giá trị: {fmtMoney(data.totalInValue)} đ</div>
               </Card>
             </Col>
             <Col xs={12} sm={6}>
               <Card size="small">
-                <Statistic title="Tổng xuất trong kỳ" value={data.totalOutQty} valueStyle={{ color: '#cf1322' }} formatter={fmtQty} />
+                <Statistic title="Tổng xuất" value={data.totalOutQty} valueStyle={{ color: '#cf1322' }} formatter={fmtQty} />
+                <div style={{ fontSize: 12, color: '#cf1322' }}>Giá trị: {fmtMoney(data.totalOutValue)} đ</div>
               </Card>
             </Col>
             <Col xs={12} sm={6}>
               <Card size="small">
-                <Statistic title={`Tồn cuối kỳ (${data.item.baseUnitCode})`} value={data.closingQty} formatter={fmtQty} />
+                <Statistic
+                  title={`Tồn cuối kỳ (${data.item.baseUnitCode})`}
+                  value={data.closingQty}
+                  formatter={fmtQty}
+                />
+                <div style={{ fontSize: 12, fontWeight: 600 }}>Giá trị: {fmtMoney(data.closingValue)} đ</div>
               </Card>
             </Col>
           </Row>
@@ -160,18 +214,19 @@ export default function StockCardTab() {
             size="small"
             loading={cardQ.isFetching}
             pagination={{ pageSize: 50 }}
+            scroll={{ x: 1180 }}
             dataSource={data.rows}
             columns={[
               {
-                title: 'Ngày',
+                title: 'Ngày HT',
                 dataIndex: 'postingDate',
-                width: 105,
+                width: 98,
                 render: (v) => dayjs(v).format('DD/MM/YYYY'),
               },
               {
                 title: 'Số chứng từ',
                 dataIndex: 'docNo',
-                width: 145,
+                width: 135,
                 render: (v, r) => (
                   <Button type="link" style={{ padding: 0 }} onClick={() => openDoc(r)}>
                     {v}
@@ -181,35 +236,62 @@ export default function StockCardTab() {
               {
                 title: 'Loại',
                 dataIndex: 'docType',
-                width: 75,
+                width: 65,
                 render: (t) => <Tag color={t === 'XK' ? 'volcano' : 'green'}>{t}</Tag>,
               },
-              { title: 'Ô', dataIndex: 'binCode', width: 120 },
-              { title: 'Lô', dataIndex: 'lotNo', width: 120, render: (v) => v ?? '' },
+              { title: 'Ô / Lô', width: 135, render: (_, r) => `${r.binCode}${r.lotNo ? ` / ${r.lotNo}` : ''}` },
               {
                 title: 'Diễn giải',
-                render: (_, r) => r.note || DOC_CONFIG[r.docType]?.reasons[r.reason] || r.reason,
+                render: (_, r) => r.note || DOC_CONFIG[r.docType]?.reasons?.[r.reason] || r.reason,
+              },
+              {
+                title: 'Đơn giá',
+                dataIndex: 'unitCost',
+                width: 100,
+                align: 'right',
+                render: (v) => fmtMoney(v),
               },
               {
                 title: 'SL nhập',
                 dataIndex: 'qtyIn',
-                width: 110,
+                width: 85,
                 align: 'right',
                 render: (v) => (v > 0 ? <span style={{ color: '#3f8600' }}>{fmtQty(v)}</span> : ''),
               },
               {
+                title: 'GT nhập',
+                dataIndex: 'valueIn',
+                width: 110,
+                align: 'right',
+                render: (v) => (v > 0 ? <span style={{ color: '#3f8600' }}>{fmtMoney(v)}</span> : ''),
+              },
+              {
                 title: 'SL xuất',
                 dataIndex: 'qtyOut',
-                width: 110,
+                width: 85,
                 align: 'right',
                 render: (v) => (v > 0 ? <span style={{ color: '#cf1322' }}>{fmtQty(v)}</span> : ''),
               },
               {
-                title: 'Tồn cuối dòng',
+                title: 'GT xuất',
+                dataIndex: 'valueOut',
+                width: 110,
+                align: 'right',
+                render: (v) => (v > 0 ? <span style={{ color: '#cf1322' }}>{fmtMoney(v)}</span> : ''),
+              },
+              {
+                title: 'SL tồn',
                 dataIndex: 'balanceQty',
-                width: 125,
+                width: 85,
                 align: 'right',
                 render: (v) => <b>{fmtQty(v)}</b>,
+              },
+              {
+                title: 'GT tồn',
+                dataIndex: 'balanceValue',
+                width: 115,
+                align: 'right',
+                render: (v) => <b>{fmtMoney(v)}</b>,
               },
             ]}
           />

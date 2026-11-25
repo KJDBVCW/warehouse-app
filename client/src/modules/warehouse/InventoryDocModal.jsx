@@ -38,6 +38,7 @@ import {
   InboxOutlined,
   PaperClipOutlined,
   PlusOutlined,
+  PrinterOutlined,
   QrcodeOutlined,
   RollbackOutlined,
   ScanOutlined,
@@ -57,6 +58,7 @@ import {
   partnerRoleForReason,
   productionApi,
   purchaseOrderApi,
+  reportApi,
   salesOrderApi,
 } from '../../api/inventory.js';
 import { fmtQty } from '../../components/catalog.jsx';
@@ -1462,6 +1464,22 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
         {isPosted && effectiveType === 'XK' && doc?.reason === 'sales' && can('INV_RECEIPT', 'create') && (
           <Button onClick={onOpenQuickReturn} loading={busy}>
             Hàng bán bị trả lại
+          </Button>
+        )}
+        {isPosted && ['NK', 'DK', 'LR'].includes(effectiveType) && (can('REPORT', 'print') || can(effectiveCfg.fn, 'print')) && (
+          <Button
+            icon={<PrinterOutlined />}
+            onClick={() => reportApi.printVoucher(doc.id, '01-VT', doc.docNo).catch((e) => message.error(e.message))}
+          >
+            In 01-VT
+          </Button>
+        )}
+        {isPosted && ['XK', 'CK', 'LR'].includes(effectiveType) && (can('REPORT', 'print') || can(effectiveCfg.fn, 'print')) && (
+          <Button
+            icon={<PrinterOutlined />}
+            onClick={() => reportApi.printVoucher(doc.id, '02-VT', doc.docNo).catch((e) => message.error(e.message))}
+          >
+            In 02-VT
           </Button>
         )}
         {isPosted && effectiveType !== 'XK' && can('CAT_QR', 'print') && (

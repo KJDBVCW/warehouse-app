@@ -151,6 +151,29 @@ export const invoiceApi = {
     apiFetch(`/invoices/${id}/attachments/${attId}`, { method: 'DELETE', body: { reason } }),
 };
 
+export const costingApi = {
+  last: () => apiFetch('/costing-runs/last'),
+  list: (params) => listFetch(`/costing-runs${qs(params)}`),
+  get: (id) => apiFetch(`/costing-runs/${id}`),
+  run: (body) => apiFetch('/costing-runs', { method: 'POST', body }),
+};
+
+export const reportApi = {
+  printVoucher: (docId, form) =>
+    fetchFile(`/documents/${docId}/print${qs({ form })}`),
+  stockCardExport: (params, format) =>
+    fetchFile(
+      `/reports/stock-card${qs({ ...params, format })}`,
+      format === 'xlsx' ? { filename: 'S12-DN.xlsx' } : {},
+    ),
+  inventorySummary: (params) => apiFetch(`/reports/inventory-summary${qs(params)}`),
+  inventorySummaryExport: (params, format) =>
+    fetchFile(
+      `/reports/inventory-summary${qs({ ...params, format })}`,
+      format === 'xlsx' ? { filename: 'Nhap-Xuat-Ton.xlsx' } : {},
+    ),
+};
+
 export const RECEIPT_STATUS = {
   not_received: { label: 'Chưa nhận', color: 'default' },
   partial: { label: 'Nhận một phần', color: 'orange' },
@@ -230,6 +253,9 @@ export const AUDIT_ACTION_LABELS = {
   STOCKTAKE_COUNTS_UPDATE: { label: 'Cập nhật số đếm', color: 'cyan' },
   STOCKTAKE_COUNTS_IMPORT: { label: 'Nhập Excel số đếm', color: 'geekblue' },
   INVOICE_LINK_DOCS: { label: 'Liên kết phiếu kho', color: 'geekblue' },
+  COSTING_RUN: { label: 'Tính giá xuất kho', color: 'blue' },
+  PERIOD_LOCK: { label: 'Khóa sổ kỳ', color: 'red' },
+  PERIOD_UNLOCK: { label: 'Mở khóa kỳ', color: 'orange' },
 };
 
 export const SYSTEM_ONLY_REASONS = new Set(['stocktake_surplus', 'stocktake_shortage', 'transfer_loss']);
