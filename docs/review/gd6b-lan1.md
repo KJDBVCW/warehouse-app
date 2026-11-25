@@ -84,3 +84,13 @@ Hiện trang tổng quan chỉ xếp các kho thành lưới thẻ. Yêu cầu: 
 ### H2 – Giữ kết nối Microsoft 365, nhân viên tự làm theo hướng dẫn
 - Vẫn phải sửa H2 (state ngẫu nhiên dùng một lần, có hạn; trang `/ms365/callback` của ứng dụng web; `MS365_TOKEN_KEY` riêng).
 - Hướng dẫn cho quản trị viên và nhân viên: `docs/huong-dan/ket-noi-microsoft-365.md`. Giao diện và thông báo trong phần mềm phải **khớp đúng các bước, tên nút** trong hướng dẫn này (Kết nối Microsoft 365, Xuất lên Excel Online, Mở trong Excel, Lấy thay đổi từ Excel, Xác nhận, Tải tệp Excel về máy, Nạp tệp Excel, Ngắt kết nối); trong Drawer Excel Online có liên kết "Xem hướng dẫn". `server/.env.example` cập nhật theo hướng dẫn (redirect URI mặc định `http://localhost:5173/ms365/callback`, thêm `MS365_TOKEN_KEY`).
+
+---
+
+## CẬP NHẬT SAU KIỂM TRA (25/11/2026) – chủ dự án đổi yêu cầu
+Đọc lại phần **"CẬP NHẬT 25/11/2026"** ở đầu `docs/yeu-cau/gd6b-so-do-kho-va-qr.md` (đã merge vào nhánh này). Hệ quả với danh sách lỗi trên:
+- **H1 (cảm biến)**: không sửa – **gỡ toàn bộ phần cảm biến** (Phần F đã bỏ).
+- **H2 (Microsoft 365)**: không sửa – **gỡ toàn bộ kết nối Microsoft 365** (Phần C cũ đã bỏ). Thay bằng **vẽ Excel rồi tải lên** (Phần C mới).
+- **H3, H4, điểm nhỏ**: vẫn phải sửa.
+- **Việc mới**: Phần C mới (tệp mẫu, tải lên, đối chiếu sheet Mặt bằng ↔ Kệ, lỗi theo địa chỉ ô, xem trước, lưu tệp mỗi lần, link hướng dẫn MISA); A4 tự sinh chỉ xuất Excel; A2 sơ đồ nhà máy theo vị trí thật + kéo thả.
+- Migration `012_` chưa vào `main` → sửa trực tiếp để bỏ bảng cảm biến/M365.
