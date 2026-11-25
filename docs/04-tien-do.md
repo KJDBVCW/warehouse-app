@@ -342,6 +342,10 @@ Mẫu:
 
 ---
 
+## GĐ6D – Vẽ sơ đồ chỉ bằng Excel, bỏ QR, báo cáo "Tồn theo vị trí" – chờ làm (26/11/2026)
+
+Chủ dự án yêu cầu. **Làm sau GĐ6C, trước GĐ7.** Yêu cầu chi tiết: `docs/yeu-cau/gd6d-ve-excel-bo-qr-ton-theo-vi-tri.md`.
+
 ## GĐ6C – Danh sách chính – chi tiết và tham chiếu chứng từ – chờ làm (25/11/2026)
 
 Chủ dự án yêu cầu theo mẫu MISA. **Làm sau GĐ6B, trước GĐ7.** Yêu cầu chi tiết: `docs/yeu-cau/gd6c-danh-sach-va-tham-chieu.md`.

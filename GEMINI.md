@@ -60,7 +60,7 @@ File này dành cho Gemini (và các trợ lý AI khác – xem `AGENTS.md`, cù
 - Bỏ ghi sổ: **xóa** dòng sổ kho của chứng từ rồi trừ/cộng lại tồn (quyết định T2), chỉ khi kỳ chưa khóa; chứng từ về Nháp.
 - Duyệt 2 cấp, duyệt xong cấp 2 **tự ghi sổ**; người duyệt theo vai trò trong `approval_configs` (role_id NULL = chưa cấu hình → không ai duyệt được, báo lỗi rõ ràng).
 
-> **VIỆC TIẾP THEO (25/11/2026): GĐ6B đã đạt và đã merge `main` – làm ngay GĐ6C.** Làm **GĐ6C** theo `docs/yeu-cau/gd6c-danh-sach-va-tham-chieu.md` (nhánh `gd6c-danh-sach-tham-chieu`, tách từ `main` mới nhất). Làm kèm 2 điểm nhỏ còn lại của GĐ6B ở `docs/review/gd6b-lan2.md` mục 4. Xong GĐ6C mới sang GĐ7.
+> **VIỆC TIẾP THEO (25/11/2026): GĐ6B đã đạt và đã merge `main` – làm ngay GĐ6C.** Làm **GĐ6C** theo `docs/yeu-cau/gd6c-danh-sach-va-tham-chieu.md` (nhánh `gd6c-danh-sach-tham-chieu`, tách từ `main` mới nhất). Xong GĐ6C thì làm **GĐ6D** theo `docs/yeu-cau/gd6d-ve-excel-bo-qr-ton-theo-vi-tri.md` (nhánh `gd6d-excel-ton-vi-tri`): vẽ sơ đồ chỉ bằng Excel, **bỏ QR**, báo cáo "Tồn theo vị trí". **2 điểm nhỏ của GĐ6B chuyển sang GĐ6D, không làm trong GĐ6C.** Xong GĐ6D mới sang GĐ7.
 
 ## 5. GĐ6 – Tính giá bình quân cuối kỳ, khóa sổ, báo cáo 01-VT, 02-VT, S12-DN, NXT (ĐÃ XONG – giữ làm tài liệu)
 
