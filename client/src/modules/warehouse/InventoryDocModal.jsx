@@ -318,6 +318,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
       adjustedDocumentId: doc.adjustedDocumentId ?? undefined,
       lsxSourceId: doc.sourceType === 'LSX' ? doc.sourceId ?? undefined : undefined,
       commercialSourceId: ['DMH', 'DBH', 'NK', 'XK'].includes(doc.sourceType) ? doc.sourceId ?? undefined : undefined,
+      inspectionResult: doc.inspectionResult ?? '',
       note: doc.note,
     });
     setLines(
@@ -774,6 +775,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
       externalDocDate: header.externalDocDate ? header.externalDocDate.format('YYYY-MM-DD') : null,
       adjustedDocumentId: effectiveType !== 'DK' ? header.adjustedDocumentId ?? null : null,
       ...(resolvedSourceType ? { sourceType: resolvedSourceType, sourceId: resolvedSourceId } : {}),
+      inspectionResult: header.inspectionResult ?? '',
       note: header.note ?? '',
       lines: payloadLines,
       ...(doc ? { version: doc.version } : {}),
@@ -1517,6 +1519,11 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                   {doc.postingCount > 0 ? ` · Ghi sổ lần ${doc.postingCount}` : ''}
                 </Typography.Text>
               )}
+              {doc && ['XK', 'CK', 'LR'].includes(effectiveType) && doc.lines?.length > 0 && (
+                <Tag color={doc.lines.every((l) => l.scannedConfirmed) ? 'green' : 'geekblue'}>
+                  {doc.lines.filter((l) => l.scannedConfirmed).length}/{doc.lines.length} dòng đã quét
+                </Tag>
+              )}
             </Space>
             <div style={{ textAlign: 'right' }}>
               <div style={{ fontSize: 11, color: '#888', fontWeight: 400 }}>Tổng tiền</div>
@@ -1701,6 +1708,16 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                                   .filter((w) => w.id !== selectedWarehouseId)
                                   .map((w) => ({ value: w.id, label: `${w.code} – ${w.name}` }))}
                               />
+                            </Form.Item>
+                          </Col>
+                        )}
+                        {effectiveType === 'CK' && selectedReason === 'transfer' && (
+                          <Col span={24}>
+                            <Form.Item
+                              name="inspectionResult"
+                              label="Kết quả kiểm tra chất lượng (bắt buộc nếu chuyển từ Kho xử lý về kho thường)"
+                            >
+                              <Input placeholder="VD: Đạt kiểm tra QC theo biên bản số BB-QC-01 (đính kèm biên bản nếu có)" />
                             </Form.Item>
                           </Col>
                         )}

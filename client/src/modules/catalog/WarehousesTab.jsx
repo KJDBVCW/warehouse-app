@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { App, Button, Card, Checkbox, Col, Collapse, Empty, Form, Input, InputNumber, List, Modal, Row, Select, Space, Table, Tag, Typography } from 'antd';
 import { EditOutlined, LockOutlined, PlusOutlined, PrinterOutlined, StopOutlined, UnlockOutlined, UploadOutlined } from '@ant-design/icons';
 import { catalogApi, LABELS, toOptions } from '../../api/catalog.js';
+import { STORAGE_CONDITION_LABELS } from '../../api/layout.js';
 import { adminApi } from '../../api/admin.js';
 import { useCan } from '../../auth/usePermission.js';
 import { ImportModal, StatusTag, activeOptions, fmtQty, useGroups, useSave, useStatusToggle } from '../../components/catalog.jsx';
@@ -231,16 +232,28 @@ function WarehouseModal({ warehouse, onClose, onSaved }) {
   const isNew = !warehouse.id;
   const [saving, run] = useSave(form, onSaved, onClose);
   const users = useQuery({ queryKey: ['users', 'keepers'], queryFn: () => adminApi.listUsers({ pageSize: 200, status: 'active' }), retry: false });
+  const whTypeOptions = toOptions(LABELS.warehouseType).filter((o) => o.value !== 'scrap' || warehouse.type === 'scrap');
   return (
-    <Modal open title={isNew ? 'Thêm kho' : `Sửa kho ${warehouse.code}`} okText="Lưu" cancelText="Hủy" confirmLoading={saving} onCancel={onClose}
+    <Modal open title={isNew ? 'Thêm kho' : `Sửa kho ${warehouse.code}`} okText="Lưu" cancelText="Hủy" confirmLoading={saving} onCancel={onClose} width={580}
       onOk={() => run((v) => (isNew ? catalogApi.warehouse.create(v) : catalogApi.warehouse.update(warehouse.id, v)))}>
-      <Form form={form} layout="vertical" requiredMark={false} initialValues={{ type: 'raw', address: '', keeperUserId: null, ...warehouse }}>
+      <Form form={form} layout="vertical" requiredMark={false} initialValues={{ type: 'raw', address: '', keeperUserId: null, storageConditions: [], ...warehouse }}>
         <Row gutter={12}>
           <Col span={10}><Form.Item name="code" label="Mã kho" rules={[{ required: true, message: 'Nhập mã kho.' }]}><Input /></Form.Item></Col>
-          <Col span={14}><Form.Item name="type" label="Loại kho"><Select options={toOptions(LABELS.warehouseType)} /></Form.Item></Col>
+          <Col span={14}><Form.Item name="type" label="Loại kho"><Select options={whTypeOptions} /></Form.Item></Col>
         </Row>
         <Form.Item name="name" label="Tên kho" rules={[{ required: true, message: 'Nhập tên kho.' }]}><Input /></Form.Item>
         <Form.Item name="address" label="Địa chỉ"><Input /></Form.Item>
+        <Row gutter={12}>
+          <Col span={12}><Form.Item name="lengthCm" label="Chiều dài mặt bằng (cm)"><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={12}><Form.Item name="widthCm" label="Chiều rộng mặt bằng (cm)"><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
+        </Row>
+        <Form.Item name="storageConditions" label="Điều kiện bảo quản đáp ứng">
+          <Select mode="multiple" allowClear options={toOptions(STORAGE_CONDITION_LABELS)} />
+        </Form.Item>
+        <Row gutter={12}>
+          <Col span={12}><Form.Item name="designTempMax" label="Nhiệt độ thiết kế tối đa (°C)"><InputNumber style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={12}><Form.Item name="designHumidityMax" label="Độ ẩm thiết kế tối đa (%)"><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+        </Row>
         <Form.Item name="keeperUserId" label="Thủ kho phụ trách" extra={users.isError ? 'Cần quyền xem người dùng để chọn.' : undefined}>
           <Select allowClear showSearch optionFilterProp="label" disabled={users.isError}
             options={(users.data?.data ?? []).map((u) => ({ value: u.id, label: `${u.fullName} (${u.username})` }))} />
@@ -255,18 +268,33 @@ function ZoneModal({ zone, onClose, onSaved }) {
   const isNew = !zone.id;
   const [saving, run] = useSave(form, onSaved, onClose);
   const groups = useGroups();
+  // Phần D1: Loại khu "Cách ly" không cho tạo mới (chỉ hiện nếu đang sửa dữ liệu cũ)
+  const zoneTypeOptions = toOptions(LABELS.zoneType).filter((o) => o.value !== 'quarantine' || zone.type === 'quarantine');
   return (
-    <Modal open title={isNew ? 'Thêm khu' : `Sửa khu ${zone.code}`} okText="Lưu" cancelText="Hủy" confirmLoading={saving} onCancel={onClose}
+    <Modal open title={isNew ? 'Thêm khu' : `Sửa khu ${zone.code}`} okText="Lưu" cancelText="Hủy" confirmLoading={saving} onCancel={onClose} width={580}
       onOk={() => run((v) => {
         const body = { ...v, warehouseId: zone.warehouseId, itemGroupIds: v.itemGroupIds ?? [] };
         return isNew ? catalogApi.zone.create(body) : catalogApi.zone.update(zone.id, body);
       })}>
-      <Form form={form} layout="vertical" requiredMark={false} initialValues={{ type: 'storage', itemGroupIds: [], ...zone }}>
+      <Form form={form} layout="vertical" requiredMark={false} initialValues={{ type: 'storage', itemGroupIds: [], storageConditions: [], ...zone }}>
         <Row gutter={12}>
           <Col span={10}><Form.Item name="code" label="Mã khu" rules={[{ required: true, message: 'Nhập mã khu.' }]}><Input /></Form.Item></Col>
-          <Col span={14}><Form.Item name="type" label="Loại khu"><Select options={toOptions(LABELS.zoneType)} /></Form.Item></Col>
+          <Col span={14}><Form.Item name="type" label="Loại khu"><Select options={zoneTypeOptions} /></Form.Item></Col>
         </Row>
         <Form.Item name="name" label="Tên khu" rules={[{ required: true, message: 'Nhập tên khu.' }]}><Input /></Form.Item>
+        <Row gutter={12}>
+          <Col span={6}><Form.Item name="xCm" label="X (cm)"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={6}><Form.Item name="yCm" label="Y (cm)"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={6}><Form.Item name="lengthCm" label="Dài (cm)"><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={6}><Form.Item name="widthCm" label="Rộng (cm)"><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
+        </Row>
+        <Form.Item name="storageConditions" label="Điều kiện bảo quản của khu">
+          <Select mode="multiple" allowClear options={toOptions(STORAGE_CONDITION_LABELS)} />
+        </Form.Item>
+        <Row gutter={12}>
+          <Col span={12}><Form.Item name="designTempMax" label="Nhiệt độ thiết kế tối đa (°C)"><InputNumber style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={12}><Form.Item name="designHumidityMax" label="Độ ẩm thiết kế tối đa (%)"><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+        </Row>
         <Form.Item name="itemGroupIds" label="Nhóm hàng được gán cho khu" extra="Dùng để gợi ý ô khi cất hàng (Putaway bước 3).">
           <Select mode="multiple" allowClear options={activeOptions(groups.data)} optionFilterProp="label" />
         </Form.Item>

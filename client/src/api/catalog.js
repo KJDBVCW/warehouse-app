@@ -64,6 +64,8 @@ export const catalogApi = {
   zone: crud('/zones'),
   bins: (params) => apiFetch(`/bins${qs(params)}`),
   bin: { ...crud('/bins'), setStatus: (id, status) => apiFetch(`/bins/${id}/status`, { method: 'POST', body: { status } }) },
+  racks: (params) => apiFetch(`/racks${qs(params)}`),
+  rack: crud('/racks'),
 
   groups: () => apiFetch('/item-groups'),
   group: crud('/item-groups'),
@@ -91,7 +93,7 @@ export const catalogApi = {
   userWarehouses: (userId) => apiFetch(`/users/${userId}/warehouses`),
   setUserWarehouses: (userId, warehouseIds) => apiFetch(`/users/${userId}/warehouses`, { method: 'PUT', body: { warehouseIds } }),
 
-  scan: (code) => apiFetch(`/scan/${encodeURIComponent(code)}`),
+  scan: (code) => apiFetch(`/scan${qs({ code })}`),
   printLabels: (type, ids) => fetchFile('/labels/qr', { method: 'POST', body: { type, ids } }),
 
   importSample: (template) => fetchFile(`/imports/${template}/sample`, { filename: `mau-nhap-${template}.xlsx` }),
@@ -100,8 +102,22 @@ export const catalogApi = {
 };
 
 export const LABELS = {
-  warehouseType: { raw: 'Nguyên vật liệu', finished: 'Thành phẩm', scrap: 'Phế liệu', goods: 'Hàng hóa' },
-  zoneType: { receiving: 'Nhận hàng', storage: 'Lưu trữ', quarantine: 'Chờ kiểm tra', shipping: 'Xuất hàng', scrap: 'Phế liệu' },
+  warehouseType: {
+    raw: 'Nguyên vật liệu',
+    finished: 'Thành phẩm',
+    goods: 'Hàng hóa',
+    processing: 'Kho xử lý',
+    recycling: 'Kho phế liệu tái chế',
+    disposal: 'Kho hủy',
+    scrap: 'Kho hủy (cũ)',
+  },
+  zoneType: {
+    receiving: 'Nhận hàng',
+    storage: 'Lưu trữ',
+    shipping: 'Xuất hàng',
+    scrap: 'Phế liệu',
+    quarantine: 'Cách ly (cũ)',
+  },
   binType: { pallet: 'Pallet', shelf: 'Kệ', floor: 'Sàn' },
   itemType: { raw: 'Nguyên vật liệu', finished: 'Thành phẩm', semi: 'Bán thành phẩm', tool: 'Công cụ dụng cụ', scrap: 'Phế liệu', goods: 'Hàng hóa' },
   lotStatus: { available: 'Khả dụng', quarantine: 'Chờ kiểm tra', expired: 'Hết hạn', locked: 'Khóa' },

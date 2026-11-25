@@ -35,6 +35,7 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { catalogApi } from '../../api/catalog.js';
+import { layoutApi } from '../../api/layout.js';
 import { AUDIT_ACTION_LABELS, STOCKTAKE_SCOPES, fmtMoney, inventoryApi, stocktakeApi } from '../../api/inventory.js';
 import { fmtQty } from '../../components/catalog.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
@@ -607,6 +608,26 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                             >
                               Nhập Excel số đếm
                             </Button>
+                          )}
+                          {st?.id && (
+                            <>
+                              <Button
+                                size="small"
+                                onClick={() =>
+                                  layoutApi.stocktakeSheetExport({ stocktakeId: st.id, includeBookQty: 'false' }, 'pdf').catch((e) => message.error(e.message))
+                                }
+                              >
+                                In DS kiểm kê (PDF)
+                              </Button>
+                              <Button
+                                size="small"
+                                onClick={() =>
+                                  layoutApi.stocktakeSheetExport({ stocktakeId: st.id, includeBookQty: 'false' }, 'xlsx').catch((e) => message.error(e.message))
+                                }
+                              >
+                                Xuất DS kiểm kê (Excel)
+                              </Button>
+                            </>
                           )}
                         </Space>
                       </div>

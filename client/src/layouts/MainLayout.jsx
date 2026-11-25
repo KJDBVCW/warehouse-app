@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { App, Avatar, Badge, Button, Dropdown, Input, Layout, Menu, Space, Typography } from 'antd';
-import { CheckSquareOutlined, HomeOutlined, KeyOutlined, LogoutOutlined, ScanOutlined, UserOutlined } from '@ant-design/icons';
+import { CameraOutlined, CheckSquareOutlined, HomeOutlined, KeyOutlined, LogoutOutlined, ScanOutlined, UserOutlined } from '@ant-design/icons';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useCan } from '../auth/usePermission.js';
 import { catalogApi } from '../api/catalog.js';
 import { DOC_CONFIG, inventoryApi } from '../api/inventory.js';
 import { MODULES } from '../modules/registry.jsx';
+import QrCameraModal from '../components/QrCameraModal.jsx';
 import ChangePasswordModal from './ChangePasswordModal.jsx';
 
 const { Sider, Header, Content } = Layout;
@@ -20,6 +21,7 @@ export default function MainLayout() {
   const { message } = App.useApp();
   const [collapsed, setCollapsed] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
+  const [camOpen, setCamOpen] = useState(false);
   const [scan, setScan] = useState('');
 
   const pendingQ = useQuery({
@@ -31,7 +33,7 @@ export default function MainLayout() {
 
   const selected = MODULES.find((m) => location.pathname.startsWith(m.path))?.key;
 
-  // Ô quét QR toàn cục: máy quét USB gõ mã rồi Enter, mở đúng đối tượng.
+  // Ô quét QR toàn cục: máy quét USB hoặc camera tablet, mở đúng đối tượng & tô sáng sơ đồ kho (B1).
   const onScan = async (value) => {
     const code = value.trim();
     if (!code) return;
@@ -39,12 +41,20 @@ export default function MainLayout() {
     try {
       const r = await catalogApi.scan(code);
       if (r.type === 'item') navigate(`/catalog/items?open=${r.id}`);
-      else if (r.type === 'bin') navigate(`/catalog/warehouses?bin=${r.id}`);
-      else if (r.type === 'lot') navigate(`/catalog/lots?open=${r.id}`);
+      else if (r.type === 'bin') {
+        if (r.warehouseId) {
+          const qsRack = r.rackId ? `&rackId=${r.rackId}` : '';
+          navigate(`/catalog/layout?warehouseId=${r.warehouseId}${qsRack}&binId=${r.id}`);
+        } else {
+          navigate(`/catalog/warehouses?bin=${r.id}`);
+        }
+      } else if (r.type === 'rack') {
+        navigate(`/catalog/layout?warehouseId=${r.warehouseId}&rackId=${r.id}`);
+      } else if (r.type === 'lot') navigate(`/catalog/lots?open=${r.id}`);
       else if (r.type === 'document') {
         const route = DOC_CONFIG[r.docType]?.route;
         if (route) navigate(`${route}?open=${r.id}`);
-        else message.info(`Đã nhận chứng từ ${r.docNo} (loại ${r.docType} sẽ mở ở giai đoạn sau).`);
+        else message.info(`Đã nhận chứng từ ${r.docNo} (loại ${r.docType}).`);
       } else message.info(r.note ?? `Đã nhận mã ${r.code}.`);
       message.success(r.label);
     } catch (err) {
@@ -89,11 +99,14 @@ export default function MainLayout() {
             onChange={(e) => setScan(e.target.value)}
             onSearch={onScan}
             prefix={<ScanOutlined />}
-            placeholder="Quét hoặc nhập mã QR (ô, lô, mặt hàng, chứng từ)"
+            placeholder="Quét hoặc nhập mã QR (LOC, RCK, ITM, LOT, DOC)"
             enterButton="Tra cứu"
             allowClear
-            style={{ maxWidth: 460 }}
+            style={{ maxWidth: 440 }}
           />
+          <Button icon={<CameraOutlined />} title="Quét QR bằng camera (máy tính bảng)" onClick={() => setCamOpen(true)}>
+            Camera
+          </Button>
           <div style={{ flex: 1 }} />
           <Badge count={pendingCount} size="small" offset={[-4, 4]}>
             <Button
@@ -121,6 +134,7 @@ export default function MainLayout() {
         </Content>
       </Layout>
       <ChangePasswordModal open={pwOpen} onClose={() => setPwOpen(false)} />
+      <QrCameraModal open={camOpen} title="Quét QR tra cứu nhanh" onClose={() => setCamOpen(false)} onScanned={onScan} />
     </Layout>
   );
 }

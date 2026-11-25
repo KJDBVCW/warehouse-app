@@ -6,6 +6,7 @@ import {
 } from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined, PrinterOutlined, UploadOutlined } from '@ant-design/icons';
 import { catalogApi, LABELS, toOptions } from '../../api/catalog.js';
+import { STORAGE_CONDITION_LABELS } from '../../api/layout.js';
 import { useCan } from '../../auth/usePermission.js';
 import { ImportModal, StatusTag, activeOptions, fmtQty, useGroups, useSave, useStatusToggle, useUnits, useWarehouses } from '../../components/catalog.jsx';
 
@@ -257,6 +258,23 @@ function ItemGeneralForm({ item, onSaved }) {
         </Col>
         <Col span={8}><Form.Item name="spec" label="Quy cách"><Input /></Form.Item></Col>
         <Col span={8}><Form.Item name="color" label="Màu"><Input /></Form.Item></Col>
+      </Row>
+      <Row gutter={12}>
+        <Col span={12}>
+          <Form.Item name="storageConditions" label="Yêu cầu bảo quản (Phần E)">
+            <Select mode="multiple" allowClear options={toOptions(STORAGE_CONDITION_LABELS)} placeholder="Chọn các điều kiện bảo quản bắt buộc" />
+          </Form.Item>
+        </Col>
+        <Col span={6}>
+          <Form.Item name="maxTemp" label="Nhiệt độ tối đa (°C)">
+            <InputNumber style={{ width: '100%' }} placeholder="Để trống nếu không yêu cầu" />
+          </Form.Item>
+        </Col>
+        <Col span={6}>
+          <Form.Item name="maxHumidity" label="Độ ẩm tối đa (%)">
+            <InputNumber min={0} max={100} style={{ width: '100%' }} placeholder="Để trống nếu không yêu cầu" />
+          </Form.Item>
+        </Col>
       </Row>
       <Space size="large">
         <Form.Item name="lotTracked" valuePropName="checked"><Checkbox disabled={locked}>Quản lý theo lô / hạn sử dụng</Checkbox></Form.Item>

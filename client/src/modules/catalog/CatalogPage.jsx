@@ -2,6 +2,9 @@ import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { Tabs } from 'antd';
 import { useCan } from '../../auth/usePermission.js';
 import WarehousesTab from './WarehousesTab.jsx';
+import WarehouseLayoutTab from './WarehouseLayoutTab.jsx';
+import QrGuideTab from './QrGuideTab.jsx';
+import SensorsTab from './SensorsTab.jsx';
 import ItemsTab from './ItemsTab.jsx';
 import UnitsTab from './UnitsTab.jsx';
 import BomsTab from './BomsTab.jsx';
@@ -9,12 +12,15 @@ import PartnersTab from './PartnersTab.jsx';
 import LotsTab from './LotsTab.jsx';
 
 const TABS = [
+  { key: 'layout', label: 'Sơ đồ kho', fn: 'CAT_WAREHOUSE', Comp: WarehouseLayoutTab },
   { key: 'warehouses', label: 'Kho, khu, ô', fn: 'CAT_WAREHOUSE', Comp: WarehousesTab },
   { key: 'items', label: 'Vật tư hàng hóa', fn: 'CAT_ITEM', Comp: ItemsTab },
   { key: 'units', label: 'Đơn vị tính', fn: 'CAT_UNIT', Comp: UnitsTab },
   { key: 'boms', label: 'Định mức', fn: 'CAT_BOM', Comp: BomsTab },
   { key: 'partners', label: 'Khách hàng, nhà cung cấp', fn: 'CAT_PARTNER', Comp: PartnersTab },
   { key: 'lots', label: 'Lô hàng', fn: 'CAT_LOT', Comp: LotsTab },
+  { key: 'qr-guide', label: 'Hướng dẫn QR', fn: 'CAT_WAREHOUSE', Comp: QrGuideTab },
+  { key: 'sensors', label: 'Cảm biến T/H', fn: 'CAT_WAREHOUSE', Comp: SensorsTab },
 ];
 
 export default function CatalogPage() {
