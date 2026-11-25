@@ -154,6 +154,10 @@ Mẫu:
 
 ---
 
+## GĐ6C – Danh sách chính – chi tiết và tham chiếu chứng từ – chờ làm (25/11/2026)
+
+Chủ dự án yêu cầu theo mẫu MISA. **Làm sau GĐ6B, trước GĐ7.** Yêu cầu chi tiết: `docs/yeu-cau/gd6c-danh-sach-va-tham-chieu.md`.
+
 ## GĐ6B – Sơ đồ kho (POG layout) và QR vận hành – chờ làm (25/11/2026)
 
 Chủ dự án yêu cầu. **Làm ngay sau khi GĐ6 đạt kiểm tra lần 2 và merge `main`, trước GĐ7.** Yêu cầu chi tiết: `docs/yeu-cau/gd6b-so-do-kho-va-qr.md`.
