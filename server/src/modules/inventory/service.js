@@ -35,6 +35,14 @@ import { listAttachmentsForDoc, listRemovedAttachmentsForDoc } from './attachmen
 const db = () => getDb();
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
+/** G5: Từ GĐ4, các lý do sản xuất bắt buộc gắn với Lệnh sản xuất (LSX) đã duyệt, chưa đóng. */
+const PRODUCTION_ORDER_REQUIRED_REASONS = new Set([
+  'production_finished',
+  'production_scrap',
+  'material_return',
+  'production_material',
+]);
+
 export function docMeta(docType) {
   const m = DOC_TYPE_META[docType];
   if (!m) throw ruleViolation('INVALID_DOC_TYPE', `Loại chứng từ không hợp lệ: ${docType}`);
@@ -670,6 +678,17 @@ function prepareHeaderAndLines(input, { currentDocId = null, allowSystemReason =
     }
   }
 
+  // G5: Các lý do sản xuất bắt buộc gắn Lệnh sản xuất (LSX) đã duyệt và chưa đóng
+  if (PRODUCTION_ORDER_REQUIRED_REASONS.has(input.reason)) {
+    if (input.sourceType !== 'LSX' || !input.sourceId) {
+      throw ruleViolation(
+        'BR-SX2_PRODUCTION_ORDER_REQUIRED',
+        'Phiếu nhập/xuất thuộc lý do sản xuất bắt buộc gắn với một Lệnh sản xuất (LSX) đã duyệt và chưa đóng.',
+        [{ field: 'sourceId', message: 'Bắt buộc chọn Lệnh sản xuất (LSX).' }],
+      );
+    }
+  }
+
   const wh = db().prepare('SELECT id, type, status FROM warehouses WHERE id = ?').get(input.warehouseId);
   if (!wh) throw ruleViolation('INVALID_REF', 'Kho không tồn tại.', [{ field: 'warehouseId', message: 'Kho không tồn tại.' }]);
   if (wh.status !== 'active') {
@@ -1116,6 +1135,10 @@ export function updateDocument(id, input, actor, ip) {
   if (!hasPermission(actor, meta.fn, 'update')) {
     throw forbidden(`Bạn không có quyền sửa ${meta.name}.`);
   }
+  // G1: Phiếu thừa/thiếu sinh từ kiểm kê không được sửa riêng lẻ
+  if (existing.source_type === 'KK') {
+    throw ruleViolation('BR-K2_STOCKTAKE_DOC_LOCKED', 'Phiếu thừa/thiếu sinh từ phiếu kiểm kê không được sửa riêng lẻ.');
+  }
   if (input.docType !== existing.doc_type) {
     throw ruleViolation('DOC_TYPE_IMMUTABLE', 'Không thể đổi loại chứng từ.');
   }
@@ -1194,6 +1217,14 @@ function validateBeforeSubmitDoc(doc) {
   const effectivePostingDate = doc.posting_date ?? doc.doc_date;
   if (effectivePostingDate < doc.doc_date) {
     throw ruleViolation('BR-D8_POSTING_BEFORE_DOC_DATE', 'Ngày hạch toán không được nhỏ hơn ngày chứng từ.');
+  }
+
+  // G5: Kiểm tra lại bắt buộc LSX khi gửi duyệt
+  if (PRODUCTION_ORDER_REQUIRED_REASONS.has(doc.reason) && (doc.source_type !== 'LSX' || !doc.source_id)) {
+    throw ruleViolation(
+      'BR-SX2_PRODUCTION_ORDER_REQUIRED',
+      'Phiếu nhập/xuất thuộc lý do sản xuất bắt buộc gắn với một Lệnh sản xuất (LSX) đã duyệt và chưa đóng.',
+    );
   }
 
   if (doc.source_type === 'LSX' && doc.source_id) {
@@ -1383,15 +1414,46 @@ export function cancelInventoryDoc(id, { version, comment }, actor, ip) {
   if (!hasPermission(actor, meta.fn, 'cancel')) {
     throw forbidden(`Bạn không có quyền hủy ${meta.name}.`);
   }
-  cancelDocument({
-    table: 'inventory_documents',
-    doc,
-    approvalDocType: meta.approvalDocType,
-    actor,
-    version,
-    comment,
-    ip,
-  });
+  // G1: Phiếu thừa/thiếu sinh từ kiểm kê không được hủy riêng lẻ
+  if (doc.source_type === 'KK') {
+    throw ruleViolation('BR-K2_STOCKTAKE_DOC_LOCKED', 'Phiếu thừa/thiếu sinh từ phiếu kiểm kê không được hủy riêng lẻ.');
+  }
+  db().transaction(() => {
+    cancelDocument({
+      table: 'inventory_documents',
+      doc,
+      approvalDocType: meta.approvalDocType,
+      actor,
+      version,
+      comment,
+      ip,
+    });
+    // G3: Nếu hủy phiếu xử lý biên bản chênh lệch đang nháp → đưa biên bản về lại Chờ xử lý (`pending`)
+    if (doc.source_type === 'TRANSFER_DISCREPANCY' && doc.source_id) {
+      const disc = db()
+        .prepare('SELECT id, doc_no, status FROM transfer_discrepancies WHERE id = ? AND resolution_doc_id = ?')
+        .get(doc.source_id, doc.id);
+      if (disc && disc.status === 'in_progress') {
+        db()
+          .prepare(
+            `UPDATE transfer_discrepancies
+             SET status = 'pending', resolution_type = NULL, resolution_note = '',
+                 resolution_doc_id = NULL, resolved_at = NULL, resolved_by = NULL
+             WHERE id = ?`,
+          )
+          .run(disc.id);
+        writeAudit({
+          userId: actor.id,
+          action: 'TRANSFER_DISCREPANCY_REOPEN',
+          entity: 'transfer_discrepancies',
+          entityId: disc.id,
+          before: { docNo: disc.doc_no, status: 'in_progress', resolutionDocId: doc.id },
+          after: { docNo: disc.doc_no, status: 'pending', cancelledDocNo: doc.doc_no, comment: comment ?? '' },
+          ip,
+        });
+      }
+    }
+  })();
   return getDocument(id, actor);
 }
 
@@ -1400,6 +1462,19 @@ export function unpostInventoryDoc(id, { version, comment }, actor, ip) {
   const meta = docMeta(doc.doc_type);
   if (!hasPermission(actor, meta.fn, 'unpost')) {
     throw forbidden(`Bạn không có quyền bỏ ghi sổ ${meta.name}.`);
+  }
+  // G1: Chặn sớm trước khi vào máy duyệt để báo đúng mã lỗi BR-K2 / BR-CK2
+  if (doc.source_type === 'KK') {
+    throw ruleViolation(
+      'BR-K2_STOCKTAKE_DOC_LOCKED',
+      'Phiếu thừa/thiếu sinh từ phiếu kiểm kê không được bỏ ghi sổ riêng lẻ. Hãy lập phiếu kiểm kê mới hoặc chứng từ điều chỉnh.',
+    );
+  }
+  if (doc.source_type === 'TRANSFER_DISCREPANCY') {
+    throw ruleViolation(
+      'BR-CK2_DISCREPANCY_DOC_LOCKED',
+      'Phiếu xử lý biên bản chênh lệch chuyển kho đã ghi sổ không được bỏ ghi sổ riêng lẻ.',
+    );
   }
   if (doc.doc_type === 'DK') assertWarehouseNoPostedMovements(doc.warehouse_id);
   unpostDocumentWithAudit({

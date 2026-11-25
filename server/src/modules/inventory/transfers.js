@@ -7,12 +7,11 @@ import { fromMilli, toMilli } from '../../core/qty.js';
 import { allowedWarehouseIds, assertWarehouseAccess, canUseWarehouse } from '../../core/warehouseScope.js';
 import { hasPermission, isAdmin } from '../../core/permissions/index.js';
 import { assertVersion, recordDocumentEditor } from '../../core/approval/index.js';
-import { postTransferReceiveEntries } from '../../core/posting/index.js';
+import { assertIssueStockAvailable, postTransferReceiveEntries } from '../../core/posting/index.js';
 import { getDocument } from './service.js';
 
 const db = () => getDb();
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
-
 const today = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
 
 const DISCREPANCY_SELECT = `
@@ -85,11 +84,11 @@ function mapDiscrepancy(r) {
 }
 
 /**
- * GĐ4 – Bước nhận chuyển kho giữa 2 kho (`POST /api/inventory-documents/:id/receive`).
+ * GĐ4 + G2 + G4 – Bước nhận chuyển kho giữa 2 kho (`POST /api/inventory-documents/:id/receive`).
  * - Chỉ Thủ kho (STOREKEEPER, không phải ADMIN, không phải người lập) có quyền trên kho đến.
  * - Ngày nhận >= ngày hạch toán bước đi, thuộc kỳ chưa khóa.
- * - Ghi dòng nhập tại kho đến theo SL thực nhận, giá = giá xuất kho đi (BR15).
- * - Thiếu hoặc thừa → tự sinh biên bản chênh lệch (`transfer_discrepancies`) ở trạng thái Chờ xử lý.
+ * - G2: Ghi sổ kho đến TỐI ĐA bằng SL xuất đi (`Math.min(received, shipped)`); phần thừa chưa vào sổ, ghi biên bản chờ xử lý.
+ * - G4: Xuất tương ứng khỏi sổ vận chuyển `in_transit_ledger`.
  */
 export function receiveTransferDocument(id, input, actor, ip) {
   const doc = db().prepare('SELECT * FROM inventory_documents WHERE id = ?').get(id);
@@ -102,7 +101,6 @@ export function receiveTransferDocument(id, input, actor, ip) {
   }
   assertVersion(doc.version, input.version);
 
-  // Quyền nhận hàng: Thủ kho có quyền kho đến, không phải ADMIN, không phải người lập
   if (isAdmin(actor)) {
     throw ruleViolation('BR-D6_ADMIN_CANNOT_APPROVE', 'Tài khoản ADMIN không được thực hiện nhận hàng chuyển kho.');
   }
@@ -142,7 +140,6 @@ export function receiveTransferDocument(id, input, actor, ip) {
     throw ruleViolation('INCOMPLETE_RECEIVE_LINES', 'Cần nhập đầy đủ thông tin nhận hàng cho tất cả các dòng của phiếu chuyển kho.');
   }
 
-  // Giá xuất bước đi lấy từ sổ kho (BR15)
   const shippedCostByLine = new Map(
     db()
       .prepare('SELECT line_id, unit_cost FROM stock_ledger WHERE document_id = ? AND qty_out_milli > 0')
@@ -168,6 +165,8 @@ export function receiveTransferDocument(id, input, actor, ip) {
     }
     const receivedQtyMilli = toMilli(inp.receivedQty);
     const receivedBaseQtyMilli = toMilli(inp.receivedQty * l.ratio);
+    // G2: Không tạo tồn từ hư không — chỉ ghi sổ tối đa bằng SL xuất đi; phần thừa ghi vào biên bản
+    const ledgerReceiveBaseQtyMilli = Math.min(receivedBaseQtyMilli, l.base_qty_milli);
     const shippedBaseUnitCost = shippedCostByLine.get(l.id) ?? (l.ratio > 0 ? l.unit_cost / l.ratio : 0);
 
     receiveEntries.push({
@@ -179,6 +178,7 @@ export function receiveTransferDocument(id, input, actor, ip) {
       destBinId: bin.id,
       receivedQtyMilli,
       receivedBaseQtyMilli,
+      ledgerReceiveBaseQtyMilli,
       shippedBaseQtyMilli: l.base_qty_milli,
       shippedBaseUnitCost,
     });
@@ -303,14 +303,16 @@ export function listTransferDiscrepancies(filters, actor) {
 }
 
 /**
- * GĐ4 – Xử lý biên bản chênh lệch chuyển kho (`POST /api/transfer-discrepancies/:id/resolve`).
- * - Chỉ Thủ kho hoặc Kế toán kho (có quyền trên kho đi hoặc kho đến).
+ * GĐ4 + G2 + G3 – Xử lý biên bản chênh lệch chuyển kho (`POST /api/transfer-discrepancies/:id/resolve`).
+ * - Chỉ Thủ kho hoặc Kế toán kho (không phải ADMIN).
+ * - G3: Người xử lý PHẢI có quyền trên kho của phiếu sinh ra và quyền `create` loại phiếu đó (BR17); thiếu → 403, không sinh gì.
+ * - G3: Sinh phiếu nháp → biên bản chuyển `in_progress` (Đang xử lý); chỉ chuyển `resolved` khi phiếu đã ghi sổ! Hủy phiếu nháp → biên bản quay về `pending`.
  * - Thiếu (`diff < 0`):
- *   - `transfer_loss`: sinh phiếu XK nháp (lý do `transfer_loss`) tại kho đi.
- *   - `return_transfer`: sinh phiếu CK ngược nháp trả phần đang vận chuyển về kho đi.
- * - Thừa (`diff > 0`):
- *   - chỉ hỗ trợ `return_transfer` (sinh phiếu CK ngược nháp từ kho đến trả phần thừa về kho đi).
- * - Phiếu sinh ra đi qua duyệt 2 cấp bình thường.
+ *   - `transfer_loss`: sinh `XK` nháp tại `from_warehouse_id` (yêu cầu `INV_ISSUE:create` + quyền `from_warehouse_id`).
+ *   - `return_transfer`: sinh `CK` ngược nháp (`to_warehouse_id` → `from_warehouse_id`, yêu cầu `INV_TRANSFER:create` + quyền `to_warehouse_id`).
+ * - Thừa (`diff > 0`, G2):
+ *   - `supplement_transfer`: xác nhận kho đi xuất thiếu sổ → sinh `CK` bổ sung (`from_warehouse_id` → `to_warehouse_id`, yêu cầu `INV_TRANSFER:create` + quyền `from_warehouse_id`).
+ *   - `return_surplus_physical`: trả lại hàng thừa cho kho đi ngoài sổ → không sinh phiếu, đóng biên bản `resolved` ngay kèm lý do.
  */
 export function resolveTransferDiscrepancy(id, input, actor, ip) {
   const roleCodes = new Set((actor.roles ?? []).map((r) => r.code));
@@ -320,19 +322,87 @@ export function resolveTransferDiscrepancy(id, input, actor, ip) {
 
   const disc = db().prepare('SELECT * FROM transfer_discrepancies WHERE id = ?').get(id);
   if (!disc) throw notFound('Không tìm thấy biên bản chênh lệch.');
-  if (disc.status !== 'pending') {
-    throw ruleViolation('DISCREPANCY_ALREADY_RESOLVED', 'Biên bản chênh lệch này đã được xử lý.');
+  if (disc.status === 'resolved') {
+    throw ruleViolation('DISCREPANCY_ALREADY_RESOLVED', 'Biên bản chênh lệch này đã được xử lý xong.');
   }
-  if (!canUseWarehouse(actor, disc.from_warehouse_id) && !canUseWarehouse(actor, disc.to_warehouse_id)) {
-    throw forbidden('Bạn không được phân quyền trên kho đi hoặc kho đến của biên bản chênh lệch này.');
+  if (disc.status === 'in_progress') {
+    throw ruleViolation('DISCREPANCY_IN_PROGRESS', 'Biên bản chênh lệch đang có phiếu xử lý chờ duyệt. Hãy hoàn tất hoặc hủy phiếu xử lý hiện tại trước.');
   }
 
-  if (disc.diff_base_qty_milli > 0 && input.resolutionType === 'transfer_loss') {
-    throw ruleViolation('INVALID_DISCREPANCY_RESOLUTION', 'Biên bản thừa hàng chỉ xử lý bằng chuyển kho ngược trả về kho đi (return_transfer).');
+  const isShortage = disc.diff_base_qty_milli < 0;
+  const isSurplus = disc.diff_base_qty_milli > 0;
+  if (isShortage && !['transfer_loss', 'return_transfer'].includes(input.resolutionType)) {
+    throw ruleViolation(
+      'INVALID_DISCREPANCY_RESOLUTION',
+      'Biên bản thiếu hàng chỉ xử lý bằng xuất hao hụt (transfer_loss) hoặc trả về kho đi (return_transfer).',
+    );
+  }
+  if (isSurplus && !['supplement_transfer', 'return_surplus_physical'].includes(input.resolutionType)) {
+    throw ruleViolation(
+      'INVALID_DISCREPANCY_RESOLUTION',
+      'Biên bản thừa hàng chỉ xử lý bằng chuyển kho bổ sung (supplement_transfer) hoặc trả lại hàng thừa ngoài sổ (return_surplus_physical).',
+    );
+  }
+
+  // G3: Kiểm tra chặt quyền nghiệp vụ + quyền kho của phiếu sẽ sinh ra TRƯỚC khi ghi gì (BR17)
+  if (input.resolutionType === 'transfer_loss') {
+    if (!hasPermission(actor, 'INV_ISSUE', 'create')) {
+      throw forbidden('Bạn không có quyền lập Phiếu xuất kho (INV_ISSUE:create) để xử lý hao hụt.');
+    }
+    assertWarehouseAccess(actor, disc.from_warehouse_id);
+  } else if (input.resolutionType === 'return_transfer') {
+    if (!hasPermission(actor, 'INV_TRANSFER', 'create')) {
+      throw forbidden('Bạn không có quyền lập Phiếu chuyển kho (INV_TRANSFER:create) để trả hàng về kho đi.');
+    }
+    assertWarehouseAccess(actor, disc.to_warehouse_id);
+  } else if (input.resolutionType === 'supplement_transfer') {
+    if (!hasPermission(actor, 'INV_TRANSFER', 'create')) {
+      throw forbidden('Bạn không có quyền lập Phiếu chuyển kho bổ sung (INV_TRANSFER:create).');
+    }
+    assertWarehouseAccess(actor, disc.from_warehouse_id);
+  } else if (input.resolutionType === 'return_surplus_physical') {
+    if (!hasPermission(actor, 'INV_TRANSFER', 'update') && !hasPermission(actor, 'INV_TRANSFER', 'approve')) {
+      throw forbidden('Bạn không có quyền đóng biên bản trả lại hàng thừa.');
+    }
+    if (!canUseWarehouse(actor, disc.to_warehouse_id) && !canUseWarehouse(actor, disc.from_warehouse_id)) {
+      throw forbidden('Bạn không được phân quyền trên kho đi hoặc kho đến của biên bản chênh lệch này.');
+    }
   }
 
   const origDoc = db().prepare('SELECT id, doc_no, doc_date, posting_date, received_date FROM inventory_documents WHERE id = ?').get(disc.document_id);
-  const item = db().prepare('SELECT id, base_unit_id FROM items WHERE id = ?').get(disc.item_id);
+  const item = db()
+    .prepare('SELECT i.id, i.code, i.base_unit_id, u.code AS base_unit_code FROM items i JOIN units u ON u.id = i.base_unit_id WHERE i.id = ?')
+    .get(disc.item_id);
+
+  // G2b: Trả lại hàng thừa cho kho đi — hàng chưa từng vào sổ kho đến → không sinh phiếu, đóng biên bản ngay
+  if (input.resolutionType === 'return_surplus_physical') {
+    db().transaction(() => {
+      db()
+        .prepare(
+          `UPDATE transfer_discrepancies
+           SET status = 'resolved', resolution_type = 'return_surplus_physical', resolution_note = ?,
+               resolved_at = ${NOW}, resolved_by = ?
+           WHERE id = ?`,
+        )
+        .run(input.note, actor.id, disc.id);
+      writeAudit({
+        userId: actor.id,
+        action: 'TRANSFER_DISCREPANCY_RESOLVE',
+        entity: 'transfer_discrepancies',
+        entityId: disc.id,
+        before: { docNo: disc.doc_no, status: 'pending' },
+        after: {
+          docNo: disc.doc_no,
+          status: 'resolved',
+          resolutionType: 'return_surplus_physical',
+          comment: input.note,
+        },
+        ip,
+      });
+    })();
+    const updated = db().prepare(`${DISCREPANCY_SELECT} WHERE td.id = ?`).get(id);
+    return { discrepancy: mapDiscrepancy(updated), generatedDocument: null };
+  }
 
   const defaultDate = origDoc?.received_date || origDoc?.posting_date || today();
   const docDate = input.docDate ?? defaultDate;
@@ -346,6 +416,24 @@ export function resolveTransferDiscrepancy(id, input, actor, ip) {
   const absQty = fromMilli(absQtyMilli);
   const unitCost = Number((disc.unit_cost ?? 0).toFixed(4));
   const amount = Math.round(absQty * unitCost);
+
+  // G2a: Kiểm tra tồn kho đi cho phần thừa trước khi sinh phiếu CK bổ sung (chặn sớm BR03)
+  if (input.resolutionType === 'supplement_transfer') {
+    const fromBin = db().prepare('SELECT code FROM bins WHERE id = ?').get(disc.from_bin_id);
+    const lotNo = disc.lot_id ? db().prepare('SELECT lot_no FROM lots WHERE id = ?').pluck().get(disc.lot_id) : null;
+    assertIssueStockAvailable(disc.from_warehouse_id, postingDate, [
+      {
+        binId: disc.from_bin_id,
+        itemId: disc.item_id,
+        lotId: disc.lot_id,
+        baseQtyMilli: absQtyMilli,
+        itemCode: item.code,
+        binCode: fromBin?.code ?? String(disc.from_bin_id),
+        lotNo,
+        baseUnitCode: item.base_unit_code,
+      },
+    ]);
+  }
 
   let generatedDocId;
   let generatedDocNo;
@@ -383,12 +471,10 @@ export function resolveTransferDiscrepancy(id, input, actor, ip) {
         after: { docNo: generatedDocNo, docType: 'XK', reason: 'transfer_loss', sourceType: 'TRANSFER_DISCREPANCY', sourceId: disc.id, note },
         ip,
       });
-    } else {
-      // return_transfer: CK ngược từ kho đến về kho đi
+    } else if (input.resolutionType === 'return_transfer') {
       generatedDocType = 'CK';
       generatedDocNo = nextDocNumber('CK', docDate);
-      const isShortage = disc.diff_base_qty_milli < 0;
-      const note = `Chuyển kho ngược xử lý ${isShortage ? 'thiếu' : 'thừa'} theo ${disc.doc_no} (phiếu gốc ${origDoc.doc_no}): ${input.note}`;
+      const note = `Chuyển kho ngược trả hàng thiếu đang vận chuyển theo ${disc.doc_no} (phiếu gốc ${origDoc.doc_no}): ${input.note}`;
       generatedDocId = Number(
         db()
           .prepare(
@@ -399,8 +485,6 @@ export function resolveTransferDiscrepancy(id, input, actor, ip) {
           )
           .run(generatedDocNo, docDate, postingDate, disc.to_warehouse_id, disc.from_warehouse_id, disc.id, note, actor.id).lastInsertRowid,
       );
-      const binForLine = isShortage ? disc.from_bin_id : disc.to_bin_id;
-      const destBinForLine = isShortage ? disc.from_bin_id : null;
       db()
         .prepare(
           `INSERT INTO inventory_document_lines
@@ -408,7 +492,39 @@ export function resolveTransferDiscrepancy(id, input, actor, ip) {
              lot_id, bin_id, dest_bin_id, unit_cost, amount, keep_manual_cost, note)
            VALUES (?, 1, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, 1, ?)`,
         )
-        .run(generatedDocId, disc.item_id, item.base_unit_id, absQtyMilli, absQtyMilli, disc.lot_id, binForLine, destBinForLine, unitCost, amount, disc.doc_no);
+        .run(generatedDocId, disc.item_id, item.base_unit_id, absQtyMilli, absQtyMilli, disc.lot_id, disc.from_bin_id, disc.from_bin_id, unitCost, amount, disc.doc_no);
+      recordDocumentEditor('INV_TRANSFER', generatedDocId, actor.id);
+      writeAudit({
+        userId: actor.id,
+        action: 'DOC_CREATE',
+        entity: 'inventory_documents',
+        entityId: generatedDocId,
+        after: { docNo: generatedDocNo, docType: 'CK', reason: 'transfer', sourceType: 'TRANSFER_DISCREPANCY', sourceId: disc.id, note },
+        ip,
+      });
+    } else if (input.resolutionType === 'supplement_transfer') {
+      // G2a: Sinh phiếu CK bổ sung từ kho đi sang kho đến cho phần thừa
+      generatedDocType = 'CK';
+      generatedDocNo = nextDocNumber('CK', docDate);
+      const note = `Chuyển kho bổ sung phần thừa theo ${disc.doc_no} (phiếu gốc ${origDoc.doc_no}): ${input.note}`;
+      generatedDocId = Number(
+        db()
+          .prepare(
+            `INSERT INTO inventory_documents
+              (doc_no, doc_date, posting_date, doc_type, reason, warehouse_id, dest_warehouse_id,
+               source_type, source_id, status, note, version, created_by)
+             VALUES (?, ?, ?, 'CK', 'transfer', ?, ?, 'TRANSFER_DISCREPANCY', ?, 'draft', ?, 1, ?)`,
+          )
+          .run(generatedDocNo, docDate, postingDate, disc.from_warehouse_id, disc.to_warehouse_id, disc.id, note, actor.id).lastInsertRowid,
+      );
+      db()
+        .prepare(
+          `INSERT INTO inventory_document_lines
+            (document_id, line_no, item_id, unit_id, qty_milli, ratio, base_qty_milli,
+             lot_id, bin_id, dest_bin_id, unit_cost, amount, keep_manual_cost, note)
+           VALUES (?, 1, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, 1, ?)`,
+        )
+        .run(generatedDocId, disc.item_id, item.base_unit_id, absQtyMilli, absQtyMilli, disc.lot_id, disc.from_bin_id, disc.to_bin_id, unitCost, amount, disc.doc_no);
       recordDocumentEditor('INV_TRANSFER', generatedDocId, actor.id);
       writeAudit({
         userId: actor.id,
@@ -420,24 +536,24 @@ export function resolveTransferDiscrepancy(id, input, actor, ip) {
       });
     }
 
+    // G3: Khi mới sinh phiếu nháp, biên bản ở trạng thái `in_progress` (Đang xử lý); chỉ chuyển `resolved` khi phiếu đã ghi sổ!
     db()
       .prepare(
         `UPDATE transfer_discrepancies
-         SET status = 'resolved', resolution_type = ?, resolution_note = ?, resolution_doc_id = ?,
-             resolved_at = ${NOW}, resolved_by = ?
+         SET status = 'in_progress', resolution_type = ?, resolution_note = ?, resolution_doc_id = ?
          WHERE id = ?`,
       )
-      .run(input.resolutionType, input.note, generatedDocId, actor.id, disc.id);
+      .run(input.resolutionType, input.note, generatedDocId, disc.id);
 
     writeAudit({
       userId: actor.id,
-      action: 'TRANSFER_DISCREPANCY_RESOLVE',
+      action: 'TRANSFER_DISCREPANCY_IN_PROGRESS',
       entity: 'transfer_discrepancies',
       entityId: disc.id,
       before: { docNo: disc.doc_no, status: 'pending' },
       after: {
         docNo: disc.doc_no,
-        status: 'resolved',
+        status: 'in_progress',
         resolutionType: input.resolutionType,
         resolutionDocId: generatedDocId,
         resolutionDocNo: generatedDocNo,
@@ -455,84 +571,69 @@ export function resolveTransferDiscrepancy(id, input, actor, ip) {
 }
 
 /**
- * GĐ4 – Tra cứu hàng đang vận chuyển (dựng lại trực tiếp từ `stock_ledger` của các phiếu CK 2 bước).
- * In-transit của mỗi dòng CK = `SUM(qty_out trên sổ kho của CK)` - `SUM(qty_in trên sổ kho của CK)` - `số đã tất toán qua phiếu xử lý chênh lệch thiếu đã ghi sổ`.
+ * GĐ4 + G4 – Tra cứu hàng đang vận chuyển dựng trực tiếp từ sổ vận chuyển riêng `in_transit_ledger`.
  */
 export function getInTransitStock(filters, actor) {
-  const where = [
-    "d.doc_type = 'CK'",
-    "d.reason = 'transfer'",
-    "d.status = 'posted'",
-    "(d.source_type IS NULL OR d.source_type <> 'TRANSFER_DISCREPANCY')",
-  ];
+  const where = [];
   const params = [];
 
   const allowed = allowedWarehouseIds(actor);
   if (allowed !== null) {
     const ph = allowed.map(() => '?').join(',') || 'NULL';
-    where.push(`(d.warehouse_id IN (${ph}) OR d.dest_warehouse_id IN (${ph}))`);
+    where.push(`(t.from_warehouse_id IN (${ph}) OR t.to_warehouse_id IN (${ph}))`);
     params.push(...allowed, ...allowed);
   }
   if (filters.fromWarehouseId) {
-    where.push('d.warehouse_id = ?');
+    where.push('t.from_warehouse_id = ?');
     params.push(filters.fromWarehouseId);
   }
   if (filters.toWarehouseId) {
-    where.push('d.dest_warehouse_id = ?');
+    where.push('t.to_warehouse_id = ?');
     params.push(filters.toWarehouseId);
   }
   if (filters.itemId) {
-    where.push('l.item_id = ?');
+    where.push('t.item_id = ?');
     params.push(filters.itemId);
   }
 
+  const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const rows = db()
     .prepare(
-      `SELECT d.id AS document_id, d.doc_no, d.doc_date, d.posting_date, d.transfer_status,
-              d.warehouse_id AS from_warehouse_id, fw.code AS from_warehouse_code, fw.name AS from_warehouse_name,
-              d.dest_warehouse_id AS to_warehouse_id, tw.code AS to_warehouse_code, tw.name AS to_warehouse_name,
-              l.id AS line_id, l.item_id, i.code AS item_code, i.name AS item_name, u.code AS base_unit_code,
-              l.lot_id, lt.lot_no, l.bin_id AS from_bin_id, fb.code AS from_bin_code,
-              COALESCE((SELECT SUM(sl.qty_out_milli) FROM stock_ledger sl WHERE sl.document_id = d.id AND sl.line_id = l.id), 0) AS shipped_milli,
-              COALESCE((SELECT SUM(sl.qty_in_milli) FROM stock_ledger sl WHERE sl.document_id = d.id AND sl.line_id = l.id), 0) AS received_milli,
-              COALESCE((SELECT SUM(sl.value_out) FROM stock_ledger sl WHERE sl.document_id = d.id AND sl.line_id = l.id), 0) AS shipped_value,
-              COALESCE((
-                SELECT SUM(
-                  CASE
-                    WHEN rd.doc_type = 'XK' AND rd.reason = 'transfer_loss' THEN sl2.qty_out_milli
-                    WHEN rd.doc_type = 'CK' THEN sl2.qty_in_milli
-                    ELSE 0
-                  END
-                )
-                FROM transfer_discrepancies td
-                JOIN inventory_documents rd ON rd.source_type = 'TRANSFER_DISCREPANCY' AND rd.source_id = td.id AND rd.status = 'posted'
-                JOIN stock_ledger sl2 ON sl2.document_id = rd.id
-                WHERE td.line_id = l.id AND td.diff_base_qty_milli < 0
-              ), 0) AS resolved_shortage_milli
-       FROM inventory_documents d
-       JOIN inventory_document_lines l ON l.document_id = d.id
-       JOIN warehouses fw ON fw.id = d.warehouse_id
-       JOIN warehouses tw ON tw.id = d.dest_warehouse_id
-       JOIN items i ON i.id = l.item_id
+      `SELECT t.transfer_document_id AS document_id, t.transfer_line_id AS line_id,
+              d.doc_no, d.doc_date, d.posting_date, d.transfer_status,
+              t.from_warehouse_id, fw.code AS from_warehouse_code, fw.name AS from_warehouse_name,
+              t.to_warehouse_id, tw.code AS to_warehouse_code, tw.name AS to_warehouse_name,
+              t.item_id, i.code AS item_code, i.name AS item_name, u.code AS base_unit_code,
+              t.lot_id, lt.lot_no, l.bin_id AS from_bin_id, fb.code AS from_bin_code,
+              SUM(t.qty_in_milli) AS shipped_milli,
+              SUM(CASE WHEN t.entry_type = 'receive' THEN t.qty_out_milli ELSE 0 END) AS received_milli,
+              SUM(CASE WHEN t.entry_type IN ('loss', 'return') THEN t.qty_out_milli ELSE 0 END) AS resolved_milli,
+              SUM(t.qty_in_milli - t.qty_out_milli) AS in_transit_milli,
+              SUM(t.value_in - t.value_out) AS in_transit_value
+       FROM in_transit_ledger t
+       JOIN inventory_documents d ON d.id = t.transfer_document_id
+       JOIN inventory_document_lines l ON l.id = t.transfer_line_id
+       JOIN warehouses fw ON fw.id = t.from_warehouse_id
+       JOIN warehouses tw ON tw.id = t.to_warehouse_id
+       JOIN items i ON i.id = t.item_id
        JOIN units u ON u.id = i.base_unit_id
        JOIN bins fb ON fb.id = l.bin_id
-       LEFT JOIN lots lt ON lt.id = l.lot_id
-       WHERE ${where.join(' AND ')}
+       LEFT JOIN lots lt ON lt.id = t.lot_id
+       ${w}
+       GROUP BY t.transfer_document_id, t.transfer_line_id
+       HAVING SUM(t.qty_in_milli - t.qty_out_milli) > 0
        ORDER BY d.posting_date DESC, d.id DESC, l.line_no ASC`,
     )
     .all(...params);
 
-  const items = [];
   let totalQtyMilli = 0;
   let totalValue = 0;
-  for (const r of rows) {
-    const inTransitMilli = r.shipped_milli - r.received_milli - r.resolved_shortage_milli;
-    if (inTransitMilli <= 0) continue;
-    const unitCost = r.shipped_milli > 0 ? r.shipped_value / fromMilli(r.shipped_milli) : 0;
-    const value = Math.round(fromMilli(inTransitMilli) * unitCost);
-    totalQtyMilli += inTransitMilli;
-    totalValue += value;
-    items.push({
+  const items = rows.map((r) => {
+    totalQtyMilli += r.in_transit_milli;
+    totalValue += r.in_transit_value;
+    const inTransitQty = fromMilli(r.in_transit_milli);
+    const unitCost = inTransitQty > 0 ? r.in_transit_value / inTransitQty : 0;
+    return {
       documentId: r.document_id,
       docNo: r.doc_no,
       docDate: r.doc_date,
@@ -555,12 +656,12 @@ export function getInTransitStock(filters, actor) {
       lotNo: r.lot_no ?? null,
       shippedQty: fromMilli(r.shipped_milli),
       receivedQty: fromMilli(r.received_milli),
-      resolvedQty: fromMilli(r.resolved_shortage_milli),
-      inTransitQty: fromMilli(inTransitMilli),
+      resolvedQty: fromMilli(r.resolved_milli),
+      inTransitQty,
       unitCost: Number(unitCost.toFixed(4)),
-      value,
-    });
-  }
+      value: r.in_transit_value,
+    };
+  });
 
   return {
     totalQty: fromMilli(totalQtyMilli),

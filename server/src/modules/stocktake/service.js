@@ -389,6 +389,61 @@ export function updateStocktake(id, input, actor, ip) {
   return getStocktake(id, actor);
 }
 
+function descendantGroupIds(groupId) {
+  return new Set(
+    db()
+      .prepare(
+        `WITH RECURSIVE t(id) AS (SELECT ? UNION ALL SELECT g.id FROM item_groups g JOIN t ON g.parent_id = t.id)
+         SELECT id FROM t`,
+      )
+      .pluck()
+      .all(groupId),
+  );
+}
+
+/** G6: Kiểm tra hai phạm vi kiểm kê trong cùng một kho có giao nhau hay không. */
+function stocktakeScopesOverlap(a, b) {
+  if (a.scope_type === 'warehouse' || b.scope_type === 'warehouse') return true;
+  if (a.scope_type === 'bin' && b.scope_type === 'bin') return a.scope_id === b.scope_id;
+  if (a.scope_type === 'zone' && b.scope_type === 'zone') return a.scope_id === b.scope_id;
+  if (a.scope_type === 'bin' && b.scope_type === 'zone') {
+    const zId = db().prepare('SELECT zone_id FROM bins WHERE id = ?').pluck().get(a.scope_id);
+    return zId === b.scope_id;
+  }
+  if (a.scope_type === 'zone' && b.scope_type === 'bin') {
+    const zId = db().prepare('SELECT zone_id FROM bins WHERE id = ?').pluck().get(b.scope_id);
+    return zId === a.scope_id;
+  }
+  if (a.scope_type === 'item_group' && b.scope_type === 'item_group') {
+    const setA = descendantGroupIds(a.scope_id);
+    const setB = descendantGroupIds(b.scope_id);
+    for (const id of setA) if (setB.has(id)) return true;
+    return false;
+  }
+  // Một phiếu theo nhóm hàng và một phiếu theo khu/ô trong cùng kho → có khả năng giao nhau → chặn chặt
+  return true;
+}
+
+/** G6: Chặn chụp tồn khi đã có phiếu kiểm kê khác chưa hoàn tất cùng kho có phạm vi giao nhau. */
+function assertNoOverlappingStocktake(st) {
+  const others = db()
+    .prepare(
+      `SELECT id, doc_no, scope_type, scope_id, status
+       FROM stocktakes
+       WHERE warehouse_id = ? AND id <> ? AND status IN ('counting', 'pending_l1', 'pending_l2')`,
+    )
+    .all(st.warehouse_id, st.id);
+
+  for (const o of others) {
+    if (stocktakeScopesOverlap(st, o)) {
+      throw ruleViolation(
+        'BR-K3_STOCKTAKE_OVERLAP',
+        `Phạm vi kiểm kê bị trùng với phiếu kiểm kê "${o.doc_no}" đang chưa hoàn tất (${resolveScopeLabel(o.scope_type, o.scope_id)}). Hãy hoàn tất hoặc hủy phiếu cũ trước.`,
+      );
+    }
+  }
+}
+
 /**
  * GĐ4 – Chụp tồn sổ sách theo ô + lô tại thời điểm chốt (`POST /api/stocktakes/:id/snapshot`).
  * Chuyển trạng thái `draft → counting` → kích hoạt khóa ghi sổ `BR-K1_STOCKTAKE_IN_PROGRESS`.
@@ -407,6 +462,8 @@ export function snapshotStocktake(id, { version }, actor, ip) {
     throw ruleViolation('INVALID_STATUS', 'Chỉ chụp tồn khi phiếu kiểm kê ở trạng thái Nháp.');
   }
   assertPeriodOpen(st.posting_date);
+  // G6: Chặn trùng phạm vi với phiếu kiểm kê khác đang mở trong cùng kho
+  assertNoOverlappingStocktake(st);
 
   // Truy vấn tồn sổ sách theo (bin, item, lot) tại thời điểm chốt `posting_date` từ `stock_ledger`
   const where = ['sl.warehouse_id = ?', 'sl.posting_date <= ?'];

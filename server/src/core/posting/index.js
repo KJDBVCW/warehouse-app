@@ -367,16 +367,31 @@ function resolvePendingLotsAtPosting(doc, lines) {
   });
 }
 
+function getDiscrepancyForDoc(doc) {
+  if (doc.source_type !== 'TRANSFER_DISCREPANCY' || !doc.source_id) return null;
+  return db().prepare('SELECT * FROM transfer_discrepancies WHERE id = ?').get(doc.source_id) ?? null;
+}
+
 function isShortageReturnTransfer(doc) {
-  if (doc.doc_type !== 'CK' || doc.source_type !== 'TRANSFER_DISCREPANCY' || !doc.source_id) return false;
-  const disc = db().prepare('SELECT diff_base_qty_milli FROM transfer_discrepancies WHERE id = ?').get(doc.source_id);
+  if (doc.doc_type !== 'CK') return false;
+  const disc = getDiscrepancyForDoc(doc);
   return !!disc && disc.diff_base_qty_milli < 0;
 }
 
+function isSurplusSupplementTransfer(doc) {
+  if (doc.doc_type !== 'CK') return false;
+  const disc = getDiscrepancyForDoc(doc);
+  return !!disc && disc.diff_base_qty_milli > 0;
+}
+
 function isLineOutbound(doc, l) {
-  if (doc.doc_type === 'XK') return true;
+  if (doc.doc_type === 'XK') {
+    // G4: XK transfer_loss xuất từ sổ vận chuyển (không trừ tồn kho vật lý tại kho đi)
+    if (doc.reason === 'transfer_loss' && doc.source_type === 'TRANSFER_DISCREPANCY') return false;
+    return true;
+  }
   if (doc.doc_type === 'CK') {
-    // CK ngược xử lý thiếu đang vận chuyển không xuất từ kho đi mà nhập thẳng lại kho nguồn
+    // CK ngược xử lý thiếu đang vận chuyển không xuất từ kho đi mà xuất từ sổ vận chuyển nhập về kho đi
     if (isShortageReturnTransfer(doc)) return false;
     return true;
   }
@@ -519,6 +534,35 @@ function insertLedgerRow(entry) {
     );
 }
 
+/** G4: Ghi sổ vận chuyển riêng (`in_transit_ledger`) — không ghi dòng ảo vào thẻ kho kho thật. */
+function insertTransitRow(entry) {
+  db()
+    .prepare(
+      `INSERT INTO in_transit_ledger
+        (posting_date, period_ym, document_id, transfer_document_id, transfer_line_id,
+         from_warehouse_id, to_warehouse_id, item_id, lot_id,
+         qty_in_milli, qty_out_milli, unit_cost, value_in, value_out, entry_type)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      entry.postingDate,
+      entry.periodYm,
+      entry.documentId,
+      entry.transferDocumentId,
+      entry.transferLineId,
+      entry.fromWarehouseId,
+      entry.toWarehouseId,
+      entry.itemId,
+      entry.lotId ?? null,
+      entry.qtyInMilli ?? 0,
+      entry.qtyOutMilli ?? 0,
+      entry.unitCost ?? 0,
+      entry.valueIn ?? 0,
+      entry.valueOut ?? 0,
+      entry.entryType,
+    );
+}
+
 function postInbound(doc, lines, effectivePostingDate, periodYm) {
   for (const l of lines) {
     const baseQty = fromMilli(l.base_qty_milli);
@@ -549,43 +593,33 @@ function postInbound(doc, lines, effectivePostingDate, periodYm) {
 }
 
 function postIssue(doc, lines, effectivePostingDate, periodYm) {
-  // GĐ4: XK lý do transfer_loss xử lý thiếu đang vận chuyển (hàng đã rời kho đi từ bước 1 CK)
-  // Ghi cặp dòng hoàn từ vận chuyển (+qty) + xuất hao hụt (-qty) để tồn kho vật lý giữ nguyên và in-transit về 0.
+  // G4: XK lý do transfer_loss xử lý thiếu đang vận chuyển:
+  // CHỈ ghi xuất từ sổ vận chuyển (`in_transit_ledger`), KHÔNG ghi dòng nhập/xuất ảo vào thẻ kho kho đi!
   if (doc.reason === 'transfer_loss' && doc.source_type === 'TRANSFER_DISCREPANCY' && doc.source_id) {
+    const disc = getDiscrepancyForDoc(doc);
+    if (!disc || disc.diff_base_qty_milli >= 0) {
+      throw ruleViolation('INVALID_SOURCE_DOC', 'Biên bản chênh lệch không hợp lệ để xuất hao hụt.');
+    }
     for (const l of lines) {
       const baseQty = fromMilli(l.base_qty_milli);
-      const baseUnitCost = baseQty > 0 ? l.amount / baseQty : l.unit_cost / l.ratio;
-      insertLedgerRow({
+      const baseUnitCost = disc.unit_cost > 0 ? disc.unit_cost : baseQty > 0 ? l.amount / baseQty : l.unit_cost / l.ratio;
+      const valueOut = Math.round(baseQty * baseUnitCost);
+      insertTransitRow({
         postingDate: effectivePostingDate,
         periodYm,
         documentId: doc.id,
-        lineId: l.id,
-        warehouseId: doc.warehouse_id,
-        binId: l.bin_id,
-        itemId: l.item_id,
-        lotId: l.lot_id,
-        qtyInMilli: l.base_qty_milli,
-        qtyOutMilli: 0,
-        unitCost: baseUnitCost,
-        valueIn: l.amount,
-        valueOut: 0,
-        costSource: 'receipt',
-      });
-      insertLedgerRow({
-        postingDate: effectivePostingDate,
-        periodYm,
-        documentId: doc.id,
-        lineId: l.id,
-        warehouseId: doc.warehouse_id,
-        binId: l.bin_id,
+        transferDocumentId: disc.document_id,
+        transferLineId: disc.line_id,
+        fromWarehouseId: disc.from_warehouse_id,
+        toWarehouseId: disc.to_warehouse_id,
         itemId: l.item_id,
         lotId: l.lot_id,
         qtyInMilli: 0,
         qtyOutMilli: l.base_qty_milli,
         unitCost: baseUnitCost,
         valueIn: 0,
-        valueOut: l.amount,
-        costSource: 'provisional',
+        valueOut,
+        entryType: 'loss',
       });
     }
     return;
@@ -655,15 +689,14 @@ function postIssue(doc, lines, effectivePostingDate, periodYm) {
   }
 }
 
-/** GĐ4: Ghi sổ phiếu chuyển kho (CK) – gồm chuyển vị trí trong cùng kho (1 bước) và chuyển giữa 2 kho (bước xuất đi). */
+/** GĐ4: Ghi sổ phiếu chuyển kho (CK) – gồm chuyển vị trí trong kho (1 bước), chuyển giữa 2 kho (bước xuất đi), trả về từ vận chuyển (G4) và CK bổ sung phần thừa (G2). */
 function postTransfer(doc, lines, effectivePostingDate, periodYm) {
   const updateLineCost = db().prepare('UPDATE inventory_document_lines SET unit_cost = ?, amount = ? WHERE id = ?');
 
-  // Trường hợp đặc biệt: CK ngược trả hàng thiếu đang vận chuyển về lại kho đi
+  // Trường hợp 1: CK ngược trả hàng thiếu đang vận chuyển về lại kho đi (G4: xuất sổ vận chuyển + nhập kho đi)
   if (doc.reason === 'transfer' && doc.source_type === 'TRANSFER_DISCREPANCY' && doc.source_id) {
-    const disc = db().prepare('SELECT * FROM transfer_discrepancies WHERE id = ?').get(doc.source_id);
+    const disc = getDiscrepancyForDoc(doc);
     if (disc && disc.diff_base_qty_milli < 0) {
-      // Hàng đang ở trạng thái Đang vận chuyển → nhập trả trực tiếp về kho đích (kho đi ban đầu)
       for (const l of lines) {
         const baseQty = fromMilli(l.base_qty_milli);
         const baseUnitCost = disc.unit_cost > 0 ? disc.unit_cost : l.unit_cost / l.ratio;
@@ -672,6 +705,24 @@ function postTransfer(doc, lines, effectivePostingDate, periodYm) {
         updateLineCost.run(lineUnitCost, valueIn, l.id);
         l.unit_cost = lineUnitCost;
         l.amount = valueIn;
+
+        insertTransitRow({
+          postingDate: effectivePostingDate,
+          periodYm,
+          documentId: doc.id,
+          transferDocumentId: disc.document_id,
+          transferLineId: disc.line_id,
+          fromWarehouseId: disc.from_warehouse_id,
+          toWarehouseId: disc.to_warehouse_id,
+          itemId: l.item_id,
+          lotId: l.lot_id,
+          qtyInMilli: 0,
+          qtyOutMilli: l.base_qty_milli,
+          unitCost: baseUnitCost,
+          valueIn: 0,
+          valueOut: valueIn,
+          entryType: 'return',
+        });
 
         insertLedgerRow({
           postingDate: effectivePostingDate,
@@ -690,6 +741,84 @@ function postTransfer(doc, lines, effectivePostingDate, periodYm) {
           costSource: 'receipt',
         });
         adjustBalance(doc.dest_warehouse_id, l.dest_bin_id ?? l.bin_id, l.item_id, l.lot_id, l.base_qty_milli);
+      }
+      db()
+        .prepare(
+          "UPDATE inventory_documents SET transfer_status = 'received', received_date = ?, received_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?",
+        )
+        .run(effectivePostingDate, doc.id);
+      return;
+    }
+
+    // Trường hợp 2 (G2): CK bổ sung phần thừa (xác nhận kho đi xuất thiếu sổ → xuất kho đi + nhập kho đến cùng transaction)
+    if (disc && disc.diff_base_qty_milli > 0) {
+      assertNoActiveStocktakeLock(
+        doc.dest_warehouse_id,
+        effectivePostingDate,
+        lines.map((l) => ({ binId: l.dest_bin_id ?? disc.to_bin_id, itemId: l.item_id })),
+      );
+      assertIssueStockAvailable(
+        doc.warehouse_id,
+        effectivePostingDate,
+        lines.map((l) => ({
+          binId: l.bin_id,
+          itemId: l.item_id,
+          lotId: l.lot_id,
+          baseQtyMilli: l.base_qty_milli,
+          itemCode: l.item_code,
+          binCode: l.bin_code,
+          lotNo: l.lot_no,
+          baseUnitCode: l.base_unit_code,
+        })),
+      );
+      for (const l of lines) {
+        const baseQty = fromMilli(l.base_qty_milli);
+        const baseUnitCost =
+          disc.unit_cost > 0
+            ? disc.unit_cost
+            : provisionalBaseCost(l.item_id, doc.warehouse_id, effectivePostingDate, !!l.costing_by_warehouse, l.planned_cost);
+        const value = Math.round(baseQty * baseUnitCost);
+        const lineUnitCost = Number((baseUnitCost * l.ratio).toFixed(4));
+        updateLineCost.run(lineUnitCost, value, l.id);
+        l.unit_cost = lineUnitCost;
+        l.amount = value;
+
+        insertLedgerRow({
+          postingDate: effectivePostingDate,
+          periodYm,
+          documentId: doc.id,
+          lineId: l.id,
+          warehouseId: doc.warehouse_id,
+          binId: l.bin_id,
+          itemId: l.item_id,
+          lotId: l.lot_id,
+          qtyInMilli: 0,
+          qtyOutMilli: l.base_qty_milli,
+          unitCost: baseUnitCost,
+          valueIn: 0,
+          valueOut: value,
+          costSource: 'provisional',
+        });
+        adjustBalance(doc.warehouse_id, l.bin_id, l.item_id, l.lot_id, -l.base_qty_milli);
+
+        const toBinId = l.dest_bin_id ?? disc.to_bin_id;
+        insertLedgerRow({
+          postingDate: effectivePostingDate,
+          periodYm,
+          documentId: doc.id,
+          lineId: l.id,
+          warehouseId: doc.dest_warehouse_id,
+          binId: toBinId,
+          itemId: l.item_id,
+          lotId: l.lot_id,
+          qtyInMilli: l.base_qty_milli,
+          qtyOutMilli: 0,
+          unitCost: baseUnitCost,
+          valueIn: value,
+          valueOut: 0,
+          costSource: 'receipt',
+        });
+        adjustBalance(doc.dest_warehouse_id, toBinId, l.item_id, l.lot_id, l.base_qty_milli);
       }
       db()
         .prepare(
@@ -768,6 +897,25 @@ function postTransfer(doc, lines, effectivePostingDate, periodYm) {
         costSource: l.keep_manual_cost ? 'manual' : 'provisional',
       });
       adjustBalance(doc.warehouse_id, l.dest_bin_id, l.item_id, l.lot_id, l.base_qty_milli);
+    } else if (doc.reason === 'transfer') {
+      // G4: Bước xuất đi CK 2 bước → ghi nhập vào sổ vận chuyển riêng (`in_transit_ledger`)
+      insertTransitRow({
+        postingDate: effectivePostingDate,
+        periodYm,
+        documentId: doc.id,
+        transferDocumentId: doc.id,
+        transferLineId: l.id,
+        fromWarehouseId: doc.warehouse_id,
+        toWarehouseId: doc.dest_warehouse_id,
+        itemId: l.item_id,
+        lotId: l.lot_id,
+        qtyInMilli: l.base_qty_milli,
+        qtyOutMilli: 0,
+        unitCost: baseUnitCost,
+        valueIn: value,
+        valueOut: 0,
+        entryType: 'ship',
+      });
     }
   }
 
@@ -777,23 +925,45 @@ function postTransfer(doc, lines, effectivePostingDate, periodYm) {
 }
 
 /**
- * GĐ4: Ghi sổ bước nhận chuyển kho 2 bước (tại kho đến, giá = giá xuất kho đi theo BR15).
- * Gọi bên trong transaction của `receiveTransferDocument`.
+ * GĐ4 + G2 + G4: Ghi sổ bước nhận chuyển kho 2 bước (tại kho đến, giá = giá xuất kho đi theo BR15).
+ * - G2: SL ghi sổ kho đến tối đa bằng SL xuất đi (`ledgerReceiveBaseQtyMilli = Math.min(received, shipped)`).
+ * - G4: Đồng thời ghi xuất khỏi `in_transit_ledger` đúng phần `ledgerReceiveBaseQtyMilli`.
  */
 export function postTransferReceiveEntries(doc, receiveItems, receivedDate) {
   const periodYm = Number(receivedDate.slice(0, 4)) * 100 + Number(receivedDate.slice(5, 7));
 
-  // BR-K1: Kiểm tra khóa kiểm kê tại kho đến cho các ô nhận
   assertNoActiveStocktakeLock(
     doc.dest_warehouse_id,
     receivedDate,
-    receiveItems.filter((x) => x.receivedBaseQtyMilli > 0).map((x) => ({ binId: x.destBinId, itemId: x.itemId })),
+    receiveItems.filter((x) => x.ledgerReceiveBaseQtyMilli > 0).map((x) => ({ binId: x.destBinId, itemId: x.itemId })),
   );
 
   for (const r of receiveItems) {
-    if (r.receivedBaseQtyMilli <= 0) continue;
-    const baseQty = fromMilli(r.receivedBaseQtyMilli);
+    const qtyToBookMilli = r.ledgerReceiveBaseQtyMilli ?? r.receivedBaseQtyMilli;
+    if (qtyToBookMilli <= 0) continue;
+    const baseQty = fromMilli(qtyToBookMilli);
     const valueIn = Math.round(baseQty * r.shippedBaseUnitCost);
+
+    // Xuất khỏi sổ vận chuyển
+    insertTransitRow({
+      postingDate: receivedDate,
+      periodYm,
+      documentId: doc.id,
+      transferDocumentId: doc.id,
+      transferLineId: r.lineId,
+      fromWarehouseId: doc.warehouse_id,
+      toWarehouseId: doc.dest_warehouse_id,
+      itemId: r.itemId,
+      lotId: r.lotId,
+      qtyInMilli: 0,
+      qtyOutMilli: qtyToBookMilli,
+      unitCost: r.shippedBaseUnitCost,
+      valueIn: 0,
+      valueOut: valueIn,
+      entryType: 'receive',
+    });
+
+    // Nhập vào sổ kho kho đến
     insertLedgerRow({
       postingDate: receivedDate,
       periodYm,
@@ -803,14 +973,14 @@ export function postTransferReceiveEntries(doc, receiveItems, receivedDate) {
       binId: r.destBinId,
       itemId: r.itemId,
       lotId: r.lotId,
-      qtyInMilli: r.receivedBaseQtyMilli,
+      qtyInMilli: qtyToBookMilli,
       qtyOutMilli: 0,
       unitCost: r.shippedBaseUnitCost,
       valueIn,
       valueOut: 0,
       costSource: 'receipt',
     });
-    adjustBalance(doc.dest_warehouse_id, r.destBinId, r.itemId, r.lotId, r.receivedBaseQtyMilli);
+    adjustBalance(doc.dest_warehouse_id, r.destBinId, r.itemId, r.lotId, qtyToBookMilli);
   }
   markPeriodNeedsRecost(receivedDate);
 }
@@ -1030,21 +1200,26 @@ function savePostingSnapshot(doc, lines, effectivePostingDate, postingSeq, poste
  */
 export function postInventoryDocument(docId, { userId, skipStocktakeId = null } = {}) {
   const { doc, lines } = loadDocAndLines(docId);
-  const already = db().prepare('SELECT 1 FROM stock_ledger WHERE document_id = ? LIMIT 1').get(docId);
+  const already =
+    db().prepare('SELECT 1 FROM stock_ledger WHERE document_id = ? LIMIT 1').get(docId) ||
+    db().prepare('SELECT 1 FROM in_transit_ledger WHERE document_id = ? LIMIT 1').get(docId);
   if (already) throw ruleViolation('ALREADY_POSTED', 'Chứng từ đã có dòng trên sổ kho.');
 
   const effectivePostingDate = doc.posting_date ?? doc.doc_date;
 
   // BR-K1: Chặn ghi sổ nếu chạm vào ô thuộc phiếu kiểm kê chưa hoàn tất với ngày HT <= thời điểm chốt
-  const touched = [];
-  for (const l of lines) {
-    touched.push({ binId: l.bin_id, itemId: l.item_id });
-    if (doc.doc_type === 'CK' && doc.reason === 'relocate' && l.dest_bin_id) {
-      touched.push({ binId: l.dest_bin_id, itemId: l.item_id });
+  // (trừ XK transfer_loss chỉ xuất từ sổ vận chuyển, không chạm tồn kho vật lý)
+  if (!(doc.doc_type === 'XK' && doc.reason === 'transfer_loss' && doc.source_type === 'TRANSFER_DISCREPANCY')) {
+    const touched = [];
+    for (const l of lines) {
+      touched.push({ binId: l.bin_id, itemId: l.item_id });
+      if (doc.doc_type === 'CK' && doc.reason === 'relocate' && l.dest_bin_id) {
+        touched.push({ binId: l.dest_bin_id, itemId: l.item_id });
+      }
     }
+    const lockWhId = isShortageReturnTransfer(doc) ? doc.dest_warehouse_id : doc.warehouse_id;
+    assertNoActiveStocktakeLock(lockWhId, effectivePostingDate, touched, { skipStocktakeId });
   }
-  const lockWhId = isShortageReturnTransfer(doc) ? doc.dest_warehouse_id : doc.warehouse_id;
-  assertNoActiveStocktakeLock(lockWhId, effectivePostingDate, touched, { skipStocktakeId });
 
   resolvePendingLotsAtPosting(doc, lines);
   validateLinesAtPosting(doc, lines, effectivePostingDate);
@@ -1059,6 +1234,18 @@ export function postInventoryDocument(docId, { userId, skipStocktakeId = null } 
     syncProductionOrderMaterials(doc.source_id);
   }
 
+  // G3: Khi phiếu xử lý biên bản chênh lệch được duyệt cấp 2 & ghi sổ → chuyển biên bản sang 'resolved'
+  if (doc.source_type === 'TRANSFER_DISCREPANCY' && doc.source_id) {
+    const actorIdForDisc = userId ?? doc.posted_by ?? doc.updated_by ?? doc.created_by;
+    db()
+      .prepare(
+        `UPDATE transfer_discrepancies
+         SET status = 'resolved', resolved_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), resolved_by = ?
+         WHERE id = ? AND resolution_doc_id = ?`,
+      )
+      .run(actorIdForDisc, doc.source_id, doc.id);
+  }
+
   // TV4: tăng số lần ghi sổ và lưu ảnh chụp đầu phiếu + dòng
   const postingSeq = (doc.posting_count ?? 0) + 1;
   db().prepare('UPDATE inventory_documents SET posting_count = ? WHERE id = ?').run(postingSeq, doc.id);
@@ -1070,7 +1257,7 @@ export function postInventoryDocument(docId, { userId, skipStocktakeId = null } 
 }
 
 /**
- * Bỏ ghi sổ chứng từ kho (quyết định T2, A1, TV3, BR-CK1, BR-K1):
+ * Bỏ ghi sổ chứng từ kho (quyết định T2, A1, TV3, G1, G3, G4, BR-CK1, BR-K1):
  */
 export function unpostInventoryDocument(docId, { userId, reason = '' } = {}) {
   const doc = db()
@@ -1078,6 +1265,20 @@ export function unpostInventoryDocument(docId, { userId, reason = '' } = {}) {
     .get(docId);
   if (!doc) throw notFound('Không tìm thấy chứng từ kho.');
 
+  // G1: Không bỏ ghi sổ được phiếu thừa/thiếu sinh từ kiểm kê
+  if (doc.source_type === 'KK') {
+    throw ruleViolation(
+      'BR-K2_STOCKTAKE_DOC_LOCKED',
+      'Phiếu thừa/thiếu sinh từ phiếu kiểm kê không được bỏ ghi sổ riêng lẻ. Hãy lập phiếu kiểm kê mới hoặc chứng từ điều chỉnh.',
+    );
+  }
+  // G1 & G3: Không bỏ ghi sổ được phiếu xử lý biên bản chênh lệch đã ghi sổ
+  if (doc.source_type === 'TRANSFER_DISCREPANCY') {
+    throw ruleViolation(
+      'BR-CK2_DISCREPANCY_DOC_LOCKED',
+      'Phiếu xử lý biên bản chênh lệch chuyển kho đã ghi sổ không được bỏ ghi sổ riêng lẻ.',
+    );
+  }
   // GĐ4: Không bỏ ghi sổ được phiếu CK đã nhận (phải xử lý bằng chứng từ điều chỉnh / CK ngược)
   if (doc.doc_type === 'CK' && doc.reason === 'transfer' && (doc.transfer_status === 'received' || doc.transfer_status === 'discrepancy')) {
     throw ruleViolation(
@@ -1094,7 +1295,8 @@ export function unpostInventoryDocument(docId, { userId, reason = '' } = {}) {
   }
 
   const entries = db().prepare('SELECT * FROM stock_ledger WHERE document_id = ? ORDER BY id').all(docId);
-  if (!entries.length) return;
+  const transitEntries = db().prepare('SELECT * FROM in_transit_ledger WHERE document_id = ? ORDER BY id').all(docId);
+  if (!entries.length && !transitEntries.length) return;
 
   // BR-K1: Kiểm tra khóa kiểm kê cho các dòng sổ kho sắp bị gỡ
   const byWh = new Map();
@@ -1152,7 +1354,7 @@ export function unpostInventoryDocument(docId, { userId, reason = '' } = {}) {
     }
   }
 
-  // TV3: lưu bản sao nguyên vẹn các dòng sổ kho trước khi xóa
+  // TV3: lưu bản sao nguyên vẹn các dòng sổ kho và sổ vận chuyển trước khi xóa
   const postingSeq = doc.posting_count > 0 ? doc.posting_count : 1;
   const insArchive = db().prepare(
     `INSERT INTO stock_ledger_archives
@@ -1182,6 +1384,40 @@ export function unpostInventoryDocument(docId, { userId, reason = '' } = {}) {
       e.value_out,
       e.cost_source,
     );
+  }
+  if (transitEntries.length) {
+    const insTransitArchive = db().prepare(
+      `INSERT INTO in_transit_ledger_archives
+        (document_id, posting_seq, unposted_by, unpost_reason, original_transit_id,
+         posting_date, period_ym, transfer_document_id, transfer_line_id,
+         from_warehouse_id, to_warehouse_id, item_id, lot_id,
+         qty_in_milli, qty_out_milli, unit_cost, value_in, value_out, entry_type)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    for (const te of transitEntries) {
+      insTransitArchive.run(
+        doc.id,
+        postingSeq,
+        userId,
+        reason,
+        te.id,
+        te.posting_date,
+        te.period_ym,
+        te.transfer_document_id,
+        te.transfer_line_id,
+        te.from_warehouse_id,
+        te.to_warehouse_id,
+        te.item_id,
+        te.lot_id,
+        te.qty_in_milli,
+        te.qty_out_milli,
+        te.unit_cost,
+        te.value_in,
+        te.value_out,
+        te.entry_type,
+      );
+    }
+    db().prepare('DELETE FROM in_transit_ledger WHERE document_id = ?').run(docId);
   }
 
   for (const d of deltas.values()) {

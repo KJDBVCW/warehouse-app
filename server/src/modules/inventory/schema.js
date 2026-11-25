@@ -215,8 +215,9 @@ export const receiveTransferSchema = z.object({
 });
 
 export const resolveDiscrepancySchema = z.object({
-  resolutionType: z.enum(['transfer_loss', 'return_transfer'], {
-    message: 'Hướng xử lý chỉ chấp nhận xuất hao hụt (transfer_loss) hoặc trả về kho đi (return_transfer).',
+  resolutionType: z.enum(['transfer_loss', 'return_transfer', 'supplement_transfer', 'return_surplus_physical'], {
+    message:
+      'Hướng xử lý không hợp lệ (thiếu: transfer_loss / return_transfer; thừa: supplement_transfer / return_surplus_physical).',
   }),
   docDate: z.string().regex(DATE_RE, 'Ngày chứng từ phải theo dạng YYYY-MM-DD.').optional(),
   postingDate: optDate,
@@ -269,7 +270,7 @@ export const inTransitQuery = z.object({
 });
 
 export const discrepancyListQuery = z.object({
-  status: z.enum(['pending', 'resolved']).optional(),
+  status: z.enum(['pending', 'in_progress', 'resolved']).optional(),
   documentId: z.coerce.number().int().positive().optional(),
 });
 
