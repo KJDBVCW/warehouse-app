@@ -27,8 +27,8 @@ router.get('/invoices/unmatched', (req, res) => {
 router.get('/invoices', (req, res) => {
   const paging = parsePaging(req.query);
   const filters = s.listInvoicesQuery.parse(req.query);
-  const { rows, total } = svc.listInvoices(filters, paging, req.user);
-  res.json(pageResult(rows, total, paging));
+  const { rows, total, filteredTotalAmount } = svc.listInvoices(filters, paging, req.user);
+  res.json(pageResult(rows, total, paging, { filteredTotalAmount }));
 });
 
 router.get('/invoices/:id', (req, res) => {

@@ -234,6 +234,11 @@ export const listDocsQuery = z.object({
   reason: z.string().trim().optional(),
   sourceType: z.enum(VALID_SOURCE_TYPES).optional(),
   sourceId: z.coerce.number().int().positive().optional(),
+  partnerId: z.coerce.number().int().positive().optional(),
+  createdBy: z.coerce.number().int().positive().optional(),
+  viewContext: z.enum(['warehouse', 'purchasing', 'sales']).optional(),
+  sortBy: z.enum(['postingDate', 'docDate', 'docNo', 'totalAmount', 'status', 'createdAt']).optional(),
+  sortDir: z.enum(['asc', 'desc']).optional(),
   from: z.string().regex(DATE_RE).optional(),
   to: z.string().regex(DATE_RE).optional(),
   q: z.string().trim().optional(),
@@ -274,6 +279,13 @@ export const inTransitQuery = z.object({
 export const discrepancyListQuery = z.object({
   status: z.enum(['pending', 'in_progress', 'resolved']).optional(),
   documentId: z.coerce.number().int().positive().optional(),
+  warehouseId: z.coerce.number().int().positive().optional(),
+  createdBy: z.coerce.number().int().positive().optional(),
+  from: z.string().regex(DATE_RE).optional(),
+  to: z.string().regex(DATE_RE).optional(),
+  q: z.string().trim().optional(),
+  sortBy: z.enum(['postingDate', 'docNo', 'status', 'diffBaseQty', 'createdAt']).optional(),
+  sortDir: z.enum(['asc', 'desc']).optional(),
 });
 
 export const stockCardQuery = z.object({

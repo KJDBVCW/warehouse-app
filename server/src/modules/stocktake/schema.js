@@ -66,6 +66,9 @@ export const stocktakeActionSchema = z.object({
 export const listStocktakesQuery = z.object({
   warehouseId: z.coerce.number().int().positive().optional(),
   status: z.enum(['draft', 'counting', 'pending_l1', 'pending_l2', 'posted', 'cancelled']).optional(),
+  createdBy: z.coerce.number().int().positive().optional(),
+  sortBy: z.enum(['postingDate', 'docDate', 'docNo', 'status', 'createdAt']).optional(),
+  sortDir: z.enum(['asc', 'desc']).optional(),
   from: z.string().regex(DATE_RE).optional(),
   to: z.string().regex(DATE_RE).optional(),
   q: z.string().trim().optional(),

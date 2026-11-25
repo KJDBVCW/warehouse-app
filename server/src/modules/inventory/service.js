@@ -39,6 +39,7 @@ import {
   isRecyclingWarehouse,
 } from '../../core/storageConditions.js';
 import { assertInboundPogAndCapacity, assertNewItemsTransferDestinationHasPog } from '../../core/pog.js';
+import { attachReferencesToRows } from '../documents/references.js';
 
 const db = () => getDb();
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -93,7 +94,7 @@ const DOC_SELECT = `
   SELECT d.*,
          w.code AS warehouse_code, w.name AS warehouse_name,
          dw.code AS dest_warehouse_code, dw.name AS dest_warehouse_name,
-         p.code AS partner_code, p.name AS partner_name,
+         p.code AS partner_code, p.name AS partner_name, p.address AS partner_address, p.phone AS partner_phone, p.tax_code AS partner_tax_code,
          cp.code AS contact_partner_code, cp.name AS contact_partner_name,
          ad.doc_no AS adjusted_doc_no, ad.doc_type AS adjusted_doc_type,
          ad.doc_date AS adjusted_doc_date, ad.posting_date AS adjusted_posting_date,
@@ -138,6 +139,31 @@ function lookupSourceDocNo(sourceType, sourceId) {
   return null;
 }
 
+function lookupPurchaserName(sourceType, sourceId) {
+  if (sourceType !== 'DMH' || !sourceId) return null;
+  return (
+    db()
+      .prepare(
+        `SELECT u.full_name FROM purchase_orders po JOIN users u ON u.id = po.created_by WHERE po.id = ?`,
+      )
+      .pluck()
+      .get(sourceId) ?? null
+  );
+}
+
+function lookupLinkedInvoiceNos(docId) {
+  return db()
+    .prepare(
+      `SELECT inv.serial_no || '/' || inv.invoice_no AS full_no
+       FROM invoice_document_links l
+       JOIN invoices inv ON inv.id = l.invoice_id
+       WHERE l.document_id = ? AND inv.status <> 'cancelled'
+       ORDER BY inv.id ASC`,
+    )
+    .pluck()
+    .all(docId);
+}
+
 function mapDocHeader(r) {
   return {
     id: r.id,
@@ -163,6 +189,11 @@ function mapDocHeader(r) {
     partnerId: r.partner_id,
     partnerCode: r.partner_code ?? null,
     partnerName: r.partner_name ?? null,
+    partnerAddress: r.partner_address ?? '',
+    partnerPhone: r.partner_phone ?? '',
+    partnerTaxCode: r.partner_tax_code ?? '',
+    purchaserName: lookupPurchaserName(r.source_type, r.source_id),
+    linkedInvoiceNos: lookupLinkedInvoiceNos(r.id),
     contactPartnerId: r.contact_partner_id ?? null,
     contactPartnerCode: r.contact_partner_code ?? null,
     contactPartnerName: r.contact_partner_name ?? null,
@@ -410,6 +441,13 @@ export function listDocuments(filters, paging, actor) {
   if (!hasPermission(actor, meta.fn, 'view')) {
     throw forbidden(`Bạn không có quyền xem ${meta.name}.`);
   }
+  // GĐ6C – C4: Màn hình cùng chứng từ ở Mua hàng / Bán hàng yêu cầu đồng thời quyền phân hệ và quyền kho
+  if (filters.viewContext === 'purchasing' && !hasPermission(actor, 'PURCHASE_ORDER', 'view')) {
+    throw forbidden('Bạn không có quyền xem chứng từ mua hàng (cần đồng thời quyền Mua hàng và quyền Kho).');
+  }
+  if (filters.viewContext === 'sales' && !hasPermission(actor, 'SALES_ORDER', 'view')) {
+    throw forbidden('Bạn không có quyền xem chứng từ bán hàng (cần đồng thời quyền Bán hàng và quyền Kho).');
+  }
 
   const where = ['d.doc_type = ?'];
   const params = [filters.type];
@@ -456,6 +494,14 @@ export function listDocuments(filters, paging, actor) {
     where.push('d.source_id = ?');
     params.push(filters.sourceId);
   }
+  if (filters.partnerId) {
+    where.push('d.partner_id = ?');
+    params.push(filters.partnerId);
+  }
+  if (filters.createdBy) {
+    where.push('d.created_by = ?');
+    params.push(filters.createdBy);
+  }
   if (filters.from) {
     where.push('COALESCE(d.posting_date, d.doc_date) >= ?');
     params.push(filters.from);
@@ -465,20 +511,55 @@ export function listDocuments(filters, paging, actor) {
     params.push(filters.to);
   }
   if (filters.q) {
-    where.push('(d.doc_no LIKE ? OR d.note LIKE ? OR d.external_doc_no LIKE ? OR d.contact_name LIKE ? OR p.name LIKE ?)');
-    params.push(`%${filters.q}%`, `%${filters.q}%`, `%${filters.q}%`, `%${filters.q}%`, `%${filters.q}%`);
+    const like = `%${filters.q}%`;
+    where.push(
+      `(d.doc_no LIKE ? OR d.note LIKE ? OR d.external_doc_no LIKE ? OR d.contact_name LIKE ? OR p.code LIKE ? OR p.name LIKE ?
+        OR EXISTS (SELECT 1 FROM inventory_document_lines l JOIN items i ON i.id = l.item_id WHERE l.document_id = d.id AND (i.code LIKE ? OR i.name LIKE ?)))`,
+    );
+    params.push(like, like, like, like, like, like, like, like);
   }
+
+  const SORT_COLS = {
+    postingDate: 'COALESCE(d.posting_date, d.doc_date)',
+    docDate: 'd.doc_date',
+    docNo: 'd.doc_no',
+    totalAmount: 'total_amount',
+    status: 'd.status',
+    createdAt: 'd.created_at',
+  };
+  const sortCol = SORT_COLS[filters.sortBy] || 'COALESCE(d.posting_date, d.doc_date)';
+  const sortDir = filters.sortDir === 'asc' ? 'ASC' : 'DESC';
 
   const w = `WHERE ${where.join(' AND ')}`;
   const total = db()
     .prepare(`SELECT COUNT(*) FROM inventory_documents d LEFT JOIN partners p ON p.id = d.partner_id ${w}`)
     .pluck()
     .get(...params);
-  const rows = db()
-    .prepare(`${DOC_SELECT} ${w} ORDER BY COALESCE(d.posting_date, d.doc_date) DESC, d.id DESC LIMIT ? OFFSET ?`)
-    .all(...params, paging.limit, paging.offset)
-    .map(mapDocHeader);
-  return { rows, total };
+  const filteredTotalAmount =
+    db()
+      .prepare(
+        `SELECT COALESCE(SUM(l.amount), 0)
+         FROM inventory_document_lines l
+         JOIN inventory_documents d ON d.id = l.document_id
+         LEFT JOIN partners p ON p.id = d.partner_id
+         ${w}`,
+      )
+      .pluck()
+      .get(...params) ?? 0;
+  const rawRows = db()
+    .prepare(`${DOC_SELECT} ${w} ORDER BY ${sortCol} ${sortDir}, d.id DESC LIMIT ? OFFSET ?`)
+    .all(...params, paging.limit, paging.offset);
+  const mapped = rawRows.map((r) => {
+    const uiMeta = computeApprovalUiMeta(r, actor);
+    return {
+      ...mapDocHeader(r),
+      pendingLevel: uiMeta.pendingLevel,
+      canApproveNow: uiMeta.canApproveNow,
+      canReceiveNow: uiMeta.canReceiveNow,
+    };
+  });
+  const rows = attachReferencesToRows(filters.type, mapped, actor);
+  return { rows, total, filteredTotalAmount };
 }
 
 /** Kiểm tra chứng từ gốc thật & hợp lệ ở GĐ4 (LSX, CK, KK, TRANSFER_DISCREPANCY). */

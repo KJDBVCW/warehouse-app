@@ -20,6 +20,7 @@ import {
   rejectDocument,
   submitDocument,
 } from '../../core/approval/index.js';
+import { attachReferencesToRows } from '../documents/references.js';
 
 const db = () => getDb();
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -278,6 +279,10 @@ export function listStocktakes(filters, paging, actor) {
     where.push('s.status = ?');
     params.push(filters.status);
   }
+  if (filters.createdBy) {
+    where.push('s.created_by = ?');
+    params.push(filters.createdBy);
+  }
   if (filters.from) {
     where.push('s.posting_date >= ?');
     params.push(filters.from);
@@ -287,15 +292,33 @@ export function listStocktakes(filters, paging, actor) {
     params.push(filters.to);
   }
   if (filters.q) {
-    where.push('(s.doc_no LIKE ? OR s.note LIKE ?)');
-    params.push(`%${filters.q}%`, `%${filters.q}%`);
+    const like = `%${filters.q}%`;
+    where.push(
+      `(s.doc_no LIKE ? OR s.note LIKE ?
+        OR EXISTS (SELECT 1 FROM stocktake_lines l JOIN items i ON i.id = l.item_id WHERE l.stocktake_id = s.id AND (i.code LIKE ? OR i.name LIKE ?)))`,
+    );
+    params.push(like, like, like, like);
   }
+  const SORT_COLS = {
+    postingDate: 's.posting_date',
+    docDate: 's.doc_date',
+    docNo: 's.doc_no',
+    status: 's.status',
+    createdAt: 's.created_at',
+  };
+  const sortCol = SORT_COLS[filters.sortBy] || 's.posting_date';
+  const sortDir = filters.sortDir === 'asc' ? 'ASC' : 'DESC';
+
   const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const total = db().prepare(`SELECT COUNT(*) FROM stocktakes s ${w}`).pluck().get(...params);
-  const rows = db()
-    .prepare(`${STOCKTAKE_SELECT} ${w} ORDER BY s.posting_date DESC, s.id DESC LIMIT ? OFFSET ?`)
-    .all(...params, paging.limit, paging.offset)
-    .map(mapStocktakeHeader);
+  const rawRows = db()
+    .prepare(`${STOCKTAKE_SELECT} ${w} ORDER BY ${sortCol} ${sortDir}, s.id DESC LIMIT ? OFFSET ?`)
+    .all(...params, paging.limit, paging.offset);
+  const mapped = rawRows.map((r) => {
+    const uiMeta = computeApprovalUiMeta(r, actor);
+    return { ...mapStocktakeHeader(r), pendingLevel: uiMeta.pendingLevel, canApproveNow: uiMeta.canApproveNow };
+  });
+  const rows = attachReferencesToRows('KK', mapped, actor);
   return { rows, total };
 }
 

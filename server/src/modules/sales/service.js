@@ -21,6 +21,7 @@ import {
   listEntityAttachmentsForDoc,
   listRemovedEntityAttachmentsForDoc,
 } from '../../core/attachments.js';
+import { attachReferencesToRows } from '../documents/references.js';
 
 const db = () => getDb();
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -227,28 +228,56 @@ export function listSalesOrders(filters, paging, actor) {
     where.push('so.customer_id = ?');
     params.push(filters.customerId);
   }
+  if (filters.createdBy) {
+    where.push('so.created_by = ?');
+    params.push(filters.createdBy);
+  }
   if (filters.from) {
-    where.push('so.posting_date >= ?');
+    where.push('COALESCE(so.posting_date, so.doc_date) >= ?');
     params.push(filters.from);
   }
   if (filters.to) {
-    where.push('so.posting_date <= ?');
+    where.push('COALESCE(so.posting_date, so.doc_date) <= ?');
     params.push(filters.to);
   }
   if (filters.q) {
-    where.push('(so.doc_no LIKE ? OR so.note LIKE ? OR p.code LIKE ? OR p.name LIKE ?)');
-    params.push(`%${filters.q}%`, `%${filters.q}%`, `%${filters.q}%`, `%${filters.q}%`);
+    const like = `%${filters.q}%`;
+    where.push(
+      `(so.doc_no LIKE ? OR so.note LIKE ? OR p.code LIKE ? OR p.name LIKE ?
+        OR EXISTS (SELECT 1 FROM sales_order_lines l JOIN items i ON i.id = l.item_id WHERE l.order_id = so.id AND (i.code LIKE ? OR i.name LIKE ?)))`,
+    );
+    params.push(like, like, like, like, like, like);
   }
+  const SORT_COLS = {
+    postingDate: 'COALESCE(so.posting_date, so.doc_date)',
+    docDate: 'so.doc_date',
+    docNo: 'so.doc_no',
+    grandTotal: 'so.grand_total',
+    status: 'so.status',
+    createdAt: 'so.created_at',
+  };
+  const sortCol = SORT_COLS[filters.sortBy] || 'COALESCE(so.posting_date, so.doc_date)';
+  const sortDir = filters.sortDir === 'asc' ? 'ASC' : 'DESC';
+
   const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const total = db()
     .prepare(`SELECT COUNT(*) FROM sales_orders so JOIN partners p ON p.id = so.customer_id ${w}`)
     .pluck()
     .get(...params);
-  const rows = db()
-    .prepare(`${SO_SELECT} ${w} ORDER BY so.posting_date DESC, so.id DESC LIMIT ? OFFSET ?`)
-    .all(...params, paging.limit, paging.offset)
-    .map(mapSoHeader);
-  return { rows, total };
+  const filteredTotalAmount =
+    db()
+      .prepare(`SELECT COALESCE(SUM(so.grand_total), 0) FROM sales_orders so JOIN partners p ON p.id = so.customer_id ${w}`)
+      .pluck()
+      .get(...params) ?? 0;
+  const rawRows = db()
+    .prepare(`${SO_SELECT} ${w} ORDER BY ${sortCol} ${sortDir}, so.id DESC LIMIT ? OFFSET ?`)
+    .all(...params, paging.limit, paging.offset);
+  const mapped = rawRows.map((r) => {
+    const uiMeta = computeApprovalUiMeta(r, actor);
+    return { ...mapSoHeader(r), pendingLevel: uiMeta.pendingLevel, canApproveNow: uiMeta.canApproveNow };
+  });
+  const rows = attachReferencesToRows('DBH', mapped, actor);
+  return { rows, total, filteredTotalAmount };
 }
 
 export function getSalesOrder(id, actor, extraWarnings = null) {

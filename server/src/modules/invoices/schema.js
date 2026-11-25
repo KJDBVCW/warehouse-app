@@ -47,8 +47,13 @@ export const listInvoicesQuery = z.object({
   direction: z.enum(INVOICE_DIRECTIONS).optional(),
   status: z.enum(['active', 'cancelled']).optional(),
   partnerId: z.coerce.number().int().positive().optional(),
+  createdBy: z.coerce.number().int().positive().optional(),
   reconciliationStatus: z.enum(['unlinked', 'matched', 'mismatched']).optional(),
   dateFrom: isoDate.optional(),
   dateTo: isoDate.optional(),
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+  sortBy: z.enum(['invoiceDate', 'postingDate', 'invoiceNo', 'grandTotal', 'status', 'createdAt']).optional(),
+  sortDir: z.enum(['asc', 'desc']).optional(),
   q: z.string().trim().optional(),
 });

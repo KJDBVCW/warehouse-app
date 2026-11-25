@@ -18,6 +18,7 @@ import costingRoutes from './modules/costing/routes.js';
 import reportsRoutes from './modules/reports/routes.js';
 import layoutRoutes from './modules/layout/routes.js';
 import qrOpsRoutes from './modules/qrOps/routes.js';
+import documentsRoutes from './modules/documents/routes.js';
 
 export function createApp() {
   const app = express();
@@ -47,6 +48,8 @@ export function createApp() {
   // GĐ6B: Sơ đồ kho (POG layout, Excel 50cm/ô, nhà máy kéo thả, POG Phần G) & QR vận hành
   app.use('/api', layoutRoutes);
   app.use('/api', qrOpsRoutes);
+  // GĐ6C: Tham chiếu chứng từ 2 chiều, cấu hình cột danh sách, in hàng loạt & xuất Excel danh sách
+  app.use('/api', documentsRoutes);
 
   app.use('/api', apiNotFound);
 
