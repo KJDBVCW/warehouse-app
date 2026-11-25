@@ -109,6 +109,7 @@ export const LABELS = {
     processing: 'Kho xử lý',
     recycling: 'Kho phế liệu tái chế',
     disposal: 'Kho hủy',
+    new_items: 'Kho hàng mới',
     scrap: 'Kho hủy (cũ)',
   },
   zoneType: {

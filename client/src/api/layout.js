@@ -17,11 +17,29 @@ async function uploadMultipart(path, file, extraFields = {}) {
   return json?.data;
 }
 
+export const MISA_EXCEL_GUIDE_URL = 'https://amis.misa.vn/236409/ve-so-do-kho-hang-trong-excel/';
+
 export const STORAGE_CONDITION_LABELS = {
   dry: 'Khô ráo / kiểm soát độ ẩm',
   no_sun_heat: 'Tránh nắng – nhiệt',
   flammable: 'Hàng dễ cháy',
   chemical: 'Hóa chất',
+};
+
+export const PACK_TYPE_LABELS = {
+  bag: 'Bao',
+  box: 'Thùng',
+  roll: 'Cuộn',
+  tube: 'Ống / thanh',
+  bottle: 'Chai / can',
+  drum: 'Phuy',
+  pallet: 'Pallet',
+  other: 'Khác',
+};
+
+export const PACK_ORIENTATION_LABELS = {
+  flat: 'Nằm',
+  upright: 'Đứng',
 };
 
 export const WAREHOUSE_TYPE_COLORS = {
@@ -31,15 +49,58 @@ export const WAREHOUSE_TYPE_COLORS = {
   processing: '#fa8c16',
   recycling: '#722ed1',
   disposal: '#cf1322',
+  new_items: '#eb2f96',
   scrap: '#cf1322',
 };
 
+export const STRUCTURE_KIND_LABELS = {
+  factory: 'Xưởng sản xuất',
+  parking: 'Bãi xe / container',
+  staging_in: 'Khu nhận tạm ngoài trời',
+  staging_out: 'Khu xuất tạm ngoài trời',
+  office: 'Văn phòng',
+  other: 'Công trình khác',
+};
+
 export const layoutApi = {
+  // H5: Sơ đồ tổng quan khuôn viên nhà máy
   overview: () => apiFetch('/layout/overview'),
+  saveFactory: (body) => apiFetch('/layout/factory', { method: 'PUT', body }),
+
+  // A0.2–A0.4, H3, H4: Mặt bằng kho, mặt đứng kệ, chi tiết ô & POG trực tiếp trên ô
   floorPlan: (warehouseId, params) => apiFetch(`/layout/warehouses/${warehouseId}${qs(params)}`),
   binDetail: (binId) => apiFetch(`/layout/bins/${binId}`),
+  updateBinPog: (binId, items) => apiFetch(`/layout/bins/${binId}/pog`, { method: 'PUT', body: { items } }),
+
+  // A4 mới: Tự sinh sơ đồ → CHỈ xem trước & xuất tệp Excel đúng mẫu Phần C (không ghi CSDL)
   previewGenerate: (body) => apiFetch('/layout/generate/preview', { method: 'POST', body }),
-  commitGenerate: (body) => apiFetch('/layout/generate/commit', { method: 'POST', body }),
+  exportGeneratedExcel: (body, filename = 'tu-sinh-so-do.xlsx') =>
+    fetchFile('/layout/generate/excel', { method: 'POST', body, filename }),
+
+  // Phần C mới: Tải tệp mẫu 50cm/ô, tải lên xem trước/lỗi, xác nhận áp dụng, lịch sử & tải lại tệp cũ
+  downloadExcelTemplate: (warehouseId, code = '') =>
+    fetchFile(`/layout/excel-template${qs({ warehouseId })}`, { filename: `so-do-kho-${code || warehouseId}.xlsx` }),
+  uploadExcel: (warehouseId, file) => uploadMultipart(`/layout/warehouses/${warehouseId}/excel-upload`, file),
+  confirmExcelUpload: (warehouseId, importId) =>
+    apiFetch(`/layout/warehouses/${warehouseId}/excel-upload/${importId}/confirm`, { method: 'POST' }),
+  listExcelUploads: (warehouseId) => apiFetch(`/layout/warehouses/${warehouseId}/excel-uploads`),
+  downloadExcelUpload: (warehouseId, importId, fileName = 'so-do-kho.xlsx') =>
+    fetchFile(`/layout/warehouses/${warehouseId}/excel-uploads/${importId}/download`, { filename: fileName }),
+
+  // G5: Việc bổ sung hàng
+  replenishmentTasks: (params) => apiFetch(`/layout/replenishment-tasks${qs(params)}`),
+  cancelReplenishmentTask: (id, reason) =>
+    apiFetch(`/layout/replenishment-tasks/${id}/cancel`, { method: 'POST', body: { reason } }),
+
+  // G6 & G4: Báo cáo tuân thủ POG & Hàng chờ xếp POG
+  pogCompliance: (params) => apiFetch(`/layout/pog-compliance${qs({ ...params, format: 'json' })}`),
+  pogComplianceExport: (params, format) =>
+    fetchFile(
+      `/layout/pog-compliance${qs({ ...params, format })}`,
+      format === 'xlsx' ? { filename: 'bao-cao-tuan-thu-pog.xlsx' } : {},
+    ),
+
+  // A5: Danh sách kiểm kê theo đường đi
   stocktakeSheetData: (params) => apiFetch(`/layout/stocktake-sheet${qs({ ...params, format: 'json' })}`),
   stocktakeSheetExport: (params, format) =>
     fetchFile(
@@ -57,47 +118,4 @@ export const qrOpsApi = {
   stocktakeScanCount: (stocktakeId, body) => apiFetch(`/stocktakes/${stocktakeId}/scan-count`, { method: 'POST', body }),
   quickRelocate: (body) => apiFetch('/qr-ops/quick-relocate', { method: 'POST', body }),
   logs: (params) => apiFetch(`/qr-ops/logs${qs(params)}`),
-};
-
-export const excelOnlineApi = {
-  ms365Status: () => apiFetch('/ms365/status'),
-  ms365AuthUrl: () => apiFetch('/ms365/auth-url'),
-  ms365Callback: (code) => apiFetch('/ms365/callback', { method: 'POST', body: { code } }),
-  ms365Disconnect: () => apiFetch('/ms365/disconnect', { method: 'DELETE' }),
-  download: (warehouseId, code = '') =>
-    fetchFile(`/layout/warehouses/${warehouseId}/excel/download`, { filename: `SoDoKho-${code || warehouseId}.xlsx` }),
-  linkInfo: (warehouseId) => apiFetch(`/layout/warehouses/${warehouseId}/excel-online`),
-  exportOnline: (warehouseId) => apiFetch(`/layout/warehouses/${warehouseId}/excel-online/export`, { method: 'POST' }),
-  previewOnline: (warehouseId) => apiFetch(`/layout/warehouses/${warehouseId}/excel-online/preview`, { method: 'POST' }),
-  applyOnline: (warehouseId) => apiFetch(`/layout/warehouses/${warehouseId}/excel-online/apply`, { method: 'POST' }),
-  previewUpload: (warehouseId, file) => uploadMultipart(`/layout/warehouses/${warehouseId}/excel/preview`, file),
-  applyUpload: (warehouseId, file) => uploadMultipart(`/layout/warehouses/${warehouseId}/excel/apply`, file),
-};
-
-export const sensorsApi = {
-  devices: (params) => apiFetch(`/sensor-devices${qs(params)}`),
-  createDevice: (body) => apiFetch('/sensor-devices', { method: 'POST', body }),
-  updateDevice: (id, body) => apiFetch(`/sensor-devices/${id}`, { method: 'PUT', body }),
-  revokeDevice: (id) => apiFetch(`/sensor-devices/${id}/revoke`, { method: 'POST' }),
-  rotateKey: (id) => apiFetch(`/sensor-devices/${id}/rotate-key`, { method: 'POST' }),
-  simulate: (id, body) => apiFetch(`/sensor-devices/${id}/simulate`, { method: 'POST', body }),
-  readings: (params) => apiFetch(`/sensor-readings${qs(params)}`),
-  recordManual: (body, attachment) => {
-    if (!attachment) return apiFetch('/sensor-readings/manual', { method: 'POST', body });
-    const fd = new FormData();
-    fd.append('attachment', attachment);
-    for (const [k, v] of Object.entries(body)) {
-      if (v !== undefined && v !== null) fd.append(k, String(v));
-    }
-    return fetch('/api/sensor-readings/manual', { method: 'POST', body: fd, credentials: 'include' }).then(async (res) => {
-      const json = await res.json().catch(() => null);
-      if (!res.ok) {
-        const e = json?.error;
-        throw new ApiError(res.status, e?.code ?? 'HTTP_' + res.status, e?.message ?? 'Lỗi ghi tay.', e?.details ?? []);
-      }
-      return json?.data;
-    });
-  },
-  alerts: (params) => apiFetch(`/sensors/alerts${qs(params)}`),
-  checkSignals: (nowIso) => apiFetch('/sensors/check-signals', { method: 'POST', body: nowIso ? { nowIso } : {} }),
 };

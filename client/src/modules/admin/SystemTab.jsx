@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Card, Col, Form, Input, Popconfirm, Row, Table } from 'antd';
+import { Alert, App, Button, Card, Col, Form, Input, InputNumber, Popconfirm, Row, Table } from 'antd';
 import { CloudDownloadOutlined, RollbackOutlined, SaveOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { adminApi } from '../../api/admin.js';
@@ -59,8 +59,20 @@ function CompanyCard({ editable }) {
         <Form.Item name="taxCode" label="Mã số thuế">
           <Input />
         </Form.Item>
+        <Row gutter={12}>
+          <Col span={12}>
+            <Form.Item name="siteLengthCm" label="Chiều dài khuôn viên nhà máy (cm)">
+              <InputNumber min={100} max={1000000} precision={0} style={{ width: '100%' }} placeholder="VD: 10000 (100m)" />
+            </Form.Item>
+          </Col>
+          <Col span={12}>
+            <Form.Item name="siteWidthCm" label="Chiều rộng khuôn viên nhà máy (cm)">
+              <InputNumber min={100} max={1000000} precision={0} style={{ width: '100%' }} placeholder="VD: 6000 (60m)" />
+            </Form.Item>
+          </Col>
+        </Row>
       </Form>
-      <Alert type="info" showIcon message="Thông tin này được in trên phiếu 01-VT, 02-VT và thẻ kho S12-DN." />
+      <Alert type="info" showIcon message="Thông tin doanh nghiệp in trên 01-VT, 02-VT, S12-DN; kích thước khuôn viên dùng cho Sơ đồ tổng quan nhà máy." />
     </Card>
   );
 }

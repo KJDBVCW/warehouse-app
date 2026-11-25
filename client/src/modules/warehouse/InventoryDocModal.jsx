@@ -1228,6 +1228,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                         </span>
                         <span>
                           Tồn {fmtQty(a.availableQty)} → <b>Xuất {fmtQty(a.suggestedQty)}</b>
+                          {a.packLabel ? <Tag color="blue" style={{ marginLeft: 6 }}>{a.packLabel}</Tag> : null}
                         </span>
                       </div>
                     ))}

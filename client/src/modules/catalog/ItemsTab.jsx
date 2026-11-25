@@ -6,7 +6,7 @@ import {
 } from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined, PrinterOutlined, UploadOutlined } from '@ant-design/icons';
 import { catalogApi, LABELS, toOptions } from '../../api/catalog.js';
-import { STORAGE_CONDITION_LABELS } from '../../api/layout.js';
+import { PACK_ORIENTATION_LABELS, PACK_TYPE_LABELS, STORAGE_CONDITION_LABELS } from '../../api/layout.js';
 import { useCan } from '../../auth/usePermission.js';
 import { ImportModal, StatusTag, activeOptions, fmtQty, useGroups, useSave, useStatusToggle, useUnits, useWarehouses } from '../../components/catalog.jsx';
 
@@ -276,6 +276,52 @@ function ItemGeneralForm({ item, onSaved }) {
           </Form.Item>
         </Col>
       </Row>
+      <Card size="small" title="Quy cách đóng gói chính (Phần G1 – bắt buộc để gán POG)" style={{ marginBottom: 12, background: '#fafafa' }}>
+        <Row gutter={12}>
+          <Col span={6}>
+            <Form.Item name="packType" label="Dạng kiện">
+              <Select allowClear options={toOptions(PACK_TYPE_LABELS)} placeholder="Bao / Thùng..." />
+            </Form.Item>
+          </Col>
+          <Col span={6}>
+            <Form.Item name="packQty" label="SL mỗi kiện (ĐVT chính)">
+              <InputNumber min={0.001} style={{ width: '100%' }} placeholder="VD: 25" />
+            </Form.Item>
+          </Col>
+          <Col span={6}>
+            <Form.Item name="packWeightKg" label="Trọng lượng kiện (kg)">
+              <InputNumber min={0.01} style={{ width: '100%' }} placeholder="VD: 25" />
+            </Form.Item>
+          </Col>
+          <Col span={6}>
+            <Form.Item name="packOrientation" label="Hướng đặt">
+              <Select allowClear options={toOptions(PACK_ORIENTATION_LABELS)} placeholder="Nằm / Đứng" />
+            </Form.Item>
+          </Col>
+        </Row>
+        <Row gutter={12}>
+          <Col span={6}>
+            <Form.Item name="packLengthCm" label="Dài kiện (cm)">
+              <InputNumber min={1} precision={0} style={{ width: '100%' }} placeholder="VD: 60" />
+            </Form.Item>
+          </Col>
+          <Col span={6}>
+            <Form.Item name="packWidthCm" label="Rộng kiện (cm)">
+              <InputNumber min={1} precision={0} style={{ width: '100%' }} placeholder="VD: 40" />
+            </Form.Item>
+          </Col>
+          <Col span={6}>
+            <Form.Item name="packHeightCm" label="Cao kiện (cm)">
+              <InputNumber min={1} precision={0} style={{ width: '100%' }} placeholder="VD: 20" />
+            </Form.Item>
+          </Col>
+          <Col span={6}>
+            <Form.Item name="packMaxStack" label="Số lớp xếp chồng tối đa">
+              <InputNumber min={1} max={100} precision={0} style={{ width: '100%' }} placeholder="VD: 5" />
+            </Form.Item>
+          </Col>
+        </Row>
+      </Card>
       <Space size="large">
         <Form.Item name="lotTracked" valuePropName="checked"><Checkbox disabled={locked}>Quản lý theo lô / hạn sử dụng</Checkbox></Form.Item>
         <Form.Item name="costingByWarehouse" valuePropName="checked"><Checkbox>Tính giá theo kho</Checkbox></Form.Item>
@@ -342,7 +388,9 @@ function ItemBinsEditor({ item, onSaved }) {
   const { can } = useCan();
   const { message } = App.useApp();
   const bins = useQuery({ queryKey: ['bins', 'active'], queryFn: () => catalogApi.bins({ status: 'active' }) });
-  const [rows, setRows] = useState(item.bins.map((b) => ({ binId: b.binId, priority: b.priority })));
+  const [rows, setRows] = useState(
+    item.bins.map((b) => ({ binId: b.binId, priority: b.priority, maxPacks: b.maxPacks ?? null, minPacks: b.minPacks ?? null })),
+  );
   const [saving, setSaving] = useState(false);
   const editable = can('CAT_ITEM', 'update');
   const options = (bins.data ?? []).map((b) => ({ value: b.id, label: `${b.warehouseCode} / ${b.zoneCode} / ${b.code}` }));
@@ -352,7 +400,7 @@ function ItemBinsEditor({ item, onSaved }) {
     setSaving(true);
     try {
       await catalogApi.setItemBins(item.id, rows.filter((r) => r.binId));
-      message.success('Đã lưu vị trí cố định.');
+      message.success('Đã lưu vị trí cố định (POG).');
       onSaved?.(item);
     } catch (err) {
       message.error(err.message);
@@ -364,17 +412,19 @@ function ItemBinsEditor({ item, onSaved }) {
   return (
     <>
       <Typography.Paragraph type="secondary">
-        POG: ô cố định của mặt hàng. Khi nhập kho, hệ thống gợi ý các ô này trước (ưu tiên 1 trước).
+        POG (G2): ô cố định của mặt hàng. Sức chứa tối đa (số kiện) để trống sẽ dùng số gợi ý theo kích thước ô; nhập tay không vượt gợi ý.
       </Typography.Paragraph>
       <Table size="small" rowKey={(_, i) => i} pagination={false} dataSource={rows}
         columns={[
-          { title: 'Ô (kho / khu / ô)', key: 'b', render: (_, r, i) => <Select showSearch optionFilterProp="label" style={{ width: 320 }} disabled={!editable} value={r.binId} options={options} onChange={(v) => set(i, { binId: v })} /> },
-          { title: 'Ưu tiên', key: 'p', width: 120, render: (_, r, i) => <InputNumber min={1} max={99} disabled={!editable} value={r.priority} onChange={(v) => set(i, { priority: v })} /> },
-          { title: '', key: 'd', width: 50, render: (_, r, i) => editable && <Button size="small" icon={<DeleteOutlined />} onClick={() => setRows((x) => x.filter((_, j) => j !== i))} /> },
+          { title: 'Ô (kho / khu / ô)', key: 'b', render: (_, r, i) => <Select showSearch optionFilterProp="label" style={{ width: 250 }} disabled={!editable} value={r.binId} options={options} onChange={(v) => set(i, { binId: v })} /> },
+          { title: 'Ưu tiên', key: 'p', width: 90, render: (_, r, i) => <InputNumber min={1} max={99} style={{ width: '100%' }} disabled={!editable} value={r.priority} onChange={(v) => set(i, { priority: v })} /> },
+          { title: 'Tối đa (kiện)', key: 'max', width: 110, render: (_, r, i) => <InputNumber min={1} precision={0} style={{ width: '100%' }} disabled={!editable} placeholder="Gợi ý" value={r.maxPacks} onChange={(v) => set(i, { maxPacks: v ?? null })} /> },
+          { title: 'Tối thiểu', key: 'min', width: 100, render: (_, r, i) => <InputNumber min={0} precision={0} style={{ width: '100%' }} disabled={!editable} placeholder="0" value={r.minPacks} onChange={(v) => set(i, { minPacks: v ?? null })} /> },
+          { title: '', key: 'd', width: 45, render: (_, r, i) => editable && <Button size="small" icon={<DeleteOutlined />} onClick={() => setRows((x) => x.filter((_, j) => j !== i))} /> },
         ]} />
       {editable && (
         <Space style={{ marginTop: 12 }}>
-          <Button icon={<PlusOutlined />} onClick={() => setRows((r) => [...r, { binId: undefined, priority: r.length + 1 }])}>Thêm ô</Button>
+          <Button icon={<PlusOutlined />} onClick={() => setRows((r) => [...r, { binId: undefined, priority: r.length + 1, maxPacks: null, minPacks: null }])}>Thêm ô</Button>
           <Button type="primary" loading={saving} onClick={save}>Lưu</Button>
         </Space>
       )}

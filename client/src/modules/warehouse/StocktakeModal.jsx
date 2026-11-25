@@ -648,21 +648,34 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                           { title: 'Tồn sổ sách', dataIndex: 'bookQty', width: 95, align: 'right', render: fmtQty },
                           {
                             title: 'Thực tế *',
-                            width: 110,
-                            render: (_, r) =>
-                              canEditCounts ? (
-                                <InputNumber
-                                  min={0}
-                                  size="small"
-                                  style={{ width: '100%' }}
-                                  value={r.countedQty}
-                                  onChange={(v) => updateRow(r._key, { countedQty: v })}
-                                />
-                              ) : r.countedQty !== null ? (
-                                fmtQty(r.countedQty)
-                              ) : (
-                                '—'
-                              ),
+                            width: 150,
+                            render: (_, r) => {
+                              const livePacks = r.packQty && r.countedQty != null ? Math.ceil(Number(r.countedQty) / Number(r.packQty)) : r.countedPacks;
+                              const overCap = r.maxPacks && livePacks != null && livePacks > r.maxPacks;
+                              return (
+                                <div>
+                                  {canEditCounts ? (
+                                    <InputNumber
+                                      min={0}
+                                      size="small"
+                                      style={{ width: '100%' }}
+                                      value={r.countedQty}
+                                      onChange={(v) => updateRow(r._key, { countedQty: v })}
+                                    />
+                                  ) : r.countedQty !== null ? (
+                                    fmtQty(r.countedQty)
+                                  ) : (
+                                    '—'
+                                  )}
+                                  {livePacks != null && (
+                                    <div style={{ fontSize: 11, color: overCap ? '#cf1322' : '#595959', marginTop: 2 }}>
+                                      {livePacks} {r.packTypeLabel ?? 'kiện'}
+                                      {overCap ? ` (vượt tối đa ${r.maxPacks} – kiểm tra nhập nhầm!)` : ''}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            },
                           },
                           {
                             title: 'Chênh lệch SL',
