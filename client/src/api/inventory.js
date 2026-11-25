@@ -35,6 +35,7 @@ export const inventoryApi = {
   cancel: (id, body) => apiFetch(`/inventory-documents/${id}/cancel`, { method: 'POST', body }),
   unpost: (id, body) => apiFetch(`/inventory-documents/${id}/unpost`, { method: 'POST', body }),
   receive: (id, body) => apiFetch(`/inventory-documents/${id}/receive`, { method: 'POST', body }),
+  returnable: (id) => apiFetch(`/inventory-documents/${id}/returnable`),
   history: (id) => apiFetch(`/inventory-documents/${id}/history`),
 
   discrepancies: (params) => apiFetch(`/transfer-discrepancies${qs(params)}`),
@@ -94,6 +95,91 @@ export const stocktakeApi = {
     fetchFile('/imports/stocktake-counts/sample', { filename: 'mau-nhap-stocktake-counts.xlsx' }),
 };
 
+export const purchaseOrderApi = {
+  list: (params) => listFetch(`/purchase-orders${qs(params)}`),
+  get: (id) => apiFetch(`/purchase-orders/${id}`),
+  remaining: (id) => apiFetch(`/purchase-orders/${id}/remaining`),
+  create: (body) => apiFetch('/purchase-orders', { method: 'POST', body }),
+  update: (id, body) => apiFetch(`/purchase-orders/${id}`, { method: 'PUT', body }),
+  submit: (id, body) => apiFetch(`/purchase-orders/${id}/submit`, { method: 'POST', body }),
+  approve: (id, body) => apiFetch(`/purchase-orders/${id}/approve`, { method: 'POST', body }),
+  reject: (id, body) => apiFetch(`/purchase-orders/${id}/reject`, { method: 'POST', body }),
+  cancel: (id, body) => apiFetch(`/purchase-orders/${id}/cancel`, { method: 'POST', body }),
+  history: (id) => apiFetch(`/purchase-orders/${id}/history`),
+  attachments: (id) => apiFetch(`/purchase-orders/${id}/attachments`),
+  uploadAttachment: (id, file) => uploadFile(`/purchase-orders/${id}/attachments`, file),
+  downloadAttachment: (id, attId, filename) =>
+    fetchFile(`/purchase-orders/${id}/attachments/${attId}/download`, { filename }),
+  deleteAttachment: (id, attId, reason) =>
+    apiFetch(`/purchase-orders/${id}/attachments/${attId}`, { method: 'DELETE', body: { reason } }),
+};
+
+export const salesOrderApi = {
+  list: (params) => listFetch(`/sales-orders${qs(params)}`),
+  get: (id) => apiFetch(`/sales-orders/${id}`),
+  remaining: (id) => apiFetch(`/sales-orders/${id}/remaining`),
+  create: (body) => apiFetch('/sales-orders', { method: 'POST', body }),
+  update: (id, body) => apiFetch(`/sales-orders/${id}`, { method: 'PUT', body }),
+  submit: (id, body) => apiFetch(`/sales-orders/${id}/submit`, { method: 'POST', body }),
+  approve: (id, body) => apiFetch(`/sales-orders/${id}/approve`, { method: 'POST', body }),
+  reject: (id, body) => apiFetch(`/sales-orders/${id}/reject`, { method: 'POST', body }),
+  cancel: (id, body) => apiFetch(`/sales-orders/${id}/cancel`, { method: 'POST', body }),
+  history: (id) => apiFetch(`/sales-orders/${id}/history`),
+  attachments: (id) => apiFetch(`/sales-orders/${id}/attachments`),
+  uploadAttachment: (id, file) => uploadFile(`/sales-orders/${id}/attachments`, file),
+  downloadAttachment: (id, attId, filename) =>
+    fetchFile(`/sales-orders/${id}/attachments/${attId}/download`, { filename }),
+  deleteAttachment: (id, attId, reason) =>
+    apiFetch(`/sales-orders/${id}/attachments/${attId}`, { method: 'DELETE', body: { reason } }),
+};
+
+export const invoiceApi = {
+  list: (params) => listFetch(`/invoices${qs(params)}`),
+  get: (id) => apiFetch(`/invoices/${id}`),
+  unmatched: () => apiFetch('/invoices/unmatched'),
+  linkableDocuments: (id) => apiFetch(`/invoices/${id}/linkable-documents`),
+  create: (body) => apiFetch('/invoices', { method: 'POST', body }),
+  update: (id, body) => apiFetch(`/invoices/${id}`, { method: 'PUT', body }),
+  cancel: (id, body) => apiFetch(`/invoices/${id}/cancel`, { method: 'POST', body }),
+  linkDocuments: (id, body) => apiFetch(`/invoices/${id}/documents`, { method: 'PUT', body }),
+  history: (id) => apiFetch(`/invoices/${id}/history`),
+  attachments: (id) => apiFetch(`/invoices/${id}/attachments`),
+  uploadAttachment: (id, file) => uploadFile(`/invoices/${id}/attachments`, file),
+  downloadAttachment: (id, attId, filename) =>
+    fetchFile(`/invoices/${id}/attachments/${attId}/download`, { filename }),
+  deleteAttachment: (id, attId, reason) =>
+    apiFetch(`/invoices/${id}/attachments/${attId}`, { method: 'DELETE', body: { reason } }),
+};
+
+export const RECEIPT_STATUS = {
+  not_received: { label: 'Chưa nhận', color: 'default' },
+  partial: { label: 'Nhận một phần', color: 'orange' },
+  received: { label: 'Đã nhận đủ', color: 'green' },
+};
+
+export const DELIVERY_STATUS = {
+  not_delivered: { label: 'Chưa giao', color: 'default' },
+  partial: { label: 'Giao một phần', color: 'orange' },
+  delivered: { label: 'Đã giao đủ', color: 'green' },
+};
+
+export const PAYMENT_STATUS = {
+  unpaid: { label: 'Chưa thanh toán', color: 'default' },
+  partial: { label: 'Thanh toán một phần', color: 'orange' },
+  paid: { label: 'Đã thanh toán', color: 'green' },
+};
+
+export const INVOICE_STATUS = {
+  active: { label: 'Hiệu lực', color: 'green' },
+  cancelled: { label: 'Đã hủy', color: 'red' },
+};
+
+export const RECONCILIATION_STATUS = {
+  unlinked: { label: 'Chưa liên kết', color: 'default' },
+  matched: { label: 'Khớp', color: 'green' },
+  mismatched: { label: 'Lệch', color: 'red' },
+};
+
 export const DOC_STATUS = {
   draft: { label: 'Nháp', color: 'default' },
   counting: { label: 'Đang kiểm kê', color: 'cyan' },
@@ -143,6 +229,7 @@ export const AUDIT_ACTION_LABELS = {
   STOCKTAKE_SNAPSHOT: { label: 'Chụp tồn sổ sách', color: 'blue' },
   STOCKTAKE_COUNTS_UPDATE: { label: 'Cập nhật số đếm', color: 'cyan' },
   STOCKTAKE_COUNTS_IMPORT: { label: 'Nhập Excel số đếm', color: 'geekblue' },
+  INVOICE_LINK_DOCS: { label: 'Liên kết phiếu kho', color: 'geekblue' },
 };
 
 export const SYSTEM_ONLY_REASONS = new Set(['stocktake_surplus', 'stocktake_shortage', 'transfer_loss']);
@@ -217,6 +304,18 @@ export const DOC_CONFIG = {
     fn: 'STOCKTAKE',
     title: 'Phiếu kiểm kê',
     route: '/warehouse/stocktake',
+    reasons: {},
+  },
+  DMH: {
+    fn: 'PURCHASE_ORDER',
+    title: 'Đơn mua hàng',
+    route: '/purchasing',
+    reasons: {},
+  },
+  DBH: {
+    fn: 'SALES_ORDER',
+    title: 'Đơn bán hàng',
+    route: '/sales',
     reasons: {},
   },
 };

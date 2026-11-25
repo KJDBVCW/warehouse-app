@@ -210,6 +210,41 @@ beforeAll(async () => {
   adminWithApproveRoles = (
     await mkUser('admin2', 'Admin kiêm duyệt', ['ADMIN', 'STOREKEEPER', 'WH_ACCOUNTANT'], [ids.wh1])
   ).agent;
+
+  // GĐ5: Tạo sẵn đơn mua (DMH) và đơn bán (DBH) đã duyệt để các phiếu NK purchase / XK sales trong kịch bản GĐ3 tuân thủ BR-MB1
+  ids.dmh1 = Number(
+    db
+      .prepare(
+        `INSERT INTO purchase_orders (doc_no, doc_date, posting_date, supplier_id, status, subtotal, tax_total, grand_total, note, version, created_by)
+         VALUES ('DMH2026-00001', '2026-05-01', '2026-05-01', ?, 'approved', 160000000, 0, 160000000, 'Đơn mua test GĐ3', 1, ?)`,
+      )
+      .run(ids.ncc, ids.keeperId).lastInsertRowid,
+  );
+  ids.dmh1Line1 = Number(
+    db
+      .prepare(
+        `INSERT INTO purchase_order_lines (order_id, line_no, item_id, unit_id, qty_milli, ratio, base_qty_milli, unit_price, tax_rate, line_amount, tax_amount)
+         VALUES (?, 1, ?, ?, 5000000, 1, 5000000, 32000, 0, 160000000, 0)`,
+      )
+      .run(ids.dmh1, ids.itemLot, ids.kg).lastInsertRowid,
+  );
+
+  ids.dbh1 = Number(
+    db
+      .prepare(
+        `INSERT INTO sales_orders (doc_no, doc_date, posting_date, customer_id, status, subtotal, tax_total, grand_total, note, version, created_by)
+         VALUES ('DBH2026-00001', '2026-05-01', '2026-05-01', ?, 'approved', 200000000, 0, 200000000, 'Đơn bán test GĐ3', 1, ?)`,
+      )
+      .run(ids.kh, ids.keeperId).lastInsertRowid,
+  );
+  ids.dbh1Line1 = Number(
+    db
+      .prepare(
+        `INSERT INTO sales_order_lines (order_id, line_no, item_id, unit_id, qty_milli, ratio, base_qty_milli, unit_price, tax_rate, line_amount, tax_amount)
+         VALUES (?, 1, ?, ?, 5000000, 1, 5000000, 40000, 0, 200000000, 0)`,
+      )
+      .run(ids.dbh1, ids.itemLot, ids.kg).lastInsertRowid,
+  );
 });
 
 afterAll(() => {
@@ -230,6 +265,8 @@ describe('phiếu nhập kho, duyệt 2 cấp, ghi sổ, quy đổi đơn vị v
       reason: 'purchase',
       warehouseId: ids.wh1,
       partnerId: ids.ncc,
+      sourceType: 'DMH',
+      sourceId: ids.dmh1,
       contactPartnerId: ids.ncc,
       attachedDocCount: 2,
       externalDocNo: 'HD-00123',
@@ -243,6 +280,7 @@ describe('phiếu nhập kho, duyệt 2 cấp, ghi sổ, quy đổi đơn vị v
           newLot: { lotNo: 'LO-2026-A', mfgDate: '2026-05-01', expDate: '2027-05-01' },
           binId: ids.binPog,
           unitCost: 800000,
+          sourceLineId: ids.dmh1Line1,
         },
       ],
     });
@@ -549,8 +587,10 @@ describe('B8 (hai ngày, không sửa số chứng từ, trường thông tin, �
       reason: 'sales',
       warehouseId: ids.wh1,
       partnerId: ids.kh,
+      sourceType: 'DBH',
+      sourceId: ids.dbh1,
       note: 'Xuất bán có ngày HT sau HSD lô',
-      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 5, lotId: lotB8Id, binId: ids.binFree }],
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 5, lotId: lotB8Id, binId: ids.binFree, sourceLineId: ids.dbh1Line1 }],
     });
     expect(xkExpiredByPostDate.status).toBe(422);
     expect(xkExpiredByPostDate.body.error.code).toBe('BR-L2_LOT_EXPIRED');
@@ -563,9 +603,11 @@ describe('B8 (hai ngày, không sửa số chứng từ, trường thông tin, �
       reason: 'sales',
       warehouseId: ids.wh1,
       partnerId: ids.kh,
+      sourceType: 'DBH',
+      sourceId: ids.dbh1,
       contactName: 'Trần Thị Nhận',
       note: 'Xuất bán đúng hạn theo ngày HT',
-      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 5, lotId: lotB8Id, binId: ids.binFree }],
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 5, lotId: lotB8Id, binId: ids.binFree, sourceLineId: ids.dbh1Line1 }],
     });
     expect(xkOk.status).toBe('posted');
     expect(xkOk.contactName).toBe('Trần Thị Nhận');
@@ -1186,8 +1228,10 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
       reason: 'sales',
       warehouseId: ids.wh1,
       partnerId: ids.kh,
+      sourceType: 'DBH',
+      sourceId: ids.dbh1,
       note: 'Xuất bán lần 1',
-      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 200, lotId: ids.lotA, binId: ids.binPog }],
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 200, lotId: ids.lotA, binId: ids.binPog, sourceLineId: ids.dbh1Line1 }],
     });
     expect(posted.docNo).toBe('XK2026-00001');
     expect(posted.status).toBe('posted');
@@ -1291,8 +1335,10 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
       reason: 'sales',
       warehouseId: ids.wh1,
       partnerId: ids.kh,
+      sourceType: 'DBH',
+      sourceId: ids.dbh1,
       note: 'Xuất vượt tồn ngay lúc lưu',
-      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 500, lotId: ids.lotA, binId: ids.binPog }],
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 500, lotId: ids.lotA, binId: ids.binPog, sourceLineId: ids.dbh1Line1 }],
     });
     expect(overOnCreate.status).toBe(422);
     expect(overOnCreate.body.error.code).toBe('BR03_NEGATIVE_STOCK');
@@ -1304,8 +1350,10 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
         reason: 'sales',
         warehouseId: ids.wh1,
         partnerId: ids.kh,
+        sourceType: 'DBH',
+        sourceId: ids.dbh1,
         note,
-        lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 300, lotId: ids.lotA, binId: ids.binPog }],
+        lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 300, lotId: ids.lotA, binId: ids.binPog, sourceLineId: ids.dbh1Line1 }],
       });
     const d1 = (await mkIssue('Cạnh tranh 1')).body.data;
     const d2 = (await mkIssue('Cạnh tranh 2')).body.data;
@@ -1377,8 +1425,10 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
       reason: 'sales',
       warehouseId: ids.wh1,
       partnerId: ids.kh,
+      sourceType: 'DBH',
+      sourceId: ids.dbh1,
       note: 'Thử bán lô hết hạn',
-      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 10, lotId: lotExpId, binId: ids.binSame }],
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 10, lotId: lotExpId, binId: ids.binSame, sourceLineId: ids.dbh1Line1 }],
     });
     expect(sellExp.status).toBe(422);
     expect(sellExp.body.error.code).toBe('BR-L2_LOT_EXPIRED');
@@ -1409,8 +1459,11 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
     const nkQ = await postDocFlow(staff, keeper, accountant, {
       docType: 'NK',
       docDate: '2026-05-16',
-      reason: 'other',
+      reason: 'purchase',
       warehouseId: ids.wh1,
+      partnerId: ids.ncc,
+      sourceType: 'DMH',
+      sourceId: ids.dmh1,
       note: 'Nhập lô chờ kiểm tra',
       lines: [
         {
@@ -1420,6 +1473,7 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
           newLot: { lotNo: 'LO-CACH-LY', expDate: '2027-05-16' },
           binId: ids.binSame,
           unitCost: 25000,
+          sourceLineId: ids.dmh1Line1,
         },
       ],
     });
@@ -1432,7 +1486,7 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
         docDate: '2026-05-16',
         reason,
         warehouseId: ids.wh1,
-        ...(reason === 'sales' ? { partnerId: ids.kh } : {}),
+        ...(reason === 'sales' ? { partnerId: ids.kh, sourceType: 'DBH', sourceId: ids.dbh1 } : {}),
         ...(reason === 'production_material' ? { sourceType: 'LSX', sourceId: ids.lsxB1 } : {}),
         note: `Thử xuất ${reason} lô cách ly`,
         lines: [
@@ -1442,6 +1496,7 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
             qty: 5,
             lotId: lotQId,
             binId: ids.binSame,
+            ...(reason === 'sales' ? { sourceLineId: ids.dbh1Line1 } : {}),
             ...(reason === 'production_material' ? { overBomReason: 'test' } : {}),
           },
         ],
@@ -1456,6 +1511,8 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
       reason: 'supplier_return',
       warehouseId: ids.wh1,
       partnerId: ids.ncc,
+      sourceType: 'NK',
+      sourceId: nkQ.id,
       note: 'Trả hàng NCC lô không đạt',
       lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 5, lotId: lotQId, binId: ids.binSame }],
     });
@@ -1468,8 +1525,10 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
         reason: 'sales',
         warehouseId: ids.wh1,
         partnerId: ids.kh,
+        sourceType: 'DBH',
+        sourceId: ids.dbh1,
         note: 'Thử lô bị cách ly giữa chừng',
-        lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 5, lotId: ids.lotA, binId: ids.binPog }],
+        lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 5, lotId: ids.lotA, binId: ids.binPog, sourceLineId: ids.dbh1Line1 }],
       })
     ).body.data;
     const ls1 = (await staff.post(`/api/inventory-documents/${xkLock.id}/submit`).send({ version: xkLock.version })).body.data;
@@ -1489,9 +1548,11 @@ describe('phiếu xuất kho, A1 (lùi ngày), B7 (chặn lưu/gửi vượt t�
       reason: 'sales',
       warehouseId: ids.wh1,
       partnerId: ids.kh,
+      sourceType: 'DBH',
+      sourceId: ids.dbh1,
       note: 'Thử sửa phiếu đã ghi sổ',
       version: xk.version,
-      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 100, lotId: ids.lotA, binId: ids.binPog }],
+      lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 100, lotId: ids.lotA, binId: ids.binPog, sourceLineId: ids.dbh1Line1 }],
     });
     expect(editPosted.status).toBe(422);
     expect(editPosted.body.error.code).toBe('BR07_POSTED_IMMUTABLE');

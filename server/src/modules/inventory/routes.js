@@ -29,6 +29,10 @@ router.get('/inventory-documents/:id', (req, res) => {
   res.json({ data: svc.getDocument(idOf(req), req.user) });
 });
 
+router.get('/inventory-documents/:id/returnable', (req, res) => {
+  res.json({ data: svc.getDocumentReturnableLines(idOf(req), req.user) });
+});
+
 router.post('/inventory-documents', (req, res) => {
   const input = s.createDocSchema.parse(req.body);
   res.status(201).json({ data: svc.createDocument(input, req.user, req.ip) });

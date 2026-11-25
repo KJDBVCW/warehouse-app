@@ -17,6 +17,68 @@ Mẫu:
 
 ---
 
+## GĐ5 – Đơn mua, đơn bán, sinh phiếu kho từ đơn, hóa đơn và đối chiếu (25/11/2026, Gemini, nhánh `gd5-mua-ban`)
+
+### Sửa H1 và điểm nhỏ theo `docs/review/gd5-lan1.md` (lần 1 → gửi kiểm tra lần 2)
+- **H1 (Mỗi phiếu kho chỉ liên kết với một hóa đơn chưa hủy):** trong `linkInvoiceDocuments` (`server/src/modules/invoices/service.js`), kiểm tra ngay trong transaction rằng từng `document_id` chưa gắn với bất kỳ hóa đơn khác đang hiệu lực (`status <> 'cancelled'`); nếu đã gắn thì chặn với lỗi `BR-HD3_DOCUMENT_ALREADY_INVOICED` và nêu rõ ký hiệu/số hóa đơn đang giữ phiếu. Khi hóa đơn đang giữ bị hủy, phiếu kho tự động được giải phóng để liên kết với hóa đơn khác. Danh sách gợi ý `GET /api/invoices/:id/linkable-documents` cũng lọc bỏ các phiếu đang gắn với hóa đơn hiệu lực khác.
+- **Điểm nhỏ (Mã lỗi nguồn dòng/mặt hàng trên NK mua & XK bán):**
+  - Bắt buộc gắn dòng nguồn `sourceLineId` hợp lệ (khớp mặt hàng) trên `NK purchase` ← `DMH` và `XK sales` ← `DBH`, đồng thời kiểm tra mặt hàng có trong đơn trước khi kiểm tra SL còn lại (`BR09`) ở cả `inventory/service.js` (lưu/gửi duyệt) và `core/posting/index.js` (ghi sổ, bao gồm cả phiếu trả hàng `supplier_return`/`sales_return`).
+  - Mặt hàng không có trong đơn hoặc thiếu/sai `sourceLineId` báo đúng `INVALID_SOURCE_ITEM`, không còn báo nhầm `BR09_EXCEED_SOURCE_REMAINING`.
+- **Kiểm thử tự động sau sửa lần 2:** **91/91 ca đạt** (`gd5.test.js`: 13 ca có test riêng cho H1 + điểm nhỏ, `inventory.test.js`: 27, `gd4.test.js`: 10, `catalog`: 15, `admin`: 19, `auth`: 7); `npm run build` đạt; không đụng `server/data`.
+
+### Đã làm
+- **Migration mới `010_gd5_purchasing_sales_invoices.sql`** (không sửa `001_`–`009_`): tạo các bảng `purchase_orders`, `purchase_order_lines`, `sales_orders`, `sales_order_lines`, `invoices` (kèm unique partial index `uq_invoices_active_key` chống trùng `(direction, partner_id, LOWER(serial_no), LOWER(invoice_no))` với hóa đơn còn hiệu lực), `invoice_lines`, `invoice_document_links`, và bảng đính kèm dùng chung `entity_attachments` (áp dụng đủ L1–L4).
+- **Đính kèm dùng chung (`server/src/core/attachments.js`):** hỗ trợ `purchase_orders`, `sales_orders`, `invoices` với đầy đủ L1 (cách ly thư mục test), L2 (kiểm tra magic bytes `BR-F1_FILE_CONTENT_MISMATCH`), L3 (quyền theo trạng thái: nháp/chờ duyệt chỉ người lập, đã duyệt chỉ thêm không gỡ), L4 (gỡ mềm bắt buộc lý do, lưu vết trong Lịch sử chứng từ) và kiểm tra kỳ khóa (BR08) cho hóa đơn.
+- **Đơn mua hàng (`DMH`, MH11 – `server/src/modules/purchasing/`, `client/src/modules/purchasing/`):**
+  - Đầy đủ thông tin: ngày chứng từ, ngày hạch toán (`postingDate >= docDate` BR-D8), ngày giao dự kiến, nhà cung cấp, dòng hàng (mặt hàng, ĐVT + quy đổi, SL đặt, đơn giá, VAT %), tự tính tiền hàng / tiền thuế / tổng.
+  - Duyệt 2 cấp qua `approval_configs` (**người duyệt mặc định vẫn để trống** → báo `APPROVAL_NOT_CONFIGURED` đến khi cấu hình); đơn đã duyệt không sửa được (`BR07_POSTED_IMMUTABLE`); áp dụng đủ mọi quy tắc GĐ3–GĐ4 (chỉ người lập sửa/gửi/hủy `BR-D7`, ADMIN không duyệt `BR-D6`, người lập/từng sửa không duyệt `BR-D1`, bắt buộc `version`, lý do bắt buộc khi hủy/từ chối `BR-D2`, khóa kỳ `BR08`, nhật ký trong transaction, đính kèm, Lịch sử chứng từ chỉ đọc, giải mã QR `DOC:DMH...`, hiển thị trong Danh sách chờ duyệt).
+  - Nút **"Lập phiếu nhập kho"** trực tiếp từ đơn mua đã duyệt gợi ý các dòng còn lại (`GET /api/purchase-orders/:id/remaining`).
+- **Nhập kho từ đơn mua & Trả hàng nhà cung cấp (`server/src/modules/inventory/`, `server/src/core/posting/`):**
+  - Từ GĐ5: `NK purchase`, `XK sales`, `XK supplier_return`, `NK sales_return` **bắt buộc** gắn chứng từ gốc tương ứng (`BR-MB1_SOURCE_REQUIRED`); mua/bán không qua đơn dùng lý do `other` (bắt buộc diễn giải).
+  - Nhập từ `DMH` (`sourceType = 'DMH'`): cùng nhà cung cấp (`BR-MB2_PARTNER_MISMATCH`), kiểm tra SL nhận ≤ SL còn lại (`BR09_EXCEED_SOURCE_REMAINING`, tính cả phiếu nháp/chờ duyệt khác của cùng đơn, kiểm tra lại trong transaction lúc ghi sổ).
+  - Trạng thái nhận của đơn mua (**Chưa nhận / Nhận một phần / Đã nhận đủ**) và `received_base_qty_milli` trên từng dòng tự động đồng bộ từ các phiếu `NK` **đã ghi sổ** trong cùng transaction khi ghi sổ / bỏ ghi sổ.
+  - Trả hàng nhà cung cấp (`XK supplier_return`, `sourceType = 'NK'`): bắt buộc gắn phiếu `NK purchase` đã ghi sổ, cùng nhà cung cấp, cùng kho (`INVALID_SOURCE_WAREHOUSE`), đúng mặt hàng + lô (`INVALID_SOURCE_ITEM`), SL trả ≤ đã nhận − đã trả (`BR09_EXCEED_SOURCE_REMAINING`); chặn bỏ ghi sổ phiếu nhập gốc khi đã có phiếu trả hàng (`BR-MB3_HAS_RETURN_DOCS`). Hỗ trợ endpoint `GET /api/inventory-documents/:id/returnable` và nút **"Trả hàng NCC"** trên phiếu nhập đã ghi sổ.
+- **Đơn bán hàng (`DBH`, MH12 – `server/src/modules/sales/`, `client/src/modules/sales/`):**
+  - Đầy đủ thông tin khách hàng, ngày giao dự kiến, dòng hàng (đơn giá bán, VAT %), duyệt 2 cấp (người duyệt để trống), toàn bộ quy tắc kiểm soát như đơn mua, QR `DOC:DBH...`, xuất hiện trong Danh sách chờ duyệt.
+  - **Cảnh báo tồn khả dụng không đủ (BR05 – `BR05_INSUFFICIENT_AVAILABLE_STOCK`)** khi tạo/sửa/xem đơn bán nhưng vẫn cho lưu và không giữ hàng.
+  - Nút **"Lập phiếu xuất kho"** gợi ý các dòng còn lại (`GET /api/sales-orders/:id/remaining`).
+- **Xuất bán từ đơn bán & Hàng bán bị trả lại:**
+  - Xuất từ `DBH` (`sourceType = 'DBH'`): cùng khách hàng (`BR-MB2`), SL giao ≤ SL còn lại (`BR09`, tính cả nháp/chờ duyệt), gợi ý ô + lô theo FEFO, chặn vượt tồn (`BR03_NEGATIVE_STOCK`); trạng thái giao (**Chưa giao / Giao một phần / Đã giao đủ**) tự đồng bộ khi ghi sổ / bỏ ghi sổ. Trên giao diện `InventoryDocModal` có thanh **quét QR ô / lô để đối chiếu xuất bán (tùy chọn)**.
+  - Hàng bán bị trả lại (`NK sales_return`, `sourceType = 'XK'`): bắt buộc gắn phiếu `XK sales` đã ghi sổ, cùng khách hàng, đúng mặt hàng + lô, SL trả ≤ đã xuất − đã trả (`BR09`), **đơn giá tự khóa = giá xuất của dòng phiếu xuất gốc** (bỏ qua giá nhập tay trên client, ô đơn giá chỉ đọc trên UI). Hỗ trợ nút **"Hàng bán bị trả lại"** trên phiếu xuất bán đã ghi sổ.
+- **Hóa đơn & Đối chiếu (MH13 – `server/src/modules/invoices/`, `client/src/modules/invoices/`):**
+  - Chiều mua vào / bán ra, ký hiệu, số hóa đơn, ngày hóa đơn, ngày hạch toán, đối tác, dòng hàng (mặt hàng, ĐVT, SL, đơn giá, thuế suất %), **tiền hàng / tiền thuế / tổng tự tính phía server** (không nhận tổng nhập tay), trạng thái thanh toán chỉ để tham khảo.
+  - Không duyệt; chặn trùng `(chiều + đối tác + ký hiệu + số)` ở hóa đơn hiệu lực (`BR-HD2_DUPLICATE_INVOICE`); chỉ Hủy (bắt buộc lý do `BR-D2`), không xóa cứng; kỳ khóa chặn tạo / sửa / liên kết / hủy / đính kèm (`BR08_PERIOD_LOCKED`); áp dụng `version`, chỉ người lập sửa/hủy (`BR-D7`), nhật ký trong transaction, đính kèm và Lịch sử hóa đơn.
+  - Liên kết (`PUT /api/invoices/:id/documents`): chỉ phiếu **đã ghi sổ** (`BR-HD3`), **cùng đối tác** (`BR-HD4`), **đúng chiều** (`purchase` ↔ `NK purchase` / `XK supplier_return`; `sales` ↔ `XK sales` / `NK sales_return`, lỗi `BR-HD5`); chặn bỏ ghi sổ phiếu kho đang liên kết với hóa đơn còn hiệu lực (`BR-HD1_LINKED_TO_INVOICE`).
+  - Đối chiếu theo từng mặt hàng (trả hàng tính âm): hiển thị **Khớp / Lệch / Chưa liên kết**; tab & API **Chưa đối chiếu** (`GET /api/invoices/unmatched`) liệt kê phiếu kho đã ghi sổ chưa gắn hóa đơn và hóa đơn chưa đối chiếu khớp.
+
+### Chưa làm / để giai đoạn sau
+- Công nợ, thanh toán, tài khoản kế toán, hóa đơn điện tử (ngoài phạm vi dự án).
+- Đóng đơn mua / đơn bán còn thiếu (để trống, ghi mục Câu hỏi).
+- Tính giá xuất kho bình quân cuối kỳ, khóa sổ, báo cáo 01-VT / 02-VT / S12-DN / NXT (GĐ6).
+- Dashboard, biểu đồ kho, tra cứu chứng từ tổng hợp, dữ liệu giả lập đầy đủ (GĐ7).
+
+### Quyết định tự đưa ra – cần xác nhận
+- **Chặn bỏ ghi sổ phiếu kho đã liên kết hóa đơn hiệu lực (`BR-HD1_LINKED_TO_INVOICE`) và phiếu nhập/xuất đã có phiếu trả hàng (`BR-MB3_HAS_RETURN_DOCS`):** để bảo đảm nhất quán dữ liệu thương mại và tránh đối chiếu lệch ngầm, phải gỡ liên kết trên hóa đơn (hoặc hủy hóa đơn) và bỏ ghi sổ/hủy phiếu trả hàng trước khi bỏ ghi sổ phiếu gốc.
+- **Chặn đổi chiều hoặc đối tác trên hóa đơn đang có liên kết phiếu kho (`BR-HD6_LINKED_HEADER_LOCKED`):** yêu cầu gỡ liên kết phiếu kho trước khi sửa chiều/đối tác của hóa đơn để tránh giữ liên kết sai chiều/đối tác.
+- **Xác định giá trả lại (`sales_return`) khi phiếu xuất bán gốc có nhiều dòng cùng mặt hàng + lô:** lấy bình quân gia quyền giá vốn theo ĐVT chính từ các dòng khớp `(item_id, lot_id)` của phiếu xuất gốc (đơn giá quy đổi theo ĐVT của dòng trả lại).
+
+### Câu hỏi cho chủ dự án
+- Khi đơn mua / đơn bán chỉ giao nhận được một phần và hai bên thống nhất không giao tiếp phần còn lại, có cần bổ sung nút **"Đóng đơn còn thiếu"** (tương tự Đóng lệnh sản xuất) ở giai đoạn sau không?
+- Hiện tại theo hướng quản lý chặt (H1), mỗi phiếu kho chỉ được liên kết với tối đa **một** hóa đơn chưa hủy (`BR-HD3_DOCUMENT_ALREADY_INVOICED`). Thực tế nếu có trường hợp một lần nhận/giao hàng tách xuất nhiều hóa đơn thì chủ dự án muốn giữ nguyên nguyên tắc 1 phiếu – 1 hóa đơn (tách phiếu kho tương ứng) hay cho phép liên kết nhiều hóa đơn?
+
+### Cách kiểm tra thủ công
+1. Chạy `npm run dev`, đăng nhập `admin`. Gán quyền `PURCHASE_ORDER`, `SALES_ORDER`, `INVOICE` cho các vai trò tương ứng (`PURCHASER`, `SALES`, `WH_ACCOUNTANT`, `STOREKEEPER`, `BOD`). Kiểm tra ở **Quản trị → Cấu hình duyệt** thấy người duyệt Đơn mua hàng và Đơn bán hàng đang để trống.
+2. **Đơn mua & nhập 2 lần:** đăng nhập `PURCHASER` → vào **Mua hàng** → lập Đơn mua hàng (ví dụ 40 bao = 1000 kg) → Gửi duyệt → thử duyệt sẽ thấy báo chưa cấu hình người duyệt → cấu hình duyệt 2 cấp cho `PURCHASE_ORDER` → duyệt đủ 2 cấp → kiểm tra đơn đã duyệt không sửa được.
+3. Từ đơn mua đã duyệt bấm **Lập phiếu nhập kho**: nhận đợt 1 (16 bao = 400 kg), thử lập đồng thời phiếu nháp đợt 2 là 25 bao (sẽ bị chặn `BR09`) → duyệt ghi sổ đợt 1 → đơn mua chuyển **Nhận một phần** → lập & ghi sổ đợt 2 (24 bao) → đơn mua chuyển **Đã nhận đủ** → thử bỏ ghi sổ phiếu đợt 2 → đơn mua quay về **Nhận một phần**.
+4. **Trả hàng NCC:** mở phiếu nhập mua đã ghi sổ → bấm **Trả hàng NCC** → trả 100 kg đúng lô → duyệt ghi sổ. Thử lập phiếu `NK` lý do Mua hàng không chọn đơn mua sẽ bị chặn `BR-MB1`.
+5. **Đơn bán, FEFO & trả lại:** lập Đơn bán vượt tồn khả dụng → thấy cảnh báo vàng BR05 nhưng vẫn lưu được → cấu hình duyệt 2 cấp cho `SALES_ORDER` và duyệt → bấm **Lập phiếu xuất kho**, bấm bóng đèn gợi ý **FEFO**, thử nhập mã `LOC:...` / `LOT:...` vào ô **Quét QR đối chiếu xuất bán** → giao 2 lần (**Giao một phần** → **Đã giao đủ**) → từ phiếu xuất đã ghi sổ bấm **Hàng bán bị trả lại** → thấy ô Đơn giá tự khóa theo giá xuất gốc.
+6. **Hóa đơn & Đối chiếu:** vào **Hóa đơn** → tạo hóa đơn mua vào / bán ra (tổng tiền tự tính; thử nhập trùng ký hiệu + số sẽ bị chặn) → mở tab **Liên kết & Đối chiếu** chọn các phiếu nhập/xuất và phiếu trả hàng đã ghi sổ → kiểm tra trả hàng được tính âm và trạng thái **Khớp / Lệch** → kiểm tra tab **Chưa đối chiếu** → thử hủy hóa đơn bắt buộc lý do.
+
+### Kiểm thử tự động
+**90/90 ca đạt** (`server/tests/auth.test.js`: 7, `admin.test.js`: 19, `catalog.test.js`: 15, `inventory.test.js`: 27, `gd4.test.js`: 10, `gd5.test.js`: 12). `npm run build` đạt; kiểm thử không đụng `server/data`.
+
+---
+
 ## GĐ4 – Chuyển kho, lắp ráp, lệnh sản xuất, kiểm kê, trang Quy trình (25/11/2026, Gemini, nhánh `gd4-kho-mo-rong`)
 
 ### Sửa G1–G6 theo `docs/review/gd4-lan1.md` (lần 1 → gửi kiểm tra lần 2)

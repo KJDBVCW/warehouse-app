@@ -61,6 +61,18 @@ export function resolveScan(raw) {
         return { type: 'document', id: st.id, docType: 'KK', docNo: st.doc_no, label: `Phiếu kiểm kê ${st.doc_no}` };
       }
     }
+    if (hasTable('purchase_orders')) {
+      const dmh = db().prepare('SELECT id, doc_no FROM purchase_orders WHERE doc_no = ?').get(docNo);
+      if (dmh) {
+        return { type: 'document', id: dmh.id, docType: 'DMH', docNo: dmh.doc_no, label: `Đơn mua hàng ${dmh.doc_no}` };
+      }
+    }
+    if (hasTable('sales_orders')) {
+      const dbh = db().prepare('SELECT id, doc_no FROM sales_orders WHERE doc_no = ?').get(docNo);
+      if (dbh) {
+        return { type: 'document', id: dbh.id, docType: 'DBH', docNo: dbh.doc_no, label: `Đơn bán hàng ${dbh.doc_no}` };
+      }
+    }
     return null;
   };
   const split = (v) => {

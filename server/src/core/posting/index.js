@@ -14,8 +14,8 @@ const balKey = (whId, binId, itemId, lotId) => `${whId}|${binId}|${itemId}|${lot
 /** Các lý do xuất kho được phép dùng lô đang cách ly / khóa / hết hạn (B4). */
 export const ALLOW_NON_AVAILABLE_LOT_REASONS = new Set(['supplier_return', 'disposal', 'stocktake_shortage', 'transfer_loss']);
 
-/** Các lý do nhập kho bắt buộc đơn giá > 0 (B1). */
-export const REQUIRE_POSITIVE_COST_NK_REASONS = new Set(['purchase', 'sales_return', 'material_return', 'other']);
+/** Các lý do nhập kho bắt buộc đơn giá > 0 (B1; từ GĐ5 sales_return tự lấy giá xuất gốc, không nhập tay). */
+export const REQUIRE_POSITIVE_COST_NK_REASONS = new Set(['purchase', 'material_return', 'other']);
 
 /** Các lý do nhập kho lấy giá kế hoạch khi để trống đơn giá (B1). */
 export const PLANNED_COST_NK_REASONS = new Set(['production_finished', 'production_scrap']);
@@ -1106,6 +1106,423 @@ const POST_HANDLERS = {
   LR: postAssembly,
 };
 
+/**
+ * GĐ5 – Đồng bộ trạng thái nhận của Đơn mua hàng (DMH) theo các phiếu NK `purchase` ĐÃ GHI SỔ.
+ * Gọi trong cùng transaction khi ghi sổ hoặc bỏ ghi sổ NK `purchase`.
+ */
+export function syncPurchaseOrderReceiptStatus(poId) {
+  if (!poId) return;
+  const hasTable = db().prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'purchase_orders'").get();
+  if (!hasTable) return;
+  const poLines = db().prepare('SELECT id, item_id, base_qty_milli FROM purchase_order_lines WHERE order_id = ? ORDER BY line_no, id').all(poId);
+  if (!poLines.length) return;
+
+  const postedRows = db()
+    .prepare(
+      `SELECT l.item_id, l.source_line_id, SUM(sl.qty_in_milli) AS q
+       FROM stock_ledger sl
+       JOIN inventory_documents d ON d.id = sl.document_id
+       JOIN inventory_document_lines l ON l.id = sl.line_id
+       WHERE d.source_type = 'DMH' AND d.source_id = ? AND d.doc_type = 'NK'
+         AND d.reason = 'purchase' AND d.status = 'posted'
+       GROUP BY l.item_id, l.source_line_id`,
+    )
+    .all(poId);
+
+  const alloc = new Map(poLines.map((pl) => [pl.id, 0]));
+  const unlinkedByItem = new Map();
+  for (const r of postedRows) {
+    if (r.source_line_id && alloc.has(r.source_line_id)) {
+      alloc.set(r.source_line_id, alloc.get(r.source_line_id) + r.q);
+    } else {
+      unlinkedByItem.set(r.item_id, (unlinkedByItem.get(r.item_id) ?? 0) + r.q);
+    }
+  }
+  for (const [itemId, qty] of unlinkedByItem.entries()) {
+    let rem = qty;
+    const matching = poLines.filter((pl) => pl.item_id === itemId);
+    for (let i = 0; i < matching.length && rem > 0; i++) {
+      const pl = matching[i];
+      const cur = alloc.get(pl.id);
+      const room = Math.max(0, pl.base_qty_milli - cur);
+      const take = i === matching.length - 1 ? rem : Math.min(rem, room);
+      alloc.set(pl.id, cur + take);
+      rem -= take;
+    }
+  }
+
+  const updLine = db().prepare('UPDATE purchase_order_lines SET received_base_qty_milli = ? WHERE id = ?');
+  let totalReceived = 0;
+  let allDone = true;
+  for (const pl of poLines) {
+    const rec = alloc.get(pl.id) ?? 0;
+    updLine.run(rec, pl.id);
+    totalReceived += rec;
+    if (rec < pl.base_qty_milli) allDone = false;
+  }
+  const receiptStatus = totalReceived <= 0 ? 'not_received' : allDone ? 'received' : 'partial';
+  db().prepare('UPDATE purchase_orders SET receipt_status = ? WHERE id = ?').run(receiptStatus, poId);
+}
+
+/**
+ * GĐ5 – Đồng bộ trạng thái giao của Đơn bán hàng (DBH) theo các phiếu XK `sales` ĐÃ GHI SỔ.
+ * Gọi trong cùng transaction khi ghi sổ hoặc bỏ ghi sổ XK `sales`.
+ */
+export function syncSalesOrderDeliveryStatus(soId) {
+  if (!soId) return;
+  const hasTable = db().prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sales_orders'").get();
+  if (!hasTable) return;
+  const soLines = db().prepare('SELECT id, item_id, base_qty_milli FROM sales_order_lines WHERE order_id = ? ORDER BY line_no, id').all(soId);
+  if (!soLines.length) return;
+
+  const postedRows = db()
+    .prepare(
+      `SELECT l.item_id, l.source_line_id, SUM(sl.qty_out_milli) AS q
+       FROM stock_ledger sl
+       JOIN inventory_documents d ON d.id = sl.document_id
+       JOIN inventory_document_lines l ON l.id = sl.line_id
+       WHERE d.source_type = 'DBH' AND d.source_id = ? AND d.doc_type = 'XK'
+         AND d.reason = 'sales' AND d.status = 'posted'
+       GROUP BY l.item_id, l.source_line_id`,
+    )
+    .all(soId);
+
+  const alloc = new Map(soLines.map((sl) => [sl.id, 0]));
+  const unlinkedByItem = new Map();
+  for (const r of postedRows) {
+    if (r.source_line_id && alloc.has(r.source_line_id)) {
+      alloc.set(r.source_line_id, alloc.get(r.source_line_id) + r.q);
+    } else {
+      unlinkedByItem.set(r.item_id, (unlinkedByItem.get(r.item_id) ?? 0) + r.q);
+    }
+  }
+  for (const [itemId, qty] of unlinkedByItem.entries()) {
+    let rem = qty;
+    const matching = soLines.filter((sl) => sl.item_id === itemId);
+    for (let i = 0; i < matching.length && rem > 0; i++) {
+      const sl = matching[i];
+      const cur = alloc.get(sl.id);
+      const room = Math.max(0, sl.base_qty_milli - cur);
+      const take = i === matching.length - 1 ? rem : Math.min(rem, room);
+      alloc.set(sl.id, cur + take);
+      rem -= take;
+    }
+  }
+
+  const updLine = db().prepare('UPDATE sales_order_lines SET delivered_base_qty_milli = ? WHERE id = ?');
+  let totalDelivered = 0;
+  let allDone = true;
+  for (const sl of soLines) {
+    const del = alloc.get(sl.id) ?? 0;
+    updLine.run(del, sl.id);
+    totalDelivered += del;
+    if (del < sl.base_qty_milli) allDone = false;
+  }
+  const deliveryStatus = totalDelivered <= 0 ? 'not_delivered' : allDone ? 'delivered' : 'partial';
+  db().prepare('UPDATE sales_orders SET delivery_status = ? WHERE id = ?').run(deliveryStatus, soId);
+}
+
+/** GĐ5: Lấy đơn giá xuất (theo ĐVT chính) của mặt hàng + lô trên phiếu XK bán hàng gốc. */
+export function getOriginalSalesIssueBaseCost(origXkId, itemId, lotId) {
+  const row = db()
+    .prepare(
+      `SELECT COALESCE(SUM(qty_out_milli), 0) AS q, COALESCE(SUM(value_out), 0) AS v
+       FROM stock_ledger
+       WHERE document_id = ? AND item_id = ? AND lot_id IS ? AND qty_out_milli > 0`,
+    )
+    .get(origXkId, itemId, lotId ?? null);
+  if (row && row.q > 0) return row.v / fromMilli(row.q);
+  const line = db()
+    .prepare(
+      `SELECT COALESCE(SUM(base_qty_milli), 0) AS q, COALESCE(SUM(amount), 0) AS v
+       FROM inventory_document_lines
+       WHERE document_id = ? AND item_id = ? AND lot_id IS ?`,
+    )
+    .get(origXkId, itemId, lotId ?? null);
+  if (line && line.q > 0) return line.v / fromMilli(line.q);
+  return 0;
+}
+
+/**
+ * GĐ5 – BR09: Kiểm tra lại SL không vượt SL còn lại của chứng từ nguồn (DMH, DBH, NK, XK)
+ * bên trong transaction ghi sổ, tính cả các phiếu nháp/chờ duyệt/đã ghi sổ khác.
+ */
+function assertSourceRemainingAtPosting(doc, lines) {
+  if (!doc.source_type || !doc.source_id) return;
+
+  if (doc.source_type === 'DMH' && doc.doc_type === 'NK' && doc.reason === 'purchase') {
+    const po = db().prepare('SELECT id, doc_no, status, supplier_id FROM purchase_orders WHERE id = ?').get(doc.source_id);
+    if (!po || po.status !== 'approved') {
+      throw ruleViolation('INVALID_SOURCE_DOC', 'Đơn mua hàng gốc không tồn tại hoặc chưa được duyệt.');
+    }
+    if (doc.partner_id !== po.supplier_id) {
+      throw ruleViolation('BR-MB2_PARTNER_MISMATCH', 'Nhà cung cấp trên phiếu nhập không khớp với đơn mua hàng.');
+    }
+    const poLines = db().prepare('SELECT id, item_id, base_qty_milli FROM purchase_order_lines WHERE order_id = ?').all(po.id);
+    const orderedByItem = new Map();
+    const poLineMap = new Map();
+    for (const pl of poLines) {
+      orderedByItem.set(pl.item_id, (orderedByItem.get(pl.item_id) ?? 0) + pl.base_qty_milli);
+      poLineMap.set(pl.id, pl);
+    }
+    const otherCommitted = new Map(
+      db()
+        .prepare(
+          `SELECT l.item_id, SUM(l.base_qty_milli) AS q
+           FROM inventory_document_lines l
+           JOIN inventory_documents d ON d.id = l.document_id
+           WHERE d.source_type = 'DMH' AND d.source_id = ? AND d.doc_type = 'NK'
+             AND d.reason = 'purchase' AND d.status <> 'cancelled' AND d.id <> ?
+           GROUP BY l.item_id`,
+        )
+        .all(po.id, doc.id)
+        .map((r) => [r.item_id, r.q]),
+    );
+    const otherByLine = new Map(
+      db()
+        .prepare(
+          `SELECT l.source_line_id, SUM(l.base_qty_milli) AS q
+           FROM inventory_document_lines l
+           JOIN inventory_documents d ON d.id = l.document_id
+           WHERE d.source_type = 'DMH' AND d.source_id = ? AND d.doc_type = 'NK'
+             AND d.reason = 'purchase' AND d.status <> 'cancelled' AND d.id <> ? AND l.source_line_id IS NOT NULL
+           GROUP BY l.source_line_id`,
+        )
+        .all(po.id, doc.id)
+        .map((r) => [r.source_line_id, r.q]),
+    );
+    const curByItem = new Map();
+    const curByLine = new Map();
+    for (const l of lines) {
+      if (!orderedByItem.has(l.item_id)) {
+        throw ruleViolation('INVALID_SOURCE_ITEM', `Mặt hàng "${l.item_code}" không có trên đơn mua ${po.doc_no}.`);
+      }
+      if (!l.source_line_id) {
+        throw ruleViolation('INVALID_SOURCE_ITEM', `Phiếu nhập từ đơn mua ${po.doc_no} thiếu dòng đơn mua gốc (sourceLineId).`);
+      }
+      const pl = poLineMap.get(l.source_line_id);
+      if (!pl || pl.item_id !== l.item_id) {
+        throw ruleViolation('INVALID_SOURCE_ITEM', `Dòng đơn mua gốc không khớp mặt hàng "${l.item_code}".`);
+      }
+      curByItem.set(l.item_id, (curByItem.get(l.item_id) ?? 0) + l.base_qty_milli);
+      curByLine.set(l.source_line_id, (curByLine.get(l.source_line_id) ?? 0) + l.base_qty_milli);
+    }
+    for (const [srcLineId, curMilli] of curByLine.entries()) {
+      const pl = poLineMap.get(srcLineId);
+      const other = otherByLine.get(srcLineId) ?? 0;
+      if (curMilli > pl.base_qty_milli - other) {
+        const line = lines.find((x) => x.source_line_id === srcLineId);
+        throw ruleViolation(
+          'BR09_EXCEED_SOURCE_REMAINING',
+          `Mặt hàng "${line.item_code}": Số lượng nhận (${fromMilli(curMilli)}) vượt quá SL còn lại trên đơn mua ${po.doc_no} (${fromMilli(Math.max(0, pl.base_qty_milli - other))}).`,
+        );
+      }
+    }
+    for (const [itemId, curMilli] of curByItem.entries()) {
+      const ordered = orderedByItem.get(itemId) ?? 0;
+      const other = otherCommitted.get(itemId) ?? 0;
+      if (curMilli > ordered - other) {
+        const line = lines.find((x) => x.item_id === itemId);
+        throw ruleViolation(
+          'BR09_EXCEED_SOURCE_REMAINING',
+          `Mặt hàng "${line.item_code}": Số lượng nhận (${fromMilli(curMilli)}) vượt quá SL còn lại trên đơn mua ${po.doc_no} (${fromMilli(Math.max(0, ordered - other))}).`,
+        );
+      }
+    }
+    return;
+  }
+
+  if (doc.source_type === 'DBH' && doc.doc_type === 'XK' && doc.reason === 'sales') {
+    const so = db().prepare('SELECT id, doc_no, status, customer_id FROM sales_orders WHERE id = ?').get(doc.source_id);
+    if (!so || so.status !== 'approved') {
+      throw ruleViolation('INVALID_SOURCE_DOC', 'Đơn bán hàng gốc không tồn tại hoặc chưa được duyệt.');
+    }
+    if (doc.partner_id !== so.customer_id) {
+      throw ruleViolation('BR-MB2_PARTNER_MISMATCH', 'Khách hàng trên phiếu xuất không khớp với đơn bán hàng.');
+    }
+    const soLines = db().prepare('SELECT id, item_id, base_qty_milli FROM sales_order_lines WHERE order_id = ?').all(so.id);
+    const orderedByItem = new Map();
+    const soLineMap = new Map();
+    for (const sl of soLines) {
+      orderedByItem.set(sl.item_id, (orderedByItem.get(sl.item_id) ?? 0) + sl.base_qty_milli);
+      soLineMap.set(sl.id, sl);
+    }
+    const otherCommitted = new Map(
+      db()
+        .prepare(
+          `SELECT l.item_id, SUM(l.base_qty_milli) AS q
+           FROM inventory_document_lines l
+           JOIN inventory_documents d ON d.id = l.document_id
+           WHERE d.source_type = 'DBH' AND d.source_id = ? AND d.doc_type = 'XK'
+             AND d.reason = 'sales' AND d.status <> 'cancelled' AND d.id <> ?
+           GROUP BY l.item_id`,
+        )
+        .all(so.id, doc.id)
+        .map((r) => [r.item_id, r.q]),
+    );
+    const otherByLine = new Map(
+      db()
+        .prepare(
+          `SELECT l.source_line_id, SUM(l.base_qty_milli) AS q
+           FROM inventory_document_lines l
+           JOIN inventory_documents d ON d.id = l.document_id
+           WHERE d.source_type = 'DBH' AND d.source_id = ? AND d.doc_type = 'XK'
+             AND d.reason = 'sales' AND d.status <> 'cancelled' AND d.id <> ? AND l.source_line_id IS NOT NULL
+           GROUP BY l.source_line_id`,
+        )
+        .all(so.id, doc.id)
+        .map((r) => [r.source_line_id, r.q]),
+    );
+    const curByItem = new Map();
+    const curByLine = new Map();
+    for (const l of lines) {
+      if (!orderedByItem.has(l.item_id)) {
+        throw ruleViolation('INVALID_SOURCE_ITEM', `Mặt hàng "${l.item_code}" không có trên đơn bán ${so.doc_no}.`);
+      }
+      if (!l.source_line_id) {
+        throw ruleViolation('INVALID_SOURCE_ITEM', `Phiếu xuất từ đơn bán ${so.doc_no} thiếu dòng đơn bán gốc (sourceLineId).`);
+      }
+      const sl = soLineMap.get(l.source_line_id);
+      if (!sl || sl.item_id !== l.item_id) {
+        throw ruleViolation('INVALID_SOURCE_ITEM', `Dòng đơn bán gốc không khớp mặt hàng "${l.item_code}".`);
+      }
+      curByItem.set(l.item_id, (curByItem.get(l.item_id) ?? 0) + l.base_qty_milli);
+      curByLine.set(l.source_line_id, (curByLine.get(l.source_line_id) ?? 0) + l.base_qty_milli);
+    }
+    for (const [srcLineId, curMilli] of curByLine.entries()) {
+      const sl = soLineMap.get(srcLineId);
+      const other = otherByLine.get(srcLineId) ?? 0;
+      if (curMilli > sl.base_qty_milli - other) {
+        const line = lines.find((x) => x.source_line_id === srcLineId);
+        throw ruleViolation(
+          'BR09_EXCEED_SOURCE_REMAINING',
+          `Mặt hàng "${line.item_code}": Số lượng giao (${fromMilli(curMilli)}) vượt quá SL còn lại trên đơn bán ${so.doc_no} (${fromMilli(Math.max(0, sl.base_qty_milli - other))}).`,
+        );
+      }
+    }
+    for (const [itemId, curMilli] of curByItem.entries()) {
+      const ordered = orderedByItem.get(itemId) ?? 0;
+      const other = otherCommitted.get(itemId) ?? 0;
+      if (curMilli > ordered - other) {
+        const line = lines.find((x) => x.item_id === itemId);
+        throw ruleViolation(
+          'BR09_EXCEED_SOURCE_REMAINING',
+          `Mặt hàng "${line.item_code}": Số lượng giao (${fromMilli(curMilli)}) vượt quá SL còn lại trên đơn bán ${so.doc_no} (${fromMilli(Math.max(0, ordered - other))}).`,
+        );
+      }
+    }
+    return;
+  }
+
+  if (doc.source_type === 'NK' && doc.doc_type === 'XK' && doc.reason === 'supplier_return') {
+    const orig = db().prepare("SELECT id, doc_no, status, partner_id, warehouse_id FROM inventory_documents WHERE id = ? AND doc_type = 'NK' AND reason = 'purchase'").get(doc.source_id);
+    if (!orig || orig.status !== 'posted') {
+      throw ruleViolation('INVALID_SOURCE_DOC', 'Phiếu nhập mua gốc không tồn tại hoặc chưa ghi sổ.');
+    }
+    if (doc.partner_id !== orig.partner_id) {
+      throw ruleViolation('BR-MB2_PARTNER_MISMATCH', 'Nhà cung cấp không khớp với phiếu nhập mua gốc.');
+    }
+    if (doc.warehouse_id !== orig.warehouse_id) {
+      throw ruleViolation('INVALID_SOURCE_WAREHOUSE', 'Kho trả hàng nhà cung cấp phải trùng kho với phiếu nhập mua gốc.');
+    }
+    const keyOf = (itemId, lotId) => `${itemId}|${lotId ?? 0}`;
+    const origMap = new Map(
+      db()
+        .prepare('SELECT item_id, lot_id, SUM(base_qty_milli) AS q FROM inventory_document_lines WHERE document_id = ? GROUP BY item_id, lot_id')
+        .all(orig.id)
+        .map((r) => [keyOf(r.item_id, r.lot_id), r.q]),
+    );
+    const otherRet = new Map(
+      db()
+        .prepare(
+          `SELECT l.item_id, l.lot_id, SUM(l.base_qty_milli) AS q
+           FROM inventory_document_lines l
+           JOIN inventory_documents d ON d.id = l.document_id
+           WHERE d.source_type = 'NK' AND d.source_id = ? AND d.doc_type = 'XK'
+             AND d.reason = 'supplier_return' AND d.status <> 'cancelled' AND d.id <> ?
+           GROUP BY l.item_id, l.lot_id`,
+        )
+        .all(orig.id, doc.id)
+        .map((r) => [keyOf(r.item_id, r.lot_id), r.q]),
+    );
+    const curMap = new Map();
+    for (const l of lines) {
+      const k = keyOf(l.item_id, l.lot_id);
+      if (!origMap.has(k)) {
+        throw ruleViolation('INVALID_SOURCE_ITEM', `Mặt hàng "${l.item_code}"${l.lot_no ? ` (lô ${l.lot_no})` : ''} không có trên phiếu gốc ${orig.doc_no}.`);
+      }
+      curMap.set(k, (curMap.get(k) ?? 0) + l.base_qty_milli);
+    }
+    for (const [k, curMilli] of curMap.entries()) {
+      const maxMilli = (origMap.get(k) ?? 0) - (otherRet.get(k) ?? 0);
+      if (curMilli > maxMilli) {
+        throw ruleViolation(
+          'BR09_EXCEED_SOURCE_REMAINING',
+          `Số lượng trả hàng NCC (${fromMilli(curMilli)}) vượt quá SL còn có thể trả của phiếu ${orig.doc_no} (${fromMilli(Math.max(0, maxMilli))}).`,
+        );
+      }
+    }
+    return;
+  }
+
+  if (doc.source_type === 'XK' && doc.doc_type === 'NK' && doc.reason === 'sales_return') {
+    const orig = db().prepare("SELECT id, doc_no, status, partner_id FROM inventory_documents WHERE id = ? AND doc_type = 'XK' AND reason = 'sales'").get(doc.source_id);
+    if (!orig || orig.status !== 'posted') {
+      throw ruleViolation('INVALID_SOURCE_DOC', 'Phiếu xuất bán gốc không tồn tại hoặc chưa ghi sổ.');
+    }
+    if (doc.partner_id !== orig.partner_id) {
+      throw ruleViolation('BR-MB2_PARTNER_MISMATCH', 'Khách hàng không khớp với phiếu xuất bán gốc.');
+    }
+    const keyOf = (itemId, lotId) => `${itemId}|${lotId ?? 0}`;
+    const origMap = new Map(
+      db()
+        .prepare('SELECT item_id, lot_id, SUM(base_qty_milli) AS q FROM inventory_document_lines WHERE document_id = ? GROUP BY item_id, lot_id')
+        .all(orig.id)
+        .map((r) => [keyOf(r.item_id, r.lot_id), r.q]),
+    );
+    const otherRet = new Map(
+      db()
+        .prepare(
+          `SELECT l.item_id, l.lot_id, SUM(l.base_qty_milli) AS q
+           FROM inventory_document_lines l
+           JOIN inventory_documents d ON d.id = l.document_id
+           WHERE d.source_type = 'XK' AND d.source_id = ? AND d.doc_type = 'NK'
+             AND d.reason = 'sales_return' AND d.status <> 'cancelled' AND d.id <> ?
+           GROUP BY l.item_id, l.lot_id`,
+        )
+        .all(orig.id, doc.id)
+        .map((r) => [keyOf(r.item_id, r.lot_id), r.q]),
+    );
+    const curMap = new Map();
+    for (const l of lines) {
+      const k = keyOf(l.item_id, l.lot_id);
+      if (!origMap.has(k)) {
+        throw ruleViolation('INVALID_SOURCE_ITEM', `Mặt hàng "${l.item_code}"${l.lot_no ? ` (lô ${l.lot_no})` : ''} không có trên phiếu gốc ${orig.doc_no}.`);
+      }
+      curMap.set(k, (curMap.get(k) ?? 0) + l.base_qty_milli);
+    }
+    for (const [k, curMilli] of curMap.entries()) {
+      const maxMilli = (origMap.get(k) ?? 0) - (otherRet.get(k) ?? 0);
+      if (curMilli > maxMilli) {
+        throw ruleViolation(
+          'BR09_EXCEED_SOURCE_REMAINING',
+          `Số lượng hàng bán bị trả lại (${fromMilli(curMilli)}) vượt quá SL còn có thể trả của phiếu ${orig.doc_no} (${fromMilli(Math.max(0, maxMilli))}).`,
+        );
+      }
+    }
+    // Ép đơn giá nhập trả = đúng giá xuất của dòng phiếu xuất gốc
+    const updCost = db().prepare('UPDATE inventory_document_lines SET unit_cost = ?, amount = ? WHERE id = ?');
+    for (const l of lines) {
+      const origBaseCost = getOriginalSalesIssueBaseCost(orig.id, l.item_id, l.lot_id);
+      const lineUnitCost = Number((origBaseCost * l.ratio).toFixed(4));
+      const amount = Math.round(fromMilli(l.base_qty_milli) * origBaseCost);
+      updCost.run(lineUnitCost, amount, l.id);
+      l.unit_cost = lineUnitCost;
+      l.amount = amount;
+    }
+  }
+}
+
 /** Đồng bộ số lượng NVL đã xuất / đã trả trên lệnh sản xuất từ sổ kho (trong cùng transaction). */
 function syncProductionOrderMaterials(orderId) {
   if (!orderId) return;
@@ -1223,15 +1640,20 @@ export function postInventoryDocument(docId, { userId, skipStocktakeId = null } 
 
   resolvePendingLotsAtPosting(doc, lines);
   validateLinesAtPosting(doc, lines, effectivePostingDate);
+  assertSourceRemainingAtPosting(doc, lines);
   const periodYm = Number(effectivePostingDate.slice(0, 4)) * 100 + Number(effectivePostingDate.slice(5, 7));
   const handler = POST_HANDLERS[doc.doc_type];
   if (!handler) throw ruleViolation('INVALID_DOC_TYPE', `Loại chứng từ không hỗ trợ ghi sổ: ${doc.doc_type}`);
 
   handler(doc, lines, effectivePostingDate, periodYm);
 
-  // Đồng bộ số NVL đã xuất / đã trả trên LSX
+  // Đồng bộ số NVL đã xuất / đã trả trên LSX; trạng thái nhận DMH; trạng thái giao DBH
   if (doc.source_type === 'LSX' && doc.source_id) {
     syncProductionOrderMaterials(doc.source_id);
+  } else if (doc.source_type === 'DMH' && doc.source_id && doc.doc_type === 'NK' && doc.reason === 'purchase') {
+    syncPurchaseOrderReceiptStatus(doc.source_id);
+  } else if (doc.source_type === 'DBH' && doc.source_id && doc.doc_type === 'XK' && doc.reason === 'sales') {
+    syncSalesOrderDeliveryStatus(doc.source_id);
   }
 
   // G3: Khi phiếu xử lý biên bản chênh lệch được duyệt cấp 2 & ghi sổ → chuyển biên bản sang 'resolved'
@@ -1291,6 +1713,35 @@ export function unpostInventoryDocument(docId, { userId, reason = '' } = {}) {
     const order = db().prepare('SELECT status, doc_no FROM production_orders WHERE id = ?').get(doc.source_id);
     if (order?.status === 'closed') {
       throw ruleViolation('BR16_PRODUCTION_ORDER_CLOSED', `Lệnh sản xuất "${order.doc_no}" đã đóng, không thể bỏ ghi sổ phiếu liên quan.`);
+    }
+  }
+  // GĐ5: Không bỏ ghi sổ phiếu đã liên kết với hóa đơn đang hiệu lực
+  const hasInvTable = db().prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'invoice_document_links'").get();
+  if (hasInvTable) {
+    const linkedInv = db()
+      .prepare(
+        `SELECT i.serial_no, i.invoice_no
+         FROM invoice_document_links l JOIN invoices i ON i.id = l.invoice_id
+         WHERE l.document_id = ? AND i.status = 'active' LIMIT 1`,
+      )
+      .get(docId);
+    if (linkedInv) {
+      throw ruleViolation(
+        'BR-HD1_LINKED_TO_INVOICE',
+        `Phiếu đang liên kết với hóa đơn ${linkedInv.serial_no}/${linkedInv.invoice_no}. Hãy gỡ liên kết khỏi hóa đơn trước khi bỏ ghi sổ.`,
+      );
+    }
+  }
+  // GĐ5: Không bỏ ghi sổ phiếu NK mua / XK bán đang có phiếu trả hàng liên kết chưa hủy
+  if ((doc.doc_type === 'NK' && doc.reason === 'purchase') || (doc.doc_type === 'XK' && doc.reason === 'sales')) {
+    const retDoc = db()
+      .prepare("SELECT doc_no FROM inventory_documents WHERE source_type = ? AND source_id = ? AND status <> 'cancelled' LIMIT 1")
+      .get(doc.doc_type, docId);
+    if (retDoc) {
+      throw ruleViolation(
+        'BR-MB3_HAS_RETURN_DOCS',
+        `Phiếu đang có chứng từ trả hàng liên kết (${retDoc.doc_no}), không thể bỏ ghi sổ.`,
+      );
     }
   }
 
@@ -1430,6 +1881,10 @@ export function unpostInventoryDocument(docId, { userId, reason = '' } = {}) {
   }
   if (doc.source_type === 'LSX' && doc.source_id) {
     syncProductionOrderMaterials(doc.source_id);
+  } else if (doc.source_type === 'DMH' && doc.source_id && doc.doc_type === 'NK' && doc.reason === 'purchase') {
+    syncPurchaseOrderReceiptStatus(doc.source_id);
+  } else if (doc.source_type === 'DBH' && doc.source_id && doc.doc_type === 'XK' && doc.reason === 'sales') {
+    syncSalesOrderDeliveryStatus(doc.source_id);
   }
 
   markPeriodNeedsRecost(doc.posting_date ?? doc.doc_date);

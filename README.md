@@ -3,7 +3,7 @@
 Ứng dụng web quản lý kho cho doanh nghiệp sản xuất nhựa (giả lập).
 Frontend React + Vite + Ant Design, backend Node.js + Express, database SQLite (better-sqlite3).
 
-**Trạng thái: đã xong GĐ0 (khung dự án), GĐ1 (quản trị, phân quyền), GĐ2 (danh mục), GĐ3 (lõi kho), GĐ4 (chuyển kho, lắp ráp, lệnh SX, kiểm kê, trang Quy trình).** Xem các mục "Phạm vi" bên dưới.
+**Trạng thái: đã xong GĐ0 (khung dự án), GĐ1 (quản trị, phân quyền), GĐ2 (danh mục), GĐ3 (lõi kho), GĐ4 (chuyển kho, lắp ráp, lệnh SX, kiểm kê, trang Quy trình), GĐ5 (đơn mua, đơn bán, sinh phiếu kho từ đơn, hóa đơn & đối chiếu).** Xem các mục "Phạm vi" bên dưới.
 
 ## Tài liệu
 
@@ -160,6 +160,14 @@ Menu **Hàng hóa và kho**:
 - **Kiểm kê kho (MH21, `KK`):** lập theo phạm vi (toàn kho / nhóm hàng / khu / ô) và thời điểm chốt → chụp tồn sổ sách → khóa ghi sổ mọi phiếu ngày HT ≤ ngày chốt chạm phạm vi (`BR-K1`) → nhập số đếm tay / QR / Excel mẫu `stocktake-counts` → bắt buộc nguyên nhân & hướng xử lý khi lệch → duyệt 2 cấp (`Hội đồng kiểm kê` → `Ban giám đốc`) tự sinh và tự ghi sổ phiếu NK `stocktake_surplus` / XK `stocktake_shortage` đúng ngày chốt.
 - **Trang Quy trình (MH14):** sơ đồ 7 bước trong **Kho → Quy trình** mở trực tiếp biểu mẫu lập mới dùng chung; bước Tính giá xuất kho hiển thị "Sẽ có ở GĐ6" (không bấm được); các bước thiếu quyền `create` bị làm mờ.
 - **Mở rộng chung:** áp dụng toàn bộ quy tắc GĐ3 (hai ngày, bắt buộc version, chỉ người lập sửa/gửi/hủy, ADMIN không duyệt, lý do bắt buộc khi từ chối/hủy/bỏ ghi sổ, truy vết TV1–TV8, đính kèm, chờ duyệt và quét QR `DOC:`) cho mọi loại phiếu mới.
+
+## Phạm vi GĐ5 – Đơn mua, đơn bán, sinh phiếu kho từ đơn, hóa đơn và đối chiếu
+
+- **Đơn mua hàng (MH11, `DMH`):** menu **Mua hàng**, duyệt 2 cấp theo `approval_configs` (người duyệt mặc định để trống – cần cấu hình trước khi dùng), đơn đã duyệt không sửa được; lập phiếu nhập kho trực tiếp từ đơn với gợi ý số lượng còn lại, chặn nhận vượt còn lại (`BR09`, tính cả phiếu nháp/chờ duyệt), tự động cập nhật trạng thái **Chưa nhận / Nhận một phần / Đã nhận đủ** khi ghi sổ hoặc bỏ ghi sổ phiếu nhập.
+- **Đơn bán hàng (MH12, `DBH`):** menu **Bán hàng**, duyệt 2 cấp tương tự đơn mua; cảnh báo tồn khả dụng không đủ nhưng vẫn cho lưu và không giữ hàng (BR05); lập phiếu xuất kho theo số lượng còn lại kèm gợi ý FEFO và thanh quét QR ô/lô đối chiếu tùy chọn, tự động cập nhật trạng thái **Chưa giao / Giao một phần / Đã giao đủ**.
+- **Trả hàng nhà cung cấp & Hàng bán bị trả lại:** từ GĐ5, các lý do thương mại (`NK purchase`, `XK sales`, `XK supplier_return`, `NK sales_return`) bắt buộc gắn chứng từ nguồn tương ứng (`BR-MB1`); trả hàng NCC gắn phiếu nhập mua đã ghi sổ (cùng NCC, cùng kho, đúng hàng/lô); hàng bán bị trả lại gắn phiếu xuất bán đã ghi sổ và **tự khóa đơn giá = giá xuất gốc**.
+- **Hóa đơn & Đối chiếu (MH13):** menu **Hóa đơn**, nhập hóa đơn mua vào / bán ra với tiền hàng, tiền thuế, tổng tự tính; chống trùng `(chiều + đối tác + ký hiệu + số)`; không xóa cứng (chỉ Hủy bắt buộc lý do); chặn thao tác trong kỳ khóa (BR08); liên kết chỉ với phiếu kho đã ghi sổ, cùng đối tác, đúng chiều; đối chiếu số lượng từng mặt hàng (trả hàng tính âm) hiển thị **Khớp / Lệch** và tab **Chưa đối chiếu** (`/api/invoices/unmatched`).
+- **Mở rộng chung:** toàn bộ quy tắc kiểm soát & truy vết GĐ3–GĐ4 (hai ngày, `version`, chỉ người lập sửa/gửi/hủy, ADMIN không duyệt, đính kèm L1–L4, Lịch sử chứng từ chỉ đọc, chờ duyệt, QR `DOC:DMH`/`DOC:DBH`) áp dụng đầy đủ cho Đơn mua, Đơn bán và Hóa đơn.
 
 ## Ghi chú kỹ thuật
 
