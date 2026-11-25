@@ -19,8 +19,8 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 | 2 | Danh mục: kho–khu–ô, vật tư, đơn vị, định mức, đối tác, lô, POG, nhãn QR, giải mã QR, nhập Excel danh mục, quyền kho | Nhập Excel 500 mã hàng và in nhãn QR ô | ✅ Xong |
 | 3 | Lõi kho: phiếu kho chung, duyệt 2 cấp, service ghi sổ, sổ kho, tồn hiện tại; phiếu nhập, phiếu xuất, gợi ý Putaway và FEFO, số dư đầu kỳ, thẻ kho, danh sách chờ duyệt | Nhập rồi xuất qua đủ 2 cấp duyệt; thẻ kho đúng; xuất âm và xuất lô hết hạn bị chặn | ✅ Xong |
 | 4 | Chuyển kho 2 bước + biên bản chênh lệch, lắp ráp / tháo dỡ, lệnh sản xuất, kiểm kê, trang Quy trình | Một lệnh SX chạy trọn vòng, truy xuất được lô TP về lô hạt nhựa | ✅ Xong |
-| **5** | **Đơn mua, đơn bán, sinh phiếu kho từ đơn, hóa đơn và đối chiếu** | Đơn mua nhận 2 lần: "nhận một phần" rồi "đã nhận đủ" | ⏭ Tiếp theo |
-| 6 | Tính giá bình quân cuối kỳ (theo kho / không theo kho), khóa sổ, 01-VT, 02-VT, S12-DN, NXT, xuất Excel / PDF | Số liệu tính giá khớp bảng tính tay cho cùng bộ dữ liệu | |
+| 5 | Đơn mua, đơn bán, sinh phiếu kho từ đơn, hóa đơn và đối chiếu | Đơn mua nhận 2 lần: "nhận một phần" rồi "đã nhận đủ" | ✅ Xong |
+| **6** | **Tính giá bình quân cuối kỳ (theo kho / không theo kho), khóa sổ, 01-VT, 02-VT, S12-DN, NXT, xuất Excel / PDF** | Số liệu tính giá khớp bảng tính tay cho cùng bộ dữ liệu | ⏭ Tiếp theo |
 | 7 | Dashboard, tab Biểu đồ kho, tra cứu chứng từ, dữ liệu giả lập đầy đủ, kiểm thử tổng thể, kiểm tra tablet | Chạy một tháng nghiệp vụ giả lập từ đầu đến khóa sổ | |
 
 ## Dữ liệu giả lập

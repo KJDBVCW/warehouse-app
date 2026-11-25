@@ -285,9 +285,8 @@ beforeAll(async () => {
   const nkInit = await createAndPostInvDoc(staff, keeper1, accountant, {
     docType: 'NK',
     docDate: '2026-06-01',
-    reason: 'purchase',
+    reason: 'other',
     warehouseId: ids.wh1,
-    partnerId: ids.supplier,
     note: 'Nhập tồn NVL và linh kiện ban đầu cho GĐ4',
     lines: [
       {
