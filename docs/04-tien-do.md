@@ -19,6 +19,8 @@ Mẫu:
 
 ## GĐ6B – Sơ đồ kho (POG layout), QR vận hành, vẽ Excel 50cm/ô, loại kho, điều kiện bảo quản và POG có chức năng thật (25/11/2026, Gemini, nhánh `gd6b-so-do-kho`)
 
+**Kiểm tra lần 2 (Claude, 25/11/2026): ĐẠT – đã merge `main`.** Xem `docs/review/gd6b-lan2.md`; 2 điểm nhỏ còn lại làm cùng GĐ6C.
+
 ### Cập nhật theo quyết định chủ dự án & sửa H1–H6 + điểm nhỏ theo `docs/review/gd6b-lan1.md` (lần 1 → gửi kiểm tra lần 2)
 - **Migration mới `013_gd6b_lan2_pog_factory_cleanup.sql`** (giữ nguyên `001_`–`012_`):
   - Xóa hoàn toàn các bảng cảm biến (`sensor_devices`, `sensor_readings`, `manual_reading_tasks`, `sensor_signal_events`) và Microsoft 365 (`ms365_user_tokens`, `warehouse_excel_links`).
@@ -343,10 +345,6 @@ Mẫu:
 ## GĐ6C – Danh sách chính – chi tiết và tham chiếu chứng từ – chờ làm (25/11/2026)
 
 Chủ dự án yêu cầu theo mẫu MISA. **Làm sau GĐ6B, trước GĐ7.** Yêu cầu chi tiết: `docs/yeu-cau/gd6c-danh-sach-va-tham-chieu.md`.
-
-## GĐ6B – Sơ đồ kho (POG layout) và QR vận hành – chờ làm (25/11/2026)
-
-Chủ dự án yêu cầu. **Làm ngay sau khi GĐ6 đạt kiểm tra lần 2 và merge `main`, trước GĐ7.** Yêu cầu chi tiết: `docs/yeu-cau/gd6b-so-do-kho-va-qr.md`.
 
 ## GĐ6 – Chuẩn bị (25/11/2026, Claude)
 
