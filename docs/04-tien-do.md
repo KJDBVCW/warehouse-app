@@ -17,6 +17,76 @@ Mẫu:
 
 ---
 
+## GĐ6 – Tính giá bình quân cuối kỳ, khóa sổ, báo cáo 01-VT, 02-VT, S12-DN, NXT (25/11/2026, Gemini, nhánh `gd6-tinh-gia`)
+
+### Sửa K1, K2 và điểm nhỏ theo `docs/review/gd6-lan1.md` (lần 1 → gửi kiểm tra lần 2)
+- **K1 (Loại chuyển kho nội bộ khỏi `period_item_costs` không theo kho và báo cáo NXT toàn công ty):**
+  - Trong `server/src/modules/costing/service.js`: với mặt hàng không theo kho (`!byWarehouse`), loại các dòng chuyển kho nội bộ (`ck_ship_out`, `ck_receive_in`, `ck_shortage_return_in`, `ck_relocate_*`) khỏi tổng hợp cột nhập/xuất của `period_item_costs` (và tồn đầu / làm tròn tồn cuối = 0), chỉ cộng hao hụt vận chuyển (`in_transit_ledger` `entry_type = 'loss'`) vào cột xuất.
+  - Trong `server/src/modules/reports/service.js` (`getInventorySummary`): khi báo cáo **toàn công ty (không lọc kho, không tách theo kho)**, loại các chứng từ chuyển kho nội bộ (`d.doc_type = 'CK'`) khỏi cột nhập/xuất và cộng thêm `in_transit_ledger` `entry_type = 'loss'` vào cột xuất; khi báo cáo **lọc theo một kho** (hoặc tách theo kho), vẫn hiển thị đầy đủ CK đi/đến giữa các kho (chỉ loại chuyển vị trí `relocate` nội bộ trong cùng kho).
+  - Kiểm thử tự động đối chiếu đúng bộ số tháng 08/2026: nhập **170 / 1.890.000**, xuất **100 / 1.111.765**, tồn cuối **70 / 778.235**; lọc kho K1 hiện CK đi 30, lọc kho K2 hiện CK đến 30.
+- **K2 (BR14 nhất quán phương pháp theo kho / không theo kho khi chạy tính giá trong cùng năm tài chính):**
+  - Trong `server/src/modules/costing/service.js` (`runCosting`): trước khi sao lưu và mở transaction, kiểm tra `period_item_costs` của từng năm tài chính trong khoảng chạy; phương pháp của lần tính đầu tiên trong năm quyết định cho cả năm đối với từng mặt hàng — nếu lựa chọn `byWarehouseMode` khi chạy khác phương pháp đã dùng trong năm thì chặn ngay với `422 BR14_COSTING_METHOD_LOCKED` và không ghi gì vào DB. Màn hình `CostingTab` giữ mặc định `item_default` (theo thiết lập từng mặt hàng).
+- **Điểm nhỏ (01-VT / 02-VT không chồng chữ khối chữ ký) & sửa nhỏ `ReportsPage`:**
+  - Trong `server/src/modules/reports/export.js`: tách hàm `computeVoucherSignatureLayout` đo động chiều cao tiêu đề và dòng phụ nhiều dòng (`"Kế toán trưởng"` / `"(Hoặc bộ phận có nhu cầu nhập/xuất)"`), tự kiểm tra sang trang và đặt dòng `"(Ký, họ tên)"` cách dưới tiêu đề cao nhất tối thiểu 4pt (không còn chồng dòng).
+  - Sửa lời gọi danh sách nhóm vật tư trong `client/src/modules/reports/ReportsPage.jsx` (`catalogApi.groups`).
+- **Kiểm thử tự động sau sửa lần 2:** **103/103 ca đạt** (`gd6.test.js`: 12 ca gồm 3 ca mới kiểm chứng K1 đúng bộ số tháng 08/2026, K2 chặn `BR14_COSTING_METHOD_LOCKED` và bố cục chữ ký 01-VT/02-VT; cùng 91 ca GĐ0–GĐ5); `npm run build` đạt; không đụng `server/data`.
+
+### Đã làm
+- **Migration mới `011_gd6_costing_and_periods.sql`** (không sửa `001_`–`010_`): tạo bảng `costing_runs` (lưu lịch sử mỗi lần chạy tính giá, phạm vi, file sao lưu, cảnh báo, trạng thái) và `period_item_costs` (tồn đầu, nhập, xuất, tồn cuối SL & GT và đơn giá bình quân theo kỳ tháng × mặt hàng × kho/toàn công ty để kết chuyển sang kỳ sau).
+- **Lõi ghi sổ & khóa đồng thời (`server/src/core/posting/index.js`):**
+  - Bổ sung cơ chế khóa ghi sổ trong lúc đang tính giá (`isCostingInProgress` / `setCostingInProgress` / `assertNoCostingInProgress`): mọi thao tác ghi sổ, bỏ ghi sổ, nhận chuyển kho hoặc chạy tính giá song song trong lúc đang tính bị chặn với lỗi `BR-C3_COSTING_IN_PROGRESS`.
+  - Bổ sung `applyCostingLedgerUpdates` là nơi duy nhất cập nhật `unit_cost`, `value_in`, `value_out` trên `stock_ledger`, `in_transit_ledger` và đồng bộ đơn giá/thành tiền trên `inventory_document_lines`.
+  - Cập nhật `markPeriodNeedsRecost` để khi có chứng từ ghi sổ/bỏ ghi sổ ở kỳ tháng `M`, mọi kỳ mở từ `M` trở đi đang ở trạng thái `costed` chuyển sang `needs_recost` (vì tồn đầu các kỳ sau phụ thuộc kỳ `M`).
+- **BR14 (`server/src/modules/catalog/items.js`):** chặn thay đổi thiết lập "tính giá theo kho" (`costing_by_warehouse`) khi mặt hàng đã có phát sinh trong `stock_ledger` thuộc năm tài chính hiện tại (`BR14_COSTING_METHOD_LOCKED`).
+- **Tính giá bình quân gia quyền cuối kỳ (`server/src/modules/costing/`, MH22 tab "Tính giá xuất kho" tại `client/src/modules/warehouse/CostingTab.jsx`):**
+  - API: `POST /api/costing-runs` (`COSTING:run`), `GET /api/costing-runs`, `GET /api/costing-runs/last`, `GET /api/costing-runs/:id` (`COSTING:view`).
+  - Phạm vi tất cả hoặc chọn vật tư; chọn nhanh theo tháng hoặc khoảng `Từ ngày – Đến ngày`; chạy **lần lượt từng tháng** với tồn cuối tháng trước kết chuyển sang tồn đầu tháng sau (`period_item_costs`); chế độ theo kho / không theo kho mặc định theo thiết lập từng mặt hàng; ẩn mục chi nhánh theo SRS.
+  - Công thức bình quân cuối kỳ `(GT tồn đầu + GT nhập) / (SL tồn đầu + SL nhập)`; khi SL mẫu = 0 lấy đơn giá kỳ trước gần nhất → giá kế hoạch → `0`.
+  - Theo kho: phiếu CK đến là dòng nhập của kho đến với đơn giá = giá xuất kho đi; không theo kho: CK nội bộ loại khỏi bình quân nhập và xuất (nhưng vẫn cập nhật giá trị xuất/nhập bằng đơn giá bình quân toàn công ty). **Sổ vận chuyển riêng (`in_transit_ledger`)** cập nhật đồng bộ theo đúng đơn giá xuất kho đi.
+  - Hàng bán bị trả lại (`NK sales_return`): lấy đúng giá xuất đã tính của dòng phiếu xuất gốc, **không tham gia** vào công thức bình quân.
+  - Cập nhật đơn giá cho toàn bộ danh sách theo SRS mục 6 (XK bán/sản xuất/khác/thiếu kiểm kê/hao hụt chuyển kho, cả 2 bước CK, thành phần LR → giá bộ = tổng giá trị thành phần, NK hàng bán trả lại); giữ nguyên giá tay với dòng `keep_manual_cost = 1`; giữ giá kế hoạch với NK thành phẩm/phế liệu sản xuất.
+  - Giải phụ thuộc theo thứ tự topo (Kahn) kết hợp **lặp điểm cố định đến khi hội tụ** cho chu trình (CK vòng A → B → A, LR nhiều cấp): chênh lệch tổng < 1 đồng, tối đa 100 vòng; không hội tụ báo lỗi `BR-C4_COSTING_NOT_CONVERGED` và rollback không ghi gì.
+  - **Làm tròn số nguyên đồng:** khi tồn cuối kỳ SL = 0, mọi phần lệch làm tròn được dồn vào dòng xuất cập nhật cuối cùng trong kỳ của phạm vi đó để bảo đảm `GT tồn cuối = 0` và `GT tồn đầu + GT nhập = GT xuất + GT tồn cuối` khớp từng đồng.
+  - Chỉ chứng từ có `posting_date <= Đến ngày` làm cơ sở tính giá; chỉ chứng từ có `posting_date` trong khoảng `[Từ ngày, Đến ngày]` thuộc phạm vi vật tư đã chọn được cập nhật đơn giá.
+  - An toàn vận hành: **tự động sao lưu SQLite (`core/backup.js`, nhãn `truoc-tinh-gia`) trước khi chạy**, khóa ghi sổ (`BR-C3`), toàn bộ quá trình ghi dữ liệu nằm trong **một transaction** (lỗi giữa chừng rollback sạch), ghi `costing_runs` và nhật ký `COSTING_RUN`; chặn khi kỳ đã khóa (`BR08_PERIOD_LOCKED`) hoặc có phiếu kiểm kê chưa hoàn tất trong khoảng (`BR-C1_STOCKTAKE_PENDING`); **cảnh báo và liệt kê** các chứng từ nháp/chờ duyệt khác trong khoảng mà không chặn.
+  - Bật nút **Tính giá xuất kho** trên **Trang Quy trình** (`ProcessTab.jsx`) khi người dùng có quyền `COSTING:run`.
+- **Khóa sổ / Mở khóa kỳ (`server/src/core/periods.js`, `server/src/modules/periods/routes.js`, MH29 `client/src/modules/general/GeneralPage.jsx`):**
+  - `POST /api/periods/:id/lock` (`PERIOD_LOCK:run`): chỉ khóa kỳ đã tính giá (`costing_status = 'costed'`, không `needs_recost` / `not_costed` → `BR-P1_PERIOD_NOT_COSTED`), **khóa theo thứ tự** — không được khóa tháng M khi còn tháng trước đó có phát sinh trong sổ kho chưa khóa (`BR-P2_PREVIOUS_PERIOD_NOT_LOCKED`).
+  - `POST /api/periods/:id/unlock` (`PERIOD_LOCK:run`): chỉ mở khóa **kỳ đã khóa gần nhất** (`BR-P3_ONLY_LATEST_LOCKED_CAN_UNLOCK`), bắt buộc nhập lý do (`BR-D2_REASON_REQUIRED`). Không duyệt 2 cấp theo ma trận. Ghi nhật ký `PERIOD_LOCK` / `PERIOD_UNLOCK` trong cùng transaction.
+- **Báo cáo & Mẫu in (`server/src/modules/reports/`, MH30 `client/src/modules/reports/ReportsPage.jsx`, mở rộng `StockCardTab.jsx` & `InventoryDocModal.jsx`):**
+  - **01-VT Phiếu nhập kho & 02-VT Phiếu xuất kho** (`GET /api/documents/:id/print?form=01-VT|02-VT`, quyền `REPORT:print` + quyền kho): xuất PDF font DejaVu Sans tiếng Việt đầy đủ từ phiếu đã ghi sổ (01-VT cho `NK`, `DK`, `LR` phần nhập; 02-VT cho `XK`, `CK`, `LR` phần xuất); gồm thông tin doanh nghiệp, số/ngày, người giao/nhận, theo chứng từ số/ngày, kho, bảng dòng hàng, tổng tiền, **số tiền bằng chữ tiếng Việt** (`vietnameseMoney.js`), số chứng từ gốc kèm theo, ô chữ ký. Cột "SL theo chứng từ" và ô TK Nợ/Có để trống (ghi mục Câu hỏi). Tích hợp nút **In 01-VT / In 02-VT** trực tiếp trên phiếu đã ghi sổ và trong phân hệ Báo cáo.
+  - **S12-DN Thẻ kho** (`GET /api/reports/stock-card?format=json|xlsx|pdf`): mở rộng bổ sung đơn giá, thành tiền nhập/xuất, giá trị tồn đầu/nhập/xuất/cuối; hỗ trợ xuất Excel (.xlsx) và PDF; giữ quyền `INV_STOCK_CARD:view` hoặc `REPORT:view/export/print` và kiểm tra quyền kho.
+  - **Báo cáo Nhập – Xuất – Tồn** (`GET /api/reports/inventory-summary?format=json|xlsx|pdf`): lọc theo kỳ/khoảng ngày, kho (tự giới hạn theo quyền kho), nhóm vật tư (đệ quy), mặt hàng, tùy chọn gộp theo kho; tổng SL & GT khớp 100% `stock_balances` và `stock_ledger`; hỗ trợ xuất Excel và PDF.
+  - Khi bất kỳ kỳ nào trong khoảng báo cáo chưa tính giá hoặc đang `needs_recost`, cả S12-DN và Nhập – Xuất – Tồn hiển thị rõ cảnh báo **"Giá tạm – kỳ chưa tính giá"** (trên màn hình, Excel và PDF).
+
+### Chưa làm / để giai đoạn sau
+- Không làm ở GĐ6 (ngoài phạm vi): bình quân tức thời, FIFO, tính giá thành sản xuất, báo cáo ngoài 4 mẫu (01-VT, 02-VT, S12-DN, NXT), định khoản kế toán.
+- Dashboard tổng quan, tab Biểu đồ kho, tra cứu chứng từ tổng hợp, bộ dữ liệu giả lập đầy đủ 12 tháng, kiểm thử tổng thể & kiểm tra tablet (GĐ7).
+
+### Quyết định tự đưa ra – cần xác nhận
+- **Khóa sổ theo thứ tự (`BR-P2_PREVIOUS_PERIOD_NOT_LOCKED`):** cho phép khóa thẳng tháng đầu tiên có phát sinh (ví dụ doanh nghiệp bắt đầu dùng phần mềm từ tháng 05/2026 không cần khóa các tháng 01–04 trống phát sinh), nhưng nếu một tháng trước đó có bất kỳ dòng nào trong `stock_ledger` mà chưa khóa thì bắt buộc khóa tháng đó trước.
+- **Chạy tính giá theo khoảng ngày không đủ trọn tháng (partial month) hoặc chọn một phần vật tư (`scope = 'selected'`):** vẫn cập nhật đơn giá cho đúng các chứng từ trong khoảng & vật tư đã chọn và ghi nhật ký `costing_runs`, nhưng **không** đổi trạng thái kỳ sang `costed` (chỉ khi chạy `scope = 'all'` phủ trọn tháng từ ngày 01 đến cuối tháng mới đánh dấu `costed` để đủ điều kiện khóa sổ).
+- **Kỳ `needs_recost` lan truyền về các kỳ sau:** khi ghi sổ/bỏ ghi sổ chứng từ ở tháng `M`, toàn bộ các kỳ mở `>= M` đang `costed` đều chuyển `needs_recost` vì tồn đầu kỳ sau phụ thuộc tồn cuối kỳ `M`.
+- **Phân bổ giá trị thành phần khi tháo dỡ (`LR disassembly`):** tổng giá trị các dòng thành phần nhập lại bằng đúng giá trị bộ xuất ra, phân bổ theo tỷ trọng `SL × giá kế hoạch` (nếu thiếu giá kế hoạch thì phân bổ theo SL) và dồn phần lệch làm tròn vào dòng cuối để bảo toàn giá trị tuyệt đối.
+
+### Câu hỏi cho chủ dự án
+- Trên mẫu **01-VT (Phiếu nhập kho)** và **02-VT (Phiếu xuất kho)**, cột **"Số lượng theo chứng từ"** và ô **Tài khoản Nợ / Có** hiện đang để trống do chưa có trường dữ liệu tương ứng trong chứng từ kho (và hệ thống không làm phân hệ kế toán). Chủ dự án xác nhận giữ trống để điền tay sau khi in hay có muốn bổ sung trường "SL theo chứng từ" khi lập phiếu nhập/xuất ở giai đoạn sau không?
+- Khi chạy tính giá cho một mặt hàng có nhiều lần chuyển kho giữa các kho khác nhau trong cùng kỳ, người dùng có cần màn hình xem chi tiết bảng kết quả `period_item_costs` theo từng kho/mặt hàng ngay sau khi chạy xong (ngoài báo cáo NXT và Thẻ kho S12-DN) không? (Hiện đã hiển thị tóm tắt trong bảng lịch sử `CostingTab` và chi tiết đầy đủ trên NXT / S12-DN.)
+
+### Cách kiểm tra thủ công
+1. Chạy `npm run dev`, đăng nhập `admin`, kiểm tra quyền `COSTING` (view, run), `PERIOD_LOCK` (view, run), `REPORT` (view, print, export) đã gán cho Kế toán kho (`WH_ACCOUNTANT`) / Quản trị.
+2. **Tính giá xuất kho:** vào **Kho → Quy trình** → bấm ô **Tính giá xuất kho** (hoặc tab **Kho → Tính giá xuất kho**). Chọn kỳ tháng có phiếu nhập, xuất, chuyển kho, lắp ráp, hàng bán trả lại → bấm **Thực hiện tính giá**. Kiểm tra thanh kết quả hiển thị tên file sao lưu tự động, cảnh báo phiếu nháp/chờ duyệt (nếu có) và lịch sử chạy.
+3. **Kiểm tra BR14:** vào **Hàng hóa và kho → Vật tư**, mở một mặt hàng đã phát sinh trong năm hiện tại, thử đổi tùy chọn **Tính giá theo kho** → hệ thống chặn với `BR14_COSTING_METHOD_LOCKED`.
+4. **Khóa sổ / Mở khóa:** vào **Tổng hợp → Kỳ và khóa sổ**. Thử khóa kỳ chưa tính giá → bị chặn; sau khi tính giá thử khóa tháng sau trước tháng trước có phát sinh → bị chặn; khóa đúng thứ tự → thành công; thử sửa/ghi sổ phiếu trong kỳ đã khóa → bị chặn `BR08`. Bấm **Mở khóa** kỳ khóa gần nhất, nhập lý do → mở khóa thành công và lưu trong Nhật ký thao tác.
+5. **Báo cáo 01-VT, 02-VT, S12-DN, NXT:**
+   - Mở một phiếu NK đã ghi sổ → bấm **In 01-VT**; mở phiếu XK / CK / LR đã ghi sổ → bấm **In 02-VT** → kiểm tra PDF tiếng Việt (font DejaVu), số tiền bằng chữ, cột SL theo CT & TK Nợ/Có để trống.
+   - Vào **Báo cáo → Nhập – Xuất – Tồn** và **S12-DN Thẻ kho** (hoặc **Tổng hợp → Thẻ kho**): xem kỳ chưa tính giá thấy dòng **"Giá tạm – kỳ chưa tính giá"**; xem kỳ đã tính giá thấy số liệu khớp sổ kho; thử nút **Xuất Excel** (.xlsx) và **Xuất PDF**.
+
+### Kiểm thử tự động
+**100/100 ca đạt** (`server/tests/gd6.test.js`: 9 ca — gồm bảng tính tay đối chiếu đủ 7 kịch bản theo kho, không theo kho, CK vòng A→B→A, hàng bán trả lại, lắp ráp + giữ giá tay, làm tròn tồn cuối SL=0 → GT=0, nhiều tháng liên tiếp & sổ vận chuyển; an toàn vận hành backup + BR-C3 + BR-C4 + rollback + BR-C1 + BR08; BR14; `needs_recost` + khóa theo thứ tự + mở khóa gần nhất; in PDF 01-VT/02-VT + phân quyền kho; S12-DN & NXT JSON/Excel/PDF khớp `stock_balances` + `rebuildStockBalances()` + cách ly `server/data`; cùng 91 ca GĐ0–GĐ5: `auth`: 7, `admin`: 19, `catalog`: 15, `inventory`: 27, `gd4`: 10, `gd5`: 13). `npm run build` đạt; không đụng `server/data`.
+
+---
+
 ## GĐ5 – Đơn mua, đơn bán, sinh phiếu kho từ đơn, hóa đơn và đối chiếu (25/11/2026, Gemini, nhánh `gd5-mua-ban`)
 
 ### Sửa H1 và điểm nhỏ theo `docs/review/gd5-lan1.md` (lần 1 → gửi kiểm tra lần 2)

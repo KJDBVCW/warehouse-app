@@ -66,4 +66,5 @@ export const WAREHOUSE_TABS = [
   { key: 'production', label: 'Lệnh sản xuất', phase: 'GĐ4', fn: 'PRODUCTION_ORDER' },
   { key: 'assembly', label: 'Lắp ráp, tháo dỡ', phase: 'GĐ4', fn: 'INV_ASSEMBLY' },
   { key: 'stocktake', label: 'Kiểm kê', phase: 'GĐ4', fn: 'STOCKTAKE' },
+  { key: 'costing', label: 'Tính giá xuất kho', fn: 'COSTING' },
 ];

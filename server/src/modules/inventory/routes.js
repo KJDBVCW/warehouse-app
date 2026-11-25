@@ -159,11 +159,4 @@ router.get('/approvals/pending', (req, res) => {
   res.json({ data: svc.listPendingApprovals(req.user) });
 });
 
-// ---------- Thẻ kho (MH28) ----------
-
-router.get('/reports/stock-card', requirePermission('STOCK_CARD', 'view'), (req, res) => {
-  const q = s.stockCardQuery.parse(req.query);
-  res.json({ data: svc.getStockCard(q, req.user) });
-});
-
 export default router;

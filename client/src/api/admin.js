@@ -47,4 +47,6 @@ export const adminApi = {
   restoreBackup: (name) => apiFetch(`/backups/${encodeURIComponent(name)}/restore`, { method: 'POST' }),
 
   periods: (year) => apiFetch(`/periods${qs({ year })}`),
+  lockPeriod: (id) => apiFetch(`/periods/${id}/lock`, { method: 'POST' }),
+  unlockPeriod: (id, comment) => apiFetch(`/periods/${id}/unlock`, { method: 'POST', body: { comment } }),
 };

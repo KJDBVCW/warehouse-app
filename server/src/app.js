@@ -14,6 +14,8 @@ import stocktakeRoutes from './modules/stocktake/routes.js';
 import purchasingRoutes from './modules/purchasing/routes.js';
 import salesRoutes from './modules/sales/routes.js';
 import invoiceRoutes from './modules/invoices/routes.js';
+import costingRoutes from './modules/costing/routes.js';
+import reportsRoutes from './modules/reports/routes.js';
 
 export function createApp() {
   const app = express();
@@ -37,6 +39,9 @@ export function createApp() {
   app.use('/api', purchasingRoutes);
   app.use('/api', salesRoutes);
   app.use('/api', invoiceRoutes);
+  // GĐ6: Tính giá xuất kho & Báo cáo (01-VT, 02-VT, S12-DN, NXT)
+  app.use('/api', costingRoutes);
+  app.use('/api', reportsRoutes);
 
   app.use('/api', apiNotFound);
 

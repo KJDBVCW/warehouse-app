@@ -8,6 +8,7 @@ import InventoryDocTab from './InventoryDocTab.jsx';
 import TransfersTab from './TransfersTab.jsx';
 import ProductionOrdersTab from './ProductionOrdersTab.jsx';
 import StocktakesTab from './StocktakesTab.jsx';
+import CostingTab from './CostingTab.jsx';
 
 const TAB_RENDERERS = {
   process: () => <ProcessTab />,
@@ -17,6 +18,7 @@ const TAB_RENDERERS = {
   production: () => <ProductionOrdersTab />,
   assembly: () => <InventoryDocTab docType="LR" />,
   stocktake: () => <StocktakesTab />,
+  costing: () => <CostingTab />,
 };
 
 /** Phân hệ Kho: thanh tab ngang như giao diện mẫu. Chỉ hiện tab người dùng được xem. */

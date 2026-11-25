@@ -11,6 +11,23 @@ import { fromMilli } from '../qty.js';
 const db = () => getDb();
 const balKey = (whId, binId, itemId, lotId) => `${whId}|${binId}|${itemId}|${lotId ?? 0}`;
 
+// GĐ6: Khóa ghi sổ / bỏ ghi sổ / nhận chuyển kho trong lúc đang chạy tính giá xuất kho (BR-C3)
+let costingInProgress = false;
+export function isCostingInProgress() {
+  return costingInProgress;
+}
+export function setCostingInProgress(active) {
+  costingInProgress = !!active;
+}
+export function assertNoCostingInProgress() {
+  if (costingInProgress) {
+    throw ruleViolation(
+      'BR-C3_COSTING_IN_PROGRESS',
+      'Hệ thống đang chạy tính giá xuất kho. Không thể ghi sổ, bỏ ghi sổ hoặc nhận chuyển kho lúc này.',
+    );
+  }
+}
+
 /** Các lý do xuất kho được phép dùng lô đang cách ly / khóa / hết hạn (B4). */
 export const ALLOW_NON_AVAILABLE_LOT_REASONS = new Set(['supplier_return', 'disposal', 'stocktake_shortage', 'transfer_loss']);
 
@@ -131,9 +148,14 @@ function adjustBalance(warehouseId, binId, itemId, lotId, deltaMilli) {
 function markPeriodNeedsRecost(postingDate) {
   const year = Number(postingDate.slice(0, 4));
   const month = Number(postingDate.slice(5, 7));
+  const ym = year * 100 + month;
   db()
-    .prepare("UPDATE periods SET costing_status = 'needs_recost' WHERE year = ? AND month = ? AND costing_status = 'costed'")
-    .run(year, month);
+    .prepare(
+      `UPDATE periods
+       SET costing_status = 'needs_recost'
+       WHERE (year * 100 + month) >= ? AND lock_status = 'open' AND costing_status = 'costed'`,
+    )
+    .run(ym);
 }
 
 /**
@@ -930,6 +952,7 @@ function postTransfer(doc, lines, effectivePostingDate, periodYm) {
  * - G4: Đồng thời ghi xuất khỏi `in_transit_ledger` đúng phần `ledgerReceiveBaseQtyMilli`.
  */
 export function postTransferReceiveEntries(doc, receiveItems, receivedDate) {
+  assertNoCostingInProgress();
   const periodYm = Number(receivedDate.slice(0, 4)) * 100 + Number(receivedDate.slice(5, 7));
 
   assertNoActiveStocktakeLock(
@@ -1616,6 +1639,7 @@ function savePostingSnapshot(doc, lines, effectivePostingDate, postingSeq, poste
  * Kiểm tra khóa kiểm kê BR-K1, tăng `posting_count`, lưu ảnh chụp `document_posting_snapshots` (TV4).
  */
 export function postInventoryDocument(docId, { userId, skipStocktakeId = null } = {}) {
+  assertNoCostingInProgress();
   const { doc, lines } = loadDocAndLines(docId);
   const already =
     db().prepare('SELECT 1 FROM stock_ledger WHERE document_id = ? LIMIT 1').get(docId) ||
@@ -1682,6 +1706,7 @@ export function postInventoryDocument(docId, { userId, skipStocktakeId = null } 
  * Bỏ ghi sổ chứng từ kho (quyết định T2, A1, TV3, G1, G3, G4, BR-CK1, BR-K1):
  */
 export function unpostInventoryDocument(docId, { userId, reason = '' } = {}) {
+  assertNoCostingInProgress();
   const doc = db()
     .prepare('SELECT id, doc_date, posting_date, doc_type, reason, transfer_status, source_type, source_id, posting_count FROM inventory_documents WHERE id = ?')
     .get(docId);
@@ -1914,4 +1939,37 @@ export function rebuildStockBalances() {
       ins.run(r.warehouse_id, r.bin_id, r.item_id, r.lot_id, r.qty_milli);
     }
   })();
+}
+
+/**
+ * GĐ6: Service ghi sổ duy nhất cập nhật đơn giá & giá trị trên `stock_ledger`, `in_transit_ledger`
+ * và `inventory_document_lines` sau khi tính giá bình quân cuối kỳ (gọi bên trong transaction tính giá).
+ */
+export function applyCostingLedgerUpdates({ ledgerUpdates = [], transitUpdates = [], docLineUpdates = [] }) {
+  const updLedger = db().prepare(
+    `UPDATE stock_ledger
+     SET unit_cost = ?, value_in = ?, value_out = ?, cost_source = ?
+     WHERE id = ?`,
+  );
+  for (const u of ledgerUpdates) {
+    updLedger.run(u.unitCost, u.valueIn, u.valueOut, u.costSource ?? 'costing', u.id);
+  }
+
+  const updTransit = db().prepare(
+    `UPDATE in_transit_ledger
+     SET unit_cost = ?, value_in = ?, value_out = ?
+     WHERE id = ?`,
+  );
+  for (const t of transitUpdates) {
+    updTransit.run(t.unitCost, t.valueIn, t.valueOut, t.id);
+  }
+
+  const updLine = db().prepare(
+    `UPDATE inventory_document_lines
+     SET unit_cost = ?, amount = ?
+     WHERE id = ?`,
+  );
+  for (const l of docLineUpdates) {
+    updLine.run(l.unitCost, l.amount, l.id);
+  }
 }

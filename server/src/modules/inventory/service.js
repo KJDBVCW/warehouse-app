@@ -2322,20 +2322,22 @@ export function getStockCard({ itemId, warehouseId, from, to, lotId, binId }, ac
   }
   const extraSql = extraWhere.length ? ` AND ${extraWhere.join(' AND ')}` : '';
 
-  const openingMilli =
-    db()
-      .prepare(
-        `SELECT COALESCE(SUM(sl.qty_in_milli - sl.qty_out_milli), 0)
-         FROM stock_ledger sl
-         WHERE sl.item_id = ? AND sl.warehouse_id = ? AND sl.posting_date < ?${extraSql}`,
-      )
-      .pluck()
-      .get(itemId, warehouseId, from, ...extraParams) ?? 0;
+  const openingRow = db()
+    .prepare(
+      `SELECT COALESCE(SUM(sl.qty_in_milli - sl.qty_out_milli), 0) AS qty_milli,
+              COALESCE(SUM(sl.value_in - sl.value_out), 0) AS value
+       FROM stock_ledger sl
+       WHERE sl.item_id = ? AND sl.warehouse_id = ? AND sl.posting_date < ?${extraSql}`,
+    )
+    .get(itemId, warehouseId, from, ...extraParams);
+  const openingMilli = openingRow?.qty_milli ?? 0;
+  const openingValue = openingRow?.value ?? 0;
 
   // Thứ tự trong cùng ngày: nhập trước, xuất sau (A1)
   const movements = db()
     .prepare(
       `SELECT sl.id, sl.posting_date, sl.document_id, sl.qty_in_milli, sl.qty_out_milli,
+              sl.unit_cost, sl.value_in, sl.value_out, sl.cost_source,
               d.doc_no, d.doc_date, d.doc_type, d.reason, d.note AS doc_note,
               b.code AS bin_code, lt.lot_no
        FROM stock_ledger sl
@@ -2348,12 +2350,18 @@ export function getStockCard({ itemId, warehouseId, from, to, lotId, binId }, ac
     .all(itemId, warehouseId, from, to, ...extraParams);
 
   let runningMilli = openingMilli;
+  let runningValue = openingValue;
   let totalInMilli = 0;
   let totalOutMilli = 0;
+  let totalInValue = 0;
+  let totalOutValue = 0;
   const rows = movements.map((m) => {
     totalInMilli += m.qty_in_milli;
     totalOutMilli += m.qty_out_milli;
+    totalInValue += m.value_in;
+    totalOutValue += m.value_out;
     runningMilli += m.qty_in_milli - m.qty_out_milli;
+    runningValue += m.value_in - m.value_out;
     return {
       id: m.id,
       postingDate: m.posting_date,
@@ -2367,9 +2375,35 @@ export function getStockCard({ itemId, warehouseId, from, to, lotId, binId }, ac
       lotNo: m.lot_no ?? null,
       qtyIn: fromMilli(m.qty_in_milli),
       qtyOut: fromMilli(m.qty_out_milli),
+      unitCost: m.unit_cost,
+      valueIn: m.value_in,
+      valueOut: m.value_out,
+      costSource: m.cost_source,
       balanceQty: fromMilli(runningMilli),
+      balanceValue: runningValue,
     };
   });
+
+  // Kiểm tra các kỳ trong khoảng [from, to] đã tính giá chưa
+  const y1 = Number(from.slice(0, 4));
+  const m1 = Number(from.slice(5, 7));
+  const y2 = Number(to.slice(0, 4));
+  const m2 = Number(to.slice(5, 7));
+  let isProvisionalCost = false;
+  let cy = y1;
+  let cm = m1;
+  while (cy < y2 || (cy === y2 && cm <= m2)) {
+    const pr = db().prepare('SELECT costing_status FROM periods WHERE year = ? AND month = ?').get(cy, cm);
+    if (!pr || pr.costing_status !== 'costed') {
+      isProvisionalCost = true;
+      break;
+    }
+    cm += 1;
+    if (cm > 12) {
+      cm = 1;
+      cy += 1;
+    }
+  }
 
   return {
     item: {
@@ -2383,10 +2417,16 @@ export function getStockCard({ itemId, warehouseId, from, to, lotId, binId }, ac
     warehouse,
     from,
     to,
+    isProvisionalCost,
+    provisionalNote: isProvisionalCost ? 'Giá tạm – kỳ chưa tính giá' : null,
     openingQty: fromMilli(openingMilli),
+    openingValue,
     totalInQty: fromMilli(totalInMilli),
+    totalInValue,
     totalOutQty: fromMilli(totalOutMilli),
+    totalOutValue,
     closingQty: fromMilli(runningMilli),
+    closingValue: runningValue,
     rows,
   };
 }

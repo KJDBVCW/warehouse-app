@@ -1,0 +1,593 @@
+import { createRequire } from 'node:module';
+import PDFDocument from 'pdfkit';
+import ExcelJS from 'exceljs';
+
+const require = createRequire(import.meta.url);
+const FONT_REG = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf');
+const FONT_BOLD = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf');
+const FONT_OBLIQUE = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Oblique.ttf');
+
+function fmtDateVn(iso) {
+  if (!iso) return '..../..../......';
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+function fmtLongDateVn(iso) {
+  if (!iso) return 'Ngày .... tháng .... năm ......';
+  const [y, m, d] = iso.split('-');
+  return `Ngày ${d} tháng ${m} năm ${y}`;
+}
+
+function fmtNum(v, maxFrac = 3) {
+  if (v === null || v === undefined || v === '') return '';
+  const n = Number(v);
+  if (!Number.isFinite(n)) return '';
+  return n.toLocaleString('vi-VN', { maximumFractionDigits: maxFrac });
+}
+
+function fmtVnd(v) {
+  if (v === null || v === undefined || v === '') return '';
+  return Math.round(Number(v)).toLocaleString('vi-VN');
+}
+
+function collectPdf(doc) {
+  const chunks = [];
+  doc.on('data', (c) => chunks.push(c));
+  return new Promise((resolve, reject) => {
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+  });
+}
+
+function registerFonts(doc) {
+  doc.registerFont('regular', FONT_REG);
+  doc.registerFont('bold', FONT_BOLD);
+  doc.registerFont('italic', FONT_OBLIQUE);
+}
+
+/**
+ * Vẽ bảng đơn giản trên PDFKit có tự động sang trang và lặp tiêu đề bảng.
+ */
+function drawPdfTable(doc, { columns, rows, startY, footerRow = null }) {
+  const marginX = doc.page.margins.left;
+  const pageBottom = doc.page.height - doc.page.margins.bottom - 20;
+  let y = startY;
+
+  const drawRow = (cells, { isHeader = false, isBold = false, bg = null } = {}) => {
+    const fontName = isHeader || isBold ? 'bold' : 'regular';
+    const fontSize = isHeader ? 8 : 8;
+    doc.font(fontName).fontSize(fontSize);
+
+    let maxH = 18;
+    cells.forEach((txt, i) => {
+      const col = columns[i];
+      const h = doc.heightOfString(String(txt ?? ''), { width: col.width - 6 }) + 8;
+      if (h > maxH) maxH = h;
+    });
+
+    if (!isHeader && y + maxH > pageBottom) {
+      doc.addPage();
+      y = doc.page.margins.top;
+      drawHeader();
+    }
+
+    let x = marginX;
+    cells.forEach((txt, i) => {
+      const col = columns[i];
+      if (bg) {
+        doc.save().fillColor(bg).rect(x, y, col.width, maxH).fill().restore();
+      }
+      doc.strokeColor('#555').lineWidth(0.5).rect(x, y, col.width, maxH).stroke();
+      doc
+        .fillColor('#000')
+        .font(fontName)
+        .fontSize(fontSize)
+        .text(String(txt ?? ''), x + 3, y + 4, {
+          width: col.width - 6,
+          align: isHeader ? 'center' : col.align ?? 'left',
+        });
+      x += col.width;
+    });
+    y += maxH;
+  };
+
+  const drawHeader = () => drawRow(columns.map((c) => c.title), { isHeader: true, bg: '#f0f2f5' });
+  drawHeader();
+
+  for (const r of rows) {
+    drawRow(columns.map((c) => (typeof c.render === 'function' ? c.render(r) : r[c.key] ?? '')));
+  }
+  if (footerRow) {
+    drawRow(footerRow, { isBold: true, bg: '#fafafa' });
+  }
+  return y;
+}
+
+// ---------- 1. PDF 01-VT / 02-VT ----------
+
+/** Tính bố cục khối chữ ký 01-VT / 02-VT để tiêu đề nhiều dòng không bao giờ chồng lên "(Ký, họ tên)". */
+export function computeVoucherSignatureLayout(form, usableW = 523) {
+  const isReceipt = form === '01-VT';
+  const sigCols = isReceipt
+    ? [
+        { title: 'Người lập phiếu' },
+        { title: 'Người giao hàng' },
+        { title: 'Thủ kho' },
+        { title: 'Kế toán trưởng', sub: '(Hoặc bộ phận có nhu cầu nhập)' },
+      ]
+    : [
+        { title: 'Người lập phiếu' },
+        { title: 'Người nhận hàng' },
+        { title: 'Thủ kho' },
+        { title: 'Kế toán trưởng', sub: '(Hoặc bộ phận có nhu cầu xuất)' },
+        { title: 'Giám đốc' },
+      ];
+  const measureDoc = new PDFDocument({ size: 'A4', margin: 36 });
+  registerFonts(measureDoc);
+  const sigW = usableW / sigCols.length;
+  const colTextW = sigW - 6;
+  let maxHeaderH = 0;
+  const cols = sigCols.map((col) => {
+    measureDoc.font('bold').fontSize(8.5);
+    const titleH = measureDoc.heightOfString(col.title, { width: colTextW });
+    let subH = 0;
+    if (col.sub) {
+      measureDoc.font('italic').fontSize(7.5);
+      subH = measureDoc.heightOfString(col.sub, { width: colTextW }) + 2;
+    }
+    const totalH = titleH + subH;
+    if (totalH > maxHeaderH) maxHeaderH = totalH;
+    return { ...col, titleH, subH, totalH };
+  });
+  measureDoc.end();
+  return { sigW, colTextW, maxHeaderH, hintOffsetY: maxHeaderH + 4, cols };
+}
+
+export async function buildVoucherPdf(data) {
+  const doc = new PDFDocument({
+    size: 'A4',
+    margin: 36,
+    info: { Title: `${data.form} - ${data.docNo}` },
+  });
+  registerFonts(doc);
+  const done = collectPdf(doc);
+  const left = doc.page.margins.left;
+  const usableW = doc.page.width - left * 2; // ~523pt
+
+  // Đầu trang: Thông tin đơn vị (trái) & Mẫu số (phải)
+  const topY = doc.y;
+  doc.font('bold').fontSize(9.5).text(data.company.name, left, topY, { width: 310 });
+  if (data.company.address) {
+    doc.font('regular').fontSize(8.5).text(`Địa chỉ: ${data.company.address}`, left, doc.y + 1, { width: 310 });
+  }
+  if (data.company.taxCode) {
+    doc.font('regular').fontSize(8.5).text(`MST: ${data.company.taxCode}`, left, doc.y + 1, { width: 310 });
+  }
+  const leftEndY = doc.y;
+
+  doc.font('bold').fontSize(9.5).text(`Mẫu số ${data.form}`, left + 320, topY, { width: usableW - 320, align: 'center' });
+  doc
+    .font('italic')
+    .fontSize(7.5)
+    .text('(Ban hành theo Thông tư số 200/2014/TT-BTC\nngày 22/12/2014 của Bộ Tài chính)', left + 320, doc.y + 2, {
+      width: usableW - 320,
+      align: 'center',
+    });
+
+  // Tiêu đề & Nợ / Có (để trống theo SRS / GEMINI.md)
+  let y = Math.max(leftEndY, doc.y) + 12;
+  doc.font('bold').fontSize(15).text(data.title, left, y, { width: usableW, align: 'center' });
+  const titleY = doc.y;
+  doc.font('italic').fontSize(9.5).text(fmtLongDateVn(data.postingDate), left, titleY + 2, { width: usableW, align: 'center' });
+  doc.font('regular').fontSize(9.5).text(`Số: ${data.docNo}`, left, doc.y + 2, { width: usableW, align: 'center' });
+
+  // TK Nợ / TK Có góc phải (để trống)
+  doc.font('regular').fontSize(8.5).text('Nợ: ................................', left + usableW - 140, titleY + 2, { width: 140 });
+  doc.font('regular').fontSize(8.5).text('Có: ................................', left + usableW - 140, titleY + 15, { width: 140 });
+
+  y = Math.max(doc.y, titleY + 34) + 6;
+
+  if (data.isProvisionalCost) {
+    doc
+      .save()
+      .fillColor('#fffbe6')
+      .strokeColor('#faad14')
+      .rect(left, y, usableW, 20)
+      .fillAndStroke()
+      .restore();
+    doc
+      .fillColor('#ad6800')
+      .font('bold')
+      .fontSize(8.5)
+      .text(`Lưu ý: ${data.provisionalNote}`, left + 8, y + 5, { width: usableW - 16 });
+    doc.fillColor('#000');
+    y += 26;
+  }
+
+  // Thông tin chung
+  const isReceipt = data.form === '01-VT';
+  doc.font('regular').fontSize(9);
+  doc.text(
+    `- Họ và tên người ${isReceipt ? 'giao hàng' : 'nhận hàng'}: ${data.personName || '........................................................'}`,
+    left,
+    y,
+    { width: usableW },
+  );
+  doc.text(
+    `- Lý do ${isReceipt ? 'nhập' : 'xuất'} kho: ${data.reasonText}`,
+    left,
+    doc.y + 3,
+    { width: usableW },
+  );
+  doc.text(
+    `- Theo chứng từ số: ${data.refDocNo || '....................'}   ngày ${data.refDocDate ? fmtDateVn(data.refDocDate) : '..../..../......'}`,
+    left,
+    doc.y + 3,
+    { width: usableW },
+  );
+  const whLine =
+    data.docType === 'CK' && data.destWarehouseName
+      ? `- Xuất tại kho: ${data.warehouseCode} – ${data.warehouseName}   →   Kho đến: ${data.destWarehouseName}`
+      : `- ${isReceipt ? 'Nhập' : 'Xuất'} tại kho: ${data.warehouseCode} – ${data.warehouseName}${data.warehouseAddress ? ` (${data.warehouseAddress})` : ''}`;
+  doc.text(whLine, left, doc.y + 3, { width: usableW });
+
+  // Bảng chi tiết (tổng bề rộng = 523pt)
+  const columns = [
+    { title: 'STT', key: 'stt', width: 28, align: 'center' },
+    {
+      title: 'Tên, nhãn hiệu, quy cách,\nphẩm chất vật tư',
+      width: 155,
+      render: (r) => r.itemName + (r.lotNo ? ` [Lô: ${r.lotNo}]` : ''),
+    },
+    { title: 'Mã số', key: 'itemCode', width: 62 },
+    { title: 'ĐVT', key: 'unitName', width: 42, align: 'center' },
+    { title: 'SL theo\nchứng từ', width: 48, align: 'right', render: () => '' }, // Để trống theo SRS
+    { title: isReceipt ? 'SL thực\nnhập' : 'SL thực\nxuất', width: 52, align: 'right', render: (r) => fmtNum(r.actualQty) },
+    { title: 'Đơn giá', width: 64, align: 'right', render: (r) => fmtNum(r.unitCost, 2) },
+    { title: 'Thành tiền', width: 72, align: 'right', render: (r) => fmtVnd(r.amount) },
+  ];
+
+  const afterTableY = drawPdfTable(doc, {
+    columns,
+    rows: data.lines,
+    startY: doc.y + 10,
+    footerRow: ['', 'Cộng', 'x', 'x', 'x', 'x', 'x', fmtVnd(data.totalAmount)],
+  });
+
+  // Tổng tiền bằng chữ & số chứng từ gốc kèm theo
+  let footY = afterTableY + 10;
+  if (footY > doc.page.height - 150) {
+    doc.addPage();
+    footY = doc.page.margins.top;
+  }
+  doc.font('regular').fontSize(9).text(`- Tổng số tiền (viết bằng chữ): `, left, footY, { continued: true });
+  doc.font('bold').text(data.amountInWords);
+  doc
+    .font('regular')
+    .fontSize(9)
+    .text(`- Số chứng từ gốc kèm theo: ${data.attachedDocCount > 0 ? `${data.attachedDocCount} chứng từ gốc` : '................................'}`, left, doc.y + 4);
+
+  // Chữ ký (tính động chiều cao tiêu đề để không chồng lên "(Ký, họ tên)")
+  const sigLayout = computeVoucherSignatureLayout(data.form, usableW);
+  const { sigW, colTextW, maxHeaderH, hintOffsetY, cols: sigMeasured } = sigLayout;
+
+  let sigTop = doc.y + 14;
+  if (sigTop + 16 + maxHeaderH + 72 > doc.page.height - doc.page.margins.bottom) {
+    doc.addPage();
+    sigTop = doc.page.margins.top;
+  }
+  doc.font('italic').fontSize(8.5).text(fmtLongDateVn(data.postingDate), left, sigTop, { width: usableW, align: 'right' });
+
+  const sigLabelY = sigTop + 16;
+  const signHintY = sigLabelY + hintOffsetY;
+  sigMeasured.forEach((col, idx) => {
+    const sx = left + idx * sigW + 3;
+    doc.font('bold').fontSize(8.5).text(col.title, sx, sigLabelY, { width: colTextW, align: 'center' });
+    if (col.sub) {
+      doc.font('italic').fontSize(7.5).text(col.sub, sx, sigLabelY + col.titleH + 1, { width: colTextW, align: 'center' });
+    }
+    doc.font('italic').fontSize(7.5).text('(Ký, họ tên)', sx, signHintY, { width: colTextW, align: 'center' });
+  });
+  if (data.createdByName) {
+    doc.font('regular').fontSize(8.5).text(data.createdByName, left + 3, signHintY + 48, { width: colTextW, align: 'center' });
+  }
+
+  doc.end();
+  return done;
+}
+
+// ---------- 2. Thẻ kho S12-DN (Excel & PDF) ----------
+
+export async function buildStockCardExcel(card, company) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('The kho S12-DN');
+
+  ws.addRow([company.name]).font = { bold: true, size: 12 };
+  if (company.address) ws.addRow([`Địa chỉ: ${company.address}${company.taxCode ? ` - MST: ${company.taxCode}` : ''}`]);
+  ws.addRow(['THẺ KHO (MẪU SỐ S12-DN)']).font = { bold: true, size: 14 };
+  ws.addRow([`Từ ngày ${fmtDateVn(card.from)} đến ngày ${fmtDateVn(card.to)}`]);
+  ws.addRow([`Kho: ${card.warehouse.code} – ${card.warehouse.name}   |   Vật tư: ${card.item.code} – ${card.item.name} (${card.item.baseUnitCode})`]);
+  if (card.isProvisionalCost) {
+    const wr = ws.addRow([`Cảnh báo: ${card.provisionalNote}`]);
+    wr.font = { bold: true, color: { argb: 'FFAD6800' } };
+  }
+  ws.addRow([]);
+
+  const header = ws.addRow([
+    'Ngày HT',
+    'Số chứng từ',
+    'Loại',
+    'Ô',
+    'Lô',
+    'Diễn giải',
+    'Đơn giá',
+    'SL nhập',
+    'GT nhập',
+    'SL xuất',
+    'GT xuất',
+    'SL tồn',
+    'GT tồn',
+  ]);
+  header.font = { bold: true };
+  header.eachCell((c) => {
+    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF0F2F5' } };
+    c.border = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' }, right: { style: 'thin' } };
+  });
+
+  ws.addRow([
+    '',
+    '',
+    '',
+    '',
+    '',
+    'Số dư đầu kỳ',
+    '',
+    '',
+    '',
+    '',
+    '',
+    card.openingQty,
+    card.openingValue,
+  ]).font = { bold: true };
+
+  for (const r of card.rows) {
+    ws.addRow([
+      fmtDateVn(r.postingDate),
+      r.docNo,
+      r.docType,
+      r.binCode,
+      r.lotNo ?? '',
+      r.note || r.reason,
+      r.unitCost,
+      r.qtyIn || '',
+      r.valueIn || '',
+      r.qtyOut || '',
+      r.valueOut || '',
+      r.balanceQty,
+      r.balanceValue,
+    ]);
+  }
+
+  const totalRow = ws.addRow([
+    '',
+    '',
+    '',
+    '',
+    '',
+    'Cộng phát sinh / Tồn cuối kỳ',
+    '',
+    card.totalInQty,
+    card.totalInValue,
+    card.totalOutQty,
+    card.totalOutValue,
+    card.closingQty,
+    card.closingValue,
+  ]);
+  totalRow.font = { bold: true };
+
+  ws.columns.forEach((col, i) => {
+    col.width = [12, 16, 8, 12, 14, 28, 13, 12, 15, 12, 15, 12, 16][i] ?? 14;
+    if (i >= 6) col.numFmt = i === 7 || i === 9 || i === 11 ? '#,##0.###' : '#,##0';
+  });
+
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+export async function buildStockCardPdf(card, company) {
+  const doc = new PDFDocument({
+    size: 'A4',
+    layout: 'landscape',
+    margin: 28,
+    info: { Title: `The kho S12-DN - ${card.item.code}` },
+  });
+  registerFonts(doc);
+  const done = collectPdf(doc);
+  const left = doc.page.margins.left;
+  const usableW = doc.page.width - left * 2; // ~786pt
+
+  doc.font('bold').fontSize(10).text(company.name, left, doc.y);
+  if (company.address) doc.font('regular').fontSize(8.5).text(`Địa chỉ: ${company.address}`);
+  doc.font('bold').fontSize(14).text('THẺ KHO (MẪU SỐ S12-DN)', left, doc.y + 4, { width: usableW, align: 'center' });
+  doc
+    .font('italic')
+    .fontSize(9)
+    .text(`Từ ngày ${fmtDateVn(card.from)} đến ngày ${fmtDateVn(card.to)}`, left, doc.y + 2, { width: usableW, align: 'center' });
+  doc
+    .font('regular')
+    .fontSize(9)
+    .text(
+      `Kho: ${card.warehouse.code} – ${card.warehouse.name}   |   Vật tư: ${card.item.code} – ${card.item.name} (ĐVT: ${card.item.baseUnitCode})`,
+      left,
+      doc.y + 4,
+    );
+  if (card.isProvisionalCost) {
+    doc.font('bold').fontSize(9).fillColor('#ad6800').text(`Lưu ý: ${card.provisionalNote}`, left, doc.y + 3);
+    doc.fillColor('#000');
+  }
+
+  const columns = [
+    { title: 'Ngày HT', width: 58, align: 'center', render: (r) => (r._opening ? '' : fmtDateVn(r.postingDate)) },
+    { title: 'Số CT', key: 'docNo', width: 82 },
+    { title: 'Ô / Lô', width: 72, render: (r) => (r._opening ? '' : `${r.binCode}${r.lotNo ? ` / ${r.lotNo}` : ''}`) },
+    { title: 'Diễn giải', width: 150, render: (r) => (r._opening ? 'Số dư đầu kỳ' : r.note || r.reason) },
+    { title: 'Đơn giá', width: 64, align: 'right', render: (r) => (r._opening ? '' : fmtNum(r.unitCost, 2)) },
+    { title: 'SL nhập', width: 54, align: 'right', render: (r) => (r.qtyIn > 0 ? fmtNum(r.qtyIn) : '') },
+    { title: 'GT nhập', width: 68, align: 'right', render: (r) => (r.valueIn > 0 ? fmtVnd(r.valueIn) : '') },
+    { title: 'SL xuất', width: 54, align: 'right', render: (r) => (r.qtyOut > 0 ? fmtNum(r.qtyOut) : '') },
+    { title: 'GT xuất', width: 68, align: 'right', render: (r) => (r.valueOut > 0 ? fmtVnd(r.valueOut) : '') },
+    { title: 'SL tồn', width: 52, align: 'right', render: (r) => fmtNum(r.balanceQty) },
+    { title: 'GT tồn', width: 64, align: 'right', render: (r) => fmtVnd(r.balanceValue) },
+  ];
+
+  const tableRows = [
+    { _opening: true, balanceQty: card.openingQty, balanceValue: card.openingValue },
+    ...card.rows,
+  ];
+
+  drawPdfTable(doc, {
+    columns,
+    rows: tableRows,
+    startY: doc.y + 8,
+    footerRow: [
+      '',
+      '',
+      '',
+      'Cộng phát sinh / Tồn cuối',
+      '',
+      fmtNum(card.totalInQty),
+      fmtVnd(card.totalInValue),
+      fmtNum(card.totalOutQty),
+      fmtVnd(card.totalOutValue),
+      fmtNum(card.closingQty),
+      fmtVnd(card.closingValue),
+    ],
+  });
+
+  doc.end();
+  return done;
+}
+
+// ---------- 3. Báo cáo Nhập – Xuất – Tồn (Excel & PDF) ----------
+
+export async function buildInventorySummaryExcel(summary) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Nhap Xuat Ton');
+
+  ws.addRow([summary.company.name]).font = { bold: true, size: 12 };
+  if (summary.company.address) {
+    ws.addRow([`Địa chỉ: ${summary.company.address}${summary.company.taxCode ? ` - MST: ${summary.company.taxCode}` : ''}`]);
+  }
+  ws.addRow(['BÁO CÁO TỔNG HỢP NHẬP – XUẤT – TỒN KHO']).font = { bold: true, size: 14 };
+  ws.addRow([
+    `Từ ngày ${fmtDateVn(summary.from)} đến ngày ${fmtDateVn(summary.to)}   |   Kho: ${
+      summary.warehouse ? `${summary.warehouse.code} – ${summary.warehouse.name}` : 'Tất cả kho được phân quyền'
+    }`,
+  ]);
+  if (summary.isProvisionalCost) {
+    const wr = ws.addRow([`Cảnh báo: ${summary.provisionalNote}`]);
+    wr.font = { bold: true, color: { argb: 'FFAD6800' } };
+  }
+  ws.addRow([]);
+
+  const cols = summary.groupByWarehouse
+    ? ['Kho', 'Mã hàng', 'Tên hàng', 'ĐVT', 'SL đầu kỳ', 'GT đầu kỳ', 'SL nhập', 'GT nhập', 'SL xuất', 'GT xuất', 'SL cuối kỳ', 'GT cuối kỳ']
+    : ['Mã hàng', 'Tên hàng', 'ĐVT', 'SL đầu kỳ', 'GT đầu kỳ', 'SL nhập', 'GT nhập', 'SL xuất', 'GT xuất', 'SL cuối kỳ', 'GT cuối kỳ'];
+  const header = ws.addRow(cols);
+  header.font = { bold: true };
+  header.eachCell((c) => {
+    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF0F2F5' } };
+    c.border = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' }, right: { style: 'thin' } };
+  });
+
+  for (const r of summary.rows) {
+    const arr = summary.groupByWarehouse
+      ? [r.warehouseCode, r.itemCode, r.itemName, r.baseUnitCode, r.openingQty, r.openingValue, r.inQty, r.inValue, r.outQty, r.outValue, r.closingQty, r.closingValue]
+      : [r.itemCode, r.itemName, r.baseUnitCode, r.openingQty, r.openingValue, r.inQty, r.inValue, r.outQty, r.outValue, r.closingQty, r.closingValue];
+    ws.addRow(arr);
+  }
+
+  const t = summary.totals;
+  const totalArr = summary.groupByWarehouse
+    ? ['', '', 'Tổng cộng', '', t.openingQty, t.openingValue, t.inQty, t.inValue, t.outQty, t.outValue, t.closingQty, t.closingValue]
+    : ['', 'Tổng cộng', '', t.openingQty, t.openingValue, t.inQty, t.inValue, t.outQty, t.outValue, t.closingQty, t.closingValue];
+  ws.addRow(totalArr).font = { bold: true };
+
+  const numStart = summary.groupByWarehouse ? 4 : 3;
+  ws.columns.forEach((col, i) => {
+    col.width = i < numStart ? (i === numStart - 2 ? 30 : 14) : 14;
+    if (i >= numStart) {
+      col.numFmt = (i - numStart) % 2 === 0 ? '#,##0.###' : '#,##0';
+    }
+  });
+
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+export async function buildInventorySummaryPdf(summary) {
+  const doc = new PDFDocument({
+    size: 'A4',
+    layout: 'landscape',
+    margin: 28,
+    info: { Title: 'Bao cao Nhap Xuat Ton' },
+  });
+  registerFonts(doc);
+  const done = collectPdf(doc);
+  const left = doc.page.margins.left;
+  const usableW = doc.page.width - left * 2; // ~786pt
+
+  doc.font('bold').fontSize(10).text(summary.company.name, left, doc.y);
+  if (summary.company.address) doc.font('regular').fontSize(8.5).text(`Địa chỉ: ${summary.company.address}`);
+  doc.font('bold').fontSize(14).text('BÁO CÁO TỔNG HỢP NHẬP – XUẤT – TỒN KHO', left, doc.y + 4, { width: usableW, align: 'center' });
+  doc
+    .font('italic')
+    .fontSize(9)
+    .text(
+      `Từ ngày ${fmtDateVn(summary.from)} đến ngày ${fmtDateVn(summary.to)}   |   Kho: ${
+        summary.warehouse ? `${summary.warehouse.code} – ${summary.warehouse.name}` : 'Tất cả kho được phân quyền'
+      }`,
+      left,
+      doc.y + 2,
+      { width: usableW, align: 'center' },
+    );
+  if (summary.isProvisionalCost) {
+    doc.font('bold').fontSize(9).fillColor('#ad6800').text(`Lưu ý: ${summary.provisionalNote}`, left, doc.y + 3);
+    doc.fillColor('#000');
+  }
+
+  const columns = [
+    ...(summary.groupByWarehouse ? [{ title: 'Kho', key: 'warehouseCode', width: 52 }] : []),
+    { title: 'Mã hàng', key: 'itemCode', width: 68 },
+    { title: 'Tên vật tư hàng hóa', key: 'itemName', width: summary.groupByWarehouse ? 130 : 182 },
+    { title: 'ĐVT', key: 'baseUnitCode', width: 40, align: 'center' },
+    { title: 'SL đầu', width: 52, align: 'right', render: (r) => fmtNum(r.openingQty) },
+    { title: 'GT đầu', width: 72, align: 'right', render: (r) => fmtVnd(r.openingValue) },
+    { title: 'SL nhập', width: 52, align: 'right', render: (r) => fmtNum(r.inQty) },
+    { title: 'GT nhập', width: 72, align: 'right', render: (r) => fmtVnd(r.inValue) },
+    { title: 'SL xuất', width: 52, align: 'right', render: (r) => fmtNum(r.outQty) },
+    { title: 'GT xuất', width: 72, align: 'right', render: (r) => fmtVnd(r.outValue) },
+    { title: 'SL cuối', width: 52, align: 'right', render: (r) => fmtNum(r.closingQty) },
+    { title: 'GT cuối', width: 72, align: 'right', render: (r) => fmtVnd(r.closingValue) },
+  ];
+
+  const t = summary.totals;
+  const footerRow = [
+    ...(summary.groupByWarehouse ? [''] : []),
+    '',
+    'Tổng cộng',
+    '',
+    fmtNum(t.openingQty),
+    fmtVnd(t.openingValue),
+    fmtNum(t.inQty),
+    fmtVnd(t.inValue),
+    fmtNum(t.outQty),
+    fmtVnd(t.outValue),
+    fmtNum(t.closingQty),
+    fmtVnd(t.closingValue),
+  ];
+
+  drawPdfTable(doc, { columns, rows: summary.rows, startY: doc.y + 8, footerRow });
+
+  doc.end();
+  return done;
+}

@@ -14,6 +14,7 @@ import ApprovalsPage from './modules/approvals/ApprovalsPage.jsx';
 import PurchasingPage from './modules/purchasing/PurchasingPage.jsx';
 import SalesPage from './modules/sales/SalesPage.jsx';
 import InvoicesPage from './modules/invoices/InvoicesPage.jsx';
+import ReportsPage from './modules/reports/ReportsPage.jsx';
 import PhasePlaceholder from './components/PhasePlaceholder.jsx';
 import Forbidden from './components/Forbidden.jsx';
 import { MODULES } from './modules/registry.jsx';
@@ -57,6 +58,7 @@ const PAGES = {
   invoices: { path: '/invoices', element: <InvoicesPage /> },
   admin: { path: '/admin/:tab?', element: <AdminPage /> },
   general: { path: '/general/:tab?', element: <GeneralPage /> },
+  reports: { path: '/reports', element: <ReportsPage /> },
   catalog: { path: '/catalog/:tab?', element: <CatalogPage /> },
   'opening-balance': { path: '/opening-balance', element: <OpeningBalancePage /> },
 };
