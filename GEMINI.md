@@ -60,51 +60,38 @@ File này dành cho Gemini (và các trợ lý AI khác – xem `AGENTS.md`, cù
 - Bỏ ghi sổ: **xóa** dòng sổ kho của chứng từ rồi trừ/cộng lại tồn (quyết định T2), chỉ khi kỳ chưa khóa; chứng từ về Nháp.
 - Duyệt 2 cấp, duyệt xong cấp 2 **tự ghi sổ**; người duyệt theo vai trò trong `approval_configs` (role_id NULL = chưa cấu hình → không ai duyệt được, báo lỗi rõ ràng).
 
-## 5. GĐ4 – Chuyển kho, lắp ráp, lệnh sản xuất, kiểm kê, trang Quy trình (việc tiếp theo)
+## 5. GĐ5 – Đơn mua, đơn bán, sinh phiếu kho từ đơn, hóa đơn và đối chiếu (việc tiếp theo)
 
-Nhánh: `gd4-kho-mo-rong`. GĐ3 đã xong và nằm trên `main` – đọc `docs/review/gd3-lan1.md` … `gd3-lan4.md` để biết các quy tắc đã chốt (A1–A3, B1–B8, TV1–TV8, L1–L4). **Mọi quy tắc đó áp dụng cho mọi loại phiếu mới ở GĐ4** (hai ngày, bắt buộc version, chỉ người lập sửa/gửi/hủy, người từng sửa không duyệt, ADMIN không duyệt, lý do khi hủy/bỏ ghi sổ/từ chối, BR03 tồn lũy kế theo ngày hạch toán, lưu bản cũ khi bỏ ghi sổ, ảnh chụp mỗi lần ghi sổ, nhật ký trong transaction, đính kèm, Lịch sử chứng từ).
+Nhánh: `gd5-mua-ban`. GĐ3, GĐ4 đã xong trên `main` – đọc `docs/review/gd3-lan*.md`, `gd4-lan*.md`. **Mọi quy tắc đã chốt áp dụng cho đơn mua, đơn bán, hóa đơn** (hai ngày, version, chỉ người lập sửa/gửi/hủy, người từng sửa không duyệt, ADMIN không duyệt, lý do khi hủy/từ chối, khóa kỳ, quyền, nhật ký trong transaction, đính kèm, Lịch sử chứng từ, không xóa cứng).
 
-Tài liệu: `docs/01-srs.md` mục 5.3–5.6, ma trận duyệt mục 6; `docs/02-thiet-ke.md` Phần 1 mục 6–7, API mục GĐ4.
+Tài liệu: `docs/01-srs.md` mục 5.1, 5.2, phân hệ 3–5, ma trận duyệt; `docs/02-thiet-ke.md` Phần 1 mục 5, API mục GĐ5, màn hình MH11–MH13. Quyền: `PURCHASE_ORDER`, `SALES_ORDER`, `INVOICE` (đã có trong danh mục quyền).
 
 **Phạm vi**
-1. **Chuyển kho (CK, MH18)** – 2 bước giữa hai kho:
-   - Lập (kho đi, kho đến, mặt hàng, lô, ô đi, SL) → duyệt 2 cấp (Thủ kho kho đi → Kế toán kho) → tự ghi sổ **bước xuất đi**: dòng xuất tại kho đi; hàng ở trạng thái **Đang vận chuyển** (không thuộc tồn kho nào, nhưng phải tính lại được từ sổ kho).
-   - **Bước nhận** (`POST /api/inventory-documents/:id/receive`): chỉ Thủ kho **có quyền kho đến** (không phải người lập); mở được bằng quét `DOC:<số phiếu>`; chọn ô đến, nhập SL thực nhận từng dòng, ngày nhận ≥ ngày hạch toán bước đi; ghi dòng nhập tại kho đến theo **SL thực nhận**, giá = giá xuất kho đi (BR15). Không duyệt thêm (ma trận duyệt).
-   - Thiếu/thừa → tự tạo **biên bản chênh lệch** (`transfer_discrepancies`) trạng thái *Chờ xử lý*. Xử lý (`POST /api/transfer-discrepancies/:id/resolve`, Thủ kho hoặc Kế toán kho): **xuất hao hụt** (sinh phiếu XK lý do mới `transfer_loss`) hoặc **trả về kho đi** (sinh phiếu CK ngược). Phiếu sinh ra liên kết biên bản và phiếu CK gốc, đi qua duyệt 2 cấp bình thường.
-   - Kho đi ≠ kho đến (BR10). **Chuyển vị trí trong cùng kho**: 1 bước – một dòng xuất ô cũ + một dòng nhập ô mới khi ghi sổ, vẫn duyệt 2 cấp.
-   - Không bỏ ghi sổ được phiếu CK đã nhận (phải xử lý bằng chứng từ điều chỉnh/CK ngược).
-2. **Lắp ráp / tháo dỡ (LR, MH20)**: một chứng từ, lý do `assembly` / `disassembly`; dòng có vai trò *thành phần* / *thành phẩm bộ*; gợi ý thành phần theo định mức loại lắp ráp. Ghi sổ trong **một transaction**: xuất thành phần + nhập bộ (tháo dỡ: ngược lại). Giá bộ = tổng giá trị thành phần (giá tạm GĐ3). Duyệt: Nhân viên kho → Thủ kho → Kế toán kho.
-3. **Lệnh sản xuất (LSX, MH19)**: bảng `production_orders`, `production_order_materials`.
-   - Lập (TP, SL kế hoạch, định mức đang hiệu lực, kho NVL, kho TP) → hệ thống tính NVL theo định mức → duyệt 2 cấp theo `approval_configs` (**đang để trống – không tự điền**; chưa cấu hình thì báo `APPROVAL_NOT_CONFIGURED`, test tự cấu hình).
-   - Từ lệnh đã duyệt: **xuất NVL** (XK lý do `production_material`, nhiều lần, có lô; được xuất phế liệu nghiền lại từ kho phế liệu làm NVL), **nhập TP** (NK `production_finished`, **sinh lô tự động** mã `<số LSX>-<2 chữ số thứ tự>`, giá kế hoạch theo B1), **nhập phế liệu** (NK `production_scrap` vào kho phế liệu), **trả NVL thừa** (NK `material_return`). Mọi phiếu này liên kết lệnh (`source_type='LSX'`, `source_id`), qua duyệt 2 cấp NK/XK bình thường.
-   - Từ GĐ4 trường chứng từ gốc chỉ nhận **LSX / CK / KK / biên bản chênh lệch có thật và hợp lệ** (đúng trạng thái, cùng kho) – vẫn từ chối mọi giá trị khác (giữ B5-a).
-   - Xuất NVL **vượt định mức**: dung sai đang để trống → **không chặn**, nhưng cảnh báo và **bắt buộc nhập lý do vượt** trên dòng; hiện trong báo cáo định mức – thực tế.
-   - **Đóng lệnh**: không còn phiếu nháp/chờ duyệt của lệnh; sau khi đóng không lập thêm phiếu cho lệnh (BR16). Báo cáo **định mức so với thực tế** theo từng NVL.
-   - **Truy xuất lô**: lô TP → LSX → các lô NVL đã xuất cho lệnh (API + màn hình, mở từ màn hình lô và từ quét `LOT:`).
-4. **Kiểm kê (KK, MH21)**: bảng `stocktakes`, `stocktake_lines`.
-   - Thủ kho lập (kho, phạm vi toàn kho / nhóm hàng / khu / ô, **thời điểm chốt**) → `POST /:id/snapshot` chụp tồn sổ sách theo ô + lô tại thời điểm chốt.
-   - Trong khi phiếu kiểm kê chưa hoàn tất: **chặn ghi sổ** mọi phiếu có ngày hạch toán ≤ thời điểm chốt chạm vào ô thuộc phạm vi (lỗi `BR-K1_STOCKTAKE_IN_PROGRESS`) để số sổ sách không đổi sau khi chụp.
-   - Nhập số đếm (`PUT /:id/counts`, nhập tay, quét QR ô/hàng/lô, hoặc Excel mẫu `stocktake-counts`) → tính chênh lệch SL và giá trị (giá tạm) → bắt buộc nguyên nhân + hướng xử lý cho dòng có chênh lệch.
-   - Duyệt 2 cấp: Hội đồng kiểm kê → Ban giám đốc. Duyệt cấp 2 xong: **trong cùng transaction** sinh và **tự ghi sổ** phiếu NK lý do `stocktake_surplus` (thừa) và XK `stocktake_shortage` (thiếu), ngày hạch toán = thời điểm chốt, liên kết phiếu kiểm kê (đã được duyệt 2 cấp ở phiếu kiểm kê). Thêm 2 lý do này vào danh sách lý do; người dùng **không** chọn được 2 lý do này khi lập tay.
-5. **Trang Quy trình (MH14)**: sơ đồ 7 bước như mẫu MISA – (1) Lệnh sản xuất, (2) Lắp ráp/tháo dỡ, (3) Xuất kho, (4) Nhập kho, (5) Chuyển kho, (6) Tính giá xuất kho (GĐ6 – hiện "Sẽ có ở GĐ6", không bấm được), (7) Kiểm kê. Bấm icon **mở form lập mới** của chứng từ tương ứng (cùng form ở các tab, không làm form mới); icon mờ nếu không có quyền `create`.
-6. Thẻ kho, tồn khả dụng, gợi ý Putaway/FEFO, danh sách chờ duyệt, Lịch sử chứng từ, đính kèm: **mở rộng cho mọi loại phiếu mới**. Thêm tra cứu **hàng đang vận chuyển**.
-7. Không làm ở GĐ4: tính giá (GĐ6), đơn mua/bán (GĐ5), cài đặt ẩn/hiện trường (để sau), dữ liệu mẫu (GĐ7).
+1. **Đơn mua (DMH, MH11)** – `purchase_orders`, `purchase_order_lines`: nhà cung cấp, ngày giao dự kiến, dòng (mặt hàng, ĐVT, SL đặt, đơn giá, thuế suất VAT). Duyệt 2 cấp theo `approval_configs` – **người duyệt đang để trống, không tự điền** (`APPROVAL_NOT_CONFIGURED`). Đơn đã duyệt không sửa được.
+2. **Nhập từ đơn mua** (5.1): từ đơn đã duyệt lập phiếu NK lý do `purchase` (gắn `sourceType='DMH'`), gợi ý các dòng còn lại; sửa SL thực nhận, nhập lô, chọn ô theo Putaway; cùng nhà cung cấp với đơn. **SL nhận không vượt SL còn lại** (BR09, lỗi `BR09_EXCEED_SOURCE_REMAINING`), tính cả phiếu nháp/chờ duyệt khác của cùng đơn. Trạng thái nhận của đơn (**Chưa nhận / Nhận một phần / Đã nhận đủ**) tính theo các phiếu **đã ghi sổ**, tự cập nhật khi ghi sổ / bỏ ghi sổ.
+3. **Trả hàng nhà cung cấp**: XK lý do `supplier_return` phải gắn **phiếu nhập mua đã ghi sổ** (cùng nhà cung cấp, cùng kho, đúng mặt hàng + lô); SL trả ≤ SL đã nhận của phiếu đó − đã trả.
+4. **Đơn bán (DBH, MH12)** – `sales_orders`, `sales_order_lines`: khách hàng, ngày giao dự kiến, dòng (đơn giá bán, VAT). **Cảnh báo** khi tồn khả dụng không đủ, không giữ hàng (BR05). Duyệt 2 cấp như đơn mua (người duyệt để trống).
+5. **Xuất từ đơn bán** (5.2): XK lý do `sales` gắn `sourceType='DBH'`, cùng khách hàng; gợi ý ô + lô theo FEFO; trên giao diện có bước quét QR ô/lô để đối chiếu (không bắt buộc). SL giao ≤ SL còn lại (BR09). Trạng thái giao (**Chưa giao / Giao một phần / Đã giao đủ**) như mục 2. Giá vốn vẫn là giá tạm (chốt ở GĐ6).
+6. **Hàng bán bị trả lại**: NK lý do `sales_return` phải gắn **phiếu xuất bán đã ghi sổ** (cùng khách hàng, đúng mặt hàng + lô); SL ≤ đã xuất − đã trả; **đơn giá = giá xuất của dòng phiếu xuất gốc** (không nhập tay).
+7. **Từ GĐ5**: NK `purchase`, XK `sales`, XK `supplier_return`, NK `sales_return` **bắt buộc** gắn chứng từ nguồn tương ứng ở trên (lỗi `BR-MB1_SOURCE_REQUIRED`). Phiếu đã ghi sổ trước GĐ5 giữ nguyên. Mua/bán không qua đơn thì dùng lý do `other` (bắt buộc diễn giải).
+8. **Hóa đơn (MH13)** – `invoices`, `invoice_lines`, `invoice_document_links`: chiều mua/bán, ký hiệu, số, ngày, đối tác, dòng (mặt hàng, SL, đơn giá, thuế suất, tiền thuế), tiền hàng, tiền thuế, tổng (**tự tính, không nhập tay**); trạng thái thanh toán chỉ để tham khảo. **Không duyệt** (ma trận không có); không trùng (chiều + đối tác + ký hiệu + số); không xóa cứng – chỉ Hủy (bắt buộc lý do); ngày hóa đơn trong kỳ khóa → không tạo/sửa/hủy (BR08).
+   - Liên kết (`PUT /api/invoices/:id/documents`) chỉ với phiếu **đã ghi sổ**, **cùng đối tác**, đúng chiều (mua ↔ NK `purchase`/XK `supplier_return`; bán ↔ XK `sales`/NK `sales_return`).
+   - **Đối chiếu**: theo từng mặt hàng so SL hóa đơn với SL các phiếu đã liên kết (trả hàng tính âm); hiện Khớp / Lệch. `GET /api/invoices/unmatched`: phiếu đã ghi sổ chưa có hóa đơn và hóa đơn chưa liên kết đủ.
+9. **Không làm ở GĐ5**: công nợ, thanh toán, tài khoản kế toán, hóa đơn điện tử, đóng đơn còn thiếu (ghi câu hỏi nếu cần), tính giá (GĐ6).
 
 **Điều kiện hoàn thành (Claude sẽ kiểm tra theo danh sách này)**
-- [ ] CK giữa 2 kho: duyệt 2 cấp → kho đi giảm, hàng đang vận chuyển; Thủ kho kho đến nhận đủ → kho đến tăng; người không có quyền kho đến không nhận được; nhận thiếu → biên bản → xử lý xuất hao hụt hoặc trả về, mọi số liệu khớp; dựng lại tồn từ sổ kho khớp (kể cả hàng đang vận chuyển).
-- [ ] Chuyển vị trí trong kho: ô cũ giảm, ô mới tăng, tổng kho không đổi.
-- [ ] LR lắp ráp và tháo dỡ: thành phần và bộ thay đổi đúng trong một lần ghi sổ; thiếu thành phần → `BR03_NEGATIVE_STOCK`, không ghi gì.
-- [ ] **Một lệnh SX chạy trọn vòng**: lập → duyệt (sau khi cấu hình) → xuất NVL 2 lần có lô → nhập TP sinh lô tự động → nhập phế liệu → trả NVL thừa → đóng lệnh → báo cáo định mức – thực tế đúng; sau khi đóng không lập thêm phiếu.
-- [ ] **Truy xuất được lô TP về lô hạt nhựa** đã xuất cho lệnh.
-- [ ] Xuất vượt định mức: cảnh báo, thiếu lý do vượt → bị chặn.
-- [ ] Kiểm kê: chụp tồn → nhập số đếm (tay và Excel) → chênh lệch đúng → duyệt Hội đồng → BGĐ → tự sinh và ghi sổ NK thừa / XK thiếu đúng ngày chốt; trong lúc kiểm kê chưa xong, phiếu chạm ô trong phạm vi với ngày ≤ thời điểm chốt bị `BR-K1_STOCKTAKE_IN_PROGRESS`.
-- [ ] Mọi quy tắc GĐ3 (duyệt, version, người lập, ADMIN, lý do, BR03 lũy kế, khóa kỳ, quyền kho, truy vết TV1–TV8) đúng với CK, LR, LSX, KK.
-- [ ] Trang Quy trình mở đúng form; icon không quyền bị mờ.
-- [ ] `npm test` đạt toàn bộ (kể cả test GĐ0–GĐ3), có test mới cho từng mục; `npm run build` OK; `npm test` không đụng `server/data`.
+- [ ] Đơn mua: chưa cấu hình duyệt → `APPROVAL_NOT_CONFIGURED`; cấu hình xong duyệt 2 cấp; đơn đã duyệt không sửa được.
+- [ ] **Đơn mua nhận 2 lần: "Nhận một phần" rồi "Đã nhận đủ"**; nhận vượt còn lại bị `BR09` (kể cả 2 phiếu nháp cùng lúc); bỏ ghi sổ phiếu nhập → trạng thái đơn quay về đúng.
+- [ ] Phiếu nhập khác nhà cung cấp với đơn bị chặn; NK `purchase` không có đơn bị `BR-MB1_SOURCE_REQUIRED`.
+- [ ] Trả hàng NCC và hàng bán bị trả lại: bắt buộc gắn phiếu gốc, không vượt SL, giá trả lại = giá xuất gốc.
+- [ ] Đơn bán: cảnh báo tồn khả dụng không đủ nhưng vẫn lưu; giao một phần rồi giao đủ; FEFO gợi ý đúng; xuất vượt tồn vẫn bị `BR03`.
+- [ ] Hóa đơn: tổng tự tính; trùng số bị chặn; liên kết sai đối tác/chiều/phiếu chưa ghi sổ bị chặn; đối chiếu Khớp/Lệch đúng; danh sách chưa đối chiếu đúng; kỳ khóa bị chặn; hủy bắt buộc lý do.
+- [ ] Mọi quy tắc GĐ3/GĐ4 vẫn đúng; dựng lại tồn từ sổ kho khớp.
+- [ ] `npm test` đạt toàn bộ (có test mới cho từng mục); `npm run build` OK; `npm test` không đụng `server/data`.
 
 ## 6. Quy trình bàn giao mỗi giai đoạn (để Claude kiểm tra)
 
-1. Làm trên **nhánh riêng** của giai đoạn (GĐ4: `git checkout -b gd4-kho-mo-rong`). Không commit thẳng vào `main`.
+1. Làm trên **nhánh riêng** của giai đoạn (GĐ5: `git checkout -b gd5-mua-ban`). Không commit thẳng vào `main`.
 2. Commit nhỏ, thông điệp tiếng Việt rõ ràng.
 3. Cuối giai đoạn cập nhật `docs/04-tien-do.md`: đã làm gì, chưa làm gì, quyết định tự đưa ra, câu hỏi, cách kiểm tra thủ công.
 4. Cập nhật `README.md` (mục "Phạm vi GĐx") và `docs/03-ke-hoach.md` (cột Trạng thái).

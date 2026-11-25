@@ -92,6 +92,17 @@ Mẫu:
 
 ---
 
+## GĐ5 – Chuẩn bị (25/11/2026, Claude)
+
+GĐ4 đạt kiểm tra lần 2, đã merge `main`. Phạm vi GĐ5: `GEMINI.md` mục 5.
+
+### Quyết định của Claude khi soạn GĐ5 – chủ dự án xác nhận sau
+1. Từ GĐ5, nhập mua / xuất bán / trả NCC / hàng bán trả lại bắt buộc gắn chứng từ nguồn; mua bán không qua đơn dùng lý do "khác".
+2. Trả hàng NCC gắn phiếu nhập mua gốc; hàng bán trả lại gắn phiếu xuất bán gốc, giá = giá xuất gốc.
+3. Hóa đơn không duyệt (ma trận không có), tổng tiền tự tính, chỉ liên kết phiếu đã ghi sổ cùng đối tác.
+4. Chưa làm "đóng đơn còn thiếu" (chưa có yêu cầu).
+5. Người duyệt đơn mua, đơn bán vẫn để trống.
+
 ## GĐ4 – Chuẩn bị (25/11/2026, Claude)
 
 Phạm vi và điều kiện hoàn thành: `GEMINI.md` mục 5. Chủ dự án yêu cầu làm tiếp hết các giai đoạn, phần dữ liệu mẫu để thử và cài đặt trường để sửa sau.
