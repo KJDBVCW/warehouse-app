@@ -2,6 +2,8 @@
 
 Chủ dự án yêu cầu ngày 25/11/2026. **Làm sau khi GĐ6 đạt kiểm tra lần 2 và đã merge `main`, trước GĐ7.** Nhánh: `gd6b-so-do-kho`.
 
+Tham khảo cách vẽ sơ đồ kho bằng Excel của MISA AMIS: https://amis.misa.vn/236409/ve-so-do-kho-hang-trong-excel/ (khảo sát mặt bằng, mã vị trí thống nhất, sheet sơ đồ tách sheet dữ liệu, bảng màu có chú giải, đánh dấu cửa và lối đi, giữ sơ đồ đơn giản).
+
 Áp dụng toàn bộ nguyên tắc `GEMINI.md` mục 2 (không tự thêm; quản lý chặt, rủi ro thấp; truy vết) và mục 6 (lệnh cấm, dấu `[SAN-SANG-KIEM-TRA]`). Migration mới (`012_…`), không sửa migration cũ. Không thêm thư viện ngoài danh sách; được dùng `html5-qrcode` (đã có trong kế hoạch, dùng cho camera máy tính bảng).
 
 ---
@@ -22,6 +24,7 @@ Giao diện tối giản, cùng màu xanh với trang Quy trình, 4 cấp:
 | Khu | vị trí và kích thước trên mặt bằng kho (x, y, dài, rộng); màu theo loại khu |
 | **Kệ** (bảng mới `racks`) | thuộc khu; mã kệ; vị trí và kích thước trên mặt bằng (x, y, dài, sâu), hướng (ngang/dọc), chiều cao; số tầng; số ngăn mỗi tầng |
 | Ô | thuộc kệ (tầng, ngăn) **hoặc** ô sàn (vị trí x, y riêng); kích thước ô (rộng, sâu, cao) |
+| Cửa, lối đi | cửa nhập, cửa xuất (vị trí trên cạnh kho, bề rộng); lối đi chính/phụ (vị trí, kích thước) – chỉ để vẽ, không chứa hàng |
 
 Ràng buộc (chặn khi lưu, mã lỗi `BR-LY…`):
 - Khu nằm trong mặt bằng kho; kệ nằm trong khu; các khu không chồng nhau; các kệ không chồng nhau; ô của kệ không vượt kích thước kệ.
@@ -31,7 +34,7 @@ Ràng buộc (chặn khi lưu, mã lỗi `BR-LY…`):
 
 ### A2. Trang đầu – sơ đồ tổng quan các kho
 - Mỗi kho (chỉ kho được phân quyền) là một khối màu, kèm: số ô, % ô đang dùng, số ô khóa.
-- Màu theo **mức sử dụng** (chú giải luôn hiện): Trống · Đang dùng · Gần đầy (≥ 80% sức chứa, chỉ ô đo được sức chứa) · Khóa. Ô có POG cố định nhưng đang trống: viền riêng.
+- Màu theo **trạng thái ô** (chú giải luôn hiện, dùng thống nhất ở mọi màn hình và tệp Excel): Trống · Đang dùng · Gần đầy (≥ 80% sức chứa, chỉ ô đo được sức chứa) · Có lô Chờ kiểm tra · Có lô hết hạn · Khóa · Sai điều kiện bảo quản. Lối đi màu xám. Ô có POG cố định nhưng đang trống: viền nét đứt. Màu chỉ phản ánh dữ liệu trong phần mềm – sơ đồ tự cập nhật theo mỗi lần ghi sổ, không cần sửa tay.
 - **Bấm vào khối kho → mở rộng** sơ đồ mặt bằng kho đó.
 
 ### A3. Mặt bằng kho → kệ → ô
@@ -45,7 +48,7 @@ Ràng buộc (chặn khi lưu, mã lỗi `BR-LY…`):
 - Màn hình "Sinh sơ đồ": nhập kích thước kho, chọn khu; nhập **kích thước kệ, số tầng, số ngăn, kích thước ô, bề rộng lối đi** (bắt buộc nhập – **không tự đặt giá trị mặc định**), hướng kệ.
 - Hệ thống tính số kệ xếp vừa và **hiện bản xem trước** (vẽ trên mặt bằng, số kệ, số ô sẽ tạo, ô sẽ ngừng dùng) – chưa ghi gì.
 - Bấm Xác nhận mới ghi, trong **một transaction**:
-  - Tạo kệ và ô mới; mã ô sinh theo mẫu `<mã khu><số kệ 2 chữ số>-<tầng>-<ngăn 2 chữ số>` (ví dụ `A01-1-03`), không trùng mã có sẵn.
+  - Tạo kệ và ô mới; mã ô sinh theo cấu trúc thống nhất **Khu–Kệ–Tầng–Ngăn** `<mã khu>-<kệ 2 số>-<tầng 2 số>-<ngăn 2 số>` (ví dụ `A-01-02-03`; QR `LOC:<mã kho>/A-01-02-03` đã gồm mã kho), không trùng mã có sẵn.
   - Ô cũ **còn trống và chưa từng phát sinh** mà không còn chỗ trong bố cục mới → chuyển **Ngừng theo dõi** (không xóa).
   - Ô **có tồn hoặc đã phát sinh** mà không còn chỗ → **chặn**, liệt kê ô cần chuyển hàng trước (`BR-LY2_BIN_IN_USE`).
 - Sau khi sinh: được gán POG cho ô mới; in nhãn QR hàng loạt cho ô mới.
@@ -95,17 +98,18 @@ Người dùng xem và sửa sơ đồ kho bằng **Excel Online của tài kho�
 - Người sửa được tệp Excel là do quyền chia sẻ trên Microsoft 365; **quyền áp dụng vào phần mềm** vẫn theo phân quyền của phần mềm.
 - Mất kết nối Microsoft 365: phần mềm vẫn chạy bình thường, chỉ chức năng Excel Online báo không khả dụng. Có thêm nút **tải tệp Excel về máy** (cùng định dạng) để dự phòng.
 
-## Phần D – Đổi loại kho: Kho xử lý và Kho hủy – chủ dự án chốt 25/11/2026
+## Phần D – Loại kho: Kho xử lý, Kho hủy, Kho phế liệu tái chế – chủ dự án chốt 25/11/2026
 
-1. **Khu cách ly → Kho xử lý** (loại kho mới): chứa hàng lỗi, hàng khách trả, hàng chưa đạt kiểm tra. Hàng ra khỏi kho xử lý **chỉ theo các cách xử lý**:
-   - **Bán** (xuất bán theo đơn bán – lô đang "Chờ kiểm tra"/khóa vẫn bị chặn theo B4 cho đến khi đổi trạng thái lô);
+1. **Khu cách ly → Kho xử lý** (loại kho mới): hàng lỗi, hàng khách trả, hàng chưa đạt kiểm tra. Hàng ra khỏi kho xử lý **chỉ theo 4 cách xử lý**:
+   - **Bán** (XK `sales` theo đơn bán – lô "Chờ kiểm tra"/khóa vẫn bị chặn theo B4 cho đến khi đổi trạng thái lô);
    - **Trả nhà cung cấp** (XK `supplier_return`);
-   - các cách khác chủ dự án ghi "…" – **chưa chốt, để trống**, ghi vào "Câu hỏi". Đề xuất để chủ dự án chọn: chuyển về kho thường khi kiểm tra đạt; chuyển sang kho hủy.
+   - **Chuyển về kho thường khi kiểm tra đạt** (CK; bắt buộc ghi kết quả kiểm tra + đính kèm biên bản nếu có);
+   - **Chuyển sang kho hủy** (CK).
    - Mọi lý do xuất/chuyển khác từ kho xử lý bị chặn (`BR-WH1_PROCESSING_OUT_NOT_ALLOWED`).
-   - Loại khu "cách ly" đã có: giữ dữ liệu cũ, **không cho tạo mới**; khu cách ly hiện có hiển thị nhắc chuyển sang kho xử lý.
-2. **Kho phế liệu → Kho hủy** (đổi tên hiển thị).
-   - **Câu hỏi chặn (chưa làm quy tắc mới cho đến khi chủ dự án trả lời):** hiện phế liệu sản xuất nhập vào kho phế liệu và **phế liệu nghiền lại được xuất làm NVL** cho lệnh sản xuất (GĐ4). Nếu kho này thành "kho hủy" (chỉ xuất hủy) thì tái chế bị chặn. Cần chọn: (a) phế liệu tái chế để ở kho riêng khác, kho hủy chỉ xuất hủy; hoặc (b) kho hủy vẫn cho xuất làm NVL tái chế.
-   - Trong lúc chờ: chỉ đổi tên hiển thị, giữ nguyên quy tắc hiện tại.
+   - Loại khu "cách ly" đã có: giữ dữ liệu cũ, **không cho tạo mới**.
+2. **Kho phế liệu → Kho hủy**: **chỉ xuất hủy** (XK `disposal`); hàng vào kho hủy chỉ bằng chuyển kho hoặc phiếu xử lý. Không xuất bán, không xuất sản xuất (`BR-WH2_DISPOSAL_OUT_ONLY`).
+3. **Kho phế liệu tái chế** (loại kho mới): nhận phế liệu từ lệnh sản xuất (NK `production_scrap`) và là nơi **xuất phế liệu nghiền lại làm NVL** cho lệnh sản xuất. Các chỗ trong mã nguồn đang dựa vào loại kho `scrap` cho tái chế (nhập phế liệu từ LSX, xuất NVL từ kho phế liệu, gợi ý Putaway khu phế liệu) **chuyển sang loại kho tái chế**.
+4. Đổi loại của kho đã có: chỉ được khi kho **không còn tồn và không có phiếu đang mở**; ghi nhật ký. Không tự động chuyển đổi dữ liệu cũ.
 
 ## Phần E – Điều kiện bảo quản – chủ dự án chốt **chặn** 25/11/2026
 - **Mặt hàng**: yêu cầu bảo quản (chọn nhiều): khô ráo/kiểm soát độ ẩm, tránh nắng – nhiệt, hàng dễ cháy, hóa chất; nhiệt độ tối đa, độ ẩm tối đa (không bắt buộc, theo hướng dẫn nhà sản xuất – **không tự đặt giá trị**).
@@ -113,12 +117,19 @@ Người dùng xem và sửa sơ đồ kho bằng **Excel Online của tài kho�
 - **Chặn** lưu, gửi duyệt, ghi sổ, nhận chuyển kho, sinh sơ đồ/POG khi ô thuộc khu không đáp ứng đủ yêu cầu của mặt hàng (`BR-ST1_STORAGE_CONDITION`); Putaway chỉ gợi ý ô đạt. Thông báo nêu rõ thiếu điều kiện nào.
 - Sơ đồ kho: lọc "hàng đang để sai điều kiện" (hàng đã nằm sẵn trước khi khai báo điều kiện) – chỉ hiện, không tự chuyển.
 
-## Phần F – Cảm biến nhiệt độ, độ ẩm – chủ dự án chốt **lấy từ cảm biến** 25/11/2026
-- Danh mục **thiết bị đo**: mã, tên, gắn với kho/khu, trạng thái; mỗi thiết bị một **khóa API riêng** (chỉ hiện một lần khi tạo, lưu dạng băm, thu hồi được).
-- API nhận số đo: `POST /api/sensor-readings` (khóa API của thiết bị; thời điểm đo, nhiệt độ, độ ẩm). Chặn số đo trùng/thời điểm tương lai; không có API sửa/xóa số đo.
-- Ngưỡng cảnh báo lấy từ điều kiện thiết kế của khu (Phần E). Vượt ngưỡng → cảnh báo trên sơ đồ kho (khu nhấp nháy/đổi màu) và danh sách cảnh báo; thiết bị không gửi số quá thời gian → cảnh báo "mất tín hiệu" (**khoảng thời gian chưa chốt – ghi câu hỏi**).
-- Biểu đồ nhiệt độ, độ ẩm theo khu (GĐ7 có Recharts).
-- **Chưa biết loại thiết bị và cách thiết bị gửi dữ liệu** → GĐ6B chỉ làm API nhận + công cụ giả lập gửi số đo để test; nối thiết bị thật khi chủ dự án cung cấp thông tin thiết bị.
+## Phần F – Cảm biến nhiệt độ, độ ẩm và ghi tay dự phòng – chủ dự án chốt 25/11/2026
+- Danh mục **thiết bị đo**: mã, tên, gắn với kho/khu, **chu kỳ gửi (phút)**, trạng thái; mỗi thiết bị một **khóa API riêng** (chỉ hiện một lần khi tạo, lưu dạng băm, thu hồi được).
+- API nhận số đo: `POST /api/sensor-readings` (khóa API của thiết bị; thời điểm đo, nhiệt độ, độ ẩm). Chặn số đo trùng, thời điểm tương lai. Không có API sửa/xóa số đo.
+- **Số đo bất thường về vật lý** (ngoài dải đo của thiết bị khai báo) → đánh dấu "nghi thiết bị lỗi", không dùng để cảnh báo vượt ngưỡng, báo như mất tín hiệu.
+- **Mất tín hiệu** (đề xuất ít rủi ro): quá **3 chu kỳ gửi liên tiếp** không nhận được số đo, **và không quá 15 phút** kể từ số đo cuối – lấy mốc nào đến trước → khu chuyển trạng thái "Mất tín hiệu", cảnh báo cho thủ kho kho đó.
+- **Ghi tay khi cảm biến hỏng / mất tín hiệu**: trong thời gian khu mất tín hiệu, hệ thống tạo việc **"Cần ghi tay"** cho thủ kho kho đó:
+  - Thủ kho nhập số đo tay (nhiệt độ, độ ẩm, thời điểm đo, ghi chú, có thể đính kèm ảnh nhiệt kế); lưu nguồn = **ghi tay**, người ghi, lúc ghi; không sửa/xóa được, chỉ thêm bản điều chỉnh có lý do.
+  - Tần suất ghi tay: **chưa chốt – ghi câu hỏi** (đề xuất: mỗi 2 giờ trong giờ làm việc). Quá hạn chưa ghi → cảnh báo lên Trưởng kho.
+  - Số đo tay cũng được so với ngưỡng như số đo cảm biến.
+  - Khi cảm biến gửi lại số đo hợp lệ → hết "Mất tín hiệu", dừng việc ghi tay; lịch sử ghi rõ khoảng thời gian dùng ghi tay.
+- Ngưỡng cảnh báo lấy từ điều kiện thiết kế của khu (Phần E). Vượt ngưỡng → cảnh báo trên sơ đồ kho và danh sách cảnh báo.
+- Biểu đồ nhiệt độ, độ ẩm theo khu, phân biệt điểm đo cảm biến và ghi tay (GĐ7 có Recharts).
+- **Chưa biết loại thiết bị và cách thiết bị gửi dữ liệu** → GĐ6B làm API nhận + công cụ giả lập gửi số đo để test; nối thiết bị thật khi chủ dự án cung cấp thông tin thiết bị.
 
 ---
 
@@ -129,15 +140,15 @@ Người dùng xem và sửa sơ đồ kho bằng **Excel Online của tài kho�
 - [ ] Danh sách kiểm kê: đúng thứ tự đường đi, mặc định không có SL sổ sách, có QR ô; Excel nhập ngược lại được; có nhật ký.
 - [ ] B1–B7 chạy được bằng ô quét (giả lập máy quét USB) và camera; quét sai ô/lô ở B3 báo lỗi; không tự ghi sổ; có lưu vết quét.
 - [ ] Excel Online: xuất tệp có sheet số liệu + sheet sơ đồ; lấy thay đổi có so sánh trước/sau, kiểm tra ràng buộc, sai một dòng không ghi gì; không có bí mật trong mã nguồn/nhật ký; mất kết nối vẫn tải tệp về máy được (test dùng Graph giả lập, không gọi Microsoft thật).
-- [ ] Kho xử lý chỉ ra theo cách xử lý đã chốt; khu cách ly không tạo mới được; kho hủy đổi tên, quy tắc theo câu trả lời của chủ dự án.
+- [ ] Kho xử lý chỉ ra theo 4 cách xử lý; khu cách ly không tạo mới được; kho hủy chỉ xuất hủy; phế liệu tái chế nhập/xuất ở kho tái chế, LSX vẫn chạy trọn vòng; đổi loại kho chỉ khi kho trống.
 - [ ] Điều kiện bảo quản chặn đúng ở lưu/gửi duyệt/ghi sổ/nhận CK/sinh sơ đồ; Putaway chỉ gợi ý ô đạt.
-- [ ] Cảm biến: khóa API băm, nhận số đo, cảnh báo vượt ngưỡng; không có API sửa/xóa số đo.
+- [ ] Cảm biến: khóa API băm, nhận số đo, cảnh báo vượt ngưỡng; số đo bất thường bị đánh dấu; mất tín hiệu đúng mốc (3 chu kỳ / 15 phút); việc ghi tay sinh ra và kết thúc đúng; số đo tay không sửa/xóa được; không có API sửa/xóa số đo.
 - [ ] Mọi quy tắc GĐ3–GĐ6 vẫn đúng; `npm test` toàn bộ pass (có test mới); build OK; `npm test` không đụng `server/data`.
 
 ## Quyết định của Claude khi soạn – chủ dự án xác nhận sau
 1. Đơn vị kích thước: cm, số nguyên.
 2. Thông số sinh sơ đồ (kệ, ô, lối đi) bắt buộc nhập, không có mặc định.
-3. Mã ô sinh tự động `A01-1-03`.
+3. Mã ô sinh tự động theo cấu trúc Khu–Kệ–Tầng–Ngăn, ví dụ `A-01-02-03` (theo gợi ý mã vị trí thống nhất của bài MISA).
 4. Gần đầy = ≥ 80% sức chứa (chỉ áp dụng ô đo được sức chứa).
 5. Danh sách kiểm kê mặc định đếm mù; in SL sổ sách cần quyền duyệt kiểm kê.
 6. Thêm mã QR kệ `RCK:`; QR `DOC:` in trên 01-VT, 02-VT.
@@ -145,3 +156,6 @@ Người dùng xem và sửa sơ đồ kho bằng **Excel Online của tài kho�
 8. Excel Online: sheet số liệu được sửa và đọc ngược; sheet sơ đồ chỉ xem; áp dụng thay đổi phải xem so sánh và xác nhận.
 9. Khu cách ly cũ giữ dữ liệu, không cho tạo mới.
 10. Cảm biến: mỗi thiết bị một khóa API; GĐ6B làm API + giả lập, nối thiết bị thật sau.
+11. Mất tín hiệu: quá 3 chu kỳ gửi hoặc 15 phút (mốc nào đến trước); số đo ngoài dải đo coi như thiết bị lỗi.
+12. Ghi tay dự phòng khi mất tín hiệu; tần suất ghi tay chưa chốt (đề xuất 2 giờ).
+13. Đổi loại kho chỉ khi kho không còn tồn và không có phiếu đang mở.
