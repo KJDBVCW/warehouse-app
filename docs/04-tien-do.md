@@ -19,6 +19,25 @@ Mẫu:
 
 ## GĐ4 – Chuyển kho, lắp ráp, lệnh sản xuất, kiểm kê, trang Quy trình (25/11/2026, Gemini, nhánh `gd4-kho-mo-rong`)
 
+### Sửa G1–G6 theo `docs/review/gd4-lan1.md` (lần 1 → gửi kiểm tra lần 2)
+- **Migration mới `009_gd4_review_fixes.sql`** (không sửa `001_`–`008_`): tạo bảng sổ vận chuyển riêng `in_transit_ledger` và bảng lưu trữ `in_transit_ledger_archives`; mở rộng ràng buộc `transfer_discrepancies` hỗ trợ trạng thái `in_progress` và 2 phương án xử lý thừa `supplement_transfer`, `return_surplus_physical`.
+- **G1 (Khóa phiếu thừa/thiếu kiểm kê & phiếu xử lý chênh lệch đã ghi sổ):** phiếu có `source_type = 'KK'` bị chặn bỏ ghi sổ, sửa và hủy riêng lẻ (`BR-K2_STOCKTAKE_DOC_LOCKED`); phiếu có `source_type = 'TRANSFER_DISCREPANCY'` đã ghi sổ bị chặn bỏ ghi sổ riêng lẻ (`BR-CK2_DISCREPANCY_DOC_LOCKED`). Muốn điều chỉnh thì lập phiếu kiểm kê mới hoặc chứng từ điều chỉnh (TV5).
+- **G2 (Nhận thừa khi chuyển kho không tạo tồn ảo):** khi nhận hàng chuyển kho (`receiveTransferDocument`), số lượng ghi sổ kho đến bị giới hạn **tối đa bằng SL xuất đi** (`Math.min(received, shipped)`); phần thừa chưa vào sổ, chỉ ghi vào biên bản chênh lệch ở trạng thái Chờ xử lý. Biên bản thừa có 2 hướng xử lý:
+  - `(a) supplement_transfer`: xác nhận kho đi xuất thiếu sổ → sinh phiếu `CK` bổ sung (kho đi → kho đến), kiểm tra tồn kho đi (BR03) và duyệt 2 cấp bình thường; khi ghi sổ xuất kho đi + nhập kho đến phần thừa trong cùng transaction.
+  - `(b) return_surplus_physical`: trả lại hàng thừa cho kho đi ngoài sổ (hàng chưa từng vào sổ kho đến) → không sinh phiếu kho, không ghi sổ kho, đóng biên bản kèm lý do bắt buộc.
+  - Tổng tồn công ty (tồn vật lý + đang vận chuyển) không thay đổi sau mọi bước chuyển kho.
+- **G3 (Vòng đời biên bản chênh lệch & kiểm tra quyền kho sinh phiếu):** biên bản chênh lệch đi đủ 3 trạng thái **Chờ xử lý (`pending`) → Đang xử lý (`in_progress`, khi sinh phiếu nháp) → Đã xử lý (`resolved`, chỉ khi phiếu xử lý đã duyệt cấp 2 & ghi sổ)**. Hủy phiếu xử lý đang nháp tự động đưa biên bản về `pending` (trong cùng transaction + ghi nhật ký). Người bấm xử lý bắt buộc có quyền `create` của loại phiếu sinh ra và quyền kho trên đúng `warehouse_id` của phiếu sinh ra (BR17); thiếu trả 403, không sinh gì.
+- **G4 (Sổ vận chuyển riêng `in_transit_ledger`, không ghi dòng ảo vào thẻ kho):**
+  - Cách làm: dùng bảng sổ vận chuyển riêng `in_transit_ledger` (do duy nhất `server/src/core/posting/` ghi, kèm `in_transit_ledger_archives` khi bỏ ghi sổ phiếu đang vận chuyển).
+  - Bước xuất đi CK 2 bước: xuất `stock_ledger` tại kho đi + nhập `in_transit_ledger` (`entry_type = 'ship'`).
+  - Bước nhận CK: xuất `in_transit_ledger` (`entry_type = 'receive'`) + nhập `stock_ledger` tại kho đến (tối đa SL xuất).
+  - Phiếu `XK` hao hụt chuyển kho (`transfer_loss`): **chỉ ghi xuất `in_transit_ledger` (`entry_type = 'loss'`)**, không ghi bất kỳ dòng nhập/xuất ảo nào vào `stock_ledger` hay thẻ kho kho đi (không làm lệch giá bình quân GĐ6).
+  - Phiếu `CK` ngược trả hàng thiếu đang vận chuyển (`return_transfer`): xuất `in_transit_ledger` (`entry_type = 'return'`) + nhập `stock_ledger` tại kho đi.
+  - Tra cứu hàng đang vận chuyển (`GET /api/stock/in-transit`) tính trực tiếp từ `SUM(qty_in_milli - qty_out_milli)` trên `in_transit_ledger`; `rebuildStockBalances()` dựng lại tồn kho thật khớp 100%.
+- **G5 (Bắt buộc gắn LSX cho các lý do sản xuất):** từ GĐ4, lập/sửa/gửi duyệt phiếu `NK` lý do `production_finished`, `production_scrap`, `material_return` và `XK` lý do `production_material` bắt buộc có `sourceType = 'LSX'` và `sourceId` là lệnh sản xuất đã duyệt, chưa đóng (`BR-SX2_PRODUCTION_ORDER_REQUIRED`). Giao diện `InventoryDocModal` hiển thị ô chọn Lệnh sản xuất bắt buộc khi chọn các lý do này.
+- **G6 (Chặn trùng phạm vi giữa 2 phiếu kiểm kê đang mở):** khi chụp tồn (`POST /api/stocktakes/:id/snapshot`), kiểm tra giao phạm vi (`warehouse`, `zone`, `bin`, `item_group` đệ quy) với mọi phiếu kiểm kê khác đang ở trạng thái `counting` / `pending_l1` / `pending_l2` trong cùng kho; nếu giao nhau báo `BR-K3_STOCKTAKE_OVERLAP`. Hai ô rời nhau trong cùng kho vẫn chụp tồn song song được.
+- **Kiểm thử tự động sau sửa lần 2:** **78/78 ca đạt** (`gd4.test.js`: 10 ca phủ đủ G1–G6, `inventory.test.js`: 27 ca cập nhật phần test B1/B4 gắn LSX theo G5, `auth`: 7, `admin`: 19, `catalog`: 15); `npm run build` đạt; không đụng `server/data`.
+
 ### Đã làm
 - **Migration mới `008_gd4_warehouse_extended.sql`** (không sửa `001_`–`007_`): bổ sung `inventory_documents.received_date`, `inventory_document_lines.over_bom_reason` và tạo 5 bảng mới `transfer_discrepancies`, `production_orders`, `production_order_materials`, `stocktakes`, `stocktake_lines`.
 - **Mở rộng lõi duyệt & ghi sổ (`server/src/core/approval/`, `server/src/core/posting/`):**
@@ -53,8 +72,7 @@ Mẫu:
 - Cài đặt ẩn/hiện trường theo lý do phiếu (để sau theo chốt 25/11/2026).
 
 ### Quyết định tự đưa ra – cần xác nhận
-- **Xử lý chênh lệch thiếu chuyển kho bằng `transfer_loss` (XK):** do hàng đã xuất khỏi kho đi ở bước 1 CK (nên tồn vật lý kho đi đã giảm), khi ghi sổ phiếu `XK` `transfer_loss` liên kết biên bản chênh lệch, service ghi sổ ghi một cặp dòng bù trừ (`+SL thiếu` hoàn vận chuyển và `-SL thiếu` xuất hao hụt) tại kho đi để giữ nguyên tồn vật lý, đảm bảo `rebuildStockBalances()` khớp 100% và đưa số liệu hàng đang vận chuyển về 0.
-- **Xử lý chênh lệch thiếu bằng `return_transfer` (CK ngược):** khi ghi sổ phiếu `CK` ngược liên kết biên bản thiếu, hàng đang vận chuyển được nhập thẳng về ô nguồn tại kho đi ban đầu (`transfer_status = 'received'`), không cần bước nhận lại. Với biên bản **thừa** (`diff > 0`), chỉ cho phép `return_transfer` đi 2 bước bình thường từ kho đến trả phần thừa về kho đi.
+- **Sổ vận chuyển riêng (`in_transit_ledger`, G4):** chọn tách bảng `in_transit_ledger` (+ `in_transit_ledger_archives` khi bỏ ghi sổ) do duy nhất `core/posting/` ghi thay vì tạo kho ảo trong bảng `warehouses`, giúp tránh mọi rủi ro kho ảo lọt vào danh mục/báo cáo/phân quyền kho, đồng thời thẻ kho và tính giá bình quân (GĐ6) hoàn toàn sạch không có dòng ảo, hàng đang vận chuyển vẫn truy vấn và đối chiếu trực tiếp từ sổ.
 - **Mã biên bản chênh lệch:** dùng định dạng `BBCL-<số phiếu CK>-<2 chữ số dòng>` để không sửa danh sách tiền tố chứng từ `DOC_PREFIXES` của GĐ1.
 - **Tỷ lệ phân bổ giá trị khi tháo dỡ (LR `disassembly`):** khi tháo dỡ 1 bộ thành nhiều thành phần, tổng giá trị nhập các thành phần = đúng giá trị xuất của bộ, phân bổ theo trọng số `SL × giá kế hoạch` (hoặc theo `SL` nếu chưa có giá kế hoạch) và dồn phần làm tròn về dòng cuối.
 

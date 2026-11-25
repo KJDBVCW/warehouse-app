@@ -55,6 +55,7 @@ import {
   fmtMoney,
   inventoryApi,
   partnerRoleForReason,
+  productionApi,
 } from '../../api/inventory.js';
 import { fmtQty } from '../../components/catalog.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
@@ -192,6 +193,14 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
 
   const selectedWarehouseId = Form.useWatch('warehouseId', form);
   const selectedReason = Form.useWatch('reason', form) ?? effectiveCfg.defaultReason;
+  const selectedLsxId = Form.useWatch('lsxSourceId', form);
+  const needsProductionOrder = ['production_finished', 'production_scrap', 'material_return', 'production_material'].includes(selectedReason);
+
+  const approvedOrdersQ = useQuery({
+    queryKey: ['production-orders-approved'],
+    queryFn: () => productionApi.list({ status: 'approved', pageSize: 100 }).then((r) => r.data),
+    enabled: open && needsProductionOrder && can('PRODUCTION_ORDER', 'view'),
+  });
 
   const binsQ = useQuery({
     queryKey: ['bins-wh', selectedWarehouseId],
@@ -262,6 +271,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
       externalDocNo: doc.externalDocNo ?? '',
       externalDocDate: doc.externalDocDate ? dayjs(doc.externalDocDate) : null,
       adjustedDocumentId: doc.adjustedDocumentId ?? undefined,
+      lsxSourceId: doc.sourceType === 'LSX' ? doc.sourceId ?? undefined : undefined,
       note: doc.note,
     });
     setLines(
@@ -533,6 +543,8 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
       }
       return base;
     });
+    const resolvedSourceType = effectiveSourceType ?? (needsProductionOrder && header.lsxSourceId ? 'LSX' : null);
+    const resolvedSourceId = effectiveSourceId ?? (needsProductionOrder && header.lsxSourceId ? header.lsxSourceId : null);
     return {
       docType: effectiveType,
       docDate: header.docDate.format('YYYY-MM-DD'),
@@ -547,7 +559,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
       externalDocNo: header.externalDocNo ?? '',
       externalDocDate: header.externalDocDate ? header.externalDocDate.format('YYYY-MM-DD') : null,
       adjustedDocumentId: effectiveType !== 'DK' ? header.adjustedDocumentId ?? null : null,
-      ...(effectiveSourceType ? { sourceType: effectiveSourceType, sourceId: effectiveSourceId } : {}),
+      ...(resolvedSourceType ? { sourceType: resolvedSourceType, sourceId: resolvedSourceId } : {}),
       note: header.note ?? '',
       lines: payloadLines,
       ...(doc ? { version: doc.version } : {}),
@@ -772,7 +784,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
   };
 
   const totalAmount = lines.reduce((sum, l) => sum + Math.round((Number(l.qty) || 0) * (Number(l.unitCost) || 0)), 0);
-  const showOverBomCol = effectiveType === 'XK' && selectedReason === 'production_material' && effectiveSourceType === 'LSX';
+  const showOverBomCol = effectiveType === 'XK' && selectedReason === 'production_material' && (effectiveSourceType === 'LSX' || !!selectedLsxId);
   const showDestBinCol = effectiveType === 'CK' && (selectedReason === 'relocate' || (!editing && doc?.receivedDate));
 
   const reasonOptions = Object.entries(effectiveCfg.reasons ?? {})
@@ -1145,6 +1157,8 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
   const canUnpostDoc =
     isPosted &&
     can(effectiveCfg.fn, 'unpost') &&
+    doc?.sourceType !== 'KK' &&
+    doc?.sourceType !== 'TRANSFER_DISCREPANCY' &&
     !(effectiveType === 'CK' && doc?.reason === 'transfer' && (doc?.transferStatus === 'received' || doc?.transferStatus === 'discrepancy'));
 
   const footer = (
@@ -1305,7 +1319,14 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                               {doc.discrepancies.map((d) => (
                                 <span key={d.id}>
                                   Biên bản <b>{d.docNo}</b> ({d.itemCode}): Xuất {fmtQty(d.shippedBaseQty)}, Thực nhận {fmtQty(d.receivedBaseQty)}, Chênh lệch{' '}
-                                  <b>{fmtQty(d.diffBaseQty)}</b> – <Tag color={d.status === 'resolved' ? 'green' : 'red'}>{d.status === 'resolved' ? `Đã xử lý (${d.resolutionDocNo ?? ''})` : 'Chờ xử lý'}</Tag>
+                                  <b>{fmtQty(d.diffBaseQty)}</b> –{' '}
+                                  <Tag color={d.status === 'resolved' ? 'green' : d.status === 'in_progress' ? 'processing' : 'red'}>
+                                    {d.status === 'resolved'
+                                      ? `Đã xử lý${d.resolutionDocNo ? ` (${d.resolutionDocNo})` : ''}`
+                                      : d.status === 'in_progress'
+                                        ? `Đang xử lý (${d.resolutionDocNo ?? ''})`
+                                        : 'Chờ xử lý'}
+                                  </Tag>
                                 </span>
                               ))}
                             </Space>
@@ -1428,7 +1449,19 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                             </Form.Item>
                           </Col>
                         )}
-                        {(effectiveType === 'NK' || effectiveType === 'XK') && (
+                        {(effectiveType === 'NK' || effectiveType === 'XK') && needsProductionOrder && !effectiveSourceType && (
+                          <Col span={6}>
+                            <Form.Item name="lsxSourceId" label="Lệnh sản xuất (LSX) *" rules={[{ required: true, message: 'Bắt buộc chọn lệnh sản xuất.' }]}>
+                              <Select
+                                showSearch
+                                optionFilterProp="label"
+                                placeholder="Chọn lệnh SX đã duyệt"
+                                options={(approvedOrdersQ.data ?? []).map((o) => ({ value: o.id, label: `${o.docNo} – ${o.itemCode}` }))}
+                              />
+                            </Form.Item>
+                          </Col>
+                        )}
+                        {(effectiveType === 'NK' || effectiveType === 'XK') && !(needsProductionOrder && !effectiveSourceType) && (
                           <Col span={6}>
                             <Form.Item
                               name="partnerId"

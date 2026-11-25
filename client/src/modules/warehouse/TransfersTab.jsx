@@ -89,12 +89,18 @@ export default function TransfersTab() {
         resolutionType: resolveModal.resolutionType,
         note: resolveModal.note.trim(),
       });
-      message.success(`Đã xử lý biên bản ${resolveModal.disc.docNo}, sinh phiếu ${res.generatedDocument.docNo}.`);
+      if (res.generatedDocument) {
+        message.success(`Đã tạo phiếu xử lý ${res.generatedDocument.docNo} (biên bản chuyển sang Đang xử lý cho đến khi phiếu được duyệt ghi sổ).`);
+      } else {
+        message.success(`Đã đóng biên bản ${resolveModal.disc.docNo} (trả lại hàng thừa ngoài sổ).`);
+      }
       setResolveModal({ open: false, disc: null, resolutionType: 'transfer_loss', note: '' });
       qc.invalidateQueries({ queryKey: ['transfer-discrepancies'] });
       qc.invalidateQueries({ queryKey: ['in-transit'] });
       qc.invalidateQueries({ queryKey: ['inv-docs'] });
-      openDoc(res.generatedDocument.id, res.generatedDocument.docType);
+      if (res.generatedDocument) {
+        openDoc(res.generatedDocument.id, res.generatedDocument.docType);
+      }
     } catch (err) {
       message.error(err.message);
     } finally {
@@ -321,17 +327,23 @@ export default function TransfersTab() {
                   {
                     title: 'Trạng thái',
                     dataIndex: 'status',
-                    width: 110,
-                    render: (s) => <Tag color={s === 'resolved' ? 'green' : 'gold'}>{s === 'resolved' ? 'Đã xử lý' : 'Chờ xử lý'}</Tag>,
+                    width: 120,
+                    render: (s) => (
+                      <Tag color={s === 'resolved' ? 'green' : s === 'in_progress' ? 'processing' : 'gold'}>
+                        {s === 'resolved' ? 'Đã xử lý' : s === 'in_progress' ? 'Đang xử lý' : 'Chờ xử lý'}
+                      </Tag>
+                    ),
                   },
                   {
                     title: 'Phiếu xử lý',
-                    width: 145,
+                    width: 175,
                     render: (_, r) =>
                       r.resolutionDocId ? (
                         <Button type="link" style={{ padding: 0 }} onClick={() => openDoc(r.resolutionDocId, r.resolutionDocType)}>
                           {r.resolutionDocNo} ({DOC_STATUS[r.resolutionDocStatus]?.label ?? r.resolutionDocStatus})
                         </Button>
+                      ) : r.status === 'resolved' ? (
+                        <Tag color="green">Trả hàng thừa ngoài sổ</Tag>
                       ) : (
                         <Button
                           size="small"
@@ -341,7 +353,7 @@ export default function TransfersTab() {
                             setResolveModal({
                               open: true,
                               disc: r,
-                              resolutionType: r.diffBaseQty < 0 ? 'transfer_loss' : 'return_transfer',
+                              resolutionType: r.diffBaseQty < 0 ? 'transfer_loss' : 'supplement_transfer',
                               note: '',
                             })
                           }
@@ -392,10 +404,21 @@ export default function TransfersTab() {
                   onChange={(e) => setResolveModal((p) => ({ ...p, resolutionType: e.target.value }))}
                 >
                   <Space direction="vertical">
-                    {resolveModal.disc.diffBaseQty < 0 && (
-                      <Radio value="transfer_loss">Xuất hao hụt chuyển kho (sinh phiếu XK lý do transfer_loss)</Radio>
+                    {resolveModal.disc.diffBaseQty < 0 ? (
+                      <>
+                        <Radio value="transfer_loss">Xuất hao hụt chuyển kho (sinh phiếu XK tại kho đi {resolveModal.disc.fromWarehouseCode})</Radio>
+                        <Radio value="return_transfer">Trả về kho đi (sinh phiếu CK ngược trả hàng đang vận chuyển về {resolveModal.disc.fromWarehouseCode})</Radio>
+                      </>
+                    ) : (
+                      <>
+                        <Radio value="supplement_transfer">
+                          Xác nhận kho đi xuất thiếu sổ (sinh phiếu CK bổ sung từ {resolveModal.disc.fromWarehouseCode} → {resolveModal.disc.toWarehouseCode})
+                        </Radio>
+                        <Radio value="return_surplus_physical">
+                          Trả lại hàng thừa cho kho đi ngoài sổ (hàng chưa từng vào sổ kho đến, đóng biên bản kèm lý do)
+                        </Radio>
+                      </>
                     )}
-                    <Radio value="return_transfer">Trả về kho đi (sinh phiếu CK ngược về {resolveModal.disc.fromWarehouseCode})</Radio>
                   </Space>
                 </Radio.Group>
               </div>

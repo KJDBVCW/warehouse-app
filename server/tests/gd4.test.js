@@ -488,22 +488,72 @@ describe('GĐ4.1 – Chuyển kho 2 bước, hàng đang vận chuyển, biên b
     expect(manualLoss.status).toBe(422);
     expect(manualLoss.body.error.code).toBe('BR-R1_SYSTEM_REASON_ONLY');
 
-    // keeper2 xử lý biên bản A bằng xuất hao hụt → sinh XK nháp tại wh1 → keeper1 duyệt L1 → accountant duyệt L2
-    const resA = await keeper2.post(`/api/transfer-discrepancies/${discA.id}/resolve`).send({
+    // G3: keeper2 (chỉ có quyền wh2, không có quyền wh1) xử lý transfer_loss (tạo XK ở wh1) → bị chặn 403, không sinh phiếu, biên bản vẫn 'pending'
+    const resNoWh = await keeper2.post(`/api/transfer-discrepancies/${discA.id}/resolve`).send({
+      resolutionType: 'transfer_loss',
+      note: 'Thủ kho kho đến không có quyền kho đi phải bị chặn',
+    });
+    expect(resNoWh.status).toBe(403);
+    const discStillPending = (await keeper1.get(`/api/transfer-discrepancies?documentId=${ckA.id}`)).body.data[0];
+    expect(discStillPending.status).toBe('pending');
+    expect(discStillPending.resolutionDocId).toBeNull();
+
+    // Tạo keeperAll có cả wh1 & wh2 để kiểm tra trọn vòng G3 (pending -> in_progress -> hủy về pending -> duyệt ghi sổ -> resolved)
+    const keeperAll = await makeUser('keeper_all', 'Thủ kho tổng', ['STOREKEEPER'], [ids.wh1, ids.wh2, ids.whScrap]);
+
+    // Xử lý biên bản A → biên bản chuyển 'in_progress' (KHÔNG phải 'resolved' ngay!)
+    const resA1 = await keeperAll.post(`/api/transfer-discrepancies/${discA.id}/resolve`).send({
+      resolutionType: 'transfer_loss',
+      note: 'Tạo nháp rồi thử hủy',
+    });
+    expect(resA1.status).toBe(200);
+    expect(resA1.body.data.discrepancy.status).toBe('in_progress');
+    const draftLossAId = resA1.body.data.generatedDocument.id;
+
+    // Hủy phiếu nháp → biên bản quay lại 'pending' (G3)
+    const cancelLossA = await keeperAll.post(`/api/inventory-documents/${draftLossAId}/cancel`).send({
+      version: 1,
+      comment: 'Lập nhầm phương án',
+    });
+    expect(cancelLossA.status).toBe(200);
+    const discReopened = (await keeper1.get(`/api/transfer-discrepancies?documentId=${ckA.id}`)).body.data[0];
+    expect(discReopened.status).toBe('pending');
+    expect(discReopened.resolutionDocId).toBeNull();
+
+    // Xử lý lại biên bản A bằng transfer_loss → duyệt 2 cấp → ghi sổ → biên bản chuyển 'resolved'
+    const resA2 = await keeperAll.post(`/api/transfer-discrepancies/${discA.id}/resolve`).send({
       resolutionType: 'transfer_loss',
       note: 'Rách bao khi vận chuyển 3kg',
     });
-    expect(resA.status).toBe(200);
-    const lossDocId = resA.body.data.generatedDocument.id;
-    const lossDoc = (await keeper2.get(`/api/inventory-documents/${lossDocId}`).catch(() => null)) || (await keeper1.get(`/api/inventory-documents/${lossDocId}`));
-    const lossV = lossDoc.body?.data?.version ?? 1;
-    // keeper2 là người lập phiếu XK nên keeper2 gửi duyệt, keeper1 duyệt L1, accountant duyệt L2
-    // (keeper2 cần quyền wh1? Không, submit check wh1 → hãy để keeper2/keeper1? Kiểm tra: keeper2 không có wh1 nên nếu accountant hoặc keeper1 resolve thì gọn hơn! Test xem keeper2 submit bị 403 hay ok)
-    const subTry = await keeper2.post(`/api/inventory-documents/${lossDocId}/submit`).send({ version: lossV });
-    expect(subTry.status).toBe(403); // keeper2 không có quyền kho wh1!
+    expect(resA2.status).toBe(200);
+    expect(resA2.body.data.discrepancy.status).toBe('in_progress');
+    const lossAId = resA2.body.data.generatedDocument.id;
+    const sA = await keeperAll.post(`/api/inventory-documents/${lossAId}/submit`).send({ version: 1 });
+    expect(sA.status).toBe(200);
+    const a1A = await keeper1.post(`/api/inventory-documents/${lossAId}/approve`).send({ version: sA.body.data.version });
+    expect(a1A.status).toBe(200);
+    const a2A = await accountant.post(`/api/inventory-documents/${lossAId}/approve`).send({ version: a1A.body.data.version });
+    expect(a2A.status).toBe(200);
 
-    // Thực tế: để keeper1 (kho đi) hoặc accountant xử lý sẽ duyệt trọn vòng.
-    // Trường hợp B: Xuất 10kg, nhận 6kg (thiếu 4kg) → keeper1 xử lý trả về kho đi (CK ngược)
+    // G3: Sau khi phiếu xử lý đã ghi sổ, biên bản mới sang 'resolved'
+    const discADone = (await keeper1.get(`/api/transfer-discrepancies?documentId=${ckA.id}`)).body.data[0];
+    expect(discADone.status).toBe('resolved');
+
+    // G4: Phiếu transfer_loss KHÔNG ghi dòng nhập/xuất ảo nào vào stock_ledger / thẻ kho của kho đi!
+    expect(db.prepare('SELECT COUNT(*) FROM stock_ledger WHERE document_id = ?').pluck().get(lossAId)).toBe(0);
+    expect(db.prepare("SELECT COUNT(*) FROM in_transit_ledger WHERE document_id = ? AND entry_type = 'loss'").pluck().get(lossAId)).toBe(1);
+    const cardWh1 = (await staff.get(`/api/reports/stock-card?itemId=${ids.color}&warehouseId=${ids.wh1}&from=2026-06-01&to=2026-06-30`)).body.data;
+    expect(cardWh1.rows.some((r) => r.documentId === lossAId)).toBe(false);
+
+    // G1 & G3: Phiếu xử lý biên bản chênh lệch đã ghi sổ KHÔNG được bỏ ghi sổ riêng lẻ
+    const unpostLoss = await accountant.post(`/api/inventory-documents/${lossAId}/unpost`).send({
+      version: a2A.body.data.version,
+      comment: 'Thử bỏ ghi sổ phiếu xử lý biên bản',
+    });
+    expect(unpostLoss.status).toBe(422);
+    expect(unpostLoss.body.error.code).toBe('BR-CK2_DISCREPANCY_DOC_LOCKED');
+
+    // Trường hợp B: Xuất 10kg, nhận 6kg (thiếu 4kg) → trả về kho đi (CK ngược từ sổ vận chuyển)
     const ckB = await createAndPostInvDoc(staff, keeper1, accountant, {
       docType: 'CK',
       docDate: '2026-06-06',
@@ -521,18 +571,13 @@ describe('GĐ4.1 – Chuyển kho 2 bước, hàng đang vận chuyển, biên b
     const discB = recB.body.data.discrepancies[0];
     expect(discB.diffBaseQty).toBe(-4);
 
-    // Tồn wh1 trước khi trả về
     const wh1BeforeReturn = (await staff.get(`/api/stock/available?itemId=${ids.color}&binId=${ids.bin1A}`)).body.data.totalQty;
-    // keeper2 (kho đến) xử lý trả về kho đi → tạo CK ngược từ wh2 → wh1;
-    // vì keeper2 là người lập, tạo thêm 1 keeperAll có cả wh1 & wh2 để chứng minh duyệt trọn vòng cả A và B!
-    const keeperAll = await makeUser('keeper_all', 'Thủ kho tổng', ['STOREKEEPER'], [ids.wh1, ids.wh2, ids.whScrap]);
-
-    // Xử lý biên bản B bằng trả về kho đi (keeperAll lập → keeper2 duyệt L1 trên wh2 → accountant duyệt L2)
     const resB = await keeperAll.post(`/api/transfer-discrepancies/${discB.id}/resolve`).send({
       resolutionType: 'return_transfer',
       note: 'Xe giao nhầm còn 4kg trả về kho NVL',
     });
     expect(resB.status).toBe(200);
+    expect(resB.body.data.discrepancy.status).toBe('in_progress');
     const retDocId = resB.body.data.generatedDocument.id;
     const sB = await keeperAll.post(`/api/inventory-documents/${retDocId}/submit`).send({ version: 1 });
     expect(sB.status).toBe(200);
@@ -542,52 +587,100 @@ describe('GĐ4.1 – Chuyển kho 2 bước, hàng đang vận chuyển, biên b
     expect(a2B.status).toBe(200);
     expect(a2B.body.data.status).toBe('posted');
 
-    // Kho NVL (bin1A) đã tăng lại đúng 4kg!
     const wh1AfterReturn = (await staff.get(`/api/stock/available?itemId=${ids.color}&binId=${ids.bin1A}`)).body.data.totalQty;
     expect(wh1AfterReturn).toBe(wh1BeforeReturn + 4);
-
-    // Trường hợp C: Xuất 5kg, nhận 3kg (thiếu 2kg) → keeperAll xử lý transfer_loss → duyệt trọn vòng
-    const ckC = await createAndPostInvDoc(staff, keeper1, accountant, {
-      docType: 'CK',
-      docDate: '2026-06-06',
-      reason: 'transfer',
-      warehouseId: ids.wh1,
-      destWarehouseId: ids.wh2,
-      note: 'Chuyển 5kg màu đợt 4',
-      lines: [{ itemId: ids.color, unitId: ids.kg, qty: 5, binId: ids.bin1A }],
-    });
-    const recC = await keeper2.post(`/api/inventory-documents/${ckC.id}/receive`).send({
-      version: ckC.version,
-      receivedDate: '2026-06-06',
-      lines: [{ lineId: ckC.lines[0].id, destBinId: ids.bin2A, receivedQty: 3 }],
-    });
-    const discC = recC.body.data.discrepancies[0];
-    const wh1BeforeLoss = (await staff.get(`/api/stock/available?itemId=${ids.color}&binId=${ids.bin1A}`)).body.data.totalQty;
-    const resC = await keeperAll.post(`/api/transfer-discrepancies/${discC.id}/resolve`).send({
-      resolutionType: 'transfer_loss',
-      note: 'Hao hụt 2kg khi bốc xếp',
-    });
-    expect(resC.status).toBe(200);
-    const lossCId = resC.body.data.generatedDocument.id;
-    const sC = await keeperAll.post(`/api/inventory-documents/${lossCId}/submit`).send({ version: 1 });
-    expect(sC.status).toBe(200);
-    const a1C = await keeper1.post(`/api/inventory-documents/${lossCId}/approve`).send({ version: sC.body.data.version });
-    expect(a1C.status).toBe(200);
-    const a2C = await accountant.post(`/api/inventory-documents/${lossCId}/approve`).send({ version: a1C.body.data.version });
-    expect(a2C.status).toBe(200);
-    expect(a2C.body.data.status).toBe('posted');
-
-    // Tồn vật lý wh1 giữ nguyên sau khi ghi nhận hao hụt, và in-transit cho ckC về 0
-    expect((await staff.get(`/api/stock/available?itemId=${ids.color}&binId=${ids.bin1A}`)).body.data.totalQty).toBe(wh1BeforeLoss);
-    const inTransitAfter = (await staff.get(`/api/stock/in-transit?itemId=${ids.color}`)).body.data;
-    expect(inTransitAfter.items.some((x) => x.documentId === ckB.id)).toBe(false);
-    expect(inTransitAfter.items.some((x) => x.documentId === ckC.id)).toBe(false);
+    expect((await staff.get(`/api/stock/in-transit?itemId=${ids.color}`)).body.data.totalQty).toBe(0);
 
     // Dựng lại toàn bộ tồn từ sổ kho phải khớp 100%
     const snapBefore = db.prepare('SELECT warehouse_id, bin_id, item_id, lot_id, qty_milli FROM stock_balances ORDER BY 1,2,3,4').all();
     rebuildStockBalances();
     const snapAfter = db.prepare('SELECT warehouse_id, bin_id, item_id, lot_id, qty_milli FROM stock_balances ORDER BY 1,2,3,4').all();
     expect(snapAfter).toEqual(snapBefore);
+  });
+
+  it('G2: nhận thừa khi chuyển kho không tạo tồn ảo — tối đa bằng SL xuất, xử lý 2 hướng (CK bổ sung / trả hàng thừa ngoài sổ) và tổng tồn công ty không đổi', async () => {
+    const totalCompanyColor = async () => {
+      const phys = (await staff.get(`/api/stock/available?itemId=${ids.color}`)).body.data.totalQty;
+      const transit = (await staff.get(`/api/stock/in-transit?itemId=${ids.color}`)).body.data.totalQty;
+      return phys + transit;
+    };
+
+    const totalStart = await totalCompanyColor();
+    const wh1Start = (await staff.get(`/api/stock/available?itemId=${ids.color}&warehouseId=${ids.wh1}`)).body.data.totalQty;
+    const wh2Start = (await staff.get(`/api/stock/available?itemId=${ids.color}&warehouseId=${ids.wh2}`)).body.data.totalQty;
+
+    // 1) CK xuất 5kg, kho đến thực nhận 8kg (thừa 3kg)
+    const ck1 = await createAndPostInvDoc(staff, keeper1, accountant, {
+      docType: 'CK',
+      docDate: '2026-06-06',
+      reason: 'transfer',
+      warehouseId: ids.wh1,
+      destWarehouseId: ids.wh2,
+      note: 'Chuyển 5kg test nhận thừa 8kg',
+      lines: [{ itemId: ids.color, unitId: ids.kg, qty: 5, binId: ids.bin1A }],
+    });
+    expect(await totalCompanyColor()).toBe(totalStart);
+
+    const rec1 = await keeper2.post(`/api/inventory-documents/${ck1.id}/receive`).send({
+      version: ck1.version,
+      receivedDate: '2026-06-06',
+      lines: [{ lineId: ck1.lines[0].id, destBinId: ids.bin2A, receivedQty: 8 }],
+    });
+    expect(rec1.status).toBe(200);
+    // Kho đến chỉ tăng TỐI ĐA 5kg (KHÔNG tăng 8kg!), đang vận chuyển = 0, tổng công ty KHÔNG đổi!
+    expect((await staff.get(`/api/stock/available?itemId=${ids.color}&warehouseId=${ids.wh2}`)).body.data.totalQty).toBe(wh2Start + 5);
+    expect((await staff.get(`/api/stock/in-transit?itemId=${ids.color}`)).body.data.totalQty).toBe(0);
+    expect(await totalCompanyColor()).toBe(totalStart);
+
+    const disc1 = rec1.body.data.discrepancies[0];
+    expect(disc1.diffBaseQty).toBe(3);
+
+    // 2a) Hướng (a): xác nhận kho đi xuất thiếu sổ → sinh CK bổ sung 3kg (kho đi -> kho đến), duyệt 2 cấp
+    const keeperAll2 = await loginAs('keeper_all', 'Password123');
+    const sup = await keeperAll2.post(`/api/transfer-discrepancies/${disc1.id}/resolve`).send({
+      resolutionType: 'supplement_transfer',
+      note: 'Xác nhận kho đi giao dư 3kg so với phiếu',
+    });
+    expect(sup.status).toBe(200);
+    expect(sup.body.data.discrepancy.status).toBe('in_progress');
+    const supId = sup.body.data.generatedDocument.id;
+    const sSup = await keeperAll2.post(`/api/inventory-documents/${supId}/submit`).send({ version: 1 });
+    const a1Sup = await keeper1.post(`/api/inventory-documents/${supId}/approve`).send({ version: sSup.body.data.version });
+    const a2Sup = await accountant.post(`/api/inventory-documents/${supId}/approve`).send({ version: a1Sup.body.data.version });
+    expect(a2Sup.status).toBe(200);
+
+    // Sau duyệt CK bổ sung: kho đi -8, kho đến +8, tổng công ty vẫn KHÔNG đổi, biên bản 'resolved'
+    expect((await staff.get(`/api/stock/available?itemId=${ids.color}&warehouseId=${ids.wh1}`)).body.data.totalQty).toBe(wh1Start - 8);
+    expect((await staff.get(`/api/stock/available?itemId=${ids.color}&warehouseId=${ids.wh2}`)).body.data.totalQty).toBe(wh2Start + 8);
+    expect(await totalCompanyColor()).toBe(totalStart);
+    expect((await keeper1.get(`/api/transfer-discrepancies?documentId=${ck1.id}`)).body.data[0].status).toBe('resolved');
+
+    // 2b) Hướng (b): CK xuất 4kg, thực nhận 6kg (thừa 2kg) → trả lại hàng thừa ngoài sổ, không ghi sổ kho
+    const ck2 = await createAndPostInvDoc(staff, keeper1, accountant, {
+      docType: 'CK',
+      docDate: '2026-06-06',
+      reason: 'transfer',
+      warehouseId: ids.wh1,
+      destWarehouseId: ids.wh2,
+      note: 'Chuyển 4kg test trả lại hàng thừa ngoài sổ',
+      lines: [{ itemId: ids.color, unitId: ids.kg, qty: 4, binId: ids.bin1A }],
+    });
+    const rec2 = await keeper2.post(`/api/inventory-documents/${ck2.id}/receive`).send({
+      version: ck2.version,
+      receivedDate: '2026-06-06',
+      lines: [{ lineId: ck2.lines[0].id, destBinId: ids.bin2A, receivedQty: 6 }],
+    });
+    const disc2 = rec2.body.data.discrepancies[0];
+    const ledgerCountBefore = db.prepare('SELECT COUNT(*) FROM stock_ledger').pluck().get();
+    const retPhys = await keeper2.post(`/api/transfer-discrepancies/${disc2.id}/resolve`).send({
+      resolutionType: 'return_surplus_physical',
+      note: 'Đã trả 2kg hàng giao nhầm trực tiếp về xe kho NVL',
+    });
+    expect(retPhys.status).toBe(200);
+    expect(retPhys.body.data.generatedDocument).toBeNull();
+    expect(retPhys.body.data.discrepancy.status).toBe('resolved');
+    expect(db.prepare('SELECT COUNT(*) FROM stock_ledger').pluck().get()).toBe(ledgerCountBefore);
+    expect(await totalCompanyColor()).toBe(totalStart);
   });
 });
 
@@ -875,6 +968,25 @@ describe('GĐ4.3 – Lệnh sản xuất (LSX) trọn vòng, vượt định m�
     const scanPo = await prodUser.get('/api/scan/' + encodeURIComponent(`DOC:${po.docNo}`));
     expect(scanPo.status).toBe(200);
     expect(scanPo.body.data).toMatchObject({ type: 'document', docType: 'LSX', id: po.id });
+
+    // G5: Nhập thành phẩm / phế liệu / trả NVL thừa / xuất NVL sản xuất lập tay không gắn LSX → BR-SX2_PRODUCTION_ORDER_REQUIRED
+    for (const [docType, reason, whId, binId, itemId, unitId, extra] of [
+      ['NK', 'production_finished', ids.wh2, ids.bin2A, ids.box, ids.cai, { newLot: { lotNo: 'TAY-01' } }],
+      ['NK', 'production_scrap', ids.whScrap, ids.binScrap, ids.scrap, ids.kg, {}],
+      ['NK', 'material_return', ids.wh1, ids.bin1A, ids.color, ids.kg, { unitCost: 50000 }],
+      ['XK', 'production_material', ids.wh1, ids.bin1A, ids.color, ids.kg, {}],
+    ]) {
+      const noLsx = await staff.post('/api/inventory-documents').send({
+        docType,
+        docDate: '2026-06-14',
+        reason,
+        warehouseId: whId,
+        note: `Lập tay ${reason} không LSX phải chặn`,
+        lines: [{ itemId, unitId, qty: 1, binId, ...extra }],
+      });
+      expect(noLsx.status, reason).toBe(422);
+      expect(noLsx.body.error.code, reason).toBe('BR-SX2_PRODUCTION_ORDER_REQUIRED');
+    }
   });
 });
 
@@ -1011,6 +1123,21 @@ describe('GĐ4.4 – Kiểm kê kho (KK), khóa BR-K1, nhập tay & Excel, duy�
     expect(nkSurplus).toMatchObject({ doc_type: 'NK', reason: 'stocktake_surplus', posting_date: '2026-06-20', status: 'posted', source_type: 'KK', source_id: stPosted.id });
     expect(xkShortage).toMatchObject({ doc_type: 'XK', reason: 'stocktake_shortage', posting_date: '2026-06-20', status: 'posted', source_type: 'KK', source_id: stPosted.id });
 
+    // G1: Phiếu thừa/thiếu sinh từ kiểm kê KHÔNG được bỏ ghi sổ riêng lẻ (BR-K2_STOCKTAKE_DOC_LOCKED)
+    const unpostShortage = await accountant.post(`/api/inventory-documents/${stPosted.shortageDocId}/unpost`).send({
+      version: xkShortage.version,
+      comment: 'Thử bỏ ghi sổ phiếu thiếu kiểm kê',
+    });
+    expect(unpostShortage.status).toBe(422);
+    expect(unpostShortage.body.error.code).toBe('BR-K2_STOCKTAKE_DOC_LOCKED');
+
+    const unpostSurplus = await accountant.post(`/api/inventory-documents/${stPosted.surplusDocId}/unpost`).send({
+      version: nkSurplus.version,
+      comment: 'Thử bỏ ghi sổ phiếu thừa kiểm kê',
+    });
+    expect(unpostSurplus.status).toBe(422);
+    expect(unpostSurplus.body.error.code).toBe('BR-K2_STOCKTAKE_DOC_LOCKED');
+
     // Tồn kho cập nhật chính xác: HM-XANH giảm 2, LK-THAN tăng 3
     expect((await staff.get(`/api/stock/available?itemId=${ids.color}&binId=${ids.bin1A}`)).body.data.totalQty).toBe(colorBefore - 2);
     expect((await staff.get(`/api/stock/available?itemId=${ids.body}&binId=${ids.bin1A}`)).body.data.totalQty).toBe(bodyBefore + 3);
@@ -1037,6 +1164,73 @@ describe('GĐ4.4 – Kiểm kê kho (KK), khóa BR-K1, nhập tay & Excel, duy�
       const files = fs.readdirSync(realDataUploads);
       expect(files.some((f) => f.includes('stocktake-counts'))).toBe(false);
     }
+  });
+
+  it('G6: chặn 2 phiếu kiểm kê đang mở cùng kho có phạm vi giao nhau (BR-K3_STOCKTAKE_OVERLAP), cho phép 2 ô rời nhau', async () => {
+    // 1. Tạo & chụp tồn phiếu kiểm kê ô NVL-02
+    const stBin2 = (
+      await keeper1.post('/api/stocktakes').send({
+        docDate: '2026-06-22',
+        postingDate: '2026-06-22',
+        warehouseId: ids.wh1,
+        scopeType: 'bin',
+        scopeId: ids.bin1B,
+        note: 'Kiểm kê ô NVL-02',
+      })
+    ).body.data;
+    const snapBin2 = await keeper1.post(`/api/stocktakes/${stBin2.id}/snapshot`).send({ version: stBin2.version });
+    expect(snapBin2.status).toBe(200);
+
+    // 2. Tạo phiếu kiểm kê toàn kho K-NVL → chụp tồn bị chặn BR-K3_STOCKTAKE_OVERLAP
+    const stAll = (
+      await keeper1.post('/api/stocktakes').send({
+        docDate: '2026-06-22',
+        postingDate: '2026-06-22',
+        warehouseId: ids.wh1,
+        scopeType: 'warehouse',
+        note: 'Kiểm kê toàn kho trùng ô NVL-02',
+      })
+    ).body.data;
+    const snapAllBlocked = await keeper1.post(`/api/stocktakes/${stAll.id}/snapshot`).send({ version: stAll.version });
+    expect(snapAllBlocked.status).toBe(422);
+    expect(snapAllBlocked.body.error.code).toBe('BR-K3_STOCKTAKE_OVERLAP');
+
+    // 3. Tạo phiếu kiểm kê khu A (chứa ô NVL-02) → chụp tồn bị chặn BR-K3_STOCKTAKE_OVERLAP
+    const stZone = (
+      await keeper1.post('/api/stocktakes').send({
+        docDate: '2026-06-22',
+        postingDate: '2026-06-22',
+        warehouseId: ids.wh1,
+        scopeType: 'zone',
+        scopeId: ids.z1,
+        note: 'Kiểm kê khu A trùng ô NVL-02',
+      })
+    ).body.data;
+    const snapZoneBlocked = await keeper1.post(`/api/stocktakes/${stZone.id}/snapshot`).send({ version: stZone.version });
+    expect(snapZoneBlocked.status).toBe(422);
+    expect(snapZoneBlocked.body.error.code).toBe('BR-K3_STOCKTAKE_OVERLAP');
+
+    // 4. Phiếu kiểm kê ô NVL-01 (rời nhau với NVL-02) → chụp tồn được phép!
+    const stBin1 = (
+      await keeper1.post('/api/stocktakes').send({
+        docDate: '2026-06-22',
+        postingDate: '2026-06-22',
+        warehouseId: ids.wh1,
+        scopeType: 'bin',
+        scopeId: ids.bin1A,
+        note: 'Kiểm kê ô NVL-01 rời nhau',
+      })
+    ).body.data;
+    const snapBin1 = await keeper1.post(`/api/stocktakes/${stBin1.id}/snapshot`).send({ version: stBin1.version });
+    expect(snapBin1.status).toBe(200);
+
+    // 5. Hủy cả 2 phiếu đang mở → phiếu toàn kho K-NVL chụp tồn thành công, rồi hủy gọn để không ảnh hưởng test sau
+    await keeper1.post(`/api/stocktakes/${stBin2.id}/cancel`).send({ version: snapBin2.body.data.version, comment: 'Dọn test G6' });
+    await keeper1.post(`/api/stocktakes/${stBin1.id}/cancel`).send({ version: snapBin1.body.data.version, comment: 'Dọn test G6' });
+    const snapAllOk = await keeper1.post(`/api/stocktakes/${stAll.id}/snapshot`).send({ version: stAll.version });
+    expect(snapAllOk.status).toBe(200);
+    await keeper1.post(`/api/stocktakes/${stAll.id}/cancel`).send({ version: snapAllOk.body.data.version, comment: 'Dọn test G6' });
+    await keeper1.post(`/api/stocktakes/${stZone.id}/cancel`).send({ version: stZone.version, comment: 'Dọn test G6' });
   });
 });
 
