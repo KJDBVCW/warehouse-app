@@ -51,24 +51,3 @@ Hiện các kho xếp thành lưới thẻ. Yêu cầu: **mặt bằng khuôn vi
 3. Commit cuối có `[SAN-SANG-KIEM-TRA]`.
 
 ---
-
-## Bổ sung theo chủ dự án (25/11/2026, sau khi xem ảnh giao diện)
-
-### H5 – Sơ đồ tổng quan phải là **bản vẽ khuôn viên nhà máy**, không phải danh sách thẻ kho
-Hiện trang tổng quan chỉ xếp các kho thành lưới thẻ. Yêu cầu: vẽ **mặt bằng khuôn viên** đúng tỷ lệ như mẫu sơ đồ chỗ ngồi đã duyệt:
-- Thiết lập doanh nghiệp thêm **kích thước khuôn viên** (cm), **cổng** (vị trí trên cạnh, bề rộng, tên), **đường nội bộ / bãi xe / khu nhận – xuất** (hình chữ nhật, chỉ để vẽ).
-- Mỗi kho có **vị trí x, y trên khuôn viên** (kích thước dùng chiều dài/rộng kho đã có) và hướng xoay 0/90°.
-- Vẽ: khối kho đúng vị trí và tỷ lệ, màu theo loại kho, khối nổi; tên kho, số ô, % đang dùng trên khối; cổng là mốc ở cạnh khuôn viên; thước tỷ lệ; chú giải dưới.
-- Kho **chưa đặt vị trí** → hiện ở khay "Chưa đặt vị trí" bên cạnh bản vẽ.
-- Người có quyền `CAT_WAREHOUSE update` **kéo thả** khối kho hoặc nhập số để đặt vị trí; chặn chồng lấn và nằm ngoài khuôn viên; ghi nhật ký trước/sau.
-- Bấm khối kho → mặt bằng kho như hiện tại.
-
-### H1 – **Bỏ hoàn toàn cảm biến** (chủ dự án quyết định) – thay cho yêu cầu sửa H1 ở trên
-- Bỏ Phần F: danh mục thiết bị đo, API nhận số đo, mất tín hiệu, việc ghi tay, cảnh báo, tab "Cảm biến T/H", các route/màn hình liên quan, test liên quan.
-- CSDL: **không sửa migration 012**; thêm migration mới `013_` xóa các bảng cảm biến (đang chưa có dữ liệu thật). Không xóa gì khác.
-- **Giữ** Phần E (điều kiện bảo quản – khai báo và chặn `BR-ST1`).
-- Cập nhật `docs/yeu-cau/gd6b-so-do-kho-va-qr.md` ghi Phần F đã bỏ.
-
-### H2 – Giữ kết nối Microsoft 365, nhân viên tự làm theo hướng dẫn
-- Vẫn phải sửa H2 (state ngẫu nhiên dùng một lần, có hạn; trang `/ms365/callback` của ứng dụng web; `MS365_TOKEN_KEY` riêng).
-- Hướng dẫn cho quản trị viên và nhân viên: `docs/huong-dan/ket-noi-microsoft-365.md`. Giao diện và thông báo trong phần mềm phải **khớp đúng các bước, tên nút** trong hướng dẫn này (Kết nối Microsoft 365, Xuất lên Excel Online, Mở trong Excel, Lấy thay đổi từ Excel, Xác nhận, Tải tệp Excel về máy, Nạp tệp Excel, Ngắt kết nối); trong Drawer Excel Online có liên kết "Xem hướng dẫn". `server/.env.example` cập nhật theo hướng dẫn (redirect URI mặc định `http://localhost:5173/ms365/callback`, thêm `MS365_TOKEN_KEY`).
