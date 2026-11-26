@@ -19,6 +19,8 @@ Mẫu:
 
 ## GĐ6D – Vẽ sơ đồ kho chỉ bằng Excel, bỏ QR hoàn toàn và báo cáo "Tồn theo vị trí" (27/11/2026, Gemini, nhánh `gd6d-excel-ton-vi-tri`)
 
+**Đồng bộ lockfile (27/11/2026, Codex).** Sinh lại `package-lock.json` từ manifest GĐ6D, loại `qrcode`, `html5-qrcode` và các gói kéo theo chỉ phục vụ hai thư viện này. Các phiên bản còn dùng được giữ nguyên.
+
 ### Đã làm
 - **Migration mới `015_gd6d_factory_excel_imports.sql`** (giữ nguyên `001_`–`014_`, **không xóa bảng `qr_scan_logs`** để giữ dữ liệu lịch sử):
   - Tạo bảng `factory_excel_imports` lưu mọi tệp Excel mặt bằng khuôn viên nhà máy đã tải lên (kể cả tệp `rejected`), dữ liệu xem trước, người tải, người xác nhận và thời điểm áp dụng.
