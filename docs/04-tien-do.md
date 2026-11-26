@@ -21,7 +21,9 @@ Mẫu:
 
 **Sửa ngày chốt (27/11/2026).** Các chỉ số còn tồn, dưới tồn tối thiểu và lô sắp hết hạn tính từ sổ kho đến cùng ngày chốt với giá trị NXT. Ca hồi quy lập và ghi sổ phiếu nhập ngày tương lai, xác nhận chỉ số giữ nguyên trước ngày hạch toán và cập nhật đúng từ ngày đó.
 
-**Nghiệm thu kỹ thuật (27/11/2026).** Kỳ mẫu 10/2026 chạy trọn từ số dư đầu kỳ đến tính giá, khóa sổ. Giá trị nhập, xuất và tồn cuối khớp báo cáo NXT ở tổng quan và bốn kho. Bổ sung tìm theo mã hàng trong Tra cứu chứng từ và hiển thị ngày chốt của tháng đang chọn trên Dashboard tổng quan. Chrome giả lập chạm đạt hai khổ tablet. Đã thử sao lưu và khôi phục trên cơ sở dữ liệu mẫu. `npm test` đạt 138/138 và `npm run build` đạt. Còn kiểm tra tablet thật trước triển khai. Xem [biên bản nghiệm thu GĐ7](review/gd7-lan1.md).
+**Nghiệm thu kỹ thuật (27/11/2026).** Kỳ mẫu 10/2026 chạy trọn từ số dư đầu kỳ đến tính giá, khóa sổ. Giá trị nhập, xuất và tồn cuối khớp báo cáo NXT ở tổng quan và bốn kho. Bổ sung tìm theo mã hàng trong Tra cứu chứng từ và hiển thị ngày chốt của tháng đang chọn trên Dashboard tổng quan. Chrome giả lập chạm đạt hai khổ tablet. Đã thử sao lưu và khôi phục trên cơ sở dữ liệu mẫu. `npm test` đạt 138/138 và `npm run build` đạt. Còn kiểm tra tablet thật trước khi dùng qua mạng nội bộ. Xem [biên bản nghiệm thu GĐ7](review/gd7-lan1.md).
+
+**Triển khai cục bộ trên Windows (27/11/2026).** Bản `f67d960` cài độc lập trong `gd7-local/f67d960`, chạy tại `http://127.0.0.1:3001`. Dùng SQLite, tệp đính kèm và cấu hình phiên của hệ thống hiện tại. Cơ sở dữ liệu đã ở migration `015`, đủ các migration của bản cài. Bản sao trước triển khai ở `gd7-local/rollback/warehouse-before-gd7.sqlite` qua kiểm tra toàn vẹn và khóa ngoại. Trang đăng nhập, Dashboard, Tra cứu và `/api/health` đều tải được. API Dashboard và Tra cứu chặn yêu cầu chưa đăng nhập. Khi cần khởi động lại, từ thư mục gốc chạy `node gd7-local/start-gd7.mjs`.
 
 ### Kiểm tra tích hợp GĐ6D (27/11/2026)
 
