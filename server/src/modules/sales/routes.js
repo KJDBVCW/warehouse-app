@@ -22,8 +22,8 @@ const idOf = (req, param = 'id') => z.coerce.number().int().positive().parse(req
 router.get('/sales-orders', (req, res) => {
   const paging = parsePaging(req.query);
   const filters = s.listSalesOrdersQuery.parse(req.query);
-  const { rows, total } = svc.listSalesOrders(filters, paging, req.user);
-  res.json(pageResult(rows, total, paging));
+  const { rows, total, filteredTotalAmount } = svc.listSalesOrders(filters, paging, req.user);
+  res.json(pageResult(rows, total, paging, { filteredTotalAmount }));
 });
 
 router.get('/sales-orders/:id', (req, res) => {

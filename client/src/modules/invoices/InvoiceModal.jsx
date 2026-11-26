@@ -46,6 +46,7 @@ import {
 import { fmtQty } from '../../components/catalog.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
+import { DocumentReferencesBar } from '../../components/ReferenceLinks.jsx';
 
 let lineSeq = 1;
 const blankLine = (o = {}) => ({
@@ -593,6 +594,12 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
                         </Col>
                       </Row>
                     </Form>
+
+                    {activeId && (
+                      <div style={{ padding: '6px 10px', background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 6, marginBottom: 10 }}>
+                        <DocumentReferencesBar docType="HD" docId={activeId} />
+                      </div>
+                    )}
 
                     {editing && (
                       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>

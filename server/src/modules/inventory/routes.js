@@ -21,8 +21,8 @@ const idOf = (req, param = 'id') => z.coerce.number().int().positive().parse(req
 router.get('/inventory-documents', (req, res) => {
   const paging = parsePaging(req.query);
   const filters = s.listDocsQuery.parse(req.query);
-  const { rows, total } = svc.listDocuments(filters, paging, req.user);
-  res.json(pageResult(rows, total, paging));
+  const { rows, total, filteredTotalAmount } = svc.listDocuments(filters, paging, req.user);
+  res.json(pageResult(rows, total, paging, { filteredTotalAmount }));
 });
 
 router.get('/inventory-documents/:id', (req, res) => {
@@ -77,7 +77,16 @@ router.post('/inventory-documents/:id/receive', (req, res) => {
 
 router.get('/transfer-discrepancies', (req, res) => {
   const filters = s.discrepancyListQuery.parse(req.query);
-  res.json({ data: tr.listTransferDiscrepancies(filters, req.user) });
+  if (req.query.page !== undefined || req.query.pageSize !== undefined) {
+    const paging = parsePaging(req.query);
+    const { rows, total } = tr.listTransferDiscrepancies(filters, req.user, paging);
+    return res.json(pageResult(rows, total, paging));
+  }
+  return res.json({ data: tr.listTransferDiscrepancies(filters, req.user) });
+});
+
+router.get('/transfer-discrepancies/:id', (req, res) => {
+  res.json({ data: tr.getTransferDiscrepancy(idOf(req), req.user) });
 });
 
 router.post('/transfer-discrepancies/:id/resolve', (req, res) => {

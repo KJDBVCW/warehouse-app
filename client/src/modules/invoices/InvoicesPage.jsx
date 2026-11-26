@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Button, Card, DatePicker, Divider, Input, Select, Space, Table, Tabs, Tag } from 'antd';
-import { EyeOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import { useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { App, Button, Card, Divider, Input, Modal, Table, Tabs, Tag, Typography } from 'antd';
+import { EditOutlined, EyeOutlined, HistoryOutlined, LinkOutlined, ReloadOutlined, StopOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import {
   DOC_CONFIG,
@@ -10,87 +10,179 @@ import {
   fmtMoney,
   invoiceApi,
 } from '../../api/inventory.js';
-import { catalogApi } from '../../api/catalog.js';
+import { fmtQty } from '../../components/catalog.jsx';
+import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
+import DocumentListShell from '../../components/DocumentListShell.jsx';
+import ReferenceLinks from '../../components/ReferenceLinks.jsx';
 import InventoryDocModal from '../warehouse/InventoryDocModal.jsx';
 import InvoiceModal, { InvoiceStatusTag, PaymentStatusTag, ReconciliationTag } from './InvoiceModal.jsx';
 
-/** MH13 – Hóa đơn & đối chiếu chứng từ kho. */
+/** MH13 – Hóa đơn & đối chiếu chứng từ kho theo khung danh sách chung GĐ6C. */
 export default function InvoicesPage() {
+  const { message } = App.useApp();
+  const { user } = useAuth();
   const { can } = useCan();
+  const qc = useQueryClient();
 
   const [tab, setTab] = useState('list');
-  const [q, setQ] = useState('');
-  const [direction, setDirection] = useState();
-  const [status, setStatus] = useState();
-  const [reconciliationStatus, setReconciliationStatus] = useState();
-  const [partnerId, setPartnerId] = useState();
-  const [range, setRange] = useState(null);
-  const [page, setPage] = useState(1);
-
   const [modalOpen, setModalOpen] = useState(false);
   const [openId, setOpenId] = useState(null);
   const [initialInvoice, setInitialInvoice] = useState(null);
   const [whDocModal, setWhDocModal] = useState({ open: false, docType: 'NK', docId: null });
-
-  const partnersQ = useQuery({
-    queryKey: ['partners-select'],
-    queryFn: () => catalogApi.partners({ pageSize: 200 }).then((r) => r.data),
-  });
-
-  const params = {
-    q: q || undefined,
-    direction,
-    status,
-    reconciliationStatus,
-    partnerId,
-    dateFrom: range?.[0]?.format('YYYY-MM-DD'),
-    dateTo: range?.[1]?.format('YYYY-MM-DD'),
-    page,
-    pageSize: 20,
-  };
-
-  const listQ = useQuery({
-    queryKey: ['invoices', params],
-    queryFn: () => invoiceApi.list(params),
-  });
+  const [reloadToken, setReloadToken] = useState(0);
+  const [cancelModal, setCancelModal] = useState({ open: false, row: null, text: '' });
+  const [busy, setBusy] = useState(false);
 
   const unmatchedQ = useQuery({
-    queryKey: ['invoices-unmatched'],
+    queryKey: ['invoices-unmatched', reloadToken],
     queryFn: invoiceApi.unmatched,
     enabled: tab === 'unmatched',
   });
 
-  const openInvoice = (id) => {
+  const openInvoice = (id, initVals = null) => {
     setOpenId(id);
-    setInitialInvoice(null);
+    setInitialInvoice(initVals);
     setModalOpen(true);
   };
 
   const refreshAll = () => {
-    listQ.refetch();
+    setReloadToken((n) => n + 1);
+    qc.invalidateQueries({ queryKey: ['invoices'] });
     unmatchedQ.refetch();
   };
 
-  return (
-    <Card
-      title="Hóa đơn & đối chiếu"
-      extra={
-        can('INVOICE', 'create') && (
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => {
-              setOpenId(null);
-              setInitialInvoice(null);
-              setModalOpen(true);
+  const onConfirmCancel = async () => {
+    if (!cancelModal.text.trim()) {
+      message.error('Bắt buộc nhập lý do hủy hóa đơn.');
+      return;
+    }
+    try {
+      setBusy(true);
+      await invoiceApi.cancel(cancelModal.row.id, { version: cancelModal.row.version, comment: cancelModal.text.trim() });
+      message.success('Đã hủy hóa đơn.');
+      setCancelModal({ open: false, row: null, text: '' });
+      refreshAll();
+    } catch (err) {
+      message.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const columns = useMemo(
+    () => [
+      {
+        key: 'invoiceDate',
+        title: 'Ngày HĐ',
+        dataIndex: 'invoiceDate',
+        sortKey: 'invoiceDate',
+        width: 105,
+        render: (v) => (v ? dayjs(v).format('DD/MM/YYYY') : ''),
+      },
+      {
+        key: 'invoiceFullNo',
+        title: 'Ký hiệu / Số HĐ',
+        exportKey: 'invoiceFullNo',
+        sortKey: 'invoiceNo',
+        width: 155,
+        render: (_, r) => (
+          <Typography.Link
+            strong
+            onClick={(e) => {
+              e.stopPropagation();
+              openInvoice(r.id);
             }}
           >
-            Nhập hóa đơn
-          </Button>
-        )
+            {r.serialNo}/{r.invoiceNo}
+          </Typography.Link>
+        ),
+      },
+      {
+        key: 'direction',
+        title: 'Chiều',
+        dataIndex: 'direction',
+        width: 95,
+        render: (v) => <Tag color={v === 'purchase' ? 'blue' : 'purple'}>{v === 'purchase' ? 'Mua vào' : 'Bán ra'}</Tag>,
+      },
+      {
+        key: 'partnerName',
+        title: 'Đối tác',
+        dataIndex: 'partnerName',
+        width: 210,
+        ellipsis: true,
+        render: (_, r) => `${r.partnerCode} – ${r.partnerName}`,
+      },
+      { key: 'note', title: 'Ghi chú', dataIndex: 'note', ellipsis: true, width: 170, render: (v) => v || '—' },
+      { key: 'subtotal', title: 'Tiền hàng', dataIndex: 'subtotal', width: 115, align: 'right', render: fmtMoney, defaultHidden: true },
+      { key: 'taxTotal', title: 'Thuế', dataIndex: 'taxTotal', width: 100, align: 'right', render: fmtMoney, defaultHidden: true },
+      {
+        key: 'grandTotal',
+        title: 'Tổng tiền',
+        dataIndex: 'grandTotal',
+        sortKey: 'grandTotal',
+        width: 125,
+        align: 'right',
+        render: fmtMoney,
+      },
+      { key: 'reconciliationStatus', title: 'Đối chiếu', dataIndex: 'reconciliationStatus', width: 120, render: (s) => <ReconciliationTag status={s} /> },
+      { key: 'paymentStatus', title: 'Thanh toán', dataIndex: 'paymentStatus', width: 130, render: (s) => <PaymentStatusTag status={s} /> },
+      { key: 'status', title: 'Trạng thái', dataIndex: 'status', sortKey: 'status', width: 95, render: (s) => <InvoiceStatusTag status={s} /> },
+      {
+        key: 'references',
+        title: 'Tham chiếu',
+        exportKey: 'referencesText',
+        width: 175,
+        render: (_, r) => <ReferenceLinks references={r.references} maxVisible={2} />,
+      },
+      { key: 'createdByName', title: 'Người lập', dataIndex: 'createdByName', width: 130, defaultHidden: true },
+    ],
+    [],
+  );
+
+  const detailColumns = useMemo(
+    () => [
+      { key: 'stt', title: 'STT', width: 50, align: 'center', render: (_, __, i) => i + 1 },
+      { key: 'itemCode', title: 'Mã hàng', dataIndex: 'itemCode', width: 115 },
+      { key: 'itemName', title: 'Tên hàng', dataIndex: 'itemName', ellipsis: true },
+      { key: 'unitCode', title: 'ĐVT', dataIndex: 'unitCode', width: 70, align: 'center' },
+      { key: 'qty', title: 'Số lượng', dataIndex: 'qty', width: 90, align: 'right', render: fmtQty },
+      { key: 'unitPrice', title: 'Đơn giá', dataIndex: 'unitPrice', width: 110, align: 'right', render: fmtMoney },
+      { key: 'lineAmount', title: 'Tiền hàng', dataIndex: 'lineAmount', width: 115, align: 'right', render: fmtMoney },
+      { key: 'taxRate', title: 'Thuế %', dataIndex: 'taxRate', width: 75, align: 'right', render: (v) => `${v ?? 0}%` },
+      { key: 'taxAmount', title: 'Tiền thuế', dataIndex: 'taxAmount', width: 105, align: 'right', render: fmtMoney },
+      { key: 'lineTotal', title: 'Thành tiền', dataIndex: 'lineTotal', width: 120, align: 'right', render: fmtMoney },
+    ],
+    [],
+  );
+
+  const buildRowMenu = (row) => {
+    const items = [];
+    const isCreator = row.createdBy === user?.id;
+    if (row.status === 'active') {
+      if (isCreator && can('INVOICE', 'update')) {
+        items.push({ key: 'edit', icon: <EditOutlined />, label: 'Sửa / Đối chiếu', onClick: () => openInvoice(row.id) });
       }
-    >
+      items.push({ key: 'link', icon: <LinkOutlined />, label: 'Liên kết phiếu kho', onClick: () => openInvoice(row.id) });
+      items.push({ key: 'history', icon: <HistoryOutlined />, label: 'Lịch sử', onClick: () => openInvoice(row.id) });
+      if (isCreator && can('INVOICE', 'cancel')) {
+        items.push({ type: 'divider' });
+        items.push({
+          key: 'cancel',
+          icon: <StopOutlined />,
+          label: 'Hủy hóa đơn',
+          danger: true,
+          onClick: () => setCancelModal({ open: true, row, text: '' }),
+        });
+      }
+    } else {
+      items.push({ key: 'history', icon: <HistoryOutlined />, label: 'Lịch sử', onClick: () => openInvoice(row.id) });
+    }
+    return items;
+  };
+
+  return (
+    <Card title="Hóa đơn & đối chiếu">
       <Tabs
         activeKey={tab}
         onChange={setTab}
@@ -99,91 +191,46 @@ export default function InvoicesPage() {
             key: 'list',
             label: 'Danh sách hóa đơn',
             children: (
-              <>
-                <Space wrap style={{ marginBottom: 14 }}>
-                  <Input.Search allowClear placeholder="Tìm ký hiệu, số HĐ, đối tác" style={{ width: 230 }} onSearch={(v) => { setQ(v); setPage(1); }} />
-                  <Select
-                    allowClear
-                    placeholder="Chiều"
-                    style={{ width: 135 }}
-                    value={direction}
-                    onChange={(v) => { setDirection(v); setPage(1); }}
-                    options={[
+              <DocumentListShell
+                screenKey="HD"
+                title="Hóa đơn"
+                queryKeyBase="invoices"
+                fetchList={(params) => {
+                  const { from, to, ...rest } = params;
+                  return invoiceApi.list({ ...rest, dateFrom: from, dateTo: to });
+                }}
+                fetchDetail={(row) => invoiceApi.get(row.id)}
+                detailAmountKey="lineTotal"
+                summaryAmountColKey="grandTotal"
+                statusOptions={Object.entries(INVOICE_STATUS).map(([value, m]) => ({ value, label: m.label }))}
+                showWarehouseFilter={false}
+                partnerFilterRole="all"
+                extraFilterDefs={[
+                  {
+                    key: 'direction',
+                    label: 'Chiều hóa đơn',
+                    options: [
                       { value: 'purchase', label: 'Mua vào' },
                       { value: 'sales', label: 'Bán ra' },
-                    ]}
-                  />
-                  <Select
-                    allowClear
-                    showSearch
-                    optionFilterProp="label"
-                    placeholder="Đối tác"
-                    style={{ width: 205 }}
-                    value={partnerId}
-                    onChange={(v) => { setPartnerId(v); setPage(1); }}
-                    options={(partnersQ.data ?? []).map((p) => ({ value: p.id, label: `${p.code} – ${p.name}` }))}
-                  />
-                  <Select
-                    allowClear
-                    placeholder="Đối chiếu"
-                    style={{ width: 145 }}
-                    value={reconciliationStatus}
-                    onChange={(v) => { setReconciliationStatus(v); setPage(1); }}
-                    options={Object.entries(RECONCILIATION_STATUS).map(([value, m]) => ({ value, label: m.label }))}
-                  />
-                  <Select
-                    allowClear
-                    placeholder="Trạng thái"
-                    style={{ width: 130 }}
-                    value={status}
-                    onChange={(v) => { setStatus(v); setPage(1); }}
-                    options={Object.entries(INVOICE_STATUS).map(([value, m]) => ({ value, label: m.label }))}
-                  />
-                  <DatePicker.RangePicker format="DD/MM/YYYY" value={range} onChange={(r) => { setRange(r); setPage(1); }} />
-                </Space>
-
-                <Table
-                  rowKey="id"
-                  size="small"
-                  loading={listQ.isLoading}
-                  dataSource={listQ.data?.data ?? []}
-                  pagination={{ current: page, pageSize: 20, total: listQ.data?.total ?? 0, onChange: setPage }}
-                  columns={[
-                    {
-                      title: 'Chiều',
-                      dataIndex: 'direction',
-                      width: 90,
-                      render: (v) => <Tag color={v === 'purchase' ? 'blue' : 'purple'}>{v === 'purchase' ? 'Mua vào' : 'Bán ra'}</Tag>,
-                    },
-                    {
-                      title: 'Ký hiệu / Số HĐ',
-                      width: 155,
-                      render: (_, r) => (
-                        <Button type="link" style={{ padding: 0 }} onClick={() => openInvoice(r.id)}>
-                          {r.serialNo}/{r.invoiceNo}
-                        </Button>
-                      ),
-                    },
-                    { title: 'Ngày HĐ', dataIndex: 'invoiceDate', width: 100, render: (v) => dayjs(v).format('DD/MM/YYYY') },
-                    { title: 'Đối tác', render: (_, r) => `${r.partnerCode} – ${r.partnerName}` },
-                    { title: 'Tiền hàng', dataIndex: 'subtotal', width: 115, align: 'right', render: fmtMoney },
-                    { title: 'Thuế', dataIndex: 'taxTotal', width: 100, align: 'right', render: fmtMoney },
-                    { title: 'Tổng tiền', dataIndex: 'grandTotal', width: 120, align: 'right', render: fmtMoney },
-                    { title: 'Đối chiếu', dataIndex: 'reconciliationStatus', width: 120, render: (s) => <ReconciliationTag status={s} /> },
-                    { title: 'Thanh toán', dataIndex: 'paymentStatus', width: 135, render: (s) => <PaymentStatusTag status={s} /> },
-                    { title: 'Trạng thái', dataIndex: 'status', width: 95, render: (s) => <InvoiceStatusTag status={s} /> },
-                    {
-                      title: '',
-                      width: 72,
-                      render: (_, r) => (
-                        <Button size="small" icon={<EyeOutlined />} onClick={() => openInvoice(r.id)}>
-                          Mở
-                        </Button>
-                      ),
-                    },
-                  ]}
-                />
-              </>
+                    ],
+                  },
+                  {
+                    key: 'reconciliationStatus',
+                    label: 'Đối chiếu',
+                    options: Object.entries(RECONCILIATION_STATUS).map(([value, m]) => ({ value, label: m.label })),
+                  },
+                ]}
+                canCreate={can('INVOICE', 'create')}
+                createLabel="Thêm"
+                onCreateDefault={() => openInvoice(null, { direction: 'purchase' })}
+                createMenuItems={[
+                  { key: 'purchase', label: 'Hóa đơn mua vào', onClick: () => openInvoice(null, { direction: 'purchase' }) },
+                  { key: 'sales', label: 'Hóa đơn bán ra', onClick: () => openInvoice(null, { direction: 'sales' }) },
+                ]}
+                onOpenRow={(row) => openInvoice(row.id)}
+                buildRowMenuItems={buildRowMenu}
+                reloadToken={reloadToken}
+              />
             ),
           },
           {
@@ -235,15 +282,13 @@ export default function InvoicesPage() {
                         can('INVOICE', 'create') && (
                           <Button
                             size="small"
-                            onClick={() => {
-                              setOpenId(null);
-                              setInitialInvoice({
+                            onClick={() =>
+                              openInvoice(null, {
                                 direction: r.direction,
                                 partnerId: r.partnerId,
                                 note: `Hóa đơn cho phiếu ${r.docNo}`,
-                              });
-                              setModalOpen(true);
-                            }}
+                              })
+                            }
                           >
                             Tạo hóa đơn
                           </Button>
@@ -315,6 +360,24 @@ export default function InvoicesPage() {
           onChanged={refreshAll}
         />
       )}
+
+      <Modal
+        open={cancelModal.open}
+        title={`Hủy hóa đơn ${cancelModal.row ? `${cancelModal.row.serialNo}/${cancelModal.row.invoiceNo}` : ''}`}
+        okText="Xác nhận hủy"
+        okButtonProps={{ danger: true, loading: busy }}
+        cancelText="Đóng"
+        onCancel={() => setCancelModal({ open: false, row: null, text: '' })}
+        onOk={onConfirmCancel}
+      >
+        <Typography.Paragraph>Hóa đơn sẽ chuyển sang trạng thái Đã hủy và giữ lịch sử. Bắt buộc nhập lý do:</Typography.Paragraph>
+        <Input.TextArea
+          rows={3}
+          value={cancelModal.text}
+          onChange={(e) => setCancelModal((p) => ({ ...p, text: e.target.value }))}
+          placeholder="Nhập lý do hủy..."
+        />
+      </Modal>
     </Card>
   );
 }

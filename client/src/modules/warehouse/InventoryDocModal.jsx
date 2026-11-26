@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
@@ -64,7 +64,16 @@ import {
 import { fmtQty } from '../../components/catalog.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
+import { DocumentReferencesBar } from '../../components/ReferenceLinks.jsx';
 import DocumentHistoryTab from './DocumentHistoryTab.jsx';
+
+const SOURCE_LISTS = {
+  LSX: { api: productionApi, permission: 'PRODUCTION_ORDER', filters: { status: 'approved' }, label: (row) => `${row.docNo} – ${row.itemCode}` },
+  DMH: { api: purchaseOrderApi, permission: 'PURCHASE_ORDER', filters: { status: 'approved' }, label: (row) => `${row.docNo} – ${row.supplierName}` },
+  DBH: { api: salesOrderApi, permission: 'SALES_ORDER', filters: { status: 'approved' }, label: (row) => `${row.docNo} – ${row.customerName}` },
+  NK: { api: inventoryApi, permission: 'INV_RECEIPT', filters: { type: 'NK', status: 'posted', reason: 'purchase' }, label: (row) => `${row.docNo} (${row.warehouseCode})` },
+  XK: { api: inventoryApi, permission: 'INV_ISSUE', filters: { type: 'XK', status: 'posted', reason: 'sales' }, label: (row) => `${row.docNo} (${row.warehouseCode})` },
+};
 
 let lineKeySeq = 1;
 const blankLine = (overrides = {}) => ({
@@ -99,7 +108,31 @@ export function TransferStatusTag({ status }) {
   return <Tag color={s.color}>{s.label}</Tag>;
 }
 
-export default function InventoryDocModal({ docType, docId, open, onClose, onChanged, initialValues = null }) {
+export function canAddInventoryAttachment(doc, userId, can) {
+  if (!doc || doc.status === 'cancelled') return false;
+  const { fn } = DOC_CONFIG[doc.docType];
+  if (doc.status === 'posted') return can(fn, 'update') || can(fn, 'approve');
+  return doc.createdBy === userId && (can(fn, 'create') || can(fn, 'update'));
+}
+
+export function canUnpostInventoryDoc(doc, can) {
+  return doc?.status === 'posted' &&
+    can(DOC_CONFIG[doc.docType].fn, 'unpost') &&
+    doc.sourceType !== 'KK' &&
+    doc.sourceType !== 'TRANSFER_DISCREPANCY' &&
+    !(doc.docType === 'CK' && doc.reason === 'transfer' && ['received', 'discrepancy'].includes(doc.transferStatus));
+}
+
+export default function InventoryDocModal({
+  docType,
+  docId,
+  open,
+  onClose,
+  onChanged,
+  initialValues = null,
+  viewMode = 'warehouse',
+  initialTab = 'detail',
+}) {
   const { message, modal } = App.useApp();
   const { user } = useAuth();
   const { can } = useCan();
@@ -107,6 +140,12 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
   const [form] = Form.useForm();
 
   const [activeId, setActiveId] = useState(docId);
+  const [activeTab, setActiveTab] = useState(initialTab === 'attachments' ? 'detail' : initialTab);
+  const [linePage, setLinePage] = useState(1);
+  const attachmentsRef = useRef(null);
+  const [sourceSearch, setSourceSearch] = useState('');
+  const [sourceQueryText, setSourceQueryText] = useState('');
+  const [selectedSourceOption, setSelectedSourceOption] = useState(null);
   const [editing, setEditing] = useState(!docId);
   const [lines, setLines] = useState([blankLine()]);
   const [warnings, setWarnings] = useState([]);
@@ -135,6 +174,11 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
 
   useEffect(() => {
     setActiveId(docId);
+    setActiveTab(initialTab === 'attachments' ? 'detail' : initialTab || 'detail');
+    setLinePage(1);
+    setSourceSearch('');
+    setSourceQueryText('');
+    setSelectedSourceOption(null);
     setEditing(!docId);
     setWarnings([]);
     setApproveComment('');
@@ -174,6 +218,14 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
     enabled: open && !!activeId,
   });
   const doc = activeId ? docQuery.data : null;
+  const loadedDocId = doc?.id;
+
+  useEffect(() => {
+    if (!open || initialTab !== 'attachments' || !loadedDocId) return;
+    const frame = requestAnimationFrame(() => attachmentsRef.current?.scrollIntoView({ block: 'start' }));
+    return () => cancelAnimationFrame(frame);
+  }, [open, initialTab, loadedDocId]);
+
   const effectiveType = doc?.docType ?? resolvedDocType;
   const effectiveCfg = DOC_CONFIG[effectiveType] ?? cfg;
   const effectiveSourceType = doc ? doc.sourceType : sourceType;
@@ -204,6 +256,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
   const selectedWarehouseId = Form.useWatch('warehouseId', form);
   const selectedReason = Form.useWatch('reason', form) ?? effectiveCfg.defaultReason;
   const selectedLsxId = Form.useWatch('lsxSourceId', form);
+  const selectedCommercialSourceId = Form.useWatch('commercialSourceId', form);
   const needsProductionOrder = ['production_finished', 'production_scrap', 'material_return', 'production_material'].includes(selectedReason);
   const commercialSourceKind =
     effectiveType === 'NK' && selectedReason === 'purchase'
@@ -217,35 +270,43 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
             : null;
   const isSalesReturnCostLocked = effectiveType === 'NK' && selectedReason === 'sales_return';
 
-  const approvedOrdersQ = useQuery({
-    queryKey: ['production-orders-approved'],
-    queryFn: () => productionApi.list({ status: 'approved', pageSize: 100 }).then((r) => r.data),
-    enabled: open && needsProductionOrder && can('PRODUCTION_ORDER', 'view'),
-  });
+  const sourceKind = needsProductionOrder && !effectiveSourceType ? 'LSX' : commercialSourceKind;
+  const sourceList = SOURCE_LISTS[sourceKind];
+  const selectedSourceId = sourceKind === 'LSX' ? selectedLsxId : selectedCommercialSourceId;
 
-  const approvedPosQ = useQuery({
-    queryKey: ['purchase-orders-approved'],
-    queryFn: () => purchaseOrderApi.list({ status: 'approved', pageSize: 100 }).then((r) => r.data),
-    enabled: open && commercialSourceKind === 'DMH' && can('PURCHASE_ORDER', 'view'),
-  });
+  useEffect(() => {
+    const timeout = setTimeout(() => setSourceQueryText(sourceSearch.trim()), 250);
+    return () => clearTimeout(timeout);
+  }, [sourceSearch]);
 
-  const approvedSosQ = useQuery({
-    queryKey: ['sales-orders-approved'],
-    queryFn: () => salesOrderApi.list({ status: 'approved', pageSize: 100 }).then((r) => r.data),
-    enabled: open && commercialSourceKind === 'DBH' && can('SALES_ORDER', 'view'),
+  const sourceListQuery = useQuery({
+    queryKey: ['inventory-source-list', sourceKind, sourceQueryText],
+    queryFn: async () => {
+      const result = await sourceList.api.list({ ...sourceList.filters, q: sourceQueryText, pageSize: 100 });
+      return result.data.map((row) => ({ value: row.id, label: sourceList.label(row) }));
+    },
+    enabled: open && editing && !!sourceList && can(sourceList.permission, 'view'),
   });
-
-  const postedSourceReceiptsQ = useQuery({
-    queryKey: ['posted-nk-purchase'],
-    queryFn: () => inventoryApi.list({ type: 'NK', status: 'posted', pageSize: 100 }).then((r) => r.data.filter((d) => d.reason === 'purchase')),
-    enabled: open && commercialSourceKind === 'NK' && can('INV_RECEIPT', 'view'),
-  });
-
-  const postedSourceIssuesQ = useQuery({
-    queryKey: ['posted-xk-sales'],
-    queryFn: () => inventoryApi.list({ type: 'XK', status: 'posted', pageSize: 100 }).then((r) => r.data.filter((d) => d.reason === 'sales')),
-    enabled: open && commercialSourceKind === 'XK' && can('INV_ISSUE', 'view'),
-  });
+  const sourceOptions = [...(sourceListQuery.data ?? [])];
+  if (selectedSourceId && !sourceOptions.some((option) => option.value === selectedSourceId)) {
+    const remembered = selectedSourceOption?.kind === sourceKind && selectedSourceOption.value === selectedSourceId;
+    const existing = effectiveSourceType === sourceKind && effectiveSourceId === selectedSourceId;
+    if (remembered || (existing && effectiveSourceDocNo)) {
+      sourceOptions.unshift({ value: selectedSourceId, label: remembered ? selectedSourceOption.label : effectiveSourceDocNo });
+    }
+  }
+  const sourceSelectProps = {
+    showSearch: true,
+    filterOption: false,
+    searchValue: sourceSearch,
+    onSearch: setSourceSearch,
+    onSelect: (_, option) => {
+      setSelectedSourceOption({ ...option, kind: sourceKind });
+      setSourceSearch('');
+    },
+    loading: sourceListQuery.isFetching,
+    options: sourceOptions,
+  };
 
   const binsQ = useQuery({
     queryKey: ['bins-wh', selectedWarehouseId],
@@ -1386,12 +1447,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
   const isPosted = doc?.status === 'posted';
   const isCreator = !doc || doc.createdBy === user?.id;
   const contactLabel = effectiveType === 'XK' ? 'Người nhận hàng' : 'Người giao hàng';
-  const canUnpostDoc =
-    isPosted &&
-    can(effectiveCfg.fn, 'unpost') &&
-    doc?.sourceType !== 'KK' &&
-    doc?.sourceType !== 'TRANSFER_DISCREPANCY' &&
-    !(effectiveType === 'CK' && doc?.reason === 'transfer' && (doc?.transferStatus === 'received' || doc?.transferStatus === 'discrepancy'));
+  const canUnpostDoc = canUnpostInventoryDoc(doc, can);
 
   const footer = (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
@@ -1509,9 +1565,19 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
         destroyOnClose
         title={
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingRight: 28 }}>
-            <Space>
-              <span>{effectiveCfg.title}</span>
-              {doc && <Tag color="blue">{doc.docNo}</Tag>}
+            <Space wrap>
+              <span>
+                {viewMode === 'purchasing' && effectiveType === 'NK'
+                  ? 'Chứng từ mua hàng'
+                  : viewMode === 'purchasing' && effectiveType === 'XK'
+                    ? 'Chứng từ trả lại hàng mua'
+                    : viewMode === 'sales' && effectiveType === 'XK'
+                      ? 'Chứng từ xuất bán hàng'
+                      : viewMode === 'sales' && effectiveType === 'NK'
+                        ? 'Chứng từ hàng bán trả lại'
+                        : effectiveCfg.title}
+                {doc ? ` ${doc.docNo}` : ''}
+              </span>
               {doc && <DocStatusTag status={doc.status} />}
               {doc?.transferStatus && <TransferStatusTag status={doc.transferStatus} />}
               {doc && (
@@ -1527,7 +1593,9 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
               )}
             </Space>
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 11, color: '#888', fontWeight: 400 }}>Tổng tiền</div>
+              <div style={{ fontSize: 11, color: '#888', fontWeight: 400 }}>
+                {viewMode === 'purchasing' ? 'Tổng tiền hàng' : 'Tổng tiền'}
+              </div>
               <div style={{ fontSize: 20, fontWeight: 700, color: '#1677ff', lineHeight: 1.1 }}>{fmtMoney(totalAmount)} đ</div>
             </div>
           </div>
@@ -1540,6 +1608,8 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
           </div>
         ) : (
           <Tabs
+            activeKey={activeTab}
+            onChange={setActiveTab}
             items={[
               {
                 key: 'detail',
@@ -1652,6 +1722,43 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                       />
                     )}
 
+                    {viewMode === 'purchasing' && doc && (
+                      <div
+                        style={{
+                          background: '#f6faff',
+                          border: '1px solid #d6e4ff',
+                          borderRadius: 6,
+                          padding: '8px 12px',
+                          marginBottom: 12,
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          gap: 18,
+                          fontSize: 13,
+                        }}
+                      >
+                        <span>
+                          <Typography.Text type="secondary">Nhà cung cấp: </Typography.Text>
+                          <b>{doc.partnerCode ? `${doc.partnerCode} – ${doc.partnerName}` : '—'}</b>
+                        </span>
+                        {doc.partnerAddress && (
+                          <span>
+                            <Typography.Text type="secondary">Địa chỉ: </Typography.Text>
+                            {doc.partnerAddress}
+                          </span>
+                        )}
+                        {doc.purchaserName && (
+                          <span>
+                            <Typography.Text type="secondary">Nhân viên mua hàng: </Typography.Text>
+                            <b>{doc.purchaserName}</b>
+                          </span>
+                        )}
+                        <span>
+                          <Typography.Text type="secondary">Số hóa đơn: </Typography.Text>
+                          <b>{doc.linkedInvoiceNos?.length ? doc.linkedInvoiceNos.join(', ') : 'Chưa gắn hóa đơn'}</b>
+                        </span>
+                      </div>
+                    )}
+
                     <Form form={form} layout="vertical" disabled={!editing}>
                       <Row gutter={12}>
                         <Col span={4}>
@@ -1726,10 +1833,8 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                           <Col span={6}>
                             <Form.Item name="lsxSourceId" label="Lệnh sản xuất (LSX) *" rules={[{ required: true, message: 'Bắt buộc chọn lệnh sản xuất.' }]}>
                               <Select
-                                showSearch
-                                optionFilterProp="label"
+                                {...sourceSelectProps}
                                 placeholder="Chọn lệnh SX đã duyệt"
-                                options={(approvedOrdersQ.data ?? []).map((o) => ({ value: o.id, label: `${o.docNo} – ${o.itemCode}` }))}
                               />
                             </Form.Item>
                           </Col>
@@ -1770,19 +1875,9 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                               rules={[{ required: true, message: 'Bắt buộc chọn chứng từ gốc (BR-MB1).' }]}
                             >
                               <Select
-                                showSearch
-                                optionFilterProp="label"
+                                {...sourceSelectProps}
                                 placeholder="Chọn chứng từ gốc để điền số lượng còn lại"
                                 onChange={onSelectCommercialSource}
-                                options={
-                                  commercialSourceKind === 'DMH'
-                                    ? (approvedPosQ.data ?? []).map((o) => ({ value: o.id, label: `${o.docNo} – ${o.supplierName}` }))
-                                    : commercialSourceKind === 'DBH'
-                                      ? (approvedSosQ.data ?? []).map((o) => ({ value: o.id, label: `${o.docNo} – ${o.customerName}` }))
-                                      : commercialSourceKind === 'NK'
-                                        ? (postedSourceReceiptsQ.data ?? []).map((d) => ({ value: d.id, label: `${d.docNo} (${d.warehouseCode})` }))
-                                        : (postedSourceIssuesQ.data ?? []).map((d) => ({ value: d.id, label: `${d.docNo} (${d.warehouseCode})` }))
-                                }
                               />
                             </Form.Item>
                           </Col>
@@ -1863,11 +1958,34 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                         name="note"
                         label={effectiveSourceType ? 'Diễn giải' : 'Diễn giải (bắt buộc khi không có chứng từ gốc)'}
                         rules={effectiveSourceType ? [] : [{ required: true, whitespace: true, message: 'Bắt buộc nhập diễn giải.' }]}
-                        style={{ marginBottom: 12 }}
+                        style={{ marginBottom: 8 }}
                       >
                         <Input placeholder="Nhập diễn giải lý do lập phiếu" />
                       </Form.Item>
                     </Form>
+
+                    {activeId && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          alignItems: 'center',
+                          gap: 20,
+                          padding: '6px 10px',
+                          background: '#fafafa',
+                          border: '1px solid #f0f0f0',
+                          borderRadius: 6,
+                          marginBottom: 10,
+                          fontSize: 13,
+                        }}
+                      >
+                        <span>
+                          <Typography.Text type="secondary">Kèm theo: </Typography.Text>
+                          <b>{doc?.attachedDocCount ?? 0}</b> chứng từ gốc
+                        </span>
+                        <DocumentReferencesBar docType={effectiveType} docId={activeId} />
+                      </div>
+                    )}
 
                     {editing && effectiveType === 'LR' && (
                       <div style={{ background: '#f5f9ff', border: '1px solid #d6e4ff', borderRadius: 6, padding: '8px 12px', marginBottom: 10 }}>
@@ -1919,7 +2037,11 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                     <Table
                       size="small"
                       rowKey="_key"
-                      pagination={false}
+                      pagination={
+                        lines.length > 20
+                          ? { current: linePage, pageSize: 20, onChange: setLinePage, showSizeChanger: false, size: 'small' }
+                          : false
+                      }
                       scroll={{ x: 1100 }}
                       dataSource={lines}
                       columns={lineColumns}
@@ -1936,8 +2058,56 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                       )}
                     />
 
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        marginTop: 8,
+                        gap: 8,
+                      }}
+                    >
+                      <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                        Tổng số: <b>{lines.length}</b> bản ghi
+                      </Typography.Text>
+                      {editing && (
+                        <Space>
+                          <Button
+                            size="small"
+                            icon={<PlusOutlined />}
+                            onClick={() => setLines((prev) => [...prev, blankLine({ lineRole: effectiveType === 'LR' ? 'component' : null })])}
+                          >
+                            Thêm dòng
+                          </Button>
+                          <Button
+                            size="small"
+                            danger
+                            icon={<DeleteOutlined />}
+                            disabled={lines.length === 0}
+                            onClick={() => {
+                              modal.confirm({
+                                title: 'Xóa hết các dòng hàng?',
+                                content: 'Toàn bộ dòng hàng đang nhập trên phiếu sẽ được xóa để nhập lại từ đầu.',
+                                okText: 'Xóa hết',
+                                okButtonProps: { danger: true },
+                                cancelText: 'Hủy',
+                                onOk: () => {
+                                  setLines([blankLine({ lineRole: effectiveType === 'LR' ? 'component' : null })]);
+                                  setLinePage(1);
+                                },
+                              });
+                            }}
+                          >
+                            Xóa hết dòng
+                          </Button>
+                        </Space>
+                      )}
+                    </div>
+
                     {doc && (
                       <>
+                        <div ref={attachmentsRef} />
                         <Divider orientation="left" style={{ margin: '16px 0 8px' }}>
                           <Space>
                             <PaperClipOutlined />
@@ -1948,8 +2118,7 @@ export default function InventoryDocModal({ docType, docId, open, onClose, onCha
                           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                             Hỗ trợ PDF, JPG, PNG, XLSX, DOCX (tối đa 5 MB/tệp). Phiếu đã ghi sổ chỉ được thêm, không được xóa tệp.
                           </Typography.Text>
-                          {((isPosted && (can(effectiveCfg.fn, 'update') || can(effectiveCfg.fn, 'approve'))) ||
-                            (!isPosted && doc.status !== 'cancelled' && isCreator && (can(effectiveCfg.fn, 'create') || can(effectiveCfg.fn, 'update')))) && (
+                          {canAddInventoryAttachment(doc, user?.id, can) && (
                             <Upload accept=".pdf,.jpg,.jpeg,.png,.xlsx,.docx" showUploadList={false} beforeUpload={onUploadAttachment} disabled={busy}>
                               <Button size="small" icon={<UploadOutlined />} loading={busy}>
                                 Thêm tệp đính kèm

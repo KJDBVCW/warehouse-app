@@ -3,7 +3,7 @@
 Ứng dụng web quản lý kho cho doanh nghiệp sản xuất nhựa (giả lập).
 Frontend React + Vite + Ant Design, backend Node.js + Express, database SQLite (better-sqlite3).
 
-**Trạng thái: đã xong GĐ0 (khung dự án), GĐ1 (quản trị, phân quyền), GĐ2 (danh mục), GĐ3 (lõi kho), GĐ4 (chuyển kho, lắp ráp, lệnh SX, kiểm kê, trang Quy trình), GĐ5 (đơn mua, đơn bán, sinh phiếu kho từ đơn, hóa đơn & đối chiếu), GĐ6 (tính giá bình quân cuối kỳ, khóa sổ, báo cáo 01-VT, 02-VT, S12-DN, NXT), GĐ6B (sơ đồ khuôn viên nhà máy kéo thả, mặt bằng kho tỷ lệ & planogram theo kiện, vẽ sơ đồ bằng Excel 50cm/ô, QR vận hành B1–B7, kho xử lý/hủy/tái chế/hàng mới, điều kiện bảo quản và POG có chức năng thật Phần G).** Xem các mục "Phạm vi" bên dưới.
+**Trạng thái: đã xong GĐ0 (khung dự án), GĐ1 (quản trị, phân quyền), GĐ2 (danh mục), GĐ3 (lõi kho), GĐ4 (chuyển kho, lắp ráp, lệnh SX, kiểm kê, trang Quy trình), GĐ5 (đơn mua, đơn bán, sinh phiếu kho từ đơn, hóa đơn & đối chiếu), GĐ6 (tính giá bình quân cuối kỳ, khóa sổ, báo cáo 01-VT, 02-VT, S12-DN, NXT), GĐ6B (sơ đồ khuôn viên nhà máy kéo thả, mặt bằng kho tỷ lệ & planogram theo kiện, vẽ sơ đồ bằng Excel 50cm/ô, QR vận hành B1–B7, kho xử lý/hủy/tái chế/hàng mới, điều kiện bảo quản và POG có chức năng thật Phần G) và GĐ6C (khung danh sách Master–Detail dùng chung cho 11 loại chứng từ, tham chiếu 2 chiều xếp chồng, một chứng từ nhiều góc nhìn ở Mua hàng / Bán hàng và nâng cấp form).** Xem các mục "Phạm vi" bên dưới.
 
 ## Tài liệu
 
@@ -195,6 +195,15 @@ Menu **Hàng hóa và kho**:
   - Điều kiện bảo quản & nhiệt độ/độ ẩm thiết kế: chặn cứng nhập/chuyển/POG sai điều kiện (`BR-ST1_STORAGE_CONDITION`), lọc ô sai điều kiện trên sơ đồ kho và Putaway.
 - **POG có chức năng thật (Phần G – `Hàng hóa và kho → Bổ sung & Tuân thủ POG`):**
   - Quy cách đóng gói chính trên mặt hàng (`BR-PG0`), công thức gợi ý sức chứa theo kiện thử 2 hướng xoay ngang & giới hạn số lớp (sửa tay không vượt gợi ý), chặn vượt sức chứa kiện (`BR-PG1`) & ngoài POG (`BR-PG2`) tại lưu/gửi duyệt/ghi sổ/nhận CK/chuyển vị trí, tự động tạo & tự động đóng **Việc bổ sung hàng** (gợi ý ô nguồn FEFO), **Báo cáo tuân thủ POG & Hàng chờ xếp POG** (xuất Excel/PDF), soạn hàng & kiểm kê theo kiện (kèm cảnh báo nhập nhầm khi vượt sức chứa ô).
+
+## Phạm vi GĐ6C – Chuẩn hóa khung danh sách Master–Detail, tham chiếu 2 chiều và nhiều góc nhìn
+
+- **Khung danh sách chứng từ Master–Detail dùng chung (`DocumentListShell.jsx`):** áp dụng thống nhất cho toàn bộ 11 loại chứng từ (`NK`, `XK`, `CK`, `LR`, `DK`, `LSX`, `KK`, `DMH`, `DBH`, `HD`, `BBCL`):
+  - Thanh công cụ chuẩn: nút `⤶` ẩn/hiện chi tiết, `Thực hiện hàng loạt ⌄` (chỉ In hàng loạt 01-VT/02-VT và Xuất Excel các dòng đã chọn – không duyệt/ghi sổ hàng loạt), `Lọc ⌄` (mặc định *"Đầu năm tới hiện tại"*, lọc Trạng thái, Kho, Đối tác, Người lập), tìm kiếm cả mã/tên mặt hàng trong dòng chi tiết, Làm mới, Xuất Excel danh sách, `⚙` cài đặt cột dùng chung toàn công ty (chỉ ADMIN sửa, ghi nhật ký), nút tách đôi `Thêm | ⌄` chọn nhanh lý do/loại phiếu.
+  - Bảng trên (Master) có checkbox, sắp xếp từ server, dòng **Tổng** toàn bộ bản ghi đã lọc, cột **Tham chiếu**, cột **Chức năng** nút tách đôi `Xem | ⌄` (Kiểu 2) lọc theo trạng thái & quyền; thanh kéo chia đôi kèm nút tròn mũi tên nét mảnh (Kiểu A) thu/mở bảng **Chi tiết** bên dưới; phân trang `20 / 50 / 100 bản ghi trên 1 trang`.
+- **Tham chiếu chứng từ 2 chiều (`GET /api/documents/:type/:id/references`):** tự động hiển thị liên kết 2 chiều giữa mọi cặp chứng từ (`DMH ↔ NK ↔ HD ↔ XK trả NCC`, `DBH ↔ XK ↔ HD ↔ NK hàng bán trả lại`, `LSX ↔ phiếu kho SX`, `CK ↔ BBCL ↔ phiếu xử lý`, `KK ↔ NK thừa/XK thiếu`, `phiếu điều chỉnh TV5 ↔ phiếu gốc`), lọc theo quyền & quyền kho (`canOpen: false` hiện mờ kèm tooltip), bấm mở modal chứng từ đích xếp chồng lên trên (`ReferenceModalHost`).
+- **Một chứng từ, nhiều góc nhìn (Mua hàng & Bán hàng):** Mua hàng có đủ 3 tab (*Đơn mua hàng*, *Nhập mua*, *Trả lại hàng mua*); Bán hàng có đủ 3 tab (*Đơn bán hàng*, *Xuất bán*, *Hàng bán trả lại*). Dùng chung đúng 1 bản ghi NK/XK không nhân đôi dữ liệu, áp dụng phân quyền kép (cần đồng thời quyền phân hệ và quyền kho ở cả UI và API).
+- **Nâng cấp form chứng từ:** bổ sung dòng **Tham chiếu** trên đủ 6 modal chứng từ; bổ sung chế độ xem góc nhìn mua hàng trên `InventoryDocModal`, đếm `"Tổng số: N bản ghi"`, phân trang bảng dòng hàng và nút **Thêm dòng** / **Xóa hết dòng**.
 
 ## Ghi chú kỹ thuật
 

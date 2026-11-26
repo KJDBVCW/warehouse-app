@@ -6,6 +6,7 @@ import { assertPeriodOpen } from '../../core/periods.js';
 import { hasPermission } from '../../core/permissions/index.js';
 import { allowedWarehouseIds, assertWarehouseAccess } from '../../core/warehouseScope.js';
 import { listEntityAttachmentsForDoc, listRemovedEntityAttachmentsForDoc } from '../../core/attachments.js';
+import { attachReferencesToRows } from '../documents/references.js';
 
 const db = () => getDb();
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -411,19 +412,39 @@ export function listInvoices(filters, paging, actor) {
     where.push('inv.partner_id = ?');
     params.push(filters.partnerId);
   }
-  if (filters.dateFrom) {
-    where.push('inv.invoice_date >= ?');
-    params.push(filters.dateFrom);
+  if (filters.createdBy) {
+    where.push('inv.created_by = ?');
+    params.push(filters.createdBy);
   }
-  if (filters.dateTo) {
+  const dateFrom = filters.dateFrom || filters.from;
+  const dateTo = filters.dateTo || filters.to;
+  if (dateFrom) {
+    where.push('inv.invoice_date >= ?');
+    params.push(dateFrom);
+  }
+  if (dateTo) {
     where.push('inv.invoice_date <= ?');
-    params.push(filters.dateTo);
+    params.push(dateTo);
   }
   if (filters.q) {
-    where.push('(inv.serial_no LIKE ? OR inv.invoice_no LIKE ? OR p.code LIKE ? OR p.name LIKE ? OR inv.note LIKE ?)');
     const like = `%${filters.q}%`;
-    params.push(like, like, like, like, like);
+    where.push(
+      `(inv.serial_no LIKE ? OR inv.invoice_no LIKE ? OR p.code LIKE ? OR p.name LIKE ? OR inv.note LIKE ?
+        OR EXISTS (SELECT 1 FROM invoice_lines l JOIN items i ON i.id = l.item_id WHERE l.invoice_id = inv.id AND (i.code LIKE ? OR i.name LIKE ?)))`,
+    );
+    params.push(like, like, like, like, like, like, like);
   }
+
+  const SORT_COLS = {
+    invoiceDate: 'inv.invoice_date',
+    postingDate: 'COALESCE(inv.posting_date, inv.invoice_date)',
+    invoiceNo: 'inv.invoice_no',
+    grandTotal: 'inv.grand_total',
+    status: 'inv.status',
+    createdAt: 'inv.created_at',
+  };
+  const sortCol = SORT_COLS[filters.sortBy] || 'inv.invoice_date';
+  const sortDir = filters.sortDir === 'asc' ? 'ASC' : 'DESC';
 
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const allRows = db()
@@ -439,7 +460,7 @@ export function listInvoices(filters, paging, actor) {
        LEFT JOIN users uu ON uu.id = inv.updated_by
        LEFT JOIN users xu ON xu.id = inv.cancelled_by
        ${whereSql}
-       ORDER BY inv.invoice_date DESC, inv.id DESC`,
+       ORDER BY ${sortCol} ${sortDir}, inv.id DESC`,
     )
     .all(...params)
     .map((r) => mapInvoiceRow(r));
@@ -449,8 +470,10 @@ export function listInvoices(filters, paging, actor) {
     : allRows;
 
   const total = filtered.length;
-  const rows = filtered.slice(paging.offset, paging.offset + paging.pageSize);
-  return { rows, total };
+  const filteredTotalAmount = filtered.reduce((s, r) => s + (r.grandTotal || 0), 0);
+  const pageRows = filtered.slice(paging.offset, paging.offset + paging.pageSize);
+  const rows = attachReferencesToRows('HD', pageRows, actor);
+  return { rows, total, filteredTotalAmount };
 }
 
 export function getInvoice(id, actor) {

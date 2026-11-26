@@ -18,6 +18,7 @@ import {
   rejectDocument,
   submitDocument,
 } from '../../core/approval/index.js';
+import { attachReferencesToRows } from '../documents/references.js';
 
 const db = () => getDb();
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -228,28 +229,50 @@ export function listProductionOrders(filters, paging, actor) {
     where.push('p.item_id = ?');
     params.push(filters.itemId);
   }
+  if (filters.createdBy) {
+    where.push('p.created_by = ?');
+    params.push(filters.createdBy);
+  }
   if (filters.from) {
-    where.push('p.posting_date >= ?');
+    where.push('COALESCE(p.posting_date, p.doc_date) >= ?');
     params.push(filters.from);
   }
   if (filters.to) {
-    where.push('p.posting_date <= ?');
+    where.push('COALESCE(p.posting_date, p.doc_date) <= ?');
     params.push(filters.to);
   }
   if (filters.q) {
-    where.push('(p.doc_no LIKE ? OR p.note LIKE ? OR i.code LIKE ? OR i.name LIKE ?)');
-    params.push(`%${filters.q}%`, `%${filters.q}%`, `%${filters.q}%`, `%${filters.q}%`);
+    const like = `%${filters.q}%`;
+    where.push(
+      `(p.doc_no LIKE ? OR p.note LIKE ? OR i.code LIKE ? OR i.name LIKE ?
+        OR EXISTS (SELECT 1 FROM production_order_materials m JOIN items mi ON mi.id = m.item_id WHERE m.order_id = p.id AND (mi.code LIKE ? OR mi.name LIKE ?)))`,
+    );
+    params.push(like, like, like, like, like, like);
   }
+  const SORT_COLS = {
+    postingDate: 'COALESCE(p.posting_date, p.doc_date)',
+    docDate: 'p.doc_date',
+    docNo: 'p.doc_no',
+    plannedQty: 'p.planned_qty_milli',
+    status: 'p.status',
+    createdAt: 'p.created_at',
+  };
+  const sortCol = SORT_COLS[filters.sortBy] || 'COALESCE(p.posting_date, p.doc_date)';
+  const sortDir = filters.sortDir === 'asc' ? 'ASC' : 'DESC';
 
   const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const total = db()
     .prepare(`SELECT COUNT(*) FROM production_orders p JOIN items i ON i.id = p.item_id ${w}`)
     .pluck()
     .get(...params);
-  const rows = db()
-    .prepare(`${ORDER_SELECT} ${w} ORDER BY p.posting_date DESC, p.id DESC LIMIT ? OFFSET ?`)
-    .all(...params, paging.limit, paging.offset)
-    .map(mapOrderHeader);
+  const rawRows = db()
+    .prepare(`${ORDER_SELECT} ${w} ORDER BY ${sortCol} ${sortDir}, p.id DESC LIMIT ? OFFSET ?`)
+    .all(...params, paging.limit, paging.offset);
+  const mapped = rawRows.map((r) => {
+    const uiMeta = computeApprovalUiMeta(r, actor);
+    return { ...mapOrderHeader(r), pendingLevel: uiMeta.pendingLevel, canApproveNow: uiMeta.canApproveNow };
+  });
+  const rows = attachReferencesToRows('LSX', mapped, actor);
   return { rows, total };
 }
 

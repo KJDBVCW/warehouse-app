@@ -1,0 +1,206 @@
+/* GĐ6C: Khung danh sách chứng từ Master–Detail & nút tách đôi Kiểu 2 + nút thu gọn Kiểu A */
+
+.wh-split-btn {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid #1677ff;
+  border-radius: 6px;
+  background: #ffffff;
+  overflow: hidden;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.wh-split-btn--solid {
+  background: #1677ff;
+  border-color: #1677ff;
+}
+
+.wh-split-btn__main,
+.wh-split-btn__arrow {
+  border: none;
+  background: transparent;
+  color: #1677ff;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease;
+  font-size: 13px;
+  font-family: inherit;
+  padding: 0;
+}
+
+.wh-split-btn--sm .wh-split-btn__main {
+  padding: 3px 9px;
+  font-size: 12px;
+  height: 24px;
+}
+
+.wh-split-btn--sm .wh-split-btn__arrow {
+  width: 22px;
+  height: 24px;
+}
+
+.wh-split-btn--md .wh-split-btn__main {
+  padding: 5px 12px;
+  font-size: 13px;
+  height: 30px;
+  font-weight: 500;
+}
+
+.wh-split-btn--md .wh-split-btn__arrow {
+  width: 28px;
+  height: 30px;
+}
+
+.wh-split-btn__divider {
+  width: 1px;
+  background: rgba(22, 119, 255, 0.35);
+  align-self: stretch;
+}
+
+.wh-split-btn__main:hover,
+.wh-split-btn__arrow:hover {
+  background: rgba(22, 119, 255, 0.09);
+}
+
+.wh-split-btn--solid .wh-split-btn__main,
+.wh-split-btn--solid .wh-split-btn__arrow {
+  color: #ffffff;
+}
+
+.wh-split-btn--solid .wh-split-btn__divider {
+  background: rgba(255, 255, 255, 0.38);
+}
+
+.wh-split-btn--solid .wh-split-btn__main:hover,
+.wh-split-btn--solid .wh-split-btn__arrow:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.wh-split-btn__main:disabled,
+.wh-split-btn__arrow:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Hàng đang chọn trên bảng master */
+.wh-doc-list-shell .ant-table-tbody > tr.wh-doc-row-selected > td {
+  background: #e6f4ff !important;
+}
+
+.wh-doc-list-shell .ant-table-tbody > tr {
+  cursor: pointer;
+}
+
+/* Thanh kéo chia đôi + nút tròn nhỏ có mũi tên mảnh (Kiểu A) */
+.wh-splitter-bar {
+  position: relative;
+  height: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: row-resize;
+  user-select: none;
+  margin: 4px 0;
+}
+
+.wh-splitter-bar--collapsed {
+  cursor: default;
+}
+
+.wh-splitter-line {
+  width: 100%;
+  height: 1px;
+  background: #d9d9d9;
+  transition: background-color 0.15s ease;
+}
+
+.wh-splitter-bar:not(.wh-splitter-bar--collapsed):hover .wh-splitter-line {
+  background: #91caff;
+  height: 2px;
+}
+
+.wh-splitter-toggle {
+  position: absolute;
+  width: 26px;
+  height: 20px;
+  border-radius: 10px;
+  border: 1px solid #d0d7de;
+  background: #ffffff;
+  color: #595959;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  transition: all 0.15s ease;
+  z-index: 2;
+}
+
+.wh-splitter-toggle:hover {
+  border-color: #1677ff;
+  color: #1677ff;
+  background: #f0f7ff;
+}
+
+/* Nút mũi tên gập góc ⤶ đầu thanh công cụ */
+.wh-corner-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid #d9d9d9;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #434343;
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.15s ease;
+}
+
+.wh-corner-toggle-btn:hover {
+  border-color: #1677ff;
+  color: #1677ff;
+  background: #f0f7ff;
+}
+
+.wh-corner-toggle-btn--active {
+  border-color: #91caff;
+  color: #1677ff;
+  background: #e6f4ff;
+}
+
+/* Thanh phân trang kiểu MISA */
+.wh-list-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 4px 2px;
+  border-top: 1px solid #f0f0f0;
+  margin-top: 6px;
+}
+
+.wh-detail-pane {
+  border: 1px solid #e8e8e8;
+  border-radius: 6px;
+  background: #ffffff;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.wh-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  background: #fafafa;
+  border-bottom: 1px solid #f0f0f0;
+  font-size: 13px;
+}

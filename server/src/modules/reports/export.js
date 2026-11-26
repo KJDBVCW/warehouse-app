@@ -145,19 +145,12 @@ export function computeVoucherSignatureLayout(form, usableW = 523) {
   return { sigW, colTextW, maxHeaderH, hintOffsetY: maxHeaderH + 4, cols };
 }
 
-export async function buildVoucherPdf(data) {
-  const doc = new PDFDocument({
-    size: 'A4',
-    margin: 36,
-    info: { Title: `${data.form} - ${data.docNo}` },
-  });
-  registerFonts(doc);
-  const done = collectPdf(doc);
+async function renderVoucherToDoc(doc, data) {
   const left = doc.page.margins.left;
   const usableW = doc.page.width - left * 2; // ~523pt
 
   // Đầu trang: Thông tin đơn vị (trái) & Mẫu số (phải)
-  const topY = doc.y;
+  const topY = doc.page.margins.top;
   doc.font('bold').fontSize(9.5).text(data.company.name, left, topY, { width: 310 });
   if (data.company.address) {
     doc.font('regular').fontSize(8.5).text(`Địa chỉ: ${data.company.address}`, left, doc.y + 1, { width: 310 });
@@ -299,7 +292,33 @@ export async function buildVoucherPdf(data) {
   if (data.createdByName) {
     doc.font('regular').fontSize(8.5).text(data.createdByName, left + 3, signHintY + 48, { width: colTextW, align: 'center' });
   }
+}
 
+export async function buildVoucherPdf(data) {
+  const doc = new PDFDocument({
+    size: 'A4',
+    margin: 36,
+    info: { Title: `${data.form} - ${data.docNo}` },
+  });
+  registerFonts(doc);
+  const done = collectPdf(doc);
+  await renderVoucherToDoc(doc, data);
+  doc.end();
+  return done;
+}
+
+export async function buildBatchVouchersPdf(vouchers) {
+  const doc = new PDFDocument({
+    size: 'A4',
+    margin: 36,
+    info: { Title: `In hàng loạt (${vouchers.length} chứng từ)` },
+  });
+  registerFonts(doc);
+  const done = collectPdf(doc);
+  for (let i = 0; i < vouchers.length; i++) {
+    if (i > 0) doc.addPage();
+    await renderVoucherToDoc(doc, vouchers[i]);
+  }
   doc.end();
   return done;
 }

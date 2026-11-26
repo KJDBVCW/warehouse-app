@@ -1,28 +1,37 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { Button, Card, DatePicker, Input, Select, Space, Table } from 'antd';
-import { EyeOutlined, PlusOutlined } from '@ant-design/icons';
+import { useQueryClient } from '@tanstack/react-query';
+import { App, Card, Input, Modal, Tabs, Typography } from 'antd';
+import { CheckOutlined, CloseOutlined, EditOutlined, HistoryOutlined, SendOutlined, StopOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { DOC_STATUS, RECEIPT_STATUS, fmtMoney, purchaseOrderApi } from '../../api/inventory.js';
-import { catalogApi } from '../../api/catalog.js';
+import { fmtQty } from '../../components/catalog.jsx';
+import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
+import DocumentListShell from '../../components/DocumentListShell.jsx';
+import ReferenceLinks from '../../components/ReferenceLinks.jsx';
 import { DocStatusTag } from '../warehouse/InventoryDocModal.jsx';
+import InventoryDocTab from '../warehouse/InventoryDocTab.jsx';
 import PurchaseOrderModal, { ReceiptStatusTag } from './PurchaseOrderModal.jsx';
 
-/** MH11 – Đơn mua hàng (DMH). */
+/**
+ * Phân hệ Mua hàng (GĐ5 + GĐ6C Phần C):
+ * - Tab 1: Đơn mua hàng (DMH)
+ * - Tab 2: Nhập mua (NK lý do Mua hàng – C4 yêu cầu đồng thời PURCHASE_ORDER:view & INV_RECEIPT:view)
+ * - Tab 3: Trả lại hàng mua (XK lý do Trả hàng NCC – C4 yêu cầu đồng thời PURCHASE_ORDER:view & INV_ISSUE:view)
+ */
 export default function PurchasingPage() {
+  const { message } = App.useApp();
+  const { user } = useAuth();
   const { can } = useCan();
+  const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [q, setQ] = useState('');
-  const [status, setStatus] = useState();
-  const [receiptStatus, setReceiptStatus] = useState();
-  const [supplierId, setSupplierId] = useState();
-  const [range, setRange] = useState(null);
-  const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
   const [openId, setOpenId] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
+  const [reasonAction, setReasonAction] = useState({ open: false, action: null, row: null, title: '', desc: '', text: '' });
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const openParam = Number(searchParams.get('open'));
@@ -34,121 +43,288 @@ export default function PurchasingPage() {
     }
   }, [searchParams, setSearchParams]);
 
-  const suppliersQ = useQuery({
-    queryKey: ['partners-suppliers'],
-    queryFn: () => catalogApi.partners({ role: 'supplier', pageSize: 200 }).then((r) => r.data),
-  });
-
-  const params = {
-    q: q || undefined,
-    status,
-    receiptStatus,
-    supplierId,
-    from: range?.[0]?.format('YYYY-MM-DD'),
-    to: range?.[1]?.format('YYYY-MM-DD'),
-    page,
-    pageSize: 20,
+  const triggerReload = () => {
+    setReloadToken((n) => n + 1);
+    qc.invalidateQueries({ queryKey: ['purchase-orders'] });
   };
 
-  const listQ = useQuery({
-    queryKey: ['purchase-orders', params],
-    queryFn: () => purchaseOrderApi.list(params),
-  });
-
-  const openOrder = (id) => {
+  const openPo = (id) => {
     setOpenId(id);
     setModalOpen(true);
   };
 
-  return (
-    <Card
-      title="Đơn mua hàng (DMH)"
-      extra={
-        can('PURCHASE_ORDER', 'create') && (
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => {
-              setOpenId(null);
-              setModalOpen(true);
+  const onDirect = async (action, row) => {
+    try {
+      setBusy(true);
+      if (action === 'submit') await purchaseOrderApi.submit(row.id, { version: row.version, comment: '' });
+      else if (action === 'approve') await purchaseOrderApi.approve(row.id, { version: row.version, comment: '' });
+      message.success('Đã thực hiện thành công.');
+      triggerReload();
+    } catch (err) {
+      message.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onConfirmReason = async () => {
+    if (!reasonAction.text.trim()) {
+      message.error('Bắt buộc nhập lý do.');
+      return;
+    }
+    try {
+      setBusy(true);
+      const { action, row, text } = reasonAction;
+      if (action === 'cancel') await purchaseOrderApi.cancel(row.id, { version: row.version, comment: text.trim() });
+      else if (action === 'reject') await purchaseOrderApi.reject(row.id, { version: row.version, comment: text.trim() });
+      message.success('Đã thực hiện thành công.');
+      setReasonAction({ open: false, action: null, row: null, title: '', desc: '', text: '' });
+      triggerReload();
+    } catch (err) {
+      message.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const dmhColumns = useMemo(
+    () => [
+      {
+        key: 'postingDate',
+        title: 'Ngày hạch toán',
+        dataIndex: 'postingDate',
+        sortKey: 'postingDate',
+        width: 115,
+        render: (v) => (v ? dayjs(v).format('DD/MM/YYYY') : ''),
+      },
+      {
+        key: 'docNo',
+        title: 'Số đơn mua',
+        dataIndex: 'docNo',
+        sortKey: 'docNo',
+        width: 145,
+        render: (v, r) => (
+          <Typography.Link
+            strong
+            onClick={(e) => {
+              e.stopPropagation();
+              openPo(r.id);
             }}
           >
-            Lập đơn mua hàng
-          </Button>
-        )
+            {v}
+          </Typography.Link>
+        ),
+      },
+      {
+        key: 'supplierName',
+        title: 'Nhà cung cấp',
+        dataIndex: 'supplierName',
+        width: 210,
+        ellipsis: true,
+        render: (_, r) => `${r.supplierCode} – ${r.supplierName}`,
+      },
+      { key: 'note', title: 'Diễn giải', dataIndex: 'note', ellipsis: true, width: 200, render: (v) => v || '—' },
+      {
+        key: 'grandTotal',
+        title: 'Tổng tiền',
+        dataIndex: 'grandTotal',
+        sortKey: 'grandTotal',
+        width: 130,
+        align: 'right',
+        render: fmtMoney,
+      },
+      {
+        key: 'expectedDate',
+        title: 'Giao dự kiến',
+        dataIndex: 'expectedDate',
+        width: 105,
+        render: (v) => (v ? dayjs(v).format('DD/MM/YYYY') : '—'),
+      },
+      {
+        key: 'status',
+        title: 'Duyệt',
+        dataIndex: 'status',
+        sortKey: 'status',
+        width: 130,
+        render: (s) => <DocStatusTag status={s} />,
+      },
+      {
+        key: 'receiptStatus',
+        title: 'Nhận hàng',
+        dataIndex: 'receiptStatus',
+        width: 130,
+        render: (s) => <ReceiptStatusTag status={s} />,
+      },
+      {
+        key: 'references',
+        title: 'Tham chiếu',
+        exportKey: 'referencesText',
+        width: 180,
+        render: (_, r) => <ReferenceLinks references={r.references} maxVisible={2} />,
+      },
+      { key: 'createdByName', title: 'Người lập', dataIndex: 'createdByName', width: 130, defaultHidden: true },
+    ],
+    [],
+  );
+
+  const dmhDetailColumns = useMemo(
+    () => [
+      { key: 'stt', title: 'STT', width: 50, align: 'center', render: (_, __, i) => i + 1 },
+      { key: 'itemCode', title: 'Mã hàng', dataIndex: 'itemCode', width: 115 },
+      { key: 'itemName', title: 'Tên hàng', dataIndex: 'itemName', ellipsis: true },
+      { key: 'unitCode', title: 'ĐVT', dataIndex: 'unitCode', width: 70, align: 'center' },
+      { key: 'qty', title: 'SL đặt', dataIndex: 'qty', width: 90, align: 'right', render: fmtQty },
+      { key: 'receivedBaseQty', title: 'Đã nhận (ĐVT chính)', dataIndex: 'receivedBaseQty', width: 130, align: 'right', render: fmtQty },
+      { key: 'unitPrice', title: 'Đơn giá', dataIndex: 'unitPrice', width: 110, align: 'right', render: fmtMoney },
+      { key: 'taxRate', title: 'Thuế %', dataIndex: 'taxRate', width: 75, align: 'right', render: (v) => `${v ?? 0}%` },
+      { key: 'lineAmount', title: 'Tiền hàng', dataIndex: 'lineAmount', width: 120, align: 'right', render: fmtMoney },
+      { key: 'taxAmount', title: 'Tiền thuế', dataIndex: 'taxAmount', width: 105, align: 'right', render: fmtMoney },
+    ],
+    [],
+  );
+
+  const buildDmhMenu = (row) => {
+    const items = [];
+    const isCreator = row.createdBy === user?.id;
+    if (row.status === 'draft') {
+      if (isCreator && can('PURCHASE_ORDER', 'update')) {
+        items.push({ key: 'edit', icon: <EditOutlined />, label: 'Sửa', onClick: () => openPo(row.id) });
       }
-    >
-      <Space wrap style={{ marginBottom: 14 }}>
-        <Input.Search allowClear placeholder="Tìm số đơn, NCC, diễn giải" style={{ width: 240 }} onSearch={(v) => { setQ(v); setPage(1); }} />
-        <Select
-          allowClear
-          showSearch
-          optionFilterProp="label"
-          placeholder="Nhà cung cấp"
-          style={{ width: 210 }}
-          value={supplierId}
-          onChange={(v) => { setSupplierId(v); setPage(1); }}
-          options={(suppliersQ.data ?? []).map((p) => ({ value: p.id, label: `${p.code} – ${p.name}` }))}
-        />
-        <Select
-          allowClear
-          placeholder="Trạng thái duyệt"
-          style={{ width: 165 }}
-          value={status}
-          onChange={(v) => { setStatus(v); setPage(1); }}
-          options={['draft', 'pending_l1', 'pending_l2', 'approved', 'cancelled'].map((value) => ({
-            value,
-            label: DOC_STATUS[value].label,
+      if (isCreator && (can('PURCHASE_ORDER', 'create') || can('PURCHASE_ORDER', 'update'))) {
+        items.push({ key: 'submit', icon: <SendOutlined />, label: 'Gửi duyệt', onClick: () => onDirect('submit', row) });
+      }
+      if (isCreator && can('PURCHASE_ORDER', 'cancel')) {
+        items.push({ type: 'divider' });
+        items.push({
+          key: 'cancel',
+          icon: <StopOutlined />,
+          label: 'Hủy đơn',
+          danger: true,
+          onClick: () =>
+            setReasonAction({ open: true, action: 'cancel', row, title: `Hủy ${row.docNo}`, desc: 'Nhập lý do hủy:', text: '' }),
+        });
+      }
+    } else if (row.status === 'pending_l1' || row.status === 'pending_l2') {
+      if (row.canApproveNow) {
+        items.push({
+          key: 'approve',
+          icon: <CheckOutlined />,
+          label: row.pendingLevel === 2 ? 'Duyệt cấp 2' : 'Duyệt cấp 1',
+          onClick: () => onDirect('approve', row),
+        });
+        items.push({
+          key: 'reject',
+          icon: <CloseOutlined />,
+          label: 'Từ chối',
+          danger: true,
+          onClick: () =>
+            setReasonAction({ open: true, action: 'reject', row, title: `Từ chối ${row.docNo}`, desc: 'Nhập lý do từ chối:', text: '' }),
+        });
+      }
+    }
+    items.push({ key: 'history', icon: <HistoryOutlined />, label: 'Lịch sử', onClick: () => openPo(row.id) });
+    return items;
+  };
+
+  const tabItems = [
+    {
+      key: 'po',
+      label: 'Đơn mua hàng',
+      children: (
+        <DocumentListShell
+          screenKey="DMH"
+          title="Đơn mua hàng"
+          queryKeyBase="purchase-orders"
+          fetchList={(params) => {
+            const { partnerId, ...rest } = params;
+            return purchaseOrderApi.list({ ...rest, supplierId: partnerId });
+          }}
+          fetchDetail={(row) => purchaseOrderApi.get(row.id)}
+          detailAmountKey="lineAmount"
+          summaryAmountColKey="grandTotal"
+          statusOptions={['draft', 'pending_l1', 'pending_l2', 'approved', 'cancelled'].map((v) => ({
+            value: v,
+            label: DOC_STATUS[v].label,
           }))}
+          showWarehouseFilter={false}
+          partnerFilterRole="supplier"
+          extraFilterDefs={[
+            {
+              key: 'receiptStatus',
+              label: 'Tình trạng nhập',
+              options: Object.entries(RECEIPT_STATUS).map(([value, v]) => ({ value, label: v.label })),
+            },
+          ]}
+          canCreate={can('PURCHASE_ORDER', 'create')}
+          createLabel="Thêm"
+          onCreateDefault={() => openPo(null)}
+          onOpenRow={(row) => openPo(row.id)}
+          buildRowMenuItems={buildDmhMenu}
+          reloadToken={reloadToken}
         />
-        <Select
-          allowClear
-          placeholder="Trạng thái nhận"
-          style={{ width: 155 }}
-          value={receiptStatus}
-          onChange={(v) => { setReceiptStatus(v); setPage(1); }}
-          options={Object.entries(RECEIPT_STATUS).map(([value, m]) => ({ value, label: m.label }))}
+      ),
+    },
+  ];
+
+  // C1 & C4: Chỉ hiển thị tab Nhập mua khi user có ĐỒNG THỜI PURCHASE_ORDER:view và INV_RECEIPT:view
+  if (can('PURCHASE_ORDER', 'view') && can('INV_RECEIPT', 'view')) {
+    tabItems.push({
+      key: 'purchase-receipts',
+      label: 'Nhập mua',
+      children: (
+        <InventoryDocTab
+          docType="NK"
+          screenKey="PURCHASE_NK"
+          title="Chứng từ nhập mua hàng"
+          fixedReason="purchase"
+          viewContext="purchasing"
+          hideCard
         />
-        <DatePicker.RangePicker format="DD/MM/YYYY" value={range} onChange={(r) => { setRange(r); setPage(1); }} />
-      </Space>
+      ),
+    });
+  }
 
-      <Table
-        rowKey="id"
-        size="small"
-        loading={listQ.isLoading}
-        dataSource={listQ.data?.data ?? []}
-        pagination={{ current: page, pageSize: 20, total: listQ.data?.total ?? 0, onChange: setPage }}
-        columns={[
-          {
-            title: 'Số đơn',
-            dataIndex: 'docNo',
-            width: 145,
-            render: (v, r) => (
-              <Button type="link" style={{ padding: 0 }} onClick={() => openOrder(r.id)}>
-                {v}
-              </Button>
-            ),
-          },
-          { title: 'Ngày HT', dataIndex: 'postingDate', width: 100, render: (v) => dayjs(v).format('DD/MM/YYYY') },
-          { title: 'Giao dự kiến', dataIndex: 'expectedDate', width: 105, render: (v) => (v ? dayjs(v).format('DD/MM/YYYY') : '—') },
-          { title: 'Nhà cung cấp', render: (_, r) => `${r.supplierCode} – ${r.supplierName}` },
-          { title: 'Tổng tiền', dataIndex: 'grandTotal', width: 130, align: 'right', render: fmtMoney },
-          { title: 'Trạng thái', dataIndex: 'status', width: 135, render: (s) => <DocStatusTag status={s} /> },
-          { title: 'Nhận hàng', dataIndex: 'receiptStatus', width: 125, render: (s) => <ReceiptStatusTag status={s} /> },
-          { title: 'Người lập', dataIndex: 'createdByName', width: 135 },
-          {
-            title: '',
-            width: 72,
-            render: (_, r) => (
-              <Button size="small" icon={<EyeOutlined />} onClick={() => openOrder(r.id)}>
-                Mở
-              </Button>
-            ),
-          },
-        ]}
-      />
+  // C1 & C4: Chỉ hiển thị tab Trả lại hàng mua khi user có ĐỒNG THỜI PURCHASE_ORDER:view và INV_ISSUE:view
+  if (can('PURCHASE_ORDER', 'view') && can('INV_ISSUE', 'view')) {
+    tabItems.push({
+      key: 'purchase-returns',
+      label: 'Trả lại hàng mua',
+      children: (
+        <InventoryDocTab
+          docType="XK"
+          screenKey="PURCHASE_RETURN_XK"
+          title="Chứng từ trả lại hàng mua"
+          fixedReason="supplier_return"
+          viewContext="purchasing"
+          hideCard
+        />
+      ),
+    });
+  }
 
-      <PurchaseOrderModal orderId={openId} open={modalOpen} onClose={() => setModalOpen(false)} onChanged={() => listQ.refetch()} />
+  return (
+    <Card title="Mua hàng">
+      <Tabs items={tabItems} destroyInactiveTabPane />
+
+      <PurchaseOrderModal orderId={openId} open={modalOpen} onClose={() => setModalOpen(false)} onChanged={triggerReload} />
+
+      <Modal
+        open={reasonAction.open}
+        title={reasonAction.title}
+        okText="Xác nhận"
+        okButtonProps={{ danger: true, loading: busy }}
+        cancelText="Đóng"
+        onCancel={() => setReasonAction({ open: false, action: null, row: null, title: '', desc: '', text: '' })}
+        onOk={onConfirmReason}
+      >
+        <Typography.Paragraph>{reasonAction.desc}</Typography.Paragraph>
+        <Input.TextArea
+          rows={3}
+          value={reasonAction.text}
+          onChange={(e) => setReasonAction((prev) => ({ ...prev, text: e.target.value }))}
+          placeholder="Nhập lý do..."
+        />
+      </Modal>
     </Card>
   );
 }

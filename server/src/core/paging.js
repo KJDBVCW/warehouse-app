@@ -11,6 +11,6 @@ export function parsePaging(query) {
   return { page, pageSize, limit: pageSize, offset: (page - 1) * pageSize };
 }
 
-export function pageResult(data, total, { page, pageSize }) {
-  return { data, page, pageSize, total };
+export function pageResult(data, total, { page, pageSize }, extra = {}) {
+  return { data, page, pageSize, total, ...extra };
 }

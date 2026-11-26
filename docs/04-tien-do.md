@@ -17,6 +17,65 @@ Mẫu:
 
 ---
 
+## GĐ6C – Chuẩn hóa khung danh sách chứng từ Master–Detail, tham chiếu 2 chiều, một chứng từ nhiều góc nhìn và nâng cấp form (26/11/2026, Gemini, nhánh `gd6c-danh-sach-tham-chieu`)
+
+**Kiểm tra lần 1 (Codex, 26/11/2026): CHƯA ĐẠT.** Bản `1f5a083` cần sửa tham chiếu hóa đơn thay thế, giới hạn xuất Excel, điều kiện menu Xem và tìm chứng từ nguồn. Build đạt, 123/123 ca đạt khi chạy một worker. Xem [kết quả kiểm tra lần 1](review/gd6c-lan1.md).
+
+### Sửa sau kiểm tra lần 1 (Codex, 26/11/2026)
+
+- H1. Gộp tham chiếu theo loại và ID nội bộ trước khi ẩn ID theo quyền. Hóa đơn đã hủy và hóa đơn thay thế cùng số hiển thị riêng.
+- H2. Xuất toàn bộ kết quả theo bộ lọc và thứ tự danh sách. Đã đọc lại tệp Excel 5.001 dòng và tệp chỉ chọn dòng thứ 5.001, xác nhận số dòng và tổng tiền.
+- H3. Menu Xem và form dùng chung điều kiện hiện Đính kèm và Bỏ ghi sổ. Mục Đính kèm mở phiếu tại phần tệp. Bỏ ghi sổ được ẩn với phiếu sinh từ kiểm kê, xử lý chênh lệch và phiếu chuyển kho đã nhận hoặc đang có chênh lệch.
+- H4. Ô nguồn tìm trên server. Các phiếu trả hàng lọc loại và lý do trước khi phân trang. Đã xác nhận API tìm được phiếu nhập mua nằm ngoài 100 dòng đầu.
+- `npm test` đạt **126/126** ca, gồm 12 ca GĐ6C. Chạy một worker cũng đạt. `npm run build` đạt. Kiểm tra snapshot trong bộ test xác nhận `server/data` giữ nguyên.
+- Còn kiểm tra trực tiếp trên trình duyệt sau khi yêu cầu mở Edge hết thời gian phê duyệt: mở Đính kèm từ menu của phiếu nháp, so quyền giữa người lập và người xem, kiểm tra menu phiếu sinh từ kiểm kê, rồi tìm theo số phiếu nguồn nằm ngoài 100 kết quả ban đầu.
+
+### Đã làm
+- **Migration mới `014_gd6c_list_column_configs.sql`** (giữ nguyên `001_`–`013_`):
+  - Bảng `list_column_configs` lưu cấu hình hiển thị và thứ tự cột danh sách chứng từ dùng chung toàn công ty; chỉ **ADMIN** được cập nhật (`PUT /api/list-column-configs/:screenKey`, ghi nhật ký `LIST_COLUMN_CONFIG_UPDATE` trong transaction; người dùng khác nhận `403` khi sửa nhưng đọc được qua `GET`).
+- **Phần A – Khung danh sách Master–Detail dùng chung (`client/src/components/DocumentListShell.jsx`, `SplitActionButton.jsx`, `documentList.css`) áp dụng cho toàn bộ 11 màn hình chứng từ:**
+  - Áp dụng thống nhất cho: **Nhập kho (`NK`)**, **Xuất kho (`XK`)**, **Chuyển kho (`CK`)**, **Lắp ráp/tháo dỡ (`LR`)**, **Số dư đầu kỳ (`DK`)**, **Lệnh sản xuất (`LSX`)**, **Kiểm kê (`KK`)**, **Đơn mua hàng (`DMH`)**, **Đơn bán hàng (`DBH`)**, **Hóa đơn (`HD`)**, **Biên bản chênh lệch (`BBCL`)** (cùng 4 màn hình góc nhìn Mua/Bán ở Phần C).
+  - **Thanh công cụ chuẩn MISA:** nút mũi tên gập góc `⤶` đầu thanh (thu/mở bảng Chi tiết); `Thực hiện hàng loạt ⌄` (**chỉ** *In hàng loạt 01-VT/02-VT* qua `POST /api/documents/batch-print` và *Xuất Excel các dòng đã chọn* qua `POST /api/documents/export-excel`, **không** duyệt/ghi sổ hàng loạt); `Lọc ⌄` (mặc định **"Đầu năm tới hiện tại"**, cùng Tháng này, Tháng trước, Quý này, Toàn thời gian, Tùy chọn; lọc theo Trạng thái, Kho, Đối tác, Người lập qua `GET /api/documents/creators` và bộ lọc riêng từng loại); nhãn kỳ đang lọc; ô tìm kiếm mở rộng tìm cả **mã/tên mặt hàng trong dòng chi tiết**; Làm mới; Xuất Excel toàn danh sách; `⚙` cài đặt cột dùng chung; nút tách đôi `Thêm | ⌄` chọn nhanh lý do/loại phiếu.
+  - **Bảng trên (Master) & Bảng dưới ("Chi tiết"):** chọn nhiều bằng checkbox, sắp xếp theo cột từ server (`sortBy`/`sortDir`), dòng **Tổng** cộng toàn bộ bản ghi đã lọc (`filteredTotalAmount`, không chỉ trang hiện tại), cột **Tham chiếu**, cột **Chức năng** dùng nút tách đôi **Kiểu 2** (`Xem | ⌄` viền xanh dương, đường kẻ dọc mảnh, mũi tên nét mảnh, menu lọc theo trạng thái và quyền, hành động nguy hiểm Hủy/Bỏ ghi sổ đặt cuối có gạch ngăn & chữ đỏ). Giữa 2 bảng có thanh kéo thay đổi chiều cao và nút tròn nhỏ mũi tên nét mảnh ở giữa (**Kiểu A**) để thu/mở bảng Chi tiết. Toàn bộ mũi tên xổ/thu gọn dùng nét mảnh thống nhất (không dùng tam giác đặc).
+  - **Phân trang:** `"Tổng số: N bản ghi"`, chọn `20 / 50 / 100 bản ghi trên 1 trang`, nút `Trước` – số trang – `Sau`.
+  - **Phiếu xuất kho (A7):** cột `Người nhận / Khách hàng`, bảng chi tiết hiển thị thêm cột `Hạn dùng (HSD)`, menu dòng có `In phiếu xuất kho 02-VT`.
+- **Phần B – Tham chiếu chứng từ 2 chiều (`server/src/modules/documents/references.js`, `routes.js`, `client/src/components/ReferenceLinks.jsx`, `ReferenceModalHost.jsx`):**
+  - API `GET /api/documents/:type/:id/references` hỗ trợ đủ 11 loại và đầy đủ các cặp 2 chiều trong Bảng B: `DMH ↔ NK mua ↔ HD mua ↔ XK trả NCC`, `DBH ↔ XK bán ↔ HD bán ↔ NK hàng bán trả lại`, `LSX ↔ phiếu kho SX`, `CK ↔ BBCL ↔ phiếu xử lý`, `KK ↔ NK thừa / XK thiếu`, và phiếu điều chỉnh `TV5 ↔ phiếu gốc`.
+  - **Lọc theo quyền & quyền kho (`BR17`):** người không có quyền xem chứng từ đích vẫn thấy số chứng từ dạng chữ xám mờ kèm tooltip *"Bạn không có quyền xem chứng từ này"* (`canOpen: false`, `id: null`, không rò rỉ dữ liệu chi tiết); gọi trực tiếp `/references` trên chứng từ ngoài quyền trả `403`.
+  - Bấm mã tham chiếu mở modal chứng từ đích **xếp chồng lên trên** qua `ReferenceModalHostProvider`; đóng quay về đúng modal trước đó.
+- **Phần C – Một chứng từ, nhiều góc nhìn (`PurchasingPage.jsx`, `SalesPage.jsx`, `InventoryDocTab.jsx`, `InventoryDocModal.jsx`):**
+  - **Mua hàng:** 3 tab *Đơn mua hàng*, *Nhập mua* (`NK purchase`), *Trả lại hàng mua* (`XK supplier_return`).
+  - **Bán hàng:** 3 tab *Đơn bán hàng*, *Xuất bán* (`XK sales`), *Hàng bán trả lại* (`NK sales_return`).
+  - **Cùng 1 bản ghi duy nhất**, không nhân đôi dữ liệu; tab Nhập mua hiển thị thêm cột số hóa đơn đã liên kết, Giá trị nhập kho; mở phiếu từ Mua hàng hiển thị tiêu đề *"Chứng từ mua hàng"* kèm khối thông tin NCC (mã, tên, địa chỉ danh mục), nhân viên mua hàng (người lập DMH), số hóa đơn và *"Tổng tiền hàng"* góc phải.
+  - **Phân quyền kép (C4):** cả giao diện và API (`viewContext=purchasing|sales`) yêu cầu đồng thời quyền phân hệ (`PURCHASE_ORDER:view` / `SALES_ORDER:view`) **và** quyền kho (`INV_RECEIPT:view` / `INV_ISSUE:view`); thiếu 1 trong 2 → ẩn tab và server trả `403`.
+- **Phần D – Nâng cấp form chứng từ:**
+  - `InventoryDocModal`: dòng `"Kèm theo [n] chứng từ gốc"` đặt cạnh `"Tham chiếu <link bấm mở>"`, phía dưới bảng hàng có `"Tổng số: N bản ghi"`, phân trang khi nhiều dòng (`> 20`), nút **Thêm dòng** và **Xóa hết dòng** (chỉ khi sửa, có xác nhận). Không hiển thị TK Nợ/Có hay cột Dài×Rộng×Cao.
+  - Gắn dòng **Tham chiếu** (`<DocumentReferencesBar>`) cho toàn bộ 6 modal: `InventoryDocModal`, `PurchaseOrderModal`, `SalesOrderModal`, `InvoiceModal`, `ProductionOrderModal`, `StocktakeModal`.
+
+### Chưa làm / để giai đoạn sau
+- **2 điểm nhỏ còn lại của GĐ6B:** không đụng trong GĐ6C (chuyển sang GĐ6D theo `GEMINI.md`).
+- **Không thêm nghiệp vụ mới** (theo đúng phạm vi GĐ6C): không thêm công nợ, thanh toán, chiết khấu, chi phí mua hàng, tài khoản kế toán Nợ/Có, AI-add, hợp đồng mua, giảm giá hàng mua.
+- GĐ6D (vẽ sơ đồ chỉ bằng Excel, bỏ QR, báo cáo Tồn theo vị trí) và GĐ7 (Dashboard, biểu đồ kho, tra cứu chứng từ, dữ liệu giả lập).
+
+### Quyết định tự đưa ra – cần xác nhận
+- Nút mũi tên gập góc `⤶` ở đầu thanh công cụ danh sách (mục A1) hiện dùng để **bật/tắt (ẩn/hiện) bảng "Chi tiết" phía dưới** (cùng trạng thái với nút tròn giữa thanh chia đôi).
+- Bổ sung API chỉ đọc `GET /api/documents/creators` trả `{ id, fullName, username }` cho người dùng đã đăng nhập để nạp danh sách "Người lập" trong popover Lọc (vì `/api/users` yêu cầu `SYS_USER:view`).
+- `GET /api/transfer-discrepancies` giữ nguyên định dạng trả mảng khi không truyền `page`/`pageSize` (tương thích ngược kiểm thử GĐ4) và trả định dạng phân trang chuẩn khi có `page`/`pageSize`.
+
+### Câu hỏi cho chủ dự án
+1. Xác nhận công dụng nút mũi tên gập góc `⤶` ở đầu thanh công cụ danh sách (hiện đang gán bật/tắt bảng "Chi tiết" bên dưới) — nếu chủ dự án muốn chức năng khác (ví dụ quay về màn hình trước / bỏ chọn tất cả) sẽ điều chỉnh lại.
+
+### Cách kiểm tra thủ công
+1. Vào lần lượt 11 màn hình danh sách (Kho → Nhập kho / Xuất kho / Chuyển kho / Biên bản chênh lệch / Lắp ráp / Lệnh SX / Kiểm kê; Số dư ban đầu; Mua hàng; Bán hàng; Hóa đơn): kiểm tra thanh công cụ chuẩn, bộ lọc mặc định *"Đầu năm tới hiện tại"*, tìm theo mã mặt hàng trong dòng, kéo thanh chia đôi & bấm nút tròn thu/mở bảng Chi tiết, dòng Tổng trên cả 2 bảng, nút tách đôi `Xem | ⌄` và `Thêm | ⌄`, phân trang `20/50/100`.
+2. Đăng nhập bằng `admin` → bấm `⚙` ẩn/đổi thứ tự cột → Lưu; đăng nhập bằng tài khoản khác → thấy đúng cấu hình cột đã lưu và không sửa được.
+3. Tạo chuỗi `DMH → NK mua → HD mua` → mở bất kỳ chứng từ nào trong chuỗi, bấm vào mã ở dòng/cột **Tham chiếu** → modal chứng từ đích mở xếp chồng lên trên; kiểm tra bằng tài khoản chỉ có `PURCHASE_ORDER:view` thấy mã NK/HD mờ + tooltip không có quyền.
+4. Vào **Mua hàng** và **Bán hàng** kiểm tra 3 tab (Đơn / Nhập mua hoặc Xuất bán / Trả hàng), mở phiếu NK từ Nhập mua thấy đúng cùng 1 chứng từ với Kho → Nhập kho và tiêu đề *"Chứng từ mua hàng"*; thử bằng tài khoản thiếu 1 trong 2 quyền để xác nhận tab tự ẩn.
+
+### Kiểm thử tự động
+- **123/123 ca đạt** (9/9 file test: `server/tests/gd6c.test.js` 9 ca mới kiểm thử đầy đủ tham chiếu 2 chiều đủ các cặp Bảng B, lọc quyền/kho `canOpen: false`, tìm theo mã hàng, `filteredTotalAmount` xuyên trang, cấu hình cột chỉ ADMIN + audit, in hàng loạt PDF + xuất Excel có kiểm tra quyền, phân quyền kép C4 cho Mua/Bán và xác nhận không nhân đôi bản ghi; cùng 114 ca GĐ0–GĐ6B). `npm run build` đạt; `server/data/` giữ nguyên không bị đụng chạm.
+
+---
+
 ## GĐ6B – Sơ đồ kho (POG layout), QR vận hành, vẽ Excel 50cm/ô, loại kho, điều kiện bảo quản và POG có chức năng thật (25/11/2026, Gemini, nhánh `gd6b-so-do-kho`)
 
 **Kiểm tra lần 2 (Claude, 25/11/2026): ĐẠT – đã merge `main`.** Xem `docs/review/gd6b-lan2.md`; 2 điểm nhỏ còn lại làm cùng GĐ6C.

@@ -11,6 +11,7 @@ import { hasPermission, isAdmin } from '../../core/permissions/index.js';
 import { assertVersion, recordDocumentEditor } from '../../core/approval/index.js';
 import { assertIssueStockAvailable, postTransferReceiveEntries } from '../../core/posting/index.js';
 import { getDocument } from './service.js';
+import { attachReferencesToRows } from '../documents/references.js';
 
 const db = () => getDb();
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -298,17 +299,36 @@ export function listDiscrepanciesForDoc(documentId) {
   return db().prepare(`${DISCREPANCY_SELECT} WHERE td.document_id = ? ORDER BY td.id ASC`).all(documentId).map(mapDiscrepancy);
 }
 
-export function listTransferDiscrepancies(filters, actor) {
+export function getTransferDiscrepancy(id, actor) {
+  if (!hasPermission(actor, 'INV_TRANSFER', 'view')) {
+    throw forbidden('Bạn không có quyền xem biên bản chênh lệch chuyển kho.');
+  }
+  const row = db().prepare(`${DISCREPANCY_SELECT} WHERE td.id = ?`).get(id);
+  if (!row) throw notFound('Không tìm thấy biên bản chênh lệch chuyển kho.');
+  if (!canUseWarehouse(actor, row.from_warehouse_id) && !canUseWarehouse(actor, row.to_warehouse_id)) {
+    assertWarehouseAccess(actor, row.from_warehouse_id);
+  }
+  const mapped = mapDiscrepancy(row);
+  return attachReferencesToRows('BBCL', [mapped], actor)[0];
+}
+
+export function listTransferDiscrepancies(filters, actor, paging = null) {
   if (!hasPermission(actor, 'INV_TRANSFER', 'view')) {
     throw forbidden('Bạn không có quyền xem biên bản chênh lệch chuyển kho.');
   }
   const where = [];
   const params = [];
-  const allowed = allowedWarehouseIds(actor);
-  if (allowed !== null) {
-    const ph = allowed.map(() => '?').join(',') || 'NULL';
-    where.push(`(td.from_warehouse_id IN (${ph}) OR td.to_warehouse_id IN (${ph}))`);
-    params.push(...allowed, ...allowed);
+  if (filters.warehouseId) {
+    assertWarehouseAccess(actor, filters.warehouseId);
+    where.push('(td.from_warehouse_id = ? OR td.to_warehouse_id = ?)');
+    params.push(filters.warehouseId, filters.warehouseId);
+  } else {
+    const allowed = allowedWarehouseIds(actor);
+    if (allowed !== null) {
+      const ph = allowed.map(() => '?').join(',') || 'NULL';
+      where.push(`(td.from_warehouse_id IN (${ph}) OR td.to_warehouse_id IN (${ph}))`);
+      params.push(...allowed, ...allowed);
+    }
   }
   if (filters.status) {
     where.push('td.status = ?');
@@ -318,8 +338,44 @@ export function listTransferDiscrepancies(filters, actor) {
     where.push('td.document_id = ?');
     params.push(filters.documentId);
   }
+  if (filters.createdBy) {
+    where.push('td.created_by = ?');
+    params.push(filters.createdBy);
+  }
+  if (filters.from) {
+    where.push('COALESCE(d.posting_date, d.doc_date) >= ?');
+    params.push(filters.from);
+  }
+  if (filters.to) {
+    where.push('COALESCE(d.posting_date, d.doc_date) <= ?');
+    params.push(filters.to);
+  }
+  if (filters.q) {
+    const like = `%${filters.q}%`;
+    where.push('(td.doc_no LIKE ? OR d.doc_no LIKE ? OR i.code LIKE ? OR i.name LIKE ? OR td.resolution_note LIKE ?)');
+    params.push(like, like, like, like, like);
+  }
+  const SORT_COLS = {
+    postingDate: 'COALESCE(d.posting_date, d.doc_date)',
+    docNo: 'td.doc_no',
+    status: 'td.status',
+    diffBaseQty: 'td.diff_base_qty_milli',
+    createdAt: 'td.created_at',
+  };
+  const sortCol = SORT_COLS[filters.sortBy] || 'td.id';
+  const sortDir = filters.sortDir === 'asc' ? 'ASC' : 'DESC';
+
   const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  return db().prepare(`${DISCREPANCY_SELECT} ${w} ORDER BY td.id DESC`).all(...params).map(mapDiscrepancy);
+  const allRows = db()
+    .prepare(`${DISCREPANCY_SELECT} ${w} ORDER BY ${sortCol} ${sortDir}, td.id DESC`)
+    .all(...params)
+    .map(mapDiscrepancy);
+  if (!paging) {
+    return attachReferencesToRows('BBCL', allRows, actor);
+  }
+  const total = allRows.length;
+  const pageRows = attachReferencesToRows('BBCL', allRows.slice(paging.offset, paging.offset + paging.pageSize), actor);
+  return { rows: pageRows, total };
 }
 
 /**
