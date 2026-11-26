@@ -31,7 +31,7 @@ export default function WarehousesTab() {
   const [selectedBins, setSelectedBins] = useState([]);
   const highlightBin = Number(params.get('bin')) || null;
 
-  // Mở từ ô quét QR: chọn đúng kho chứa ô
+  // Mở từ liên kết ô: chọn đúng kho chứa ô
   useEffect(() => {
     if (!highlightBin) return;
     catalogApi.bins().then((all) => {
@@ -58,7 +58,7 @@ export default function WarehousesTab() {
 
   const print = async () => {
     try {
-      await catalogApi.printLabels('bin', selectedBins);
+      await catalogApi.printLocationLabels('bin', selectedBins);
     } catch (err) {
       message.error(err.message);
     }
@@ -161,9 +161,9 @@ export default function WarehousesTab() {
                   <Button size="small" icon={<PlusOutlined />} onClick={() => setEditBin({ zoneId: wh.zones[0].id })}>Thêm ô</Button>
                 )}
                 {can('CAT_WAREHOUSE', 'import') && <Button size="small" icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>Nhập ô từ Excel</Button>}
-                {can('CAT_QR', 'print') && (
+                {can('CAT_WAREHOUSE', 'print') && (
                   <Button size="small" icon={<PrinterOutlined />} disabled={!selectedBins.length} onClick={print}>
-                    In nhãn QR ({selectedBins.length})
+                    In nhãn vị trí ({selectedBins.length})
                   </Button>
                 )}
               </Space>
@@ -203,7 +203,7 @@ export default function WarehousesTab() {
                       dataSource={z.bins}
                       pagination={z.bins.length > 20 ? { pageSize: 20 } : false}
                       rowSelection={
-                        can('CAT_QR', 'print')
+                        can('CAT_WAREHOUSE', 'print')
                           ? {
                               selectedRowKeys: selectedBins.filter((id) => z.bins.some((b) => b.id === id)),
                               onChange: (keys) =>
@@ -244,8 +244,8 @@ function WarehouseModal({ warehouse, onClose, onSaved }) {
         <Form.Item name="name" label="Tên kho" rules={[{ required: true, message: 'Nhập tên kho.' }]}><Input /></Form.Item>
         <Form.Item name="address" label="Địa chỉ"><Input /></Form.Item>
         <Row gutter={12}>
-          <Col span={12}><Form.Item name="lengthCm" label="Chiều dài mặt bằng (cm)"><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={12}><Form.Item name="widthCm" label="Chiều rộng mặt bằng (cm)"><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={12}><Form.Item name="lengthCm" label="Chiều dài mặt bằng (cm)"><InputNumber min={1} style={{ width: '100%' }} disabled={!isNew} placeholder="Cập nhật qua Excel sơ đồ" /></Form.Item></Col>
+          <Col span={12}><Form.Item name="widthCm" label="Chiều rộng mặt bằng (cm)"><InputNumber min={1} style={{ width: '100%' }} disabled={!isNew} placeholder="Cập nhật qua Excel sơ đồ" /></Form.Item></Col>
         </Row>
         <Form.Item name="storageConditions" label="Điều kiện bảo quản đáp ứng">
           <Select mode="multiple" allowClear options={toOptions(STORAGE_CONDITION_LABELS)} />
@@ -273,7 +273,9 @@ function ZoneModal({ zone, onClose, onSaved }) {
   return (
     <Modal open title={isNew ? 'Thêm khu' : `Sửa khu ${zone.code}`} okText="Lưu" cancelText="Hủy" confirmLoading={saving} onCancel={onClose} width={580}
       onOk={() => run((v) => {
-        const body = { ...v, warehouseId: zone.warehouseId, itemGroupIds: v.itemGroupIds ?? [] };
+        // GĐ6D Phần 1.4: không gửi tọa độ/kích thước từ form (chỉ cập nhật qua tệp Excel sơ đồ kho)
+        const { xCm: _x, yCm: _y, lengthCm: _l, widthCm: _w, ...rest } = v;
+        const body = { ...rest, warehouseId: zone.warehouseId, itemGroupIds: v.itemGroupIds ?? [] };
         return isNew ? catalogApi.zone.create(body) : catalogApi.zone.update(zone.id, body);
       })}>
       <Form form={form} layout="vertical" requiredMark={false} initialValues={{ type: 'storage', itemGroupIds: [], storageConditions: [], ...zone }}>
@@ -282,12 +284,17 @@ function ZoneModal({ zone, onClose, onSaved }) {
           <Col span={14}><Form.Item name="type" label="Loại khu"><Select options={zoneTypeOptions} /></Form.Item></Col>
         </Row>
         <Form.Item name="name" label="Tên khu" rules={[{ required: true, message: 'Nhập tên khu.' }]}><Input /></Form.Item>
-        <Row gutter={12}>
-          <Col span={6}><Form.Item name="xCm" label="X (cm)"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={6}><Form.Item name="yCm" label="Y (cm)"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={6}><Form.Item name="lengthCm" label="Dài (cm)"><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={6}><Form.Item name="widthCm" label="Rộng (cm)"><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
-        </Row>
+        {!isNew && (
+          <Row gutter={12}>
+            <Col span={6}><Form.Item name="xCm" label="X (cm)"><InputNumber disabled style={{ width: '100%' }} placeholder="Excel" /></Form.Item></Col>
+            <Col span={6}><Form.Item name="yCm" label="Y (cm)"><InputNumber disabled style={{ width: '100%' }} placeholder="Excel" /></Form.Item></Col>
+            <Col span={6}><Form.Item name="lengthCm" label="Dài (cm)"><InputNumber disabled style={{ width: '100%' }} placeholder="Excel" /></Form.Item></Col>
+            <Col span={6}><Form.Item name="widthCm" label="Rộng (cm)"><InputNumber disabled style={{ width: '100%' }} placeholder="Excel" /></Form.Item></Col>
+          </Row>
+        )}
+        <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginTop: -8, marginBottom: 10 }}>
+          Tọa độ và kích thước khu chỉ thay đổi qua tệp Excel sơ đồ kho.
+        </Typography.Paragraph>
         <Form.Item name="storageConditions" label="Điều kiện bảo quản của khu">
           <Select mode="multiple" allowClear options={toOptions(STORAGE_CONDITION_LABELS)} />
         </Form.Item>
@@ -310,7 +317,9 @@ function BinModal({ bin, zones, onClose, onSaved }) {
   return (
     <Modal open title={isNew ? 'Thêm ô' : `Sửa ô ${bin.code}`} okText="Lưu" cancelText="Hủy" confirmLoading={saving} onCancel={onClose}
       onOk={() => run((v) => {
-        const body = { ...v, capacity: v.capacity ?? null, capacityUnit: v.capacityUnit ?? null };
+        // GĐ6D Phần 1.4: không gửi tọa độ/kích thước ô từ form (chỉ cập nhật qua tệp Excel sơ đồ kho)
+        const { rackId: _r, levelNo: _lv, bayNo: _b, xCm: _x, yCm: _y, widthCm: _w, depthCm: _d, heightCm: _h, ...rest } = v;
+        const body = { ...rest, capacity: v.capacity ?? null, capacityUnit: v.capacityUnit ?? null };
         return isNew ? catalogApi.bin.create(body) : catalogApi.bin.update(bin.id, body);
       })}>
       <Form form={form} layout="vertical" requiredMark={false}
@@ -323,6 +332,18 @@ function BinModal({ bin, zones, onClose, onSaved }) {
           </Col>
           <Col span={12}><Form.Item name="code" label="Mã ô" rules={[{ required: true, message: 'Nhập mã ô.' }]}><Input placeholder="VD: K01-A-015" /></Form.Item></Col>
         </Row>
+        {!isNew && (bin.rackCode || bin.widthCm || bin.xCm != null) && (
+          <>
+            <Row gutter={12}>
+              <Col span={8}><Form.Item label="Kệ / Tầng–Ngăn"><Input disabled value={bin.rackCode ? `${bin.rackCode} (T${bin.levelNo ?? '—'}–N${bin.bayNo ?? '—'})` : 'Ô sàn'} /></Form.Item></Col>
+              <Col span={8}><Form.Item label="Tọa độ X / Y (cm)"><Input disabled value={bin.xCm != null ? `${bin.xCm} × ${bin.yCm ?? '—'}` : '—'} /></Form.Item></Col>
+              <Col span={8}><Form.Item label="Kích thước R×S×C (cm)"><Input disabled value={bin.widthCm ? `${bin.widthCm}×${bin.depthCm ?? '—'}×${bin.heightCm ?? '—'}` : '—'} /></Form.Item></Col>
+            </Row>
+            <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginTop: -8, marginBottom: 10 }}>
+              Tọa độ, kệ và kích thước ô chỉ thay đổi qua tệp Excel sơ đồ kho.
+            </Typography.Paragraph>
+          </>
+        )}
         <Row gutter={12}>
           <Col span={8}><Form.Item name="binType" label="Loại ô"><Select options={toOptions(LABELS.binType)} /></Form.Item></Col>
           <Col span={8}><Form.Item name="capacity" label="Sức chứa"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>

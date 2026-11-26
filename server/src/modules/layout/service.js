@@ -430,7 +430,6 @@ function computeBinsSnapshot(warehouseIds) {
       hasWrongCondition,
       stocks: mappedStocks,
       pogItems: pogs,
-      qrCode: `LOC:${b.warehouse_code}/${b.code}`,
     });
   }
 
@@ -438,7 +437,7 @@ function computeBinsSnapshot(warehouseIds) {
 }
 
 // =========================================================================
-// H5 (A2 mới): Sơ đồ tổng quan khuôn viên nhà máy (vẽ đúng tỷ lệ, kéo thả)
+// GĐ6D Phần 1: Sơ đồ tổng quan khuôn viên nhà máy (chỉ xem – cập nhật qua Excel 1 m/ô)
 // =========================================================================
 
 export function getFactoryOverview(actor) {
@@ -564,7 +563,6 @@ export function getFactoryOverview(actor) {
 
   return {
     companyName: company?.name ?? '',
-    gateLabel: siteLayout.gates?.[0]?.label || 'CỔNG NHẬP – XUẤT',
     site: {
       lengthCm: siteLengthCm,
       widthCm: siteWidthCm,
@@ -579,157 +577,6 @@ export function getFactoryOverview(actor) {
     warehouseTypeLegend,
     binStatusLegend: Object.entries(BIN_STATUS_COLORS).map(([key, v]) => ({ key, ...v })),
   };
-}
-
-/** H5 (A2 mới): Lưu sơ đồ tổng quan khuôn viên nhà máy trong 1 transaction, chặn ra ngoài biên & chồng lấn. */
-export function saveFactoryLayout(input, actor, ip) {
-  const siteBounds = { x: 0, y: 0, w: input.siteLengthCm, h: input.siteWidthCm };
-
-  // Kiểm tra cổng trên cạnh khuôn viên
-  input.gates.forEach((g, idx) => {
-    const edgeLen = g.wall === 'top' || g.wall === 'bottom' ? siteBounds.w : siteBounds.h;
-    if (g.offsetCm + g.widthCm > edgeLen) {
-      throw ruleViolation(
-        'BR-LY1_OUT_OF_BOUNDS',
-        `Cổng "${g.label}" vượt chiều dài cạnh khuôn viên (${edgeLen} cm).`,
-        [{ field: `gates.${idx}`, message: 'Cổng vượt cạnh khuôn viên.' }],
-      );
-    }
-  });
-
-  // Kiểm tra đường nội bộ nằm trong khuôn viên
-  const roadRects = input.roads.map((r, idx) => {
-    const rect = { x: r.xCm, y: r.yCm, w: r.lengthCm, h: r.widthCm };
-    if (!rectInside(rect, siteBounds)) {
-      throw ruleViolation(
-        'BR-LY1_OUT_OF_BOUNDS',
-        `Đường nội bộ "${r.label}" nằm ngoài khuôn viên nhà máy (${siteBounds.w}×${siteBounds.h} cm).`,
-        [{ field: `roads.${idx}`, message: 'Đường nội bộ vượt khuôn viên.' }],
-      );
-    }
-    return { ...r, rect };
-  });
-
-  // Kiểm tra công trình không chứa hàng nằm trong khuôn viên
-  const structRects = input.structures.map((st, idx) => {
-    const rect = { x: st.xCm, y: st.yCm, w: st.lengthCm, h: st.widthCm };
-    if (!rectInside(rect, siteBounds)) {
-      throw ruleViolation(
-        'BR-LY1_OUT_OF_BOUNDS',
-        `Công trình "${st.label}" nằm ngoài khuôn viên nhà máy.`,
-        [{ field: `structures.${idx}`, message: 'Công trình vượt khuôn viên.' }],
-      );
-    }
-    return { ...st, rect };
-  });
-
-  // Kiểm tra các kho được đặt vị trí (nằm trong khuôn viên, không chồng nhau, không đè đường / công trình)
-  const placedRects = [];
-  for (let i = 0; i < input.warehouses.length; i++) {
-    const w = input.warehouses[i];
-    assertWarehouseAccess(actor, w.warehouseId);
-    const row = db().prepare('SELECT id, code, name, length_cm, width_cm FROM warehouses WHERE id = ?').get(w.warehouseId);
-    if (!row) throw notFound(`Không tìm thấy kho #${w.warehouseId}.`);
-
-    if (w.siteXCm === null || w.siteYCm === null) continue; // kéo ra khay chưa đặt vị trí
-    const len = w.siteLengthCm ?? row.length_cm ?? 1600;
-    const wid = w.siteWidthCm ?? row.width_cm ?? 1000;
-    const rot = w.siteRotation === 90 ? 90 : 0;
-    const fpW = rot === 90 ? wid : len;
-    const fpH = rot === 90 ? len : wid;
-    const rect = { x: w.siteXCm, y: w.siteYCm, w: fpW, h: fpH };
-
-    if (!rectInside(rect, siteBounds)) {
-      throw ruleViolation(
-        'BR-LY1_OUT_OF_BOUNDS',
-        `Kho "${row.code}" (${w.siteXCm},${w.siteYCm} ${fpW}×${fpH} cm) nằm ra ngoài khuôn viên nhà máy (${siteBounds.w}×${siteBounds.h} cm).`,
-        [{ field: `warehouses.${i}`, message: `Kho "${row.code}" vượt khuôn viên.` }],
-      );
-    }
-    for (const prev of placedRects) {
-      if (rectsOverlap(rect, prev.rect)) {
-        throw ruleViolation(
-          'BR-LY3_OVERLAP',
-          `Kho "${row.code}" bị chồng lấn với kho "${prev.code}" trên sơ đồ nhà máy.`,
-          [{ field: `warehouses.${i}`, message: `Chồng lấn với kho "${prev.code}".` }],
-        );
-      }
-    }
-    for (const rd of roadRects) {
-      if (rectsOverlap(rect, rd.rect)) {
-        throw ruleViolation(
-          'BR-LY3_OVERLAP',
-          `Kho "${row.code}" bị đè lên đường nội bộ "${rd.label}".`,
-          [{ field: `warehouses.${i}`, message: `Đè lên đường "${rd.label}".` }],
-        );
-      }
-    }
-    for (const st of structRects) {
-      if (rectsOverlap(rect, st.rect)) {
-        throw ruleViolation(
-          'BR-LY3_OVERLAP',
-          `Kho "${row.code}" bị chồng lấn với công trình "${st.label}".`,
-          [{ field: `warehouses.${i}`, message: `Chồng lấn với "${st.label}".` }],
-        );
-      }
-    }
-    placedRects.push({ ...w, code: row.code, len, wid, rot, rect });
-  }
-
-  db().transaction(() => {
-    const beforeCompany = db()
-      .prepare('SELECT site_length_cm, site_width_cm, site_layout_json FROM company_info WHERE id = 1')
-      .get();
-    const beforeWhs = db()
-      .prepare('SELECT id, code, site_x_cm, site_y_cm, site_length_cm, site_width_cm, site_rotation FROM warehouses ORDER BY id')
-      .all();
-
-    const layoutJson = JSON.stringify({
-      gates: input.gates,
-      roads: input.roads,
-      structures: input.structures,
-    });
-    db()
-      .prepare(
-        `UPDATE company_info
-         SET site_length_cm = ?, site_width_cm = ?, site_layout_json = ?, updated_at = ${NOW}, updated_by = ?
-         WHERE id = 1`,
-      )
-      .run(input.siteLengthCm, input.siteWidthCm, layoutJson, actor.id);
-
-    const updWh = db().prepare(
-      `UPDATE warehouses
-       SET site_x_cm = ?, site_y_cm = ?, site_length_cm = ?, site_width_cm = ?, site_rotation = ?,
-           updated_at = ${NOW}, updated_by = ?
-       WHERE id = ?`,
-    );
-    for (const w of input.warehouses) {
-      if (w.siteXCm === null || w.siteYCm === null) {
-        updWh.run(null, null, w.siteLengthCm ?? null, w.siteWidthCm ?? null, w.siteRotation ?? 0, actor.id, w.warehouseId);
-      } else {
-        updWh.run(w.siteXCm, w.siteYCm, w.siteLengthCm ?? null, w.siteWidthCm ?? null, w.siteRotation ?? 0, actor.id, w.warehouseId);
-      }
-    }
-
-    writeAudit({
-      userId: actor.id,
-      action: 'FACTORY_LAYOUT_UPDATE',
-      entity: 'company_info',
-      entityId: 1,
-      before: { site: beforeCompany, warehouses: beforeWhs },
-      after: {
-        siteLengthCm: input.siteLengthCm,
-        siteWidthCm: input.siteWidthCm,
-        gatesCount: input.gates.length,
-        roadsCount: input.roads.length,
-        structuresCount: input.structures.length,
-        warehouses: input.warehouses,
-      },
-      ip,
-    });
-  })();
-
-  return getFactoryOverview(actor);
 }
 
 // =========================================================================
@@ -846,7 +693,6 @@ export function getWarehouseFloorPlan(warehouseId, filters = {}, actor) {
       zoneId: r.zone_id,
       zoneCode: zone?.code ?? '',
       code: r.code,
-      qrCode: `RCK:${whRow.code}/${r.code}`,
       xCm: r.x_cm,
       yCm: r.y_cm,
       lengthCm: r.length_cm,
@@ -934,7 +780,7 @@ export function getWarehouseFloorPlan(warehouseId, filters = {}, actor) {
   };
 }
 
-/** A0.4 / A3: Chi tiết một ô (kích thước, vị trí, sức chứa, tồn + lô + HSD, POG, QR). */
+/** A0.4 / A3: Chi tiết một ô (kích thước, vị trí, sức chứa, tồn + lô + HSD, POG). */
 export function getBinDetail(binId, actor) {
   const row = db().prepare('SELECT id, warehouse_id FROM bins WHERE id = ?').get(binId);
   if (!row) throw notFound('Không tìm thấy ô.');
@@ -1280,7 +1126,6 @@ export function buildStocktakeSheetData({ warehouseId, zoneId, rackId, stocktake
       source: 'stocktake',
       stocktakeId: st.id,
       docNo: st.doc_no,
-      docQr: `DOC:${st.doc_no}`,
       postingDate: st.posting_date,
       warehouseId: st.warehouse_id,
       warehouseCode: st.warehouse_code,
@@ -1297,7 +1142,6 @@ export function buildStocktakeSheetData({ warehouseId, zoneId, rackId, stocktake
       bayNo: l.bay_no ?? null,
       binId: l.bin_id,
       binCode: l.bin_code,
-      binQr: `LOC:${st.warehouse_code}/${l.bin_code}`,
       itemCode: l.item_code,
       itemName: l.item_name,
       lotNo: l.lot_no ?? '',
@@ -1359,7 +1203,6 @@ export function buildStocktakeSheetData({ warehouseId, zoneId, rackId, stocktake
       source: 'layout',
       stocktakeId: null,
       docNo: null,
-      docQr: null,
       postingDate: todayStr(),
       warehouseId: wh.id,
       warehouseCode: wh.code,
@@ -1376,7 +1219,6 @@ export function buildStocktakeSheetData({ warehouseId, zoneId, rackId, stocktake
       bayNo: r.bay_no ?? null,
       binId: r.bin_id,
       binCode: r.bin_code,
-      binQr: `LOC:${wh.code}/${r.bin_code}`,
       itemCode: r.item_code ?? '',
       itemName: r.item_name ?? '(Ô trống)',
       lotNo: r.lot_no ?? '',

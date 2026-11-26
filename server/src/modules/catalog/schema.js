@@ -43,9 +43,9 @@ const optId = id.nullable().optional().transform((v) => v ?? null);
 const qty = z.number().min(0, 'Không được âm.').max(1e12);
 const optQty = qty.nullable().optional().transform((v) => v ?? null);
 const posCm = z.number().int('Kích thước phải là số nguyên (cm).').positive('Kích thước phải > 0 cm.').max(100000);
-const optPosCm = posCm.nullable().optional().transform((v) => v ?? null);
+const optPosCm = posCm.nullable().optional();
 const coordCm = z.number().int('Tọa độ phải là số nguyên (cm).').min(0, 'Tọa độ phải ≥ 0 cm.').max(100000);
-const optCoordCm = coordCm.nullable().optional().transform((v) => v ?? null);
+const optCoordCm = coordCm.nullable().optional();
 const optTemp = z.number().min(-100).max(200).nullable().optional().transform((v) => v ?? null);
 const optHumidity = z.number().min(0).max(100).nullable().optional().transform((v) => v ?? null);
 const storageConditions = z.array(z.enum(STORAGE_CONDITION_CODES)).max(20).optional().default([]);
@@ -126,6 +126,19 @@ export const rackSchema = z.object({
   baysPerLevel: z.number().int().min(1).max(100),
 });
 
+export const rackUpdateSchema = z.object({
+  zoneId: id,
+  code,
+  xCm: coordCm.optional(),
+  yCm: coordCm.optional(),
+  lengthCm: posCm.optional(),
+  depthCm: posCm.optional(),
+  orientation: z.enum(['horizontal', 'vertical']).optional(),
+  heightCm: posCm.optional(),
+  levels: z.number().int().min(1).max(30).optional(),
+  baysPerLevel: z.number().int().min(1).max(100).optional(),
+});
+
 export const binSchema = z
   .object({
     zoneId: id,
@@ -135,9 +148,9 @@ export const binSchema = z
     capacityUnit: z.enum(['pallet', 'kg']).nullable().optional().transform((v) => v ?? null),
     allowMixedItems: z.boolean().default(false),
     allowMixedLots: z.boolean().default(true),
-    rackId: optId,
-    levelNo: z.number().int().min(1).max(30).nullable().optional().transform((v) => v ?? null),
-    bayNo: z.number().int().min(1).max(100).nullable().optional().transform((v) => v ?? null),
+    rackId: id.nullable().optional(),
+    levelNo: z.number().int().min(1).max(30).nullable().optional(),
+    bayNo: z.number().int().min(1).max(100).nullable().optional(),
     xCm: optCoordCm,
     yCm: optCoordCm,
     widthCm: optPosCm,

@@ -66,64 +66,6 @@ export const stocktakeSheetQuerySchema = z.object({
   format: z.enum(['json', 'pdf', 'xlsx']).optional().default('json'),
 });
 
-/** H5 (A2 mới): Lưu sơ đồ tổng quan khuôn viên nhà máy (kéo thả, xoay 0°/90°, cổng, đường, công trình). */
-export const factoryLayoutSchema = z.object({
-  siteLengthCm: posInt('Chiều dài khuôn viên nhà máy (cm)'),
-  siteWidthCm: posInt('Chiều rộng khuôn viên nhà máy (cm)'),
-  gates: z
-    .array(
-      z.object({
-        id: z.string().trim().max(40).optional(),
-        label: z.string().trim().min(1, 'Nhập nhãn cổng.').max(80),
-        wall: z.enum(['top', 'bottom', 'left', 'right']),
-        offsetCm: coordInt('Vị trí cổng'),
-        widthCm: posInt('Bề rộng cổng'),
-      }),
-    )
-    .max(20)
-    .default([]),
-  roads: z
-    .array(
-      z.object({
-        id: z.string().trim().max(40).optional(),
-        label: z.string().trim().max(80).default('Đường nội bộ'),
-        xCm: coordInt('X đường'),
-        yCm: coordInt('Y đường'),
-        lengthCm: posInt('Chiều dài đường'),
-        widthCm: posInt('Chiều rộng đường'),
-      }),
-    )
-    .max(50)
-    .default([]),
-  structures: z
-    .array(
-      z.object({
-        id: z.string().trim().max(40).optional(),
-        kind: z.enum(['factory', 'parking', 'staging_in', 'staging_out', 'office', 'other']).default('other'),
-        label: z.string().trim().min(1, 'Nhập tên công trình.').max(100),
-        xCm: coordInt('X công trình'),
-        yCm: coordInt('Y công trình'),
-        lengthCm: posInt('Chiều dài công trình'),
-        widthCm: posInt('Chiều rộng công trình'),
-      }),
-    )
-    .max(50)
-    .default([]),
-  warehouses: z
-    .array(
-      z.object({
-        warehouseId: z.coerce.number().int().positive(),
-        siteXCm: coordInt('X kho').nullable().optional().transform((v) => v ?? null),
-        siteYCm: coordInt('Y kho').nullable().optional().transform((v) => v ?? null),
-        siteLengthCm: posInt('Chiều dài khối kho').nullable().optional().transform((v) => v ?? null),
-        siteWidthCm: posInt('Chiều rộng khối kho').nullable().optional().transform((v) => v ?? null),
-        siteRotation: z.union([z.literal(0), z.literal(90)]).optional().default(0),
-      }),
-    )
-    .max(200)
-    .default([]),
-});
-
 /** G2: Cập nhật POG trực tiếp trên ô. */
 export const updateBinPogSchema = z.object({
   items: z

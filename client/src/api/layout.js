@@ -63,9 +63,16 @@ export const STRUCTURE_KIND_LABELS = {
 };
 
 export const layoutApi = {
-  // H5: Sơ đồ tổng quan khuôn viên nhà máy
+  // GĐ6D Phần 1: Sơ đồ tổng quan khuôn viên nhà máy – chỉ xem và tải Excel 1 m/ô
   overview: () => apiFetch('/layout/overview'),
-  saveFactory: (body) => apiFetch('/layout/factory', { method: 'PUT', body }),
+  downloadFactoryExcelTemplate: () =>
+    fetchFile('/layout/factory/excel-template', { filename: 'so-do-khuon-vien-nha-may.xlsx' }),
+  uploadFactoryExcel: (file) => uploadMultipart('/layout/factory/excel-upload', file),
+  confirmFactoryExcelUpload: (importId) =>
+    apiFetch(`/layout/factory/excel-upload/${importId}/confirm`, { method: 'POST' }),
+  listFactoryExcelUploads: () => apiFetch('/layout/factory/excel-uploads'),
+  downloadFactoryExcelUpload: (importId, fileName = 'so-do-khuon-vien.xlsx') =>
+    fetchFile(`/layout/factory/excel-uploads/${importId}/download`, { filename: fileName }),
 
   // A0.2–A0.4, H3, H4: Mặt bằng kho, mặt đứng kệ, chi tiết ô & POG trực tiếp trên ô
   floorPlan: (warehouseId, params) => apiFetch(`/layout/warehouses/${warehouseId}${qs(params)}`),
@@ -107,15 +114,4 @@ export const layoutApi = {
       `/layout/stocktake-sheet${qs({ ...params, format })}`,
       format === 'xlsx' ? { filename: 'danh-sach-kiem-ke.xlsx' } : {},
     ),
-};
-
-export const qrOpsApi = {
-  lookup: (code) => apiFetch(`/qr-ops/lookup${qs({ code })}`),
-  putawayCheck: (body) => apiFetch('/qr-ops/putaway-check', { method: 'POST', body }),
-  pickingList: (docId) => apiFetch(`/inventory-documents/${docId}/picking-list`),
-  confirmPicking: (docId, body) => apiFetch(`/inventory-documents/${docId}/scan-confirm`, { method: 'POST', body }),
-  stocktakeBinItems: (stocktakeId, binCode) => apiFetch(`/stocktakes/${stocktakeId}/bin-items${qs({ binCode })}`),
-  stocktakeScanCount: (stocktakeId, body) => apiFetch(`/stocktakes/${stocktakeId}/scan-count`, { method: 'POST', body }),
-  quickRelocate: (body) => apiFetch('/qr-ops/quick-relocate', { method: 'POST', body }),
-  logs: (params) => apiFetch(`/qr-ops/logs${qs(params)}`),
 };

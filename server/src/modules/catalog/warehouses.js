@@ -322,36 +322,20 @@ export function updateZone(id, input, actor, ip) {
   }
   assertUniqueCode('zones', input.code, { exceptId: id, scopeCol: 'warehouse_id', scopeVal: before.warehouseId, label: 'Mã khu' });
 
-  const wh = mustGet('warehouses', before.warehouseId, 'kho');
-  const zRect = zoneFootprint(input);
-  const otherZones = db()
-    .prepare("SELECT * FROM zones WHERE warehouse_id = ? AND id <> ? AND status = 'active'")
-    .all(before.warehouseId, id);
-  assertZoneGeometry(zRect, warehouseBounds(wh), otherZones, `"${input.code}"`);
-
-  // A1: Không thu nhỏ / dịch chuyển khu làm kệ hoặc ô sàn bên trong nằm ra ngoài
-  if (zRect) {
-    const racks = db().prepare("SELECT * FROM racks WHERE zone_id = ? AND status = 'active'").all(id);
-    for (const r of racks) {
-      if (!rectInside(rackFootprint(r), zRect)) {
-        throw ruleViolation(
-          'BR-LY4_SHRINK_VIOLATION',
-          `Không thể thu nhỏ/dịch chuyển khu "${before.code}" vì kệ "${r.code}" sẽ nằm ngoài phạm vi khu.`,
-          [{ field: 'lengthCm', message: `Kệ "${r.code}" nằm ngoài phạm vi khu mới.` }],
-        );
-      }
-    }
-    const floorBins = db()
-      .prepare("SELECT * FROM bins WHERE zone_id = ? AND rack_id IS NULL AND status <> 'inactive' AND x_cm IS NOT NULL AND y_cm IS NOT NULL AND width_cm IS NOT NULL AND depth_cm IS NOT NULL")
-      .all(id);
-    for (const fb of floorBins) {
-      if (!rectInside({ x: fb.x_cm, y: fb.y_cm, w: fb.width_cm, h: fb.depth_cm }, zRect)) {
-        throw ruleViolation(
-          'BR-LY4_SHRINK_VIOLATION',
-          `Không thể thu nhỏ/dịch chuyển khu "${before.code}" vì ô sàn "${fb.code}" sẽ nằm ngoài phạm vi khu.`,
-          [{ field: 'lengthCm', message: `Ô sàn "${fb.code}" nằm ngoài phạm vi khu mới.` }],
-        );
-      }
+  // GĐ6D Phần 1.4: Tọa độ và kích thước khu chỉ thay đổi qua tệp Excel sơ đồ kho
+  const geomFields = [
+    ['xCm', 'Tọa độ X'],
+    ['yCm', 'Tọa độ Y'],
+    ['lengthCm', 'Chiều dài'],
+    ['widthCm', 'Chiều rộng'],
+  ];
+  for (const [f, label] of geomFields) {
+    if (input[f] !== undefined && input[f] !== before[f]) {
+      throw ruleViolation(
+        'BR-LY5_GEOMETRY_EXCEL_ONLY',
+        `${label} của khu chỉ được thay đổi qua tệp Excel sơ đồ kho.`,
+        [{ field: f, message: 'Tọa độ và kích thước chỉ sửa qua tệp Excel sơ đồ kho.' }],
+      );
     }
   }
 
@@ -360,7 +344,7 @@ export function updateZone(id, input, actor, ip) {
       .prepare(
         `UPDATE zones
          SET code = ?, name = ?, type = ?,
-             x_cm = ?, y_cm = ?, length_cm = ?, width_cm = ?, display_color = ?,
+             display_color = ?,
              storage_conditions_json = ?, design_temp_max = ?, design_humidity_max = ?,
              updated_at = ${NOW}, updated_by = ?
          WHERE id = ?`,
@@ -369,10 +353,6 @@ export function updateZone(id, input, actor, ip) {
         input.code,
         input.name,
         input.type,
-        input.xCm ?? null,
-        input.yCm ?? null,
-        input.lengthCm ?? null,
-        input.widthCm ?? null,
         input.displayColor || before.displayColor || ZONE_TYPE_COLORS[input.type] || '',
         serializeConditions(input.storageConditions),
         input.designTempMax ?? null,
@@ -413,7 +393,6 @@ const mapRack = (r) => ({
   levels: r.levels,
   baysPerLevel: r.bays_per_level,
   status: r.status,
-  qrCode: `RCK:${r.warehouse_code}/${r.code}`,
 });
 
 export function getRack(id) {
@@ -487,22 +466,28 @@ export function updateRack(id, input, actor, ip) {
   }
   assertUniqueCode('racks', input.code, { exceptId: id, scopeCol: 'warehouse_id', scopeVal: before.warehouseId, label: 'Mã kệ' });
 
-  const wh = mustGet('warehouses', before.warehouseId, 'kho');
-  const otherRacks = db()
-    .prepare("SELECT * FROM racks WHERE warehouse_id = ? AND id <> ? AND status = 'active'")
-    .all(before.warehouseId, id);
-  assertRackGeometry(input, z, warehouseBounds(wh), otherRacks);
+  // GĐ6D Phần 1.4: Tọa độ, kích thước và cấu trúc tầng/ngăn của kệ chỉ thay đổi qua tệp Excel sơ đồ kho
+  const rackGeomFields = [
+    ['xCm', 'Tọa độ X'],
+    ['yCm', 'Tọa độ Y'],
+    ['lengthCm', 'Chiều dài kệ'],
+    ['depthCm', 'Chiều sâu kệ'],
+    ['heightCm', 'Chiều cao kệ'],
+    ['orientation', 'Hướng kệ'],
+    ['levels', 'Số tầng'],
+    ['baysPerLevel', 'Số ngăn'],
+  ];
+  for (const [f, label] of rackGeomFields) {
+    if (input[f] !== undefined && input[f] !== before[f]) {
+      throw ruleViolation(
+        'BR-LY5_GEOMETRY_EXCEL_ONLY',
+        `${label} của kệ chỉ được thay đổi qua tệp Excel sơ đồ kho.`,
+        [{ field: f, message: 'Tọa độ và kích thước kệ chỉ sửa qua tệp Excel sơ đồ kho.' }],
+      );
+    }
+  }
 
-  // A1: Không thu nhỏ kệ làm ô bên trong vượt số tầng/số ngăn/kích thước
   const rackBins = db().prepare("SELECT * FROM bins WHERE rack_id = ? AND status <> 'inactive'").all(id);
-  const nextRackSim = {
-    code: input.code,
-    length_cm: input.lengthCm,
-    depth_cm: input.depthCm,
-    height_cm: input.heightCm,
-    levels: input.levels,
-    bays_per_level: input.baysPerLevel,
-  };
   for (const b of rackBins) {
     if (z.id !== before.zoneId && (binHasStock(b.id) || binHasTransactions(b.id))) {
       throw ruleViolation(
@@ -510,36 +495,17 @@ export function updateRack(id, input, actor, ip) {
         `Kệ "${before.code}" có ô "${b.code}" đang có tồn hoặc đã phát sinh, không thể chuyển sang khu khác.`,
       );
     }
-    try {
-      assertBinFitsRack(b, nextRackSim);
-    } catch (e) {
-      throw ruleViolation('BR-LY4_SHRINK_VIOLATION', `Không thể thu nhỏ kệ "${before.code}": ${e.message}`, e.details);
-    }
   }
 
   return tx(() => {
     db()
       .prepare(
         `UPDATE racks
-         SET zone_id = ?, code = ?, x_cm = ?, y_cm = ?, length_cm = ?, depth_cm = ?,
-             orientation = ?, height_cm = ?, levels = ?, bays_per_level = ?,
+         SET zone_id = ?, code = ?,
              updated_at = ${NOW}, updated_by = ?
          WHERE id = ?`,
       )
-      .run(
-        z.id,
-        input.code,
-        input.xCm,
-        input.yCm,
-        input.lengthCm,
-        input.depthCm,
-        input.orientation,
-        input.heightCm,
-        input.levels,
-        input.baysPerLevel,
-        actor.id,
-        id,
-      );
+      .run(z.id, input.code, actor.id, id);
     if (z.id !== before.zoneId) {
       db().prepare(`UPDATE bins SET zone_id = ?, updated_at = ${NOW}, updated_by = ? WHERE rack_id = ?`).run(z.id, actor.id, id);
     }
@@ -590,7 +556,6 @@ const mapBin = (r, stock) => ({
   occupancy: r.status === 'locked' ? 'locked' : stock?.get(r.id) ? 'in_use' : 'empty',
   allowMixedItems: !!r.allow_mixed_items,
   allowMixedLots: !!r.allow_mixed_lots,
-  qrCode: `LOC:${r.warehouse_code}/${r.code}`,
 });
 
 const BIN_SELECT = `SELECT b.*, w.code AS warehouse_code, z.code AS zone_code, rk.code AS rack_code
@@ -690,12 +655,32 @@ export function createBin(input, actor, ip) {
 export function updateBin(id, input, actor, ip) {
   const before = getBin(id);
   const z = mustGet('zones', input.zoneId, 'khu');
-  const wh = mustGet('warehouses', before.warehouseId, 'kho');
   if (z.warehouse_id !== before.warehouseId) {
     throw ruleViolation('BIN_MOVE', 'Chỉ chuyển ô sang khu khác trong cùng kho.', [{ field: 'zoneId', message: 'Khu phải thuộc cùng kho.' }]);
   }
 
-  // A1: Ô đang có tồn hoặc đã có phát sinh: không đổi mã, không chuyển sang kệ/khu khác (chỉ được đổi kích thước nếu vẫn hợp lệ)
+  // GĐ6D Phần 1.4: Tọa độ, kích thước và vị trí trên kệ của ô chỉ thay đổi qua tệp Excel sơ đồ kho
+  const binGeomFields = [
+    ['rackId', 'Kệ'],
+    ['levelNo', 'Tầng'],
+    ['bayNo', 'Ngăn'],
+    ['xCm', 'Tọa độ X'],
+    ['yCm', 'Tọa độ Y'],
+    ['widthCm', 'Chiều rộng ô'],
+    ['depthCm', 'Chiều sâu ô'],
+    ['heightCm', 'Chiều cao ô'],
+  ];
+  for (const [f, label] of binGeomFields) {
+    if (input[f] !== undefined && input[f] !== before[f]) {
+      throw ruleViolation(
+        'BR-LY5_GEOMETRY_EXCEL_ONLY',
+        `${label} của ô chỉ được thay đổi qua tệp Excel sơ đồ kho.`,
+        [{ field: f, message: 'Tọa độ và kích thước ô chỉ sửa qua tệp Excel sơ đồ kho.' }],
+      );
+    }
+  }
+
+  // A1: Ô đang có tồn hoặc đã có phát sinh: không đổi mã, không chuyển khu
   const hasStock = binHasStock(id);
   const hasTx = binHasTransactions(id);
   if (hasStock || hasTx) {
@@ -706,11 +691,6 @@ export function updateBin(id, input, actor, ip) {
         [{ field: 'zoneId', message: 'Ô đã có tồn/phát sinh, không chuyển khu.' }],
       );
     }
-    if ((input.rackId ?? null) !== (before.rackId ?? null)) {
-      throw ruleViolation('BR-LY2_BIN_IN_USE', 'Ô đang có tồn hoặc đã có phát sinh, không chuyển sang kệ khác được.', [
-        { field: 'rackId', message: 'Ô đã có tồn/phát sinh, không chuyển kệ.' },
-      ]);
-    }
     if (input.code.toLowerCase() !== before.code.toLowerCase()) {
       throw ruleViolation('BR-LY2_BIN_IN_USE', 'Ô đang có tồn hoặc đã có phát sinh, không được đổi mã ô.', [
         { field: 'code', message: 'Ô đã có tồn/phát sinh, không đổi mã.' },
@@ -719,7 +699,6 @@ export function updateBin(id, input, actor, ip) {
   }
 
   assertUniqueCode('bins', input.code, { exceptId: id, scopeCol: 'warehouse_id', scopeVal: before.warehouseId, label: 'Mã ô' });
-  validateBinPlacement(input, z, wh);
 
   return tx(() => {
     db()
@@ -727,7 +706,6 @@ export function updateBin(id, input, actor, ip) {
         `UPDATE bins
          SET zone_id = ?, code = ?, bin_type = ?, capacity_milli = ?, capacity_unit = ?,
              allow_mixed_items = ?, allow_mixed_lots = ?,
-             rack_id = ?, level_no = ?, bay_no = ?, x_cm = ?, y_cm = ?, width_cm = ?, depth_cm = ?, height_cm = ?,
              updated_at = ${NOW}, updated_by = ?
          WHERE id = ?`,
       )
@@ -739,14 +717,6 @@ export function updateBin(id, input, actor, ip) {
         input.capacityUnit,
         input.allowMixedItems ? 1 : 0,
         input.allowMixedLots ? 1 : 0,
-        input.rackId ?? null,
-        input.levelNo ?? null,
-        input.bayNo ?? null,
-        input.xCm ?? null,
-        input.yCm ?? null,
-        input.widthCm ?? null,
-        input.depthCm ?? null,
-        input.heightCm ?? null,
         actor.id,
         id,
       );

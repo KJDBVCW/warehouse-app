@@ -7,6 +7,7 @@ import * as s from './schema.js';
 import * as svc from './service.js';
 import * as exp from './export.js';
 import * as excel from './excelLayout.js';
+import * as factoryExcel from './factoryExcel.js';
 import * as pog from './pogReports.js';
 
 const router = Router();
@@ -16,14 +17,44 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 
 const idOf = (req) => z.coerce.number().int().positive().parse(req.params.id);
 const importIdOf = (req) => z.coerce.number().int().positive().parse(req.params.importId);
 
-// A0.1 & A2 (H5): Sơ đồ tổng quan khuôn viên nhà máy
+// GĐ6D Phần 1: Sơ đồ tổng quan khuôn viên nhà máy – chỉ xem và cập nhật qua tệp Excel 1 m/ô (bỏ kéo thả PUT /layout/factory)
 router.get('/layout/overview', requirePermission('CAT_WAREHOUSE', 'view'), (req, res) => {
   res.json({ data: svc.getFactoryOverview(req.user) });
 });
 
-router.put('/layout/factory', requirePermission('CAT_WAREHOUSE', 'update'), (req, res) => {
-  const input = s.factoryLayoutSchema.parse(req.body ?? {});
-  res.json({ data: svc.saveFactoryLayout(input, req.user, req.ip) });
+router.get(
+  '/layout/factory/excel-template',
+  requirePermission('CAT_WAREHOUSE', 'view'),
+  asyncHandler(async (req, res) => {
+    const { fileName, buffer } = await factoryExcel.exportFactoryExcelTemplate(req.user);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.send(buffer);
+  }),
+);
+
+router.post(
+  '/layout/factory/excel-upload',
+  requirePermission('CAT_WAREHOUSE', 'update'),
+  upload.single('file'),
+  asyncHandler(async (req, res) => {
+    const data = await factoryExcel.uploadFactoryExcel(req.file, req.user, req.ip);
+    res.json({ data });
+  }),
+);
+
+router.post('/layout/factory/excel-upload/:importId/confirm', requirePermission('CAT_WAREHOUSE', 'update'), (req, res) => {
+  const data = factoryExcel.confirmFactoryExcelUpload(importIdOf(req), req.user, req.ip);
+  res.json({ data });
+});
+
+router.get('/layout/factory/excel-uploads', requirePermission('CAT_WAREHOUSE', 'view'), (req, res) => {
+  res.json({ data: factoryExcel.listFactoryExcelUploads() });
+});
+
+router.get('/layout/factory/excel-uploads/:importId/download', requirePermission('CAT_WAREHOUSE', 'view'), (req, res) => {
+  const { fileName, fullPath } = factoryExcel.getFactoryExcelUploadFile(importIdOf(req));
+  res.download(fullPath, fileName);
 });
 
 // A0.2, A0.3, A3, H3, H4: Mặt bằng kho + mặt đứng kệ (planogram) + lọc/tô sáng
