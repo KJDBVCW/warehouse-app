@@ -21,6 +21,8 @@ Mẫu:
 
 **Đồng bộ lockfile (27/11/2026, Codex).** Sinh lại `package-lock.json` từ manifest GĐ6D, loại `qrcode`, `html5-qrcode` và các gói kéo theo chỉ phục vụ hai thư viện này. Các phiên bản còn dùng được giữ nguyên.
 
+**Nghiệm thu kỹ thuật (27/11/2026, Codex).** Đạt trên nhánh `gd6d-lockfile-review` tại `7d8232d`. Toàn bộ 133 ca kiểm thử và build production đều đạt. Xem [biên bản nghiệm thu GĐ6D](review/gd6d-lan1.md).
+
 ### Đã làm
 - **Migration mới `015_gd6d_factory_excel_imports.sql`** (giữ nguyên `001_`–`014_`, **không xóa bảng `qr_scan_logs`** để giữ dữ liệu lịch sử):
   - Tạo bảng `factory_excel_imports` lưu mọi tệp Excel mặt bằng khuôn viên nhà máy đã tải lên (kể cả tệp `rejected`), dữ liệu xem trước, người tải, người xác nhận và thời điểm áp dụng.
