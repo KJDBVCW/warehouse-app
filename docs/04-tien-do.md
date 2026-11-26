@@ -21,6 +21,8 @@ Mẫu:
 
 **Sửa ngày chốt (27/11/2026).** Các chỉ số còn tồn, dưới tồn tối thiểu và lô sắp hết hạn tính từ sổ kho đến cùng ngày chốt với giá trị NXT. Ca hồi quy lập và ghi sổ phiếu nhập ngày tương lai, xác nhận chỉ số giữ nguyên trước ngày hạch toán và cập nhật đúng từ ngày đó.
 
+**Nghiệm thu kỹ thuật (27/11/2026).** Kỳ mẫu 10/2026 chạy trọn từ số dư đầu kỳ đến tính giá, khóa sổ. Giá trị nhập, xuất và tồn cuối khớp báo cáo NXT ở tổng quan và bốn kho. Bổ sung tìm theo mã hàng trong Tra cứu chứng từ và hiển thị ngày chốt của tháng đang chọn trên Dashboard tổng quan. Chrome giả lập chạm đạt hai khổ tablet. Đã thử sao lưu và khôi phục trên cơ sở dữ liệu mẫu. `npm test` đạt 138/138 và `npm run build` đạt. Còn kiểm tra tablet thật trước triển khai. Xem [biên bản nghiệm thu GĐ7](review/gd7-lan1.md).
+
 ### Kiểm tra tích hợp GĐ6D (27/11/2026)
 
 - Nhánh `gd7-tich-hop-gd6d` kết hợp bản đồng bộ lockfile GĐ6D và bản sửa ngày chốt GĐ7. Giữ bài kiểm thử nhãn vị trí chữ của GĐ6D. `npm ci` đã cài mới trên nhánh tích hợp, `npm test` đạt 137/137 và `npm run build` đạt.
@@ -33,7 +35,7 @@ Mẫu:
 ### Đã làm
 
 - Dashboard (MH02) hiển thị ngày chốt và biểu đồ giá trị nhập, xuất, tồn cuối từng tháng từ báo cáo NXT, có nhãn giá tạm. Tab Kho → Biểu đồ (MH15) dùng cùng biểu đồ cho từng kho được phân quyền, kèm giá trị tồn, số mã còn tồn, số chứng từ chờ duyệt, số mã dưới tồn tối thiểu và số lô sắp hết hạn. Theo yêu cầu ngày 27/11/2026, chuyển trang Dashboard sang bố cục tập trung vào biểu đồ bằng cách bỏ hàng thẻ chỉ số phía trên.
-- Tổng hợp → Tra cứu chứng từ (MH27) dùng `GET /api/documents/search` để tìm theo số chứng từ hoặc diễn giải và lọc theo loại, kho, trạng thái, ngày hạch toán. Kết quả phân trang, mở đúng form, có xuất Excel khi có quyền. API kiểm tra đồng thời quyền Tra cứu, quyền xem loại chứng từ và quyền kho.
+- Tổng hợp → Tra cứu chứng từ (MH27) dùng `GET /api/documents/search` để tìm theo số chứng từ, mã hàng hoặc diễn giải và lọc theo loại, kho, trạng thái, ngày hạch toán. Kết quả phân trang, mở đúng form, có xuất Excel khi có quyền. API kiểm tra đồng thời quyền Tra cứu, quyền xem loại chứng từ và quyền kho.
 - `npm run seed:demo` sinh riêng `server/data/demo.sqlite` qua các API nghiệp vụ. Có 10 người dùng thuộc đủ 9 vai trò, 4 kho, 12 khu, 96 ô, 500 mã hàng, định mức, tồn đầu và 12 tháng giao dịch. Có nhập mua nhiều lần, trả nhà cung cấp, sản xuất, chuyển kho và xử lý chênh lệch, lắp ráp, bán và nhận trả hàng, hóa đơn, kiểm kê, tính giá và khóa sổ. Kỳ đang mở có phiếu chờ duyệt.
 - Kiểm thử tự động `server/tests/gd7.test.js` chạy một tháng từ số dư đầu kỳ đến khóa sổ, đối chiếu số lượng tồn từng kho/ô/mã/lô với sổ kho, so biểu đồ với báo cáo NXT, kiểm tra biên bản, phân trang, xuất Excel và quyền kho.
 - Ca cũ nhập Excel và kết xuất 31 nhãn QR bị treo khi chuyển PDF qua socket nội bộ trên Windows. Ca này vẫn nhập dữ liệu qua API, rồi kiểm tra 31 nhãn và 2 trang trên PDF do cùng hàm kết xuất của API tạo. Ca kiểm quyền in vẫn đi qua HTTP.

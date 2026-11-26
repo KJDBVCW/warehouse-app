@@ -4,16 +4,18 @@ import { allowedWarehouseIds, assertWarehouseAccess } from '../../core/warehouse
 
 const inventory = (permission, transfer = false) => ({
   permission, table: 'inventory_documents d', warehouses: transfer ? ['d.warehouse_id', 'd.dest_warehouse_id'] : ['d.warehouse_id'],
+  itemLines: ['inventory_document_lines', 'document_id'],
 });
 
 const TYPES = {
   NK: inventory('INV_RECEIPT'), XK: inventory('INV_ISSUE'), CK: inventory('INV_TRANSFER', true),
   LR: inventory('INV_ASSEMBLY'), DK: inventory('OPENING_BALANCE'),
   LSX: { permission: 'PRODUCTION_ORDER', table: 'production_orders d', warehouses: ['d.material_warehouse_id', 'd.finished_warehouse_id'] },
-  KK: { permission: 'STOCKTAKE', table: 'stocktakes d', warehouses: ['d.warehouse_id'] },
-  DMH: { permission: 'PURCHASE_ORDER', table: 'purchase_orders d' },
-  DBH: { permission: 'SALES_ORDER', table: 'sales_orders d' },
-  HD: { permission: 'INVOICE', table: 'invoices d', number: "d.serial_no || '/' || d.invoice_no", date: 'COALESCE(d.posting_date, d.invoice_date)' },
+  KK: { permission: 'STOCKTAKE', table: 'stocktakes d', warehouses: ['d.warehouse_id'], itemLines: ['stocktake_lines', 'stocktake_id'] },
+  DMH: { permission: 'PURCHASE_ORDER', table: 'purchase_orders d', itemLines: ['purchase_order_lines', 'order_id'] },
+  DBH: { permission: 'SALES_ORDER', table: 'sales_orders d', itemLines: ['sales_order_lines', 'order_id'] },
+  HD: { permission: 'INVOICE', table: 'invoices d', number: "d.serial_no || '/' || d.invoice_no", date: 'COALESCE(d.posting_date, d.invoice_date)',
+    itemLines: ['invoice_lines', 'invoice_id'] },
   BBCL: {
     permission: 'INV_TRANSFER', table: 'transfer_discrepancies d JOIN inventory_documents ck ON ck.id = d.document_id',
     warehouses: ['d.from_warehouse_id', 'd.to_warehouse_id'], date: 'COALESCE(ck.posting_date, ck.doc_date)', note: 'd.resolution_note',
@@ -48,8 +50,13 @@ export function searchDocuments(filters, actor, paging) {
     }
     if (q) {
       const term = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
-      conditions.push(`(${number} LIKE ? ESCAPE '\\' OR ${note} LIKE ? ESCAPE '\\')`);
-      params.push(term, term);
+      const [lineTable, documentKey] = source.itemLines ?? [];
+      const itemCodeMatch = lineTable
+        ? `EXISTS (SELECT 1 FROM ${lineTable} line JOIN items item ON item.id = line.item_id
+            WHERE line.${documentKey} = d.id AND item.code LIKE ? ESCAPE '\\')`
+        : `EXISTS (SELECT 1 FROM items item WHERE item.id = d.item_id AND item.code LIKE ? ESCAPE '\\')`;
+      conditions.push(`(${number} LIKE ? ESCAPE '\\' OR ${note} LIKE ? ESCAPE '\\' OR ${itemCodeMatch})`);
+      params.push(term, term, term);
     }
     if (from) {
       conditions.push(`${date} >= ?`);

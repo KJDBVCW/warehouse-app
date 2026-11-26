@@ -198,8 +198,8 @@ Menu **Hàng hóa và kho**:
 
 ## Phạm vi GĐ7 – Dashboard, Biểu đồ kho và Tra cứu chứng từ
 
-- **Dashboard** hiển thị biểu đồ giá trị nhập – xuất – tồn 12 tháng và ngày chốt. Tab **Kho → Biểu đồ** hiển thị cùng biểu đồ, 5 chỉ số vận hành và bộ chọn kho theo quyền.
-- **Tổng hợp → Tra cứu chứng từ** tìm theo số hoặc diễn giải, lọc theo loại, kho, trạng thái và ngày hạch toán. Bấm số để mở chứng từ tương ứng. Quyền **Tra cứu chứng từ → Xuất** cho phép tải Excel theo bộ lọc.
+- **Dashboard** hiển thị biểu đồ giá trị nhập – xuất – tồn 12 tháng và ngày chốt của tháng cuối biểu đồ. Tab **Kho → Biểu đồ** hiển thị cùng biểu đồ, 5 chỉ số vận hành và bộ chọn kho theo quyền.
+- **Tổng hợp → Tra cứu chứng từ** tìm theo số chứng từ, mã hàng hoặc diễn giải, lọc theo loại, kho, trạng thái và ngày hạch toán. Bấm số để mở chứng từ tương ứng. Quyền **Tra cứu chứng từ → Xuất** cho phép tải Excel theo bộ lọc.
 - Bộ dữ liệu mẫu có 500 mã hàng, 4 kho, 10 người dùng và 12 tháng đã tính giá, khóa sổ. Kỳ hiện tại mở để tiếp tục thử nghiệp vụ. Lệnh tạo mẫu dùng SQLite trong thư mục tạm riêng của dự án rồi xuất ra `server/data/demo.sqlite`. Nếu tệp này đã tồn tại, lệnh dừng.
 
 ```powershell

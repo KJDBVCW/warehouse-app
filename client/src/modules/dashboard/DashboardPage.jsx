@@ -71,12 +71,15 @@ function Dashboard({ warehouseId, title, warehousePicker, showIndicators = false
     placeholderData: (previous, query) => query?.queryKey[1] === warehouseId ? previous : undefined,
   });
   const data = dataQ.data;
+  const asOf = data && dayjs(data.asOf);
+  const chartEnd = data && dayjs(`${data.series.at(-1).month}-01`).endOf('month');
+  const displayDate = !showIndicators && chartEnd?.isBefore(asOf, 'day') ? chartEnd : asOf;
   return (
     <section className="warehouse-dashboard">
       <header className="warehouse-dashboard-header">
         <div>
           <Typography.Title level={2}>{title}</Typography.Title>
-          {data && <Typography.Text type="secondary">Số liệu đến {dayjs(data.asOf).format('DD/MM/YYYY')}</Typography.Text>}
+          {displayDate && <Typography.Text type="secondary">Số liệu đến {displayDate.format('DD/MM/YYYY')}</Typography.Text>}
         </div>
         {warehousePicker}
       </header>

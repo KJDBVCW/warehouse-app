@@ -130,6 +130,25 @@ it('GĐ7: tra cứu phân trang, lọc quyền chứng từ và kho, xuất Exce
   expect(workbook.worksheets[0].getCell('A2').value).toBe(invoice.data[0].docNo);
 });
 
+it('GĐ7: tra cứu theo mã hàng trên chứng từ và giữ phạm vi quyền kho', async () => {
+  const cases = {
+    NK: 'pp-001', XK: 'PP-001', CK: 'BB-001', LR: 'BB-001', DK: 'BB-001', LSX: 'TP-001',
+    KK: 'PL-001', DMH: 'PP-001', DBH: 'TP-001', HD: 'PP-001', BBCL: 'BB-001',
+  };
+  for (const [type, q] of Object.entries(cases)) {
+    const response = await admin.get('/api/documents/search').query({ type, q }).expect(200);
+    expect(response.body.total, type).toBeGreaterThan(0);
+    expect(new Set(response.body.data.map((row) => row.id)).size).toBe(response.body.total);
+  }
+  const goods = await staffGoods.get('/api/documents/search').query({ q: 'BB-001' }).expect(200);
+  expect(goods.body.data.some((row) => row.type === 'CK')).toBe(true);
+  expect(goods.body.data.every((row) => row.warehouseId === goodsId || row.destWarehouseId === goodsId)).toBe(true);
+  const outside = await staffGoods.get('/api/documents/search').query({ q: 'PP-001' }).expect(200);
+  expect(outside.body.total).toBe(0);
+  const literal = await admin.get('/api/documents/search').query({ q: '%001' }).expect(200);
+  expect(literal.body.total).toBe(0);
+});
+
 it('GĐ7: chỉ tính tồn, tồn tối thiểu và lô sắp hết hạn từ ngày hạch toán', async () => {
   const endpoint = `/api/dashboard/warehouse/${rawId}`;
   const unitId = db.prepare("SELECT id FROM units WHERE code = 'KG'").pluck().get();

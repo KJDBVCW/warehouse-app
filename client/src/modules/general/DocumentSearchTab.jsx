@@ -61,7 +61,7 @@ export default function DocumentSearchTab() {
       <Button icon={<FileExcelOutlined />} loading={exporting} onClick={exportExcel}>Xuất Excel</Button>
     )}>
       <Form form={form} layout="inline" onFinish={search} style={{ rowGap: 8, marginBottom: 14 }}>
-        <Form.Item name="q" label="Từ khóa"><Input allowClear maxLength={160} placeholder="Số chứng từ, diễn giải" /></Form.Item>
+        <Form.Item name="q" label="Từ khóa"><Input allowClear maxLength={160} placeholder="Số chứng từ, mã hàng, diễn giải" /></Form.Item>
         <Form.Item name="type" label="Loại">
           <Select allowClear showSearch optionFilterProp="label" popupMatchSelectWidth={230}
             placeholder="Tất cả" style={{ minWidth: 135 }} options={Object.entries(TYPES)
