@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import ExcelJS from 'exceljs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { openDb, closeDb } from '../src/db/connection.js';
@@ -43,6 +44,13 @@ async function loginAs(username, password) {
   const res = await agent.post('/api/auth/login').send({ username, password });
   expect(res.status, `login ${username}`).toBe(200);
   return agent;
+}
+
+function parseBinary(res, callback) {
+  const chunks = [];
+  res.on('data', (chunk) => chunks.push(chunk));
+  res.on('end', () => callback(null, Buffer.concat(chunks)));
+  res.on('error', callback);
 }
 
 async function grantRolePerms(roleCode, perms) {
@@ -620,6 +628,42 @@ describe('GĐ6C – Tham chiếu 2 chiều (Phần B)', () => {
     const denied = await wh3OnlyUser.get(`/api/documents/NK/${ids.nkPurchase.id}/references`);
     expect(denied.status).toBe(403);
   });
+
+  it('H1: giữ riêng hóa đơn đã hủy và hóa đơn thay thế dùng cùng ký hiệu và số', async () => {
+    const original = await accountant.post('/api/invoices').send({
+      direction: 'purchase', serialNo: 'H1-REVIEW', invoiceNo: '0000001',
+      invoiceDate: '2026-10-01', postingDate: '2026-10-01', partnerId: ids.ncc,
+      lines: [{ itemId: ids.itemRaw, unitId: ids.kg, qty: 100, unitPrice: 25000, taxRate: 10 }],
+    }).expect(201);
+    const oldId = original.body.data.id;
+    const newId = db.transaction(() => {
+      // Dựng lịch sử hóa đơn trong bộ dữ liệu thử, tách khỏi hóa đơn của các ca B1.
+      const insertLink = db.prepare('INSERT INTO invoice_document_links (invoice_id, document_id, created_by) VALUES (?, ?, ?)');
+      insertLink.run(oldId, ids.nkPurchase.id, ids.staffId);
+      db.prepare("UPDATE invoices SET status = 'cancelled' WHERE id = ?").run(oldId);
+      const replacement = db.prepare(`
+        INSERT INTO invoices (direction, serial_no, invoice_no, invoice_date, posting_date, partner_id, created_by)
+        SELECT direction, serial_no, invoice_no, invoice_date, posting_date, partner_id, created_by FROM invoices WHERE id = ?
+      `).run(oldId).lastInsertRowid;
+      insertLink.run(replacement, ids.nkPurchase.id, ids.staffId);
+      return replacement;
+    })();
+
+    for (const [type, id] of [['NK', ids.nkPurchase.id], ['DMH', ids.dmh.id]]) {
+      const refs = await staff.get(`/api/documents/${type}/${id}/references`).expect(200);
+      expect(refs.body.data.filter((ref) => ref.docNo === 'H1-REVIEW/0000001')).toMatchObject([
+        { id: oldId, status: 'cancelled' }, { id: newId, status: 'active' },
+      ]);
+    }
+    for (const id of [oldId, newId]) {
+      const refs = await accountant.get(`/api/documents/HD/${id}/references`).expect(200);
+      expect(refs.body.data).toEqual(expect.arrayContaining([expect.objectContaining({ id: ids.nkPurchase.id, type: 'NK' })]));
+    }
+    const masked = await poOnlyUser.get(`/api/documents/DMH/${ids.dmh.id}/references`).expect(200);
+    expect(masked.body.data.filter((ref) => ref.docNo === 'H1-REVIEW/0000001')).toMatchObject([
+      { id: null, status: null, canOpen: false }, { id: null, status: null, canOpen: false },
+    ]);
+  });
 });
 
 describe('GĐ6C – Khung danh sách, lọc, tìm theo mã hàng, dòng Tổng & phân trang (Phần A)', () => {
@@ -727,6 +771,62 @@ describe('GĐ6C – Khung danh sách, lọc, tìm theo mã hàng, dòng Tổng &
     const xlsxDenied = await poOnlyUser.post('/api/documents/export-excel').send({ screenKey: 'PURCHASE_NK' });
     expect(xlsxDenied.status).toBe(403);
   });
+
+  it('H2: xuất đủ 5.001 chứng từ và xuất riêng chứng từ ở sau mốc 5.000', async () => {
+    db.prepare(`
+      WITH RECURSIVE records(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM records WHERE n < 5001)
+      INSERT INTO inventory_documents (doc_no, doc_date, posting_date, doc_type, reason, warehouse_id, created_by)
+      SELECT printf('H2-EXPORT-%05d', n), '2026-10-01', '2026-10-01', 'NK', 'other', ?, ? FROM records
+    `).run(ids.wh1, ids.staffId);
+    const last = db.prepare("SELECT id FROM inventory_documents WHERE doc_no = 'H2-EXPORT-05001'").pluck().get();
+    db.prepare(`
+      INSERT INTO inventory_document_lines (document_id, line_no, item_id, unit_id, qty_milli, base_qty_milli, bin_id, amount)
+      VALUES (?, 1, ?, ?, 1000, 1000, ?, 25000)
+    `).run(last, ids.itemRaw, ids.kg, ids.bin1);
+
+    async function exportList(idsToExport) {
+      const response = await staff.post('/api/documents/export-excel').send({
+        screenKey: 'NK', ids: idsToExport,
+        filters: { q: 'H2-EXPORT-', sortBy: 'docNo', sortDir: 'asc' },
+        columns: [{ key: 'docNo', title: 'Số chứng từ' }, { key: 'totalAmount', title: 'Tổng tiền' }],
+      }).buffer(true).parse(parseBinary).expect(200);
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(response.body);
+      return workbook.worksheets[0];
+    }
+
+    try {
+      const complete = await exportList();
+      expect(complete.getCell('A2').value).toBe('Tổng số: 5001 bản ghi');
+      expect(complete.getCell('B5005').value).toBe('H2-EXPORT-05001');
+      expect(complete.getCell('C5006').value).toBe(25000);
+      const selected = await exportList([last]);
+      expect(selected.getCell('A2').value).toBe('Tổng số: 1 bản ghi');
+      expect(selected.getCell('B5').value).toBe('H2-EXPORT-05001');
+      expect(selected.getCell('C6').value).toBe(25000);
+    } finally {
+      db.prepare("DELETE FROM inventory_documents WHERE doc_no LIKE 'H2-EXPORT-%'").run();
+    }
+  }, 20000);
+
+  it('H4: tìm phiếu nhập mua đã ghi sổ theo số trước khi phân trang và loại phiếu khác lý do', async () => {
+    db.prepare(`
+      WITH RECURSIVE records(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM records WHERE n < 100)
+      INSERT INTO inventory_documents (doc_no, doc_date, posting_date, doc_type, reason, warehouse_id, created_by, status)
+      SELECT printf('H4-SOURCE-%03d', n), '2026-10-01', '2026-10-01', 'NK', 'purchase', ?, ?, 'posted' FROM records
+    `).run(ids.wh1, ids.staffId);
+    const filters = { type: 'NK', status: 'posted', reason: 'purchase', pageSize: 100 };
+    try {
+      const firstPage = await staff.get('/api/inventory-documents').query(filters).expect(200);
+      expect(firstPage.body.data.map((doc) => doc.id)).not.toContain(ids.nkPurchase.id);
+      const search = await staff.get('/api/inventory-documents').query({ ...filters, q: ids.nkPurchase.docNo }).expect(200);
+      expect(search.body.data.map((doc) => doc.id)).toEqual([ids.nkPurchase.id]);
+      const otherReason = await staff.get('/api/inventory-documents').query({ ...filters, q: ids.nkSalesReturn.docNo }).expect(200);
+      expect(otherReason.body.data).toEqual([]);
+    } finally {
+      db.prepare("DELETE FROM inventory_documents WHERE doc_no LIKE 'H4-SOURCE-%'").run();
+    }
+  }, 20000);
 });
 
 describe('GĐ6C – Một chứng từ, nhiều góc nhìn & phân quyền kép (Phần C)', () => {

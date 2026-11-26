@@ -95,7 +95,6 @@ function canViewByType(actor, type, raw) {
 }
 
 function formatRefItem(type, raw, relation, relationLabel, actor) {
-  if (!raw) return null;
   const docNo = type === 'HD' ? `${raw.serial_no}/${raw.invoice_no}` : raw.doc_no;
   const canOpen = canViewByType(actor, type, raw);
   if (!canOpen) {
@@ -141,12 +140,12 @@ function normalizeType(rawType) {
   return t;
 }
 
-function addUnique(list, seen, item) {
-  if (!item) return;
-  const key = `${item.type}:${item.docNo}`;
+function addReference(list, seen, type, raw, relation, relationLabel, actor) {
+  if (!raw) return;
+  const key = `${type}:${raw.id}`;
   if (seen.has(key)) return;
   seen.add(key);
-  list.push(item);
+  list.push(formatRefItem(type, raw, relation, relationLabel, actor));
 }
 
 function invReasonLabel(doc) {
@@ -175,22 +174,22 @@ function resolveInvDocReferences(doc, actor, out, seen) {
   if (doc.source_type && doc.source_id) {
     if (doc.source_type === 'DMH') {
       const po = db().prepare('SELECT * FROM purchase_orders WHERE id = ?').get(doc.source_id);
-      addUnique(out, seen, formatRefItem('DMH', po, 'source', 'Đơn mua hàng', actor));
+      addReference(out, seen, 'DMH', po, 'source', 'Đơn mua hàng', actor);
     } else if (doc.source_type === 'DBH') {
       const so = db().prepare('SELECT * FROM sales_orders WHERE id = ?').get(doc.source_id);
-      addUnique(out, seen, formatRefItem('DBH', so, 'source', 'Đơn bán hàng', actor));
+      addReference(out, seen, 'DBH', so, 'source', 'Đơn bán hàng', actor);
     } else if (doc.source_type === 'LSX') {
       const lsx = db().prepare('SELECT * FROM production_orders WHERE id = ?').get(doc.source_id);
-      addUnique(out, seen, formatRefItem('LSX', lsx, 'source', 'Lệnh sản xuất', actor));
+      addReference(out, seen, 'LSX', lsx, 'source', 'Lệnh sản xuất', actor);
     } else if (doc.source_type === 'KK') {
       const kk = db().prepare('SELECT * FROM stocktakes WHERE id = ?').get(doc.source_id);
-      addUnique(out, seen, formatRefItem('KK', kk, 'source', 'Phiếu kiểm kê', actor));
+      addReference(out, seen, 'KK', kk, 'source', 'Phiếu kiểm kê', actor);
     } else if (doc.source_type === 'TRANSFER_DISCREPANCY') {
       const bbcl = db().prepare('SELECT * FROM transfer_discrepancies WHERE id = ?').get(doc.source_id);
       if (bbcl) {
-        addUnique(out, seen, formatRefItem('BBCL', bbcl, 'source', 'Biên bản chênh lệch', actor));
+        addReference(out, seen, 'BBCL', bbcl, 'source', 'Biên bản chênh lệch', actor);
         const ck = db().prepare('SELECT * FROM inventory_documents WHERE id = ?').get(bbcl.document_id);
-        addUnique(out, seen, formatRefItem('CK', ck, 'origin_transfer', 'Phiếu chuyển kho gốc', actor));
+        addReference(out, seen, 'CK', ck, 'origin_transfer', 'Phiếu chuyển kho gốc', actor);
       }
     } else if (['NK', 'XK', 'CK', 'LR', 'DK'].includes(doc.source_type)) {
       const src = db().prepare('SELECT * FROM inventory_documents WHERE id = ?').get(doc.source_id);
@@ -201,7 +200,7 @@ function resolveInvDocReferences(doc, actor, out, seen) {
             : doc.doc_type === 'NK' && doc.reason === 'sales_return'
               ? 'Phiếu xuất gốc'
               : TYPE_LABEL[src.doc_type];
-        addUnique(out, seen, formatRefItem(src.doc_type, src, 'source', lbl, actor));
+        addReference(out, seen, src.doc_type, src, 'source', lbl, actor);
       }
     }
   }
@@ -211,7 +210,7 @@ function resolveInvDocReferences(doc, actor, out, seen) {
     .prepare('SELECT * FROM inventory_documents WHERE source_type = ? AND source_id = ? ORDER BY id ASC')
     .all(doc.doc_type, doc.id);
   for (const ch of children) {
-    addUnique(out, seen, formatRefItem(ch.doc_type, ch, 'child', invReasonLabel(ch), actor));
+    addReference(out, seen, ch.doc_type, ch, 'child', invReasonLabel(ch), actor);
   }
 
   // 3. Hóa đơn liên kết qua invoice_document_links
@@ -226,7 +225,7 @@ function resolveInvDocReferences(doc, actor, out, seen) {
     .all(doc.id);
   for (const inv of invoices) {
     const lbl = inv.direction === 'purchase' ? 'Hóa đơn mua' : 'Hóa đơn bán';
-    addUnique(out, seen, formatRefItem('HD', inv, 'invoice', lbl, actor));
+    addReference(out, seen, 'HD', inv, 'invoice', lbl, actor);
   }
 
   // 4. Với CK: biên bản chênh lệch & phiếu xử lý chênh lệch
@@ -235,11 +234,11 @@ function resolveInvDocReferences(doc, actor, out, seen) {
       .prepare('SELECT * FROM transfer_discrepancies WHERE document_id = ? ORDER BY id ASC')
       .all(doc.id);
     for (const d of discs) {
-      addUnique(out, seen, formatRefItem('BBCL', d, 'discrepancy', 'Biên bản chênh lệch', actor));
+      addReference(out, seen, 'BBCL', d, 'discrepancy', 'Biên bản chênh lệch', actor);
       if (d.resolution_doc_id) {
         const rdoc = db().prepare('SELECT * FROM inventory_documents WHERE id = ?').get(d.resolution_doc_id);
         if (rdoc) {
-          addUnique(out, seen, formatRefItem(rdoc.doc_type, rdoc, 'discrepancy_resolution', 'Phiếu xử lý chênh lệch', actor));
+          addReference(out, seen, rdoc.doc_type, rdoc, 'discrepancy_resolution', 'Phiếu xử lý chênh lệch', actor);
         }
       }
     }
@@ -251,7 +250,7 @@ function resolveInvDocReferences(doc, actor, out, seen) {
       .prepare('SELECT * FROM stocktakes WHERE surplus_doc_id = ? OR shortage_doc_id = ? ORDER BY id ASC')
       .all(doc.id, doc.id);
     for (const st of sts) {
-      addUnique(out, seen, formatRefItem('KK', st, 'stocktake', 'Phiếu kiểm kê', actor));
+      addReference(out, seen, 'KK', st, 'stocktake', 'Phiếu kiểm kê', actor);
     }
   }
 
@@ -259,14 +258,14 @@ function resolveInvDocReferences(doc, actor, out, seen) {
   if (doc.adjusted_document_id) {
     const orig = db().prepare('SELECT * FROM inventory_documents WHERE id = ?').get(doc.adjusted_document_id);
     if (orig) {
-      addUnique(out, seen, formatRefItem(orig.doc_type, orig, 'adjusted_original', 'Chứng từ gốc được điều chỉnh', actor));
+      addReference(out, seen, orig.doc_type, orig, 'adjusted_original', 'Chứng từ gốc được điều chỉnh', actor);
     }
   }
   const adjs = db()
     .prepare('SELECT * FROM inventory_documents WHERE adjusted_document_id = ? ORDER BY id ASC')
     .all(doc.id);
   for (const a of adjs) {
-    addUnique(out, seen, formatRefItem(a.doc_type, a, 'adjustment', 'Phiếu điều chỉnh', actor));
+    addReference(out, seen, a.doc_type, a, 'adjustment', 'Phiếu điều chỉnh', actor);
   }
 }
 
@@ -286,14 +285,14 @@ function collectReferencesForRecord(type, raw, actor) {
     const invDocIds = [];
     for (const nk of nks) {
       invDocIds.push(nk.id);
-      addUnique(out, seen, formatRefItem(nk.doc_type, nk, 'receipt', invReasonLabel(nk), actor));
+      addReference(out, seen, nk.doc_type, nk, 'receipt', invReasonLabel(nk), actor);
       // Trả hàng NCC từ phiếu nhập kho này
       const rets = db()
         .prepare("SELECT * FROM inventory_documents WHERE source_type = 'NK' AND source_id = ? ORDER BY id ASC")
         .all(nk.id);
       for (const ret of rets) {
         invDocIds.push(ret.id);
-        addUnique(out, seen, formatRefItem(ret.doc_type, ret, 'supplier_return', invReasonLabel(ret), actor));
+        addReference(out, seen, ret.doc_type, ret, 'supplier_return', invReasonLabel(ret), actor);
       }
     }
     if (invDocIds.length) {
@@ -308,7 +307,7 @@ function collectReferencesForRecord(type, raw, actor) {
         )
         .all(...invDocIds);
       for (const inv of invs) {
-        addUnique(out, seen, formatRefItem('HD', inv, 'invoice', 'Hóa đơn mua', actor));
+        addReference(out, seen, 'HD', inv, 'invoice', 'Hóa đơn mua', actor);
       }
     }
     return out;
@@ -321,14 +320,14 @@ function collectReferencesForRecord(type, raw, actor) {
     const invDocIds = [];
     for (const xk of xks) {
       invDocIds.push(xk.id);
-      addUnique(out, seen, formatRefItem(xk.doc_type, xk, 'issue', invReasonLabel(xk), actor));
+      addReference(out, seen, xk.doc_type, xk, 'issue', invReasonLabel(xk), actor);
       // Hàng bán trả lại từ phiếu xuất kho này
       const rets = db()
         .prepare("SELECT * FROM inventory_documents WHERE source_type = 'XK' AND source_id = ? ORDER BY id ASC")
         .all(xk.id);
       for (const ret of rets) {
         invDocIds.push(ret.id);
-        addUnique(out, seen, formatRefItem(ret.doc_type, ret, 'sales_return', invReasonLabel(ret), actor));
+        addReference(out, seen, ret.doc_type, ret, 'sales_return', invReasonLabel(ret), actor);
       }
     }
     if (invDocIds.length) {
@@ -343,7 +342,7 @@ function collectReferencesForRecord(type, raw, actor) {
         )
         .all(...invDocIds);
       for (const inv of invs) {
-        addUnique(out, seen, formatRefItem('HD', inv, 'invoice', 'Hóa đơn bán', actor));
+        addReference(out, seen, 'HD', inv, 'invoice', 'Hóa đơn bán', actor);
       }
     }
     return out;
@@ -354,7 +353,7 @@ function collectReferencesForRecord(type, raw, actor) {
       .prepare("SELECT * FROM inventory_documents WHERE source_type = 'LSX' AND source_id = ? ORDER BY id ASC")
       .all(raw.id);
     for (const d of docs) {
-      addUnique(out, seen, formatRefItem(d.doc_type, d, 'production_doc', invReasonLabel(d), actor));
+      addReference(out, seen, d.doc_type, d, 'production_doc', invReasonLabel(d), actor);
     }
     return out;
   }
@@ -368,11 +367,11 @@ function collectReferencesForRecord(type, raw, actor) {
       .all(raw.id);
     for (const d of linked) {
       ids.delete(d.id);
-      addUnique(out, seen, formatRefItem(d.doc_type, d, 'stocktake_doc', invReasonLabel(d), actor));
+      addReference(out, seen, d.doc_type, d, 'stocktake_doc', invReasonLabel(d), actor);
     }
     for (const id of ids) {
       const d = db().prepare('SELECT * FROM inventory_documents WHERE id = ?').get(id);
-      if (d) addUnique(out, seen, formatRefItem(d.doc_type, d, 'stocktake_doc', invReasonLabel(d), actor));
+      if (d) addReference(out, seen, d.doc_type, d, 'stocktake_doc', invReasonLabel(d), actor);
     }
     return out;
   }
@@ -388,13 +387,13 @@ function collectReferencesForRecord(type, raw, actor) {
       )
       .all(raw.id);
     for (const d of docs) {
-      addUnique(out, seen, formatRefItem(d.doc_type, d, 'linked_doc', invReasonLabel(d), actor));
+      addReference(out, seen, d.doc_type, d, 'linked_doc', invReasonLabel(d), actor);
       if (d.source_type === 'DMH' && d.source_id) {
         const po = db().prepare('SELECT * FROM purchase_orders WHERE id = ?').get(d.source_id);
-        addUnique(out, seen, formatRefItem('DMH', po, 'purchase_order', 'Đơn mua hàng', actor));
+        addReference(out, seen, 'DMH', po, 'purchase_order', 'Đơn mua hàng', actor);
       } else if (d.source_type === 'DBH' && d.source_id) {
         const so = db().prepare('SELECT * FROM sales_orders WHERE id = ?').get(d.source_id);
-        addUnique(out, seen, formatRefItem('DBH', so, 'sales_order', 'Đơn bán hàng', actor));
+        addReference(out, seen, 'DBH', so, 'sales_order', 'Đơn bán hàng', actor);
       }
     }
     return out;
@@ -403,12 +402,12 @@ function collectReferencesForRecord(type, raw, actor) {
   if (type === 'BBCL') {
     const ck = db().prepare('SELECT * FROM inventory_documents WHERE id = ?').get(raw.document_id);
     if (ck) {
-      addUnique(out, seen, formatRefItem('CK', ck, 'transfer', 'Phiếu chuyển kho', actor));
+      addReference(out, seen, 'CK', ck, 'transfer', 'Phiếu chuyển kho', actor);
     }
     if (raw.resolution_doc_id) {
       const rdoc = db().prepare('SELECT * FROM inventory_documents WHERE id = ?').get(raw.resolution_doc_id);
       if (rdoc) {
-        addUnique(out, seen, formatRefItem(rdoc.doc_type, rdoc, 'resolution', invReasonLabel(rdoc), actor));
+        addReference(out, seen, rdoc.doc_type, rdoc, 'resolution', invReasonLabel(rdoc), actor);
       }
     }
     return out;

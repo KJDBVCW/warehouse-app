@@ -19,6 +19,17 @@ Mẫu:
 
 ## GĐ6C – Chuẩn hóa khung danh sách chứng từ Master–Detail, tham chiếu 2 chiều, một chứng từ nhiều góc nhìn và nâng cấp form (26/11/2026, Gemini, nhánh `gd6c-danh-sach-tham-chieu`)
 
+**Kiểm tra lần 1 (Codex, 26/11/2026): CHƯA ĐẠT.** Bản `1f5a083` cần sửa tham chiếu hóa đơn thay thế, giới hạn xuất Excel, điều kiện menu Xem và tìm chứng từ nguồn. Build đạt, 123/123 ca đạt khi chạy một worker. Xem [kết quả kiểm tra lần 1](review/gd6c-lan1.md).
+
+### Sửa sau kiểm tra lần 1 (Codex, 26/11/2026)
+
+- H1. Gộp tham chiếu theo loại và ID nội bộ trước khi ẩn ID theo quyền. Hóa đơn đã hủy và hóa đơn thay thế cùng số hiển thị riêng.
+- H2. Xuất toàn bộ kết quả theo bộ lọc và thứ tự danh sách. Đã đọc lại tệp Excel 5.001 dòng và tệp chỉ chọn dòng thứ 5.001, xác nhận số dòng và tổng tiền.
+- H3. Menu Xem và form dùng chung điều kiện hiện Đính kèm và Bỏ ghi sổ. Mục Đính kèm mở phiếu tại phần tệp. Bỏ ghi sổ được ẩn với phiếu sinh từ kiểm kê, xử lý chênh lệch và phiếu chuyển kho đã nhận hoặc đang có chênh lệch.
+- H4. Ô nguồn tìm trên server. Các phiếu trả hàng lọc loại và lý do trước khi phân trang. Đã xác nhận API tìm được phiếu nhập mua nằm ngoài 100 dòng đầu.
+- `npm test` đạt **126/126** ca, gồm 12 ca GĐ6C. Chạy một worker cũng đạt. `npm run build` đạt. Kiểm tra snapshot trong bộ test xác nhận `server/data` giữ nguyên.
+- Còn kiểm tra trực tiếp trên trình duyệt sau khi yêu cầu mở Edge hết thời gian phê duyệt: mở Đính kèm từ menu của phiếu nháp, so quyền giữa người lập và người xem, kiểm tra menu phiếu sinh từ kiểm kê, rồi tìm theo số phiếu nguồn nằm ngoài 100 kết quả ban đầu.
+
 ### Đã làm
 - **Migration mới `014_gd6c_list_column_configs.sql`** (giữ nguyên `001_`–`013_`):
   - Bảng `list_column_configs` lưu cấu hình hiển thị và thứ tự cột danh sách chứng từ dùng chung toàn công ty; chỉ **ADMIN** được cập nhật (`PUT /api/list-column-configs/:screenKey`, ghi nhật ký `LIST_COLUMN_CONFIG_UPDATE` trong transaction; người dùng khác nhận `403` khi sửa nhưng đọc được qua `GET`).

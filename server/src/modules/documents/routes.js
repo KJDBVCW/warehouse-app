@@ -289,50 +289,51 @@ function cleanFilters(raw = {}) {
 
 function fetchRowsForExport(screenKey, rawFilters, actor) {
   const f = cleanFilters(rawFilters);
-  const bigPaging = { page: 1, pageSize: 5000, limit: 5000, offset: 0 };
+  // SQLite LIMIT -1 and a slice ending at Infinity both return the full result.
+  const exportPaging = { limit: -1, offset: 0, pageSize: Infinity };
 
   if (['NK', 'XK', 'CK', 'LR', 'DK'].includes(screenKey)) {
-    const res = listDocuments({ ...f, type: screenKey }, bigPaging, actor);
+    const res = listDocuments({ ...f, type: screenKey }, exportPaging, actor);
     return { rows: res.rows, amountKey: 'totalAmount', defaultCols: DEFAULT_EXPORT_COLS.INV };
   }
   if (screenKey === 'PURCHASE_NK') {
-    const res = listDocuments({ ...f, type: 'NK', reason: 'purchase', viewContext: 'purchasing' }, bigPaging, actor);
+    const res = listDocuments({ ...f, type: 'NK', reason: 'purchase', viewContext: 'purchasing' }, exportPaging, actor);
     return { rows: res.rows, amountKey: 'totalAmount', defaultCols: DEFAULT_EXPORT_COLS.INV };
   }
   if (screenKey === 'PURCHASE_RETURN_XK') {
-    const res = listDocuments({ ...f, type: 'XK', reason: 'supplier_return', viewContext: 'purchasing' }, bigPaging, actor);
+    const res = listDocuments({ ...f, type: 'XK', reason: 'supplier_return', viewContext: 'purchasing' }, exportPaging, actor);
     return { rows: res.rows, amountKey: 'totalAmount', defaultCols: DEFAULT_EXPORT_COLS.INV };
   }
   if (screenKey === 'SALES_XK') {
-    const res = listDocuments({ ...f, type: 'XK', reason: 'sales', viewContext: 'sales' }, bigPaging, actor);
+    const res = listDocuments({ ...f, type: 'XK', reason: 'sales', viewContext: 'sales' }, exportPaging, actor);
     return { rows: res.rows, amountKey: 'totalAmount', defaultCols: DEFAULT_EXPORT_COLS.INV };
   }
   if (screenKey === 'SALES_RETURN_NK') {
-    const res = listDocuments({ ...f, type: 'NK', reason: 'sales_return', viewContext: 'sales' }, bigPaging, actor);
+    const res = listDocuments({ ...f, type: 'NK', reason: 'sales_return', viewContext: 'sales' }, exportPaging, actor);
     return { rows: res.rows, amountKey: 'totalAmount', defaultCols: DEFAULT_EXPORT_COLS.INV };
   }
   if (screenKey === 'DMH') {
-    const res = listPurchaseOrders(f, bigPaging, actor);
+    const res = listPurchaseOrders(f, exportPaging, actor);
     return { rows: res.rows, amountKey: 'grandTotal', defaultCols: DEFAULT_EXPORT_COLS.DMH };
   }
   if (screenKey === 'DBH') {
-    const res = listSalesOrders(f, bigPaging, actor);
+    const res = listSalesOrders(f, exportPaging, actor);
     return { rows: res.rows, amountKey: 'grandTotal', defaultCols: DEFAULT_EXPORT_COLS.DBH };
   }
   if (screenKey === 'HD') {
     const res = listInvoices(
       { ...f, dateFrom: f.dateFrom ?? f.from, dateTo: f.dateTo ?? f.to },
-      bigPaging,
+      exportPaging,
       actor,
     );
     return { rows: res.rows, amountKey: 'grandTotal', defaultCols: DEFAULT_EXPORT_COLS.HD };
   }
   if (screenKey === 'LSX') {
-    const res = listProductionOrders(f, bigPaging, actor);
+    const res = listProductionOrders(f, exportPaging, actor);
     return { rows: res.rows, amountKey: null, defaultCols: DEFAULT_EXPORT_COLS.LSX };
   }
   if (screenKey === 'KK') {
-    const res = listStocktakes(f, bigPaging, actor);
+    const res = listStocktakes(f, exportPaging, actor);
     return { rows: res.rows, amountKey: null, defaultCols: DEFAULT_EXPORT_COLS.KK };
   }
   if (screenKey === 'BBCL') {

@@ -29,7 +29,7 @@ import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
 import DocumentListShell from '../../components/DocumentListShell.jsx';
 import ReferenceLinks from '../../components/ReferenceLinks.jsx';
-import InventoryDocModal, { DocStatusTag } from './InventoryDocModal.jsx';
+import InventoryDocModal, { canAddInventoryAttachment, canUnpostInventoryDoc, DocStatusTag } from './InventoryDocModal.jsx';
 
 /**
  * Danh sách chứng từ kho dùng chung khung DocumentListShell (GĐ6C Phần A & C):
@@ -363,7 +363,9 @@ export default function InventoryDocTab({
           onClick: () => onDirectAction('submit', row),
         });
       }
-      items.push({ key: 'attach', icon: <PaperClipOutlined />, label: 'Đính kèm', onClick: () => openModal(row.id) });
+      if (canAddInventoryAttachment(row, user?.id, can)) {
+        items.push({ key: 'attach', icon: <PaperClipOutlined />, label: 'Đính kèm', onClick: () => openModal(row.id, { initialTab: 'attachments' }) });
+      }
       items.push({
         key: 'history',
         icon: <HistoryOutlined />,
@@ -449,7 +451,7 @@ export default function InventoryDocTab({
         label: 'Lịch sử',
         onClick: () => openModal(row.id, { initialTab: 'history' }),
       });
-      if (can(cfg.fn, 'unpost')) {
+      if (canUnpostInventoryDoc(row, can)) {
         items.push({ type: 'divider' });
         items.push({
           key: 'unpost',

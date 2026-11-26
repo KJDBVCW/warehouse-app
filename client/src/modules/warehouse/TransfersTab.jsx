@@ -8,6 +8,7 @@ import {
   EditOutlined,
   HistoryOutlined,
   InboxOutlined,
+  PaperClipOutlined,
   PrinterOutlined,
   ReloadOutlined,
   RollbackOutlined,
@@ -23,7 +24,7 @@ import { useCan } from '../../auth/usePermission.js';
 import DocumentListShell from '../../components/DocumentListShell.jsx';
 import ReferenceLinks from '../../components/ReferenceLinks.jsx';
 import { useReferenceModal } from '../../components/ReferenceModalHost.jsx';
-import InventoryDocModal, { DocStatusTag, TransferStatusTag } from './InventoryDocModal.jsx';
+import InventoryDocModal, { canAddInventoryAttachment, canUnpostInventoryDoc, DocStatusTag, TransferStatusTag } from './InventoryDocModal.jsx';
 
 /** MH18 – Chuyển kho (Phiếu chuyển kho, Hàng đang vận chuyển, Biên bản chênh lệch) theo khung chung GĐ6C. */
 export default function TransfersTab() {
@@ -270,6 +271,9 @@ export default function TransfersTab() {
       if (isCreator && (can('INV_TRANSFER', 'create') || can('INV_TRANSFER', 'update'))) {
         items.push({ key: 'submit', icon: <SendOutlined />, label: 'Gửi duyệt', onClick: () => onDirectAction('submit', row) });
       }
+      if (canAddInventoryAttachment(row, user?.id, can)) {
+        items.push({ key: 'attach', icon: <PaperClipOutlined />, label: 'Đính kèm', onClick: () => openDoc(row.id, 'CK', { initialTab: 'attachments' }) });
+      }
       items.push({ key: 'history', icon: <HistoryOutlined />, label: 'Lịch sử', onClick: () => openDoc(row.id, 'CK', { initialTab: 'history' }) });
       if (isCreator && can('INV_TRANSFER', 'cancel')) {
         items.push({ type: 'divider' });
@@ -313,7 +317,7 @@ export default function TransfersTab() {
         });
       }
       items.push({ key: 'history', icon: <HistoryOutlined />, label: 'Lịch sử', onClick: () => openDoc(row.id, 'CK', { initialTab: 'history' }) });
-      if (can('INV_TRANSFER', 'unpost')) {
+      if (canUnpostInventoryDoc(row, can)) {
         items.push({ type: 'divider' });
         items.push({
           key: 'unpost',
