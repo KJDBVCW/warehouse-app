@@ -17,6 +17,44 @@ Mẫu:
 
 ---
 
+## GĐ7 – Dashboard, Biểu đồ kho, Tra cứu chứng từ và dữ liệu mẫu (26/11/2026, Codex, nhánh `gd7-dashboard-tra-cuu`)
+
+**Sửa ngày chốt (27/11/2026).** Các chỉ số còn tồn, dưới tồn tối thiểu và lô sắp hết hạn tính từ sổ kho đến cùng ngày chốt với giá trị NXT. Ca hồi quy lập và ghi sổ phiếu nhập ngày tương lai, xác nhận chỉ số giữ nguyên trước ngày hạch toán và cập nhật đúng từ ngày đó.
+
+### Kiểm tra tích hợp GĐ6D (27/11/2026)
+
+- Nhánh `gd7-tich-hop-gd6d` kết hợp bản đồng bộ lockfile GĐ6D và bản sửa ngày chốt GĐ7. Giữ bài kiểm thử nhãn vị trí chữ của GĐ6D. `npm ci` đã cài mới trên nhánh tích hợp, `npm test` đạt 137/137 và `npm run build` đạt.
+- Lượt chạy cuối với `npm test -w server -- --maxWorkers=3 --minWorkers=1` đạt 137/137. Trước đó một lượt chạy song song khi máy đang tải cao chạm ngưỡng 5 giây ở ca tính giá GĐ6, ca này đạt ở lần chạy lại.
+- Thử nâng cấp `014` → `015` trên bản sao của dữ liệu demo. Nội dung 12 bảng được đối chiếu, gồm 668 dòng sổ kho, giữ nguyên. SQLite kiểm tra toàn vẹn và khóa ngoại đạt. Tồn theo vị trí, Nhập – Xuất – Tồn và Dashboard khớp ngày chốt ở cả bốn kho.
+- Kiểm tra qua HTTP ở bản xem thử gồm các đường dẫn giao diện, quyền kho, tra cứu theo phạm vi, chặn xuất khi thiếu quyền, đọc Excel và mở PDF. Còn xác nhận giao diện trực tiếp ở 768 px và 1.024 px vì trình duyệt tự động chưa truy cập được. Nhánh tích hợp vẫn chờ nghiệm thu.
+- Đo trực tiếp hàm Dashboard với 500 mã, 24 kỳ đã khóa và 836 dòng sổ, mỗi chế độ 30 lượt sau làm nóng. p95 tổng quan 102,3 ms, p95 theo kho 136,5 ms. Giữ cách tổng hợp hiện tại. Số dư bao bì của bộ sinh mẫu được tính theo số tháng để chạy đủ 24 kỳ, cấu hình mẫu 12 kỳ vẫn có 35 đơn vị bao bì đầu kỳ.
+
+### Đã làm
+
+- Dashboard (MH02) hiển thị giá trị tồn, số mã còn tồn, số chứng từ chờ duyệt, số mã dưới tồn tối thiểu và số lô sắp hết hạn. Tab Kho → Biểu đồ (MH15) chỉ liệt kê kho được phân quyền. Hai màn hình dùng chung biểu đồ giá trị nhập, xuất và tồn cuối từng tháng từ báo cáo NXT, có nhãn giá tạm.
+- Tổng hợp → Tra cứu chứng từ (MH27) dùng `GET /api/documents/search` để tìm theo số chứng từ hoặc diễn giải và lọc theo loại, kho, trạng thái, ngày hạch toán. Kết quả phân trang, mở đúng form, có xuất Excel khi có quyền. API kiểm tra đồng thời quyền Tra cứu, quyền xem loại chứng từ và quyền kho.
+- `npm run seed:demo` sinh riêng `server/data/demo.sqlite` qua các API nghiệp vụ. Có 10 người dùng thuộc đủ 9 vai trò, 4 kho, 12 khu, 96 ô, 500 mã hàng, định mức, tồn đầu và 12 tháng giao dịch. Có nhập mua nhiều lần, trả nhà cung cấp, sản xuất, chuyển kho và xử lý chênh lệch, lắp ráp, bán và nhận trả hàng, hóa đơn, kiểm kê, tính giá và khóa sổ. Kỳ đang mở có phiếu chờ duyệt.
+- Kiểm thử tự động `server/tests/gd7.test.js` chạy một tháng từ số dư đầu kỳ đến khóa sổ, đối chiếu số lượng tồn từng kho/ô/mã/lô với sổ kho, so biểu đồ với báo cáo NXT, kiểm tra biên bản, phân trang, xuất Excel và quyền kho.
+- Ca cũ nhập Excel và kết xuất 31 nhãn QR bị treo khi chuyển PDF qua socket nội bộ trên Windows. Ca này vẫn nhập dữ liệu qua API, rồi kiểm tra 31 nhãn và 2 trang trên PDF do cùng hàm kết xuất của API tạo. Ca kiểm quyền in vẫn đi qua HTTP.
+- Ca GĐ6C tìm phiếu ngoài trang đầu kiểm tra số chứng từ mới hơn trực tiếp trong bộ dữ liệu thử trước khi gọi API tìm kiếm. Việc này giữ cả hai kiểm tra nghiệp vụ và tránh lỗi socket ngắt khi tải 100 phiếu chỉ để kiểm chứng vị trí của dữ liệu mẫu.
+- Ca Excel 5.001 dòng kiểm tra tệp do cùng hàm xuất đang dùng ở API tạo ra, tránh phụ thuộc socket nội bộ khi chuyển tệp lớn trong bộ test. Ca API xuất Excel và kiểm quyền thông thường vẫn chạy qua HTTP.
+- Xác minh ngày 27/11/2026, `npm test` đạt 129/129 và `npm run build` thành công. SQLite của dữ liệu mẫu qua kiểm tra toàn vẹn, khóa ngoại và đối chiếu toàn bộ tồn theo kho, ô, mã, lô với sổ kho.
+
+### Quyết định tự đưa ra – cần xác nhận
+
+- Dùng giá trị tiền đồng cho biểu đồ; các mã có đơn vị cơ sở khác nhau được tính riêng trong báo cáo NXT. Biểu đồ có 12 tháng kết thúc ở tháng được chọn. Chỉ số trên đầu hiển thị theo ngày hiện tại tại Việt Nam.
+- Lô sắp hết hạn là lô còn tồn và hết hạn trong 30 ngày tính cả hôm nay. Với người dùng chỉ có quyền trên một số kho, cảnh báo dưới mức tối thiểu xét mã có số liệu tồn ở phạm vi đó hoặc được gán kho mặc định trong phạm vi đó. Chỉ số chờ duyệt đếm chứng từ người dùng có quyền xem.
+- Khi chọn một kho trong Tra cứu, kết quả gồm chứng từ có kho trực tiếp hoặc có kho đích tương ứng. Đơn mua, đơn bán và hóa đơn có thể tra cứu trong chế độ Tất cả kho theo quyền riêng của từng phân hệ.
+- GĐ7 làm trong checkout riêng từ `main` tại `f21b9f2`. Workspace đang làm GĐ6D được giữ nguyên. Cần kiểm tra lại cửa sổ tra cứu và bố cục sau khi tích hợp GĐ6D.
+
+### Cách kiểm tra thủ công
+
+1. Khởi động với `DB_PATH=data/demo.sqlite`. Vào Dashboard, chọn một tháng đã khóa và đối chiếu ba số trên biểu đồ với báo cáo NXT cùng tháng. Chọn một kho tại Kho → Biểu đồ để xác nhận thay đổi phạm vi.
+2. Vào Tổng hợp → Tra cứu chứng từ, tìm `DEMO/`, lọc loại Hóa đơn và mở một kết quả. Tải Excel và đối chiếu số dòng theo bộ lọc. Với `demo-staffgoods`, kiểm tra danh sách chỉ chứa chứng từ của kho hàng hóa hoặc chuyển đến kho này.
+3. Ở độ rộng 768px và 1.024px, kiểm tra thanh điều hướng, chọn kho/tháng, bấm một cột biểu đồ, cuộn bảng kết quả và mở chứng từ. Đã có bố cục co giãn; phiên này chưa truy cập được trình duyệt để xác nhận trực tiếp.
+
+---
+
 ## GĐ6D – Vẽ sơ đồ kho chỉ bằng Excel, bỏ QR hoàn toàn và báo cáo "Tồn theo vị trí" (27/11/2026, Gemini, nhánh `gd6d-excel-ton-vi-tri`)
 
 **Đồng bộ lockfile (27/11/2026, Codex).** Sinh lại `package-lock.json` từ manifest GĐ6D, loại `qrcode`, `html5-qrcode` và các gói kéo theo chỉ phục vụ hai thư viện này. Các phiên bản còn dùng được giữ nguyên.

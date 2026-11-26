@@ -18,6 +18,8 @@ import costingRoutes from './modules/costing/routes.js';
 import reportsRoutes from './modules/reports/routes.js';
 import layoutRoutes from './modules/layout/routes.js';
 import documentsRoutes from './modules/documents/routes.js';
+import documentSearchRoutes from './modules/documents/searchRoutes.js';
+import dashboardRoutes from './modules/dashboard/routes.js';
 
 export function createApp() {
   const app = express();
@@ -48,6 +50,8 @@ export function createApp() {
   app.use('/api', layoutRoutes);
   // GĐ6C: Tham chiếu chứng từ 2 chiều, cấu hình cột danh sách, in hàng loạt & xuất Excel danh sách
   app.use('/api', documentsRoutes);
+  app.use('/api', documentSearchRoutes);
+  app.use('/api', dashboardRoutes);
 
   app.use('/api', apiNotFound);
 

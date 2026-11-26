@@ -368,72 +368,76 @@ function cellValue(row, key) {
   return v;
 }
 
+export function buildDocumentListWorkbook(input, actor) {
+  const screenKey = input.screenKey.toUpperCase();
+  if (!VALID_SCREEN_KEYS.has(screenKey)) {
+    throw ruleViolation('INVALID_SCREEN_KEY', `Mã màn hình không hợp lệ: ${screenKey}`);
+  }
+
+  const { rows: allRows, amountKey, defaultCols } = fetchRowsForExport(screenKey, input.filters, actor);
+  const selectedSet = input.ids?.length ? new Set(input.ids) : null;
+  const rows = selectedSet ? allRows.filter((r) => selectedSet.has(r.id)) : allRows;
+  const cols = input.columns?.length ? input.columns : defaultCols;
+
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Danh sách');
+
+  const title = input.title || `Danh sách chứng từ ${screenKey}`;
+  ws.addRow([title]);
+  ws.getRow(1).font = { bold: true, size: 13 };
+  ws.addRow([`Tổng số: ${rows.length} bản ghi`]);
+  ws.addRow([]);
+
+  const headerRow = ws.addRow(['STT', ...cols.map((c) => c.title)]);
+  headerRow.font = { bold: true };
+  headerRow.eachCell((cell) => {
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8EEF5' } };
+    cell.border = {
+      top: { style: 'thin' },
+      left: { style: 'thin' },
+      bottom: { style: 'thin' },
+      right: { style: 'thin' },
+    };
+  });
+
+  let totalAmount = 0;
+  rows.forEach((r, idx) => {
+    if (amountKey && typeof r[amountKey] === 'number') totalAmount += r[amountKey];
+    const vals = [idx + 1, ...cols.map((c) => cellValue(r, c.key))];
+    const dataRow = ws.addRow(vals);
+    dataRow.eachCell((cell) => {
+      cell.border = {
+        top: { style: 'thin', color: { argb: 'FFD9D9D9' } },
+        left: { style: 'thin', color: { argb: 'FFD9D9D9' } },
+        bottom: { style: 'thin', color: { argb: 'FFD9D9D9' } },
+        right: { style: 'thin', color: { argb: 'FFD9D9D9' } },
+      };
+    });
+  });
+
+  if (amountKey) {
+    const amountColIdx = cols.findIndex((c) => c.key === amountKey);
+    const summaryVals = ['', 'Tổng', ...cols.slice(1).map(() => '')];
+    if (amountColIdx >= 0) summaryVals[amountColIdx + 1] = Math.round(totalAmount);
+    const sumRow = ws.addRow(summaryVals);
+    sumRow.font = { bold: true };
+    sumRow.eachCell((cell) => {
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFAFAFA' } };
+    });
+  }
+
+  ws.columns.forEach((col, i) => {
+    col.width = i === 0 ? 7 : 20;
+  });
+  return { workbook: wb, screenKey };
+}
+
 router.post(
   '/documents/export-excel',
   asyncHandler(async (req, res) => {
     const input = exportExcelSchema.parse(req.body ?? {});
-    const screenKey = input.screenKey.toUpperCase();
-    if (!VALID_SCREEN_KEYS.has(screenKey)) {
-      throw ruleViolation('INVALID_SCREEN_KEY', `Mã màn hình không hợp lệ: ${screenKey}`);
-    }
-
-    const { rows: allRows, amountKey, defaultCols } = fetchRowsForExport(screenKey, input.filters, req.user);
-    const selectedSet = input.ids?.length ? new Set(input.ids) : null;
-    const rows = selectedSet ? allRows.filter((r) => selectedSet.has(r.id)) : allRows;
-    const cols = input.columns?.length ? input.columns : defaultCols;
-
-    const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet('Danh sách');
-
-    const title = input.title || `Danh sách chứng từ ${screenKey}`;
-    ws.addRow([title]);
-    ws.getRow(1).font = { bold: true, size: 13 };
-    ws.addRow([`Tổng số: ${rows.length} bản ghi`]);
-    ws.addRow([]);
-
-    const headerRow = ws.addRow(['STT', ...cols.map((c) => c.title)]);
-    headerRow.font = { bold: true };
-    headerRow.eachCell((cell) => {
-      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8EEF5' } };
-      cell.border = {
-        top: { style: 'thin' },
-        left: { style: 'thin' },
-        bottom: { style: 'thin' },
-        right: { style: 'thin' },
-      };
-    });
-
-    let totalAmount = 0;
-    rows.forEach((r, idx) => {
-      if (amountKey && typeof r[amountKey] === 'number') totalAmount += r[amountKey];
-      const vals = [idx + 1, ...cols.map((c) => cellValue(r, c.key))];
-      const dataRow = ws.addRow(vals);
-      dataRow.eachCell((cell) => {
-        cell.border = {
-          top: { style: 'thin', color: { argb: 'FFD9D9D9' } },
-          left: { style: 'thin', color: { argb: 'FFD9D9D9' } },
-          bottom: { style: 'thin', color: { argb: 'FFD9D9D9' } },
-          right: { style: 'thin', color: { argb: 'FFD9D9D9' } },
-        };
-      });
-    });
-
-    if (amountKey) {
-      const amountColIdx = cols.findIndex((c) => c.key === amountKey);
-      const summaryVals = ['', 'Tổng', ...cols.slice(1).map(() => '')];
-      if (amountColIdx >= 0) summaryVals[amountColIdx + 1] = Math.round(totalAmount);
-      const sumRow = ws.addRow(summaryVals);
-      sumRow.font = { bold: true };
-      sumRow.eachCell((cell) => {
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFAFAFA' } };
-      });
-    }
-
-    ws.columns.forEach((col, i) => {
-      col.width = i === 0 ? 7 : 20;
-    });
-
-    const buf = await wb.xlsx.writeBuffer();
+    const { workbook, screenKey } = buildDocumentListWorkbook(input, req.user);
+    const buf = await workbook.xlsx.writeBuffer();
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="danh-sach-${screenKey.toLowerCase()}.xlsx"`);
     res.send(Buffer.from(buf));

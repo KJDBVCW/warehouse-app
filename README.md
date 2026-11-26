@@ -196,6 +196,21 @@ Menu **Hàng hóa và kho**:
 - **POG có chức năng thật (Phần G – `Hàng hóa và kho → Bổ sung & Tuân thủ POG`):**
   - Quy cách đóng gói chính trên mặt hàng (`BR-PG0`), công thức gợi ý sức chứa theo kiện thử 2 hướng xoay ngang & giới hạn số lớp (sửa tay không vượt gợi ý), chặn vượt sức chứa kiện (`BR-PG1`) & ngoài POG (`BR-PG2`) tại lưu/gửi duyệt/ghi sổ/nhận CK/chuyển vị trí, tự động tạo & tự động đóng **Việc bổ sung hàng** (gợi ý ô nguồn FEFO), **Báo cáo tuân thủ POG & Hàng chờ xếp POG** (xuất Excel/PDF), soạn hàng & kiểm kê theo kiện (kèm cảnh báo nhập nhầm khi vượt sức chứa ô).
 
+## Phạm vi GĐ7 – Dashboard, Biểu đồ kho và Tra cứu chứng từ
+
+- **Dashboard** có 5 chỉ số vận hành và biểu đồ giá trị nhập – xuất – tồn 12 tháng. Tab **Kho → Biểu đồ** dùng chung biểu đồ với bộ chọn kho theo quyền.
+- **Tổng hợp → Tra cứu chứng từ** tìm theo số hoặc diễn giải, lọc theo loại, kho, trạng thái và ngày hạch toán. Bấm số để mở chứng từ tương ứng. Quyền **Tra cứu chứng từ → Xuất** cho phép tải Excel theo bộ lọc.
+- Bộ dữ liệu mẫu có 500 mã hàng, 4 kho, 10 người dùng và 12 tháng đã tính giá, khóa sổ. Kỳ hiện tại mở để tiếp tục thử nghiệp vụ. Lệnh tạo mẫu dùng SQLite trong thư mục tạm riêng của dự án rồi xuất ra `server/data/demo.sqlite`. Nếu tệp này đã tồn tại, lệnh dừng.
+
+```powershell
+# Tùy chọn gán mật khẩu riêng cho dữ liệu mẫu trước khi sinh bằng $env:DEMO_PASSWORD.
+npm run seed:demo
+$env:DB_PATH = 'data/demo.sqlite'
+npm start
+```
+
+Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua `DEMO_PASSWORD`, lệnh sinh dữ liệu in mật khẩu ngẫu nhiên. Dùng `admin` để xem tất cả màn hình, `demo-accountant` để xem Dashboard và xuất tra cứu, hoặc `demo-staffgoods` để thử quyền giới hạn tại kho hàng hóa. Các mật khẩu trên chỉ dùng cho dữ liệu mẫu.
+
 ## Phạm vi GĐ6C – Chuẩn hóa khung danh sách Master–Detail, tham chiếu 2 chiều và nhiều góc nhìn
 
 - **Khung danh sách chứng từ Master–Detail dùng chung (`DocumentListShell.jsx`):** áp dụng thống nhất cho toàn bộ 11 loại chứng từ (`NK`, `XK`, `CK`, `LR`, `DK`, `LSX`, `KK`, `DMH`, `DBH`, `HD`, `BBCL`):

@@ -45,7 +45,7 @@ export default function MainLayout() {
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
-      <Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} width={232} theme="light" className="app-sider">
+      <Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} breakpoint="lg" width={232} theme="light" className="app-sider">
         <div className="app-logo">
           <HomeOutlined style={{ fontSize: 20 }} />
           {!collapsed && <span>Quản lý kho</span>}

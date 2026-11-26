@@ -6,11 +6,11 @@ import { LockOutlined, UnlockOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { adminApi } from '../../api/admin.js';
 import { useCan } from '../../auth/usePermission.js';
-import PhasePlaceholder from '../../components/PhasePlaceholder.jsx';
+import DocumentSearchTab from './DocumentSearchTab.jsx';
 import StockCardTab from './StockCardTab.jsx';
 
 const TABS = [
-  { key: 'documents', label: 'Tra cứu chứng từ', fn: 'DOC_SEARCH', render: () => <PhasePlaceholder title="Tra cứu chứng từ" phase="GĐ7" /> },
+  { key: 'documents', label: 'Tra cứu chứng từ', fn: 'DOC_SEARCH', render: () => <DocumentSearchTab /> },
   { key: 'stock-card', label: 'Thẻ kho', fn: 'STOCK_CARD', render: () => <StockCardTab /> },
   { key: 'periods', label: 'Kỳ và khóa sổ', fn: 'PERIOD_LOCK', render: () => <PeriodsTab /> },
 ];

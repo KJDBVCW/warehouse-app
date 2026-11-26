@@ -23,8 +23,8 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 | 6 | Tính giá bình quân cuối kỳ (theo kho / không theo kho), khóa sổ, 01-VT, 02-VT, S12-DN, NXT, xuất Excel / PDF | Số liệu tính giá khớp bảng tính tay cho cùng bộ dữ liệu | ✅ Xong |
 | 6B | Sơ đồ kho (mặt bằng nhà máy kéo thả, mặt bằng kho tỷ lệ, planogram theo kiện), vẽ Excel 50cm/ô & tải lên, tự sinh ra Excel, QR vận hành B1–B7 + camera, loại kho (xử lý/hủy/tái chế/hàng mới), điều kiện bảo quản, POG có chức năng thật (quy cách, sức chứa kiện, bổ sung hàng, báo cáo tuân thủ) | Sơ đồ nhà máy & 3 cấp kho đạt; Excel 50cm/ô đối chiếu nguyên tử; POG G1–G7, QR B1–B7, BR-ST1, BR-WH1–4 đều pass | ✅ Xong |
 | 6C | Chuẩn hóa danh sách, phân trang, tìm kiếm, cột tham chiếu 2 chiều, một chứng từ nhiều góc nhìn và nâng cấp form | Toàn bộ 11 màn hình danh sách chuẩn hóa theo `docs/yeu-cau/gd6c-danh-sach-va-tham-chieu.md` | ✅ Xong |
-| 6D | Vẽ sơ đồ kho chỉ bằng Excel, bỏ QR và báo cáo Tồn theo vị trí (kèm 2 điểm nhỏ GĐ6B) | Làm theo `docs/yeu-cau/gd6d-ve-excel-bo-qr-ton-theo-vi-tri.md` | ✅ Xong |
-| **7** | **Dashboard, tab Biểu đồ kho, tra cứu chứng từ, dữ liệu giả lập đầy đủ, kiểm thử tổng thể, kiểm tra tablet** | Chạy một tháng nghiệp vụ giả lập từ đầu đến khóa sổ | ⏭ Tiếp theo |
+| 6D | Vẽ sơ đồ kho chỉ bằng Excel, bỏ QR và báo cáo Tồn theo vị trí (kèm 2 điểm nhỏ GĐ6B) | Làm theo `docs/yeu-cau/gd6d-ve-excel-bo-qr-ton-theo-vi-tri.md` | Đã bàn giao nhánh, chờ nghiệm thu trước khi merge `main` |
+| 7 | Dashboard, tab Biểu đồ kho, tra cứu chứng từ, dữ liệu giả lập đầy đủ, kiểm thử tổng thể, kiểm tra tablet | Chạy một tháng nghiệp vụ giả lập từ đầu đến khóa sổ | Bản tích hợp thử đạt 137 ca, chờ xác nhận tablet |
 
 ## Dữ liệu giả lập
 
