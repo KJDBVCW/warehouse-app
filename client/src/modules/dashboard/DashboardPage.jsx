@@ -62,7 +62,7 @@ function InventoryChart({ series, month, onMonthChange }) {
   );
 }
 
-function Dashboard({ warehouseId, title, warehousePicker }) {
+function Dashboard({ warehouseId, title, warehousePicker, showIndicators = false }) {
   const [month, setMonth] = useState(null);
   const dataQ = useQuery({
     queryKey: ['dashboard', warehouseId, month],
@@ -85,20 +85,22 @@ function Dashboard({ warehouseId, title, warehousePicker }) {
         action={<Button size="small" onClick={dataQ.refetch}>Thử lại</Button>} />}
       {data && (
         <>
-          <div className="warehouse-dashboard-kpis">
-            {[
-              ['stockValue', 'Giá trị tồn kho', <WalletOutlined />, '₫'],
-              ['itemCount', 'Mã hàng còn tồn', <InboxOutlined />],
-              ['pendingCount', 'Chứng từ chờ duyệt', <ClockCircleOutlined />],
-              ['lowStockCount', 'Mã dưới tồn tối thiểu', <WarningOutlined />],
-              ['expiringLotCount', `Lô hết hạn trong ${data.expiryAlertDays} ngày`, <ApartmentOutlined />],
-            ].map(([key, label, icon, suffix]) => (
-              <Card key={key} className="warehouse-kpi" size="small">
-                <Statistic title={label} prefix={icon} value={data.indicators[key]} suffix={suffix} formatter={(value) => fmtMoney(value)} />
-                {key === 'stockValue' && data.indicators.provisional && <Typography.Text type="warning">Giá tạm</Typography.Text>}
-              </Card>
-            ))}
-          </div>
+          {showIndicators && (
+            <div className="warehouse-dashboard-kpis">
+              {[
+                ['stockValue', 'Giá trị tồn kho', <WalletOutlined />, '₫'],
+                ['itemCount', 'Mã hàng còn tồn', <InboxOutlined />],
+                ['pendingCount', 'Chứng từ chờ duyệt', <ClockCircleOutlined />],
+                ['lowStockCount', 'Mã dưới tồn tối thiểu', <WarningOutlined />],
+                ['expiringLotCount', `Lô hết hạn trong ${data.expiryAlertDays} ngày`, <ApartmentOutlined />],
+              ].map(([key, label, icon, suffix]) => (
+                <Card key={key} className="warehouse-kpi" size="small">
+                  <Statistic title={label} prefix={icon} value={data.indicators[key]} suffix={suffix} formatter={(value) => fmtMoney(value)} />
+                  {key === 'stockValue' && data.indicators.provisional && <Typography.Text type="warning">Giá tạm</Typography.Text>}
+                </Card>
+              ))}
+            </div>
+          )}
           <Spin spinning={dataQ.isFetching}>
             <InventoryChart series={data.series} month={month} onMonthChange={setMonth} />
           </Spin>
@@ -119,7 +121,7 @@ export function WarehouseChartTab() {
   const warehouseId = options.some((option) => option.value === selectedWarehouse) ? selectedWarehouse : options[0]?.value;
   if (warehouses.isError) return <Alert showIcon type="error" message={warehouses.error.message} />;
   if (warehouses.isSuccess && !options.length) return <Empty description="Bạn chưa được phân quyền kho." />;
-  return <Dashboard title="Biểu đồ kho" warehouseId={warehouseId}
+  return <Dashboard title="Biểu đồ kho" warehouseId={warehouseId} showIndicators
     warehousePicker={<Space><label htmlFor="chart-warehouse">Kho</label><Select id="chart-warehouse" value={warehouseId}
       options={options} onChange={setSelectedWarehouse} showSearch optionFilterProp="label" loading={warehouses.isLoading}
       style={{ minWidth: 180 }} /></Space>} />;

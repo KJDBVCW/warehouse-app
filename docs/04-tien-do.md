@@ -32,7 +32,7 @@ Mẫu:
 
 ### Đã làm
 
-- Dashboard (MH02) hiển thị giá trị tồn, số mã còn tồn, số chứng từ chờ duyệt, số mã dưới tồn tối thiểu và số lô sắp hết hạn. Tab Kho → Biểu đồ (MH15) chỉ liệt kê kho được phân quyền. Hai màn hình dùng chung biểu đồ giá trị nhập, xuất và tồn cuối từng tháng từ báo cáo NXT, có nhãn giá tạm.
+- Dashboard (MH02) hiển thị ngày chốt và biểu đồ giá trị nhập, xuất, tồn cuối từng tháng từ báo cáo NXT, có nhãn giá tạm. Tab Kho → Biểu đồ (MH15) dùng cùng biểu đồ cho từng kho được phân quyền, kèm giá trị tồn, số mã còn tồn, số chứng từ chờ duyệt, số mã dưới tồn tối thiểu và số lô sắp hết hạn. Theo yêu cầu ngày 27/11/2026, chuyển trang Dashboard sang bố cục tập trung vào biểu đồ bằng cách bỏ hàng thẻ chỉ số phía trên.
 - Tổng hợp → Tra cứu chứng từ (MH27) dùng `GET /api/documents/search` để tìm theo số chứng từ hoặc diễn giải và lọc theo loại, kho, trạng thái, ngày hạch toán. Kết quả phân trang, mở đúng form, có xuất Excel khi có quyền. API kiểm tra đồng thời quyền Tra cứu, quyền xem loại chứng từ và quyền kho.
 - `npm run seed:demo` sinh riêng `server/data/demo.sqlite` qua các API nghiệp vụ. Có 10 người dùng thuộc đủ 9 vai trò, 4 kho, 12 khu, 96 ô, 500 mã hàng, định mức, tồn đầu và 12 tháng giao dịch. Có nhập mua nhiều lần, trả nhà cung cấp, sản xuất, chuyển kho và xử lý chênh lệch, lắp ráp, bán và nhận trả hàng, hóa đơn, kiểm kê, tính giá và khóa sổ. Kỳ đang mở có phiếu chờ duyệt.
 - Kiểm thử tự động `server/tests/gd7.test.js` chạy một tháng từ số dư đầu kỳ đến khóa sổ, đối chiếu số lượng tồn từng kho/ô/mã/lô với sổ kho, so biểu đồ với báo cáo NXT, kiểm tra biên bản, phân trang, xuất Excel và quyền kho.
@@ -59,6 +59,8 @@ Mẫu:
 ## GĐ6D – Vẽ sơ đồ kho chỉ bằng Excel, bỏ QR hoàn toàn và báo cáo "Tồn theo vị trí" (27/11/2026, Gemini, nhánh `gd6d-excel-ton-vi-tri`)
 
 **Đồng bộ lockfile (27/11/2026, Codex).** Sinh lại `package-lock.json` từ manifest GĐ6D, loại `qrcode`, `html5-qrcode` và các gói kéo theo chỉ phục vụ hai thư viện này. Các phiên bản còn dùng được giữ nguyên.
+
+**Nghiệm thu kỹ thuật (27/11/2026, Codex).** Đạt trên nhánh `gd6d-lockfile-review` tại `7d8232d`. Toàn bộ 133 ca kiểm thử và build production đều đạt. Xem [biên bản nghiệm thu GĐ6D](review/gd6d-lan1.md).
 
 ### Đã làm
 - **Migration mới `015_gd6d_factory_excel_imports.sql`** (giữ nguyên `001_`–`014_`, **không xóa bảng `qr_scan_logs`** để giữ dữ liệu lịch sử):
