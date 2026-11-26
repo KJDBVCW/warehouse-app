@@ -19,6 +19,10 @@ export const AUDIT_ACTION_LABELS = {
   COMPANY_UPDATE: 'Sửa thông tin doanh nghiệp',
   BACKUP_CREATE: 'Sao lưu dữ liệu',
   BACKUP_RESTORE: 'Phục hồi dữ liệu',
+  FACTORY_EXCEL_PREVIEW: 'Tải lên sơ đồ mặt bằng (xem trước)',
+  FACTORY_EXCEL_REJECTED: 'Sơ đồ mặt bằng Excel bị từ chối',
+  FACTORY_EXCEL_APPLY: 'Áp dụng sơ đồ mặt bằng từ Excel',
+  REPORT_LOCATION_EXPORT: 'Xuất báo cáo tồn theo vị trí',
 };
 
 const label = (a) => AUDIT_ACTION_LABELS[a] ?? a;

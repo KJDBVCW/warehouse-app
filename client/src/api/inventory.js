@@ -218,6 +218,13 @@ export const reportApi = {
       `/reports/inventory-summary${qs({ ...params, format })}`,
       format === 'xlsx' ? { filename: 'Nhap-Xuat-Ton.xlsx' } : {},
     ),
+  stockByLocation: (params) => apiFetch(`/reports/stock-by-location${qs({ ...params, format: 'json' })}`),
+  stockByLocationSources: (params) => apiFetch(`/reports/stock-by-location/sources${qs(params)}`),
+  stockByLocationExport: (params, format) =>
+    fetchFile(
+      `/reports/stock-by-location${qs({ ...params, format })}`,
+      format === 'xlsx' ? { filename: `Ton-theo-vi-tri-${params.asOfDate || 'hien-tai'}.xlsx` } : {},
+    ),
 };
 
 export const RECEIPT_STATUS = {

@@ -3,10 +3,13 @@ import { z } from 'zod';
 import { requireAuth } from '../../middlewares/auth.js';
 import { asyncHandler } from '../../middlewares/permission.js';
 import { forbidden } from '../../core/errors/index.js';
+import { writeAudit } from '../../core/audit.js';
 import { hasPermission } from '../../core/permissions/index.js';
 import { getStockCard } from '../inventory/service.js';
 import * as svc from './service.js';
 import * as exp from './export.js';
+import * as locSvc from './stockByLocation.js';
+import * as locExp from './stockByLocationExport.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -141,5 +144,115 @@ router.get(
     return res.send(pdf);
   }),
 );
+
+// 4. GĐ6D Phần 3 – Báo cáo Tồn theo vị trí (JSON / Excel / PDF) & Xem nguồn chứng từ
+const optId = z.coerce.number().int().positive().optional();
+const optBool = z
+  .union([z.boolean(), z.literal('true'), z.literal('false'), z.literal('1'), z.literal('0')])
+  .optional()
+  .transform((v) => v === true || v === 'true' || v === '1');
+
+const stockByLocationQuery = z.object({
+  warehouseIds: z
+    .union([z.string(), z.array(z.coerce.number().int().positive())])
+    .optional()
+    .transform((v) => {
+      if (!v) return undefined;
+      if (Array.isArray(v)) return v;
+      const arr = String(v)
+        .split(',')
+        .map((s) => Number(s.trim()))
+        .filter((n) => Number.isInteger(n) && n > 0);
+      return arr.length ? arr : undefined;
+    }),
+  zoneId: optId,
+  rackId: optId,
+  binId: optId,
+  groupId: optId,
+  itemId: optId,
+  lotId: optId,
+  lotQ: z.string().trim().max(100).optional(),
+  asOfDate: isoDate.optional(),
+  wrongPogOnly: optBool,
+  expiringOrExpiredOnly: optBool,
+  expiringWithinDays: z.coerce.number().int().min(0).max(3650).optional(),
+  format: z.enum(['json', 'xlsx', 'pdf']).optional().default('json'),
+});
+
+router.get(
+  '/reports/stock-by-location',
+  asyncHandler(async (req, res) => {
+    const q = stockByLocationQuery.parse(req.query);
+    if (q.format === 'json') {
+      if (!hasPermission(req.user, 'REPORT', 'view')) {
+        throw forbidden('Bạn không có quyền xem báo cáo tồn theo vị trí.');
+      }
+      return res.json({ data: locSvc.getStockByLocation(q, req.user) });
+    }
+    if (q.format === 'xlsx') {
+      if (!hasPermission(req.user, 'REPORT', 'export')) {
+        throw forbidden('Bạn không có quyền xuất Excel báo cáo.');
+      }
+      const report = locSvc.getStockByLocation(q, req.user);
+      locSvc.assertLocationReportExportable(report);
+      const buf = await locExp.buildStockByLocationExcel(report);
+      writeAudit({
+        userId: req.user.id,
+        action: 'REPORT_LOCATION_EXPORT',
+        entity: 'reports',
+        entityId: 0,
+        after: {
+          format: 'xlsx',
+          asOfDate: report.asOfDate,
+          filterSummary: report.filterSummary,
+          filters: q,
+          rowCount: report.totalRows,
+          exportedAt: new Date().toISOString(),
+        },
+        ip: req.ip,
+      });
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="Ton-theo-vi-tri-${report.asOfDate}.xlsx"`);
+      return res.send(buf);
+    }
+    if (!hasPermission(req.user, 'REPORT', 'print') && !hasPermission(req.user, 'REPORT', 'export')) {
+      throw forbidden('Bạn không có quyền in / xuất PDF báo cáo.');
+    }
+    const report = locSvc.getStockByLocation(q, req.user);
+    locSvc.assertLocationReportExportable(report);
+    const pdf = await locExp.buildStockByLocationPdf(report, req.user);
+    writeAudit({
+      userId: req.user.id,
+      action: 'REPORT_LOCATION_EXPORT',
+      entity: 'reports',
+      entityId: 0,
+      after: {
+        format: 'pdf',
+        asOfDate: report.asOfDate,
+        filterSummary: report.filterSummary,
+        filters: q,
+        rowCount: report.totalRows,
+        exportedAt: new Date().toISOString(),
+      },
+      ip: req.ip,
+    });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="Ton-theo-vi-tri-${report.asOfDate}.pdf"`);
+    return res.send(pdf);
+  }),
+);
+
+router.get('/reports/stock-by-location/sources', (req, res) => {
+  const q = z
+    .object({
+      warehouseId: z.coerce.number().int().positive(),
+      binId: z.coerce.number().int().positive(),
+      itemId: z.coerce.number().int().positive(),
+      lotId: z.coerce.number().int().positive().optional(),
+      asOfDate: isoDate.optional(),
+    })
+    .parse(req.query);
+  res.json({ data: locSvc.getStockLocationSources(q, req.user) });
+});
 
 export default router;
