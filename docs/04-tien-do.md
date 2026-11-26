@@ -26,7 +26,8 @@ Mẫu:
 - Nhánh `gd7-tich-hop-gd6d` kết hợp bản đồng bộ lockfile GĐ6D và bản sửa ngày chốt GĐ7. Giữ bài kiểm thử nhãn vị trí chữ của GĐ6D. `npm ci` đã cài mới trên nhánh tích hợp, `npm test` đạt 137/137 và `npm run build` đạt.
 - Lượt chạy cuối với `npm test -w server -- --maxWorkers=3 --minWorkers=1` đạt 137/137. Trước đó một lượt chạy song song khi máy đang tải cao chạm ngưỡng 5 giây ở ca tính giá GĐ6, ca này đạt ở lần chạy lại.
 - Thử nâng cấp `014` → `015` trên bản sao của dữ liệu demo. Nội dung 12 bảng được đối chiếu, gồm 668 dòng sổ kho, giữ nguyên. SQLite kiểm tra toàn vẹn và khóa ngoại đạt. Tồn theo vị trí, Nhập – Xuất – Tồn và Dashboard khớp ngày chốt ở cả bốn kho.
-- Kiểm tra qua HTTP ở bản xem thử gồm các đường dẫn giao diện, quyền kho, tra cứu theo phạm vi, chặn xuất khi thiếu quyền, đọc Excel và mở PDF. Còn xác nhận giao diện trực tiếp ở 768 px và 1.024 px vì trình duyệt tự động chưa truy cập được. Nhánh tích hợp vẫn chờ nghiệm thu.
+- Kiểm tra qua HTTP ở bản xem thử gồm các đường dẫn giao diện, quyền kho, tra cứu theo phạm vi, chặn xuất khi thiếu quyền, đọc Excel và mở PDF.
+- Kiểm tra bằng Chromium giả lập thao tác chạm ở 768 × 1.024 px và 1.024 × 768 px. Cả hai khổ đều đạt các luồng điều hướng, chọn tháng và kho trên biểu đồ, tìm và lọc 24 hóa đơn mẫu, tải Excel, cuộn ngang trong bảng, mở và đóng hóa đơn, và xem báo cáo Tồn theo vị trí có đối chiếu khớp NXT. Danh sách loại chứng từ được mở rộng để đọc tên dài và có thể tìm theo tên loại. Nhánh tích hợp chờ nghiệm thu.
 - Đo trực tiếp hàm Dashboard với 500 mã, 24 kỳ đã khóa và 836 dòng sổ, mỗi chế độ 30 lượt sau làm nóng. p95 tổng quan 102,3 ms, p95 theo kho 136,5 ms. Giữ cách tổng hợp hiện tại. Số dư bao bì của bộ sinh mẫu được tính theo số tháng để chạy đủ 24 kỳ, cấu hình mẫu 12 kỳ vẫn có 35 đơn vị bao bì đầu kỳ.
 
 ### Đã làm
@@ -51,7 +52,7 @@ Mẫu:
 
 1. Khởi động với `DB_PATH=data/demo.sqlite`. Vào Dashboard, chọn một tháng đã khóa và đối chiếu ba số trên biểu đồ với báo cáo NXT cùng tháng. Chọn một kho tại Kho → Biểu đồ để xác nhận thay đổi phạm vi.
 2. Vào Tổng hợp → Tra cứu chứng từ, tìm `DEMO/`, lọc loại Hóa đơn và mở một kết quả. Tải Excel và đối chiếu số dòng theo bộ lọc. Với `demo-staffgoods`, kiểm tra danh sách chỉ chứa chứng từ của kho hàng hóa hoặc chuyển đến kho này.
-3. Ở độ rộng 768px và 1.024px, kiểm tra thanh điều hướng, chọn kho/tháng, bấm một cột biểu đồ, cuộn bảng kết quả và mở chứng từ. Đã có bố cục co giãn; phiên này chưa truy cập được trình duyệt để xác nhận trực tiếp.
+3. Ở độ rộng 768 px và 1.024 px, kiểm tra thanh điều hướng, chọn kho/tháng, bấm một cột biểu đồ, cuộn bảng kết quả, mở chứng từ và xem báo cáo Tồn theo vị trí. Các bước này đã chạy đạt trong Chromium giả lập thao tác chạm.
 
 ---
 

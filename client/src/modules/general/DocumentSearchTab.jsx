@@ -63,7 +63,8 @@ export default function DocumentSearchTab() {
       <Form form={form} layout="inline" onFinish={search} style={{ rowGap: 8, marginBottom: 14 }}>
         <Form.Item name="q" label="Từ khóa"><Input allowClear maxLength={160} placeholder="Số chứng từ, diễn giải" /></Form.Item>
         <Form.Item name="type" label="Loại">
-          <Select allowClear placeholder="Tất cả" style={{ minWidth: 135 }} options={Object.entries(TYPES)
+          <Select allowClear showSearch optionFilterProp="label" popupMatchSelectWidth={230}
+            placeholder="Tất cả" style={{ minWidth: 135 }} options={Object.entries(TYPES)
             .filter(([, [, fn]]) => can(fn, 'view')).map(([value, [label]]) => ({ value, label }))} />
         </Form.Item>
         <Form.Item name="warehouseId" label="Kho">
