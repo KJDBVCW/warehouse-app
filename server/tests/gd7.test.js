@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import ExcelJS from 'exceljs';
 import { openDb, closeDb } from '../src/db/connection.js';
@@ -128,4 +128,43 @@ it('GĐ7: tra cứu phân trang, lọc quyền chứng từ và kho, xuất Exce
   await workbook.xlsx.load(response.body);
   expect(workbook.worksheets[0].rowCount).toBe(3);
   expect(workbook.worksheets[0].getCell('A2').value).toBe(invoice.data[0].docNo);
+});
+
+it('GĐ7: chỉ tính tồn, tồn tối thiểu và lô sắp hết hạn từ ngày hạch toán', async () => {
+  const endpoint = `/api/dashboard/warehouse/${rawId}`;
+  const unitId = db.prepare("SELECT id FROM units WHERE code = 'KG'").pluck().get();
+  const binId = db.prepare(`SELECT b.id FROM bins b JOIN zones z ON z.id = b.zone_id
+    WHERE z.warehouse_id = ? ORDER BY b.id DESC LIMIT 1`).pluck().get(rawId);
+  const item = (await admin.post('/api/items').send({ code: 'DEMO-CUTOFF', name: 'Mã thử ngày chốt',
+    itemType: 'raw', baseUnitId: unitId, defaultWarehouseId: rawId, minStock: 8, lotTracked: true }).expect(201)).body.data;
+  const before = (await admin.get(endpoint).expect(200)).body.data;
+  const day = (offset) => new Date(Date.parse(before.asOf) + offset * 86_400_000).toISOString().slice(0, 10);
+  const postingDate = day(2);
+  const [staff, keeper, accountant] = await Promise.all(['demo-staff', 'demo-keeper', 'demo-accountant'].map(authenticate));
+  const draft = (await staff.post('/api/inventory-documents').send({
+    docType: 'NK', docDate: postingDate, postingDate, reason: 'other', warehouseId: rawId, note: 'Hạch toán tương lai',
+    lines: [{ itemId: item.id, unitId, binId, qty: 10, unitCost: 100,
+      newLot: { lotNo: 'DEMO-CUTOFF-LOT', mfgDate: postingDate, expDate: day(15) } }],
+  }).expect(201)).body.data;
+  const path = `/api/inventory-documents/${draft.id}`;
+  const submitted = (await staff.post(`${path}/submit`).send({ version: draft.version }).expect(200)).body.data;
+  const approved = (await keeper.post(`${path}/approve`).send({ version: submitted.version }).expect(200)).body.data;
+  const posted = (await accountant.post(`${path}/approve`).send({ version: approved.version }).expect(200)).body.data;
+  expect(posted.status).toBe('posted');
+  expect((await admin.get(endpoint).expect(200)).body.data.indicators).toEqual(before.indicators);
+
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(new Date(`${postingDate}T05:00:00.000Z`));
+    const onDay = (await (await authenticate('admin')).get(endpoint).expect(200)).body.data;
+    expect(onDay.asOf).toBe(postingDate);
+    expect(onDay.indicators).toMatchObject({
+      itemCount: before.indicators.itemCount + 1,
+      lowStockCount: before.indicators.lowStockCount - 1,
+      expiringLotCount: before.indicators.expiringLotCount + 1,
+      stockValue: before.indicators.stockValue + 1000,
+    });
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -19,6 +19,8 @@ Mẫu:
 
 ## GĐ7 – Dashboard, Biểu đồ kho, Tra cứu chứng từ và dữ liệu mẫu (26/11/2026, Codex, nhánh `gd7-dashboard-tra-cuu`)
 
+**Sửa ngày chốt (27/11/2026).** Các chỉ số còn tồn, dưới tồn tối thiểu và lô sắp hết hạn tính từ sổ kho đến cùng ngày chốt với giá trị NXT. Ca hồi quy lập và ghi sổ phiếu nhập ngày tương lai, xác nhận chỉ số giữ nguyên trước ngày hạch toán và cập nhật đúng từ ngày đó.
+
 ### Đã làm
 
 - Dashboard (MH02) hiển thị giá trị tồn, số mã còn tồn, số chứng từ chờ duyệt, số mã dưới tồn tối thiểu và số lô sắp hết hạn. Tab Kho → Biểu đồ (MH15) chỉ liệt kê kho được phân quyền. Hai màn hình dùng chung biểu đồ giá trị nhập, xuất và tồn cuối từng tháng từ báo cáo NXT, có nhãn giá tạm.
