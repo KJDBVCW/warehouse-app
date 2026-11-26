@@ -626,7 +626,7 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
                         type="success"
                         showIcon
                         style={{ marginBottom: 12 }}
-                        message="Đơn bán đã duyệt — lập phiếu xuất kho theo số lượng còn lại (hỗ trợ gợi ý FEFO & quét QR):"
+                        message="Đơn bán đã duyệt — lập phiếu xuất kho theo số lượng còn lại (hỗ trợ gợi ý FEFO):"
                         action={
                           <Button type="primary" size="small" icon={<ExportOutlined />} onClick={onCreateIssueFromSo} loading={busy}>
                             Lập phiếu xuất kho

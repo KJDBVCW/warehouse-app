@@ -9,8 +9,9 @@ import * as s from './schema.js';
 import * as wh from './warehouses.js';
 import * as items from './items.js';
 import * as others from './others.js';
-import * as qr from './qr.js';
+import * as labels from './labels.js';
 import * as imports from './imports.js';
+import { getBinsForItem } from '../inventory/suggestions.js';
 
 /**
  * Danh mục (GĐ2). Quy ước quyền:
@@ -77,7 +78,7 @@ router.put('/racks/:id', requirePermission('CAT_WAREHOUSE', 'update'), (req, res
   const rid = idOf(req);
   const cur = wh.getRack(rid);
   assertWarehouseAccess(req.user, cur.warehouseId);
-  res.json({ data: wh.updateRack(rid, s.rackSchema.parse(req.body), req.user, req.ip) });
+  res.json({ data: wh.updateRack(rid, s.rackUpdateSchema.parse(req.body), req.user, req.ip) });
 });
 router.post('/racks/:id/deactivate', requirePermission('CAT_WAREHOUSE', 'cancel'), (req, res) => {
   const rid = idOf(req);
@@ -95,6 +96,16 @@ router.post('/racks/:id/activate', requirePermission('CAT_WAREHOUSE', 'update'),
 router.get('/bins', (req, res) => {
   const f = z.object({ warehouseId: optId, zoneId: optId, rackId: optId, q: z.string().optional(), status: z.enum(['active', 'locked', 'inactive']).optional() }).parse(req.query);
   res.json({ data: wh.listBins(f) });
+});
+router.get('/bins/for-item', (req, res) => {
+  const q = z
+    .object({
+      warehouseId: z.coerce.number().int().positive('Chọn kho.'),
+      itemId: z.coerce.number().int().positive('Chọn mặt hàng.'),
+      mode: z.enum(['inbound', 'outbound', 'stocktake']).optional().default('inbound'),
+    })
+    .parse(req.query);
+  res.json({ data: getBinsForItem(q, req.user) });
 });
 router.get('/bins/:id', (req, res) => res.json({ data: wh.getBin(idOf(req)) }));
 router.post('/bins', requirePermission('CAT_WAREHOUSE', 'create'), (req, res) =>
@@ -224,22 +235,17 @@ router.post('/lots/:id/status', requirePermission('CAT_LOT', 'update'), (req, re
   res.json({ data: others.setLotStatus(idOf(req), s.lotStatusSchema.parse(req.body).status, req.user, req.ip) }),
 );
 
-// ---------- QR ----------
-router.get('/scan', (req, res) => {
-  const code = z.string().trim().min(1, 'Mã quét trống.').parse(req.query.code);
-  res.json({ data: qr.resolveScan(code, req.user) });
-});
-router.get('/scan/:code', (req, res) => res.json({ data: qr.resolveScan(req.params.code, req.user) }));
+// ---------- Nhãn vị trí kệ & ô (chữ to dễ đọc, không dùng mã vạch/hình quét) ----------
 router.post(
-  '/labels/qr',
-  requirePermission('CAT_QR', 'print'),
+  '/labels/locations',
+  requirePermission('CAT_WAREHOUSE', 'print'),
   asyncHandler(async (req, res) => {
     const { type, ids } = z
-      .object({ type: z.enum(['bin', 'rack', 'item', 'lot']), ids: z.array(z.number().int().positive()).min(1).max(2000) })
+      .object({ type: z.enum(['bin', 'rack']), ids: z.array(z.number().int().positive()).min(1).max(2000) })
       .parse(req.body);
-    const pdf = await qr.buildLabelsPdf(type, ids);
+    const pdf = await labels.buildLocationLabelsPdf(type, ids);
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `inline; filename="nhan-qr-${type}.pdf"`);
+    res.setHeader('Content-Disposition', `inline; filename="nhan-vi-tri-${type}.pdf"`);
     res.send(pdf);
   }),
 );

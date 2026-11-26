@@ -63,6 +63,7 @@ export const catalogApi = {
   warehouse: crud('/warehouses'),
   zone: crud('/zones'),
   bins: (params) => apiFetch(`/bins${qs(params)}`),
+  binsForItem: (params) => apiFetch(`/bins/for-item${qs(params)}`),
   bin: { ...crud('/bins'), setStatus: (id, status) => apiFetch(`/bins/${id}/status`, { method: 'POST', body: { status } }) },
   racks: (params) => apiFetch(`/racks${qs(params)}`),
   rack: crud('/racks'),
@@ -93,8 +94,7 @@ export const catalogApi = {
   userWarehouses: (userId) => apiFetch(`/users/${userId}/warehouses`),
   setUserWarehouses: (userId, warehouseIds) => apiFetch(`/users/${userId}/warehouses`, { method: 'PUT', body: { warehouseIds } }),
 
-  scan: (code) => apiFetch(`/scan${qs({ code })}`),
-  printLabels: (type, ids) => fetchFile('/labels/qr', { method: 'POST', body: { type, ids } }),
+  printLocationLabels: (type, ids) => fetchFile('/labels/locations', { method: 'POST', body: { type, ids } }),
 
   importSample: (template) => fetchFile(`/imports/${template}/sample`, { filename: `mau-nhap-${template}.xlsx` }),
   importValidate: (template, file) => upload(`/imports/${template}/validate`, file),

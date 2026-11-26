@@ -102,7 +102,6 @@ function mapStocktakeHeader(r) {
     createdBy: r.created_by,
     createdByName: r.created_by_name,
     updatedAt: r.updated_at,
-    qrCode: `DOC:${r.doc_no}`,
   };
 }
 
@@ -606,7 +605,7 @@ export function snapshotStocktake(id, { version }, actor, ip) {
 }
 
 /**
- * GĐ4 – Nhập số đếm thực tế (`PUT /api/stocktakes/:id/counts`) — dùng chung cho nhập tay, quét QR và Import Excel.
+ * GĐ4 – Nhập số đếm thực tế (`PUT /api/stocktakes/:id/counts`) — dùng chung cho nhập tay và Import Excel.
  */
 export function applyStocktakeCounts(id, lines, { expectedVersion = null, source = 'manual', importRunId = null }, actor, ip) {
   if (!hasPermission(actor, 'STOCKTAKE', 'update') && !hasPermission(actor, 'STOCKTAKE', 'create') && !hasPermission(actor, 'STOCKTAKE', 'import')) {

@@ -21,14 +21,12 @@ import {
   Upload,
 } from 'antd';
 import {
-  CameraOutlined,
   CheckOutlined,
   CloseOutlined,
   DownloadOutlined,
   FileExcelOutlined,
   PlusOutlined,
   SaveOutlined,
-  ScanOutlined,
   SendOutlined,
   StopOutlined,
   UploadOutlined,
@@ -38,6 +36,7 @@ import { catalogApi } from '../../api/catalog.js';
 import { layoutApi } from '../../api/layout.js';
 import { AUDIT_ACTION_LABELS, STOCKTAKE_SCOPES, fmtMoney, inventoryApi, stocktakeApi } from '../../api/inventory.js';
 import { fmtQty } from '../../components/catalog.jsx';
+import PogBinSelect from '../../components/PogBinSelect.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
 import { DocumentReferencesBar } from '../../components/ReferenceLinks.jsx';
@@ -55,7 +54,6 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
   const [rows, setRows] = useState([]);
   const [approveComment, setApproveComment] = useState('');
   const [reasonModal, setReasonModal] = useState({ open: false, action: null, title: '', desc: '', text: '' });
-  const [scanText, setScanText] = useState('');
   const [addRowModal, setAddRowModal] = useState({ open: false, binId: null, itemId: null, lotId: null, countedQty: 0 });
   const [addRowLots, setAddRowLots] = useState([]);
   const [importModal, setImportModal] = useState({ open: false, file: null, result: null });
@@ -266,23 +264,6 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
     if (res) setReasonModal({ open: false, action: null, title: '', desc: '', text: '' });
   };
 
-  const onScanCount = async (val) => {
-    const code = val.trim();
-    if (!code) return;
-    setScanText('');
-    try {
-      const r = await catalogApi.scan(code);
-      const hit = rows.find((x) => (r.type === 'bin' && x.binId === r.id) || (r.type === 'item' && x.itemId === r.id) || (r.type === 'lot' && x.lotId === r.id));
-      if (hit) {
-        message.success(`Tìm thấy dòng khớp: Ô ${hit.binCode} – ${hit.itemCode}${hit.lotNo ? ` (lô ${hit.lotNo})` : ''}.`);
-      } else {
-        message.info(`Đã nhận ${r.label} — dùng nút "Thêm dòng phát hiện" nếu hàng chưa có trên sổ.`);
-      }
-    } catch (err) {
-      message.error(err.message);
-    }
-  };
-
   const onAddExtraRow = () => {
     if (!addRowModal.binId || !addRowModal.itemId) {
       message.error('Chọn ô và mặt hàng.');
@@ -385,7 +366,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
             <Button onClick={saveHeader} loading={busy}>
               Lưu Nháp
             </Button>
-            <Button type="primary" icon={<CameraOutlined />} onClick={onSnapshot} loading={busy}>
+            <Button type="primary" icon={<SaveOutlined />} onClick={onSnapshot} loading={busy}>
               Chụp tồn sổ sách
             </Button>
           </>
@@ -579,16 +560,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                     )}
 
                     {canEditCounts && (
-                      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
-                        <Input.Search
-                          value={scanText}
-                          onChange={(e) => setScanText(e.target.value)}
-                          onSearch={onScanCount}
-                          prefix={<ScanOutlined />}
-                          placeholder="Quét QR ô / mặt hàng / lô để tìm dòng"
-                          enterButton="Quét"
-                          style={{ maxWidth: 360 }}
-                        />
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
                         <Space wrap>
                           <Button
                             size="small"
@@ -790,24 +762,25 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
           <Select
             showSearch
             optionFilterProp="label"
-            placeholder="Chọn ô *"
-            style={{ width: '100%' }}
-            value={addRowModal.binId}
-            options={(binsQ.data ?? []).map((b) => ({ value: b.id, label: `${b.code} (khu ${b.zoneCode})` }))}
-            onChange={(v) => setAddRowModal((p) => ({ ...p, binId: v }))}
-          />
-          <Select
-            showSearch
-            optionFilterProp="label"
             placeholder="Chọn mặt hàng *"
             style={{ width: '100%' }}
             value={addRowModal.itemId}
             options={(itemsQ.data ?? []).map((i) => ({ value: i.id, label: `${i.code} – ${i.name}` }))}
             onChange={async (v) => {
-              setAddRowModal((p) => ({ ...p, itemId: v, lotId: null }));
+              setAddRowModal((p) => ({ ...p, itemId: v, binId: null, lotId: null }));
               const lots = await inventoryApi.lotsForItem(v).catch(() => []);
               setAddRowLots(lots);
             }}
+          />
+          <PogBinSelect
+            warehouseId={st?.warehouseId}
+            itemId={addRowModal.itemId}
+            mode="stocktake"
+            placeholder="Chọn ô vị trí *"
+            style={{ width: '100%' }}
+            value={addRowModal.binId}
+            fallbackBins={binsQ.data ?? []}
+            onChange={(v) => setAddRowModal((p) => ({ ...p, binId: v }))}
           />
           {addRowLots.length > 0 && (
             <Select

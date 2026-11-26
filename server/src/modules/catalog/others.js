@@ -211,7 +211,6 @@ const mapLot = (r) => ({
   status: r.status,
   // Quá hạn dùng thì coi là hết hạn dù trạng thái lưu chưa đổi
   isExpired: r.status === 'expired' || (!!r.exp_date && r.exp_date < today()),
-  qrCode: `LOT:${r.item_code}/${r.lot_no}`,
 });
 
 export function listLots({ q, itemId, status, expiringWithinDays }, { limit, offset }) {

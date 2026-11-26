@@ -17,6 +17,175 @@ const db = () => getDb();
 const today = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
 
 /**
+ * GĐ6D Phần 2.5: Danh sách ô vị trí đã lọc sẵn theo POG và sức chứa kiện cho một mặt hàng trong kho.
+ * - mode = 'inbound' | 'stocktake': với kho áp POG, CHỈ trả các ô có POG chứa mặt hàng đó;
+ *   ô còn chỗ xếp trước kèm nhãn "A-01-03-02 · còn 4/12 kiện"; ô đã đầy vẫn hiện nhưng `disabled = true`.
+ * - mode = 'outbound': ưu tiên ô đang có tồn của mặt hàng (kể cả tồn cũ sai POG để vẫn xuất được) + ô POG.
+ */
+export function getBinsForItem({ warehouseId, itemId, mode = 'inbound' }, user) {
+  assertWarehouseAccess(user, warehouseId);
+  const wh = db()
+    .prepare('SELECT id, code, name, type, length_cm, width_cm, storage_conditions_json, design_temp_max, design_humidity_max FROM warehouses WHERE id = ?')
+    .get(warehouseId);
+  if (!wh) throw notFound('Không tìm thấy kho.');
+
+  const item = db()
+    .prepare(
+      `SELECT i.*, u.code AS base_unit_code
+       FROM items i JOIN units u ON u.id = i.base_unit_id WHERE i.id = ?`,
+    )
+    .get(itemId);
+  if (!item) throw notFound('Không tìm thấy vật tư hàng hóa.');
+
+  const allBins = db()
+    .prepare(
+      `SELECT b.*, z.code AS zone_code, z.name AS zone_name, z.type AS zone_type,
+              z.storage_conditions_json AS zone_storage_conditions_json,
+              z.design_temp_max AS zone_design_temp_max,
+              z.design_humidity_max AS zone_design_humidity_max,
+              rk.code AS rack_code
+       FROM bins b
+       JOIN zones z ON z.id = b.zone_id
+       LEFT JOIN racks rk ON rk.id = b.rack_id
+       WHERE b.warehouse_id = ? AND b.status = 'active' AND z.status = 'active'
+       ORDER BY z.code ASC, COALESCE(rk.code, 'ZZZZ') ASC, COALESCE(b.level_no, 0) ASC, COALESCE(b.bay_no, 0) ASC, b.code ASC`,
+    )
+    .all(warehouseId);
+
+  const pogRows = db()
+    .prepare(
+      `SELECT a.bin_id, a.priority, a.max_packs, a.min_packs
+       FROM item_bin_assignments a
+       JOIN bins b ON b.id = a.bin_id
+       WHERE a.item_id = ? AND b.warehouse_id = ? AND b.status = 'active'`,
+    )
+    .all(itemId, warehouseId);
+  const pogByBin = new Map(pogRows.map((p) => [p.bin_id, p]));
+
+  const stockRows = db()
+    .prepare(
+      `SELECT bin_id, COALESCE(SUM(qty_milli), 0) AS qty_milli
+       FROM stock_balances
+       WHERE warehouse_id = ? AND item_id = ? AND qty_milli > 0
+       GROUP BY bin_id`,
+    )
+    .all(warehouseId, itemId);
+  const stockByBin = new Map(stockRows.map((r) => [r.bin_id, r.qty_milli]));
+
+  const hasPogManagedBins =
+    ['raw', 'finished', 'goods'].includes(wh.type) &&
+    allBins.some((b) => isBinInPogScope(b, { type: b.zone_type }, wh));
+
+  const newItemsWh =
+    db().prepare("SELECT id, code, name FROM warehouses WHERE type = 'new_items' AND status = 'active' ORDER BY code LIMIT 1").get() ??
+    null;
+
+  const packCache = new Map();
+  const getBinPacks = (binId) => {
+    if (!packCache.has(binId)) packCache.set(binId, getCurrentBinPacks(binId).totalPacks);
+    return packCache.get(binId);
+  };
+
+  const candidates = [];
+  for (const b of allBins) {
+    const pog = pogByBin.get(b.id) ?? null;
+    const stockQtyMilli = stockByBin.get(b.id) ?? 0;
+    const stockQty = fromMilli(stockQtyMilli);
+    const zoneForCond = {
+      storage_conditions_json: b.zone_storage_conditions_json,
+      design_temp_max: b.zone_design_temp_max,
+      design_humidity_max: b.zone_design_humidity_max,
+    };
+    const condOk = evaluateStorageCondition(item, zoneForCond, wh).ok;
+
+    if (mode === 'outbound') {
+      if (hasPogManagedBins && !pog && stockQtyMilli <= 0) continue;
+    } else {
+      // inbound / stocktake
+      if (hasPogManagedBins) {
+        if (!pog) continue;
+      } else if (pogRows.length > 0) {
+        if (!pog) continue;
+      } else if (!condOk) {
+        continue;
+      }
+    }
+
+    const maxPacks = pog ? (pog.max_packs ?? calcSuggestedMaxPacks(b, item)) : null;
+    const currentPacks = maxPacks != null ? getBinPacks(b.id) : null;
+    const freePacks = maxPacks != null ? Math.max(0, maxPacks - currentPacks) : null;
+    const isFull = maxPacks != null && freePacks <= 0;
+
+    let disabled = false;
+    let label = `${b.code} (khu ${b.zone_code})`;
+
+    if (mode === 'outbound') {
+      disabled = stockQtyMilli <= 0;
+      if (stockQtyMilli > 0) {
+        const capInfo = maxPacks != null ? ` · còn ${freePacks}/${maxPacks} kiện` : '';
+        label = `${b.code} · tồn ${stockQty} ${item.base_unit_code}${capInfo}`;
+      } else {
+        label = `${b.code} · hết tồn${maxPacks != null ? ` (còn ${freePacks}/${maxPacks} kiện)` : ''}`;
+      }
+    } else {
+      disabled = isFull;
+      if (maxPacks != null) {
+        label = isFull
+          ? `${b.code} · đầy (${currentPacks}/${maxPacks} kiện)`
+          : `${b.code} · còn ${freePacks}/${maxPacks} kiện`;
+      } else if (pog) {
+        label = `${b.code} · POG (khu ${b.zone_code})`;
+      }
+    }
+
+    candidates.push({
+      id: b.id,
+      code: b.code,
+      zoneId: b.zone_id,
+      zoneCode: b.zone_code,
+      zoneName: b.zone_name,
+      zoneType: b.zone_type,
+      rackId: b.rack_id ?? null,
+      rackCode: b.rack_code ?? null,
+      hasPog: !!pog,
+      priority: pog?.priority ?? 999,
+      currentPacks,
+      maxPacks,
+      freePacks,
+      isFull,
+      stockQty,
+      baseUnitCode: item.base_unit_code,
+      disabled,
+      label,
+    });
+  }
+
+  candidates.sort((a, b) => {
+    if (mode === 'outbound') {
+      if (a.disabled !== b.disabled) return a.disabled ? 1 : -1;
+      if (a.hasPog !== b.hasPog) return a.hasPog ? -1 : 1;
+      return a.priority - b.priority || b.stockQty - a.stockQty || a.code.localeCompare(b.code);
+    }
+    if (a.isFull !== b.isFull) return a.isFull ? 1 : -1;
+    if (a.priority !== b.priority) return a.priority - b.priority;
+    if ((b.freePacks ?? -1) !== (a.freePacks ?? -1)) return (b.freePacks ?? -1) - (a.freePacks ?? -1);
+    return a.code.localeCompare(b.code);
+  });
+
+  return {
+    warehouseId: wh.id,
+    warehouseCode: wh.code,
+    warehouseType: wh.type,
+    itemId: item.id,
+    itemCode: item.code,
+    mode,
+    pogFiltered: hasPogManagedBins || pogRows.length > 0,
+    newItemsWarehouse: newItemsWh,
+    bins: candidates,
+  };
+}
+
+/**
  * Đổi số lượng theo đơn vị chính (milli) sang đơn vị sức chứa của ô ('kg' hoặc 'pallet'),
  * trả về null nếu mặt hàng không có đơn vị tương ứng để quy đổi.
  */

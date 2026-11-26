@@ -226,7 +226,6 @@ function mapDocHeader(r) {
     createdBy: r.created_by,
     createdByName: r.created_by_name,
     updatedAt: r.updated_at,
-    qrCode: `DOC:${r.doc_no}`,
   };
 }
 

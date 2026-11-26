@@ -9,7 +9,6 @@ import {
   HistoryOutlined,
   PaperClipOutlined,
   PrinterOutlined,
-  QrcodeOutlined,
   RollbackOutlined,
   SendOutlined,
   StopOutlined,
@@ -123,20 +122,6 @@ export default function InventoryDocTab({
       message.error(err.message);
     } finally {
       setActionBusy(false);
-    }
-  };
-
-  const onPrintLotLabels = async (row) => {
-    try {
-      const full = await inventoryApi.get(row.id);
-      const lotIds = [...new Set((full.lines ?? []).map((l) => l.lotId).filter(Boolean))];
-      if (!lotIds.length) {
-        message.warning('Phiếu này không có mặt hàng quản lý theo lô.');
-        return;
-      }
-      await catalogApi.printLabels({ type: 'lot', ids: lotIds });
-    } catch (err) {
-      message.error(err.message);
     }
   };
 
@@ -435,14 +420,6 @@ export default function InventoryDocTab({
           icon: <PrinterOutlined />,
           label: 'In phiếu xuất kho 02-VT',
           onClick: () => reportApi.printVoucher(row.id, '02-VT').catch((e) => message.error(e.message)),
-        });
-      }
-      if (docType !== 'XK' && can('CAT_QR', 'print')) {
-        items.push({
-          key: 'print-qr',
-          icon: <QrcodeOutlined />,
-          label: 'In nhãn QR lô',
-          onClick: () => onPrintLotLabels(row),
         });
       }
       items.push({

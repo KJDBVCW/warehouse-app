@@ -24,7 +24,7 @@ export default function LotsTab() {
   const [traceId, setTraceId] = useState(null);
   const setFilter = (p) => setFilters((f) => ({ ...f, ...p, page: 1 }));
 
-  // Quét QR `LOT:...` tự mở truy xuất nguồn gốc lô
+  // Mở từ tham chiếu lô để xem truy xuất nguồn gốc
   useEffect(() => {
     if (openId) {
       setTraceId(openId);
@@ -52,20 +52,7 @@ export default function LotsTab() {
   const tr = traceQ.data;
 
   return (
-    <Card
-      title="Lô hàng"
-      extra={
-        can('CAT_QR', 'print') && (
-          <Button
-            icon={<PrinterOutlined />}
-            disabled={!selected.length}
-            onClick={() => catalogApi.printLabels('lot', selected).catch((e) => message.error(e.message))}
-          >
-            In nhãn QR ({selected.length})
-          </Button>
-        )
-      }
-    >
+    <Card title="Lô hàng">
       <Alert
         type="info"
         showIcon
@@ -88,7 +75,6 @@ export default function LotsTab() {
         loading={lots.isLoading}
         dataSource={lots.data?.data ?? []}
         rowClassName={(r) => (r.id === openId ? 'ant-table-row-selected' : '')}
-        rowSelection={can('CAT_QR', 'print') ? { selectedRowKeys: selected, onChange: setSelected, preserveSelectedRowKeys: true } : undefined}
         pagination={{
           current: filters.page,
           pageSize: filters.pageSize,
@@ -157,7 +143,7 @@ export default function LotsTab() {
               <Descriptions.Item label="Ngày SX">{fmtDate(tr.lot.mfgDate) || '—'}</Descriptions.Item>
               <Descriptions.Item label="Hạn dùng">{fmtDate(tr.lot.expDate) || '—'}</Descriptions.Item>
               <Descriptions.Item label="Nhà cung cấp">{tr.lot.supplierName || '—'}</Descriptions.Item>
-              <Descriptions.Item label="Mã QR">{tr.lot.qrCode}</Descriptions.Item>
+              <Descriptions.Item label="Số lô">{tr.lot.lotNo}</Descriptions.Item>
             </Descriptions>
 
             {tr.productionOrder && (

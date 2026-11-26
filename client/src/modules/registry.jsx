@@ -23,7 +23,7 @@ export const MODULES = [
     path: '/catalog',
     label: 'Hàng hóa và kho',
     icon: <AppstoreOutlined />,
-    functions: ['CAT_WAREHOUSE', 'CAT_ITEM', 'CAT_UNIT', 'CAT_BOM', 'CAT_PARTNER', 'CAT_LOT', 'CAT_QR'],
+    functions: ['CAT_WAREHOUSE', 'CAT_ITEM', 'CAT_UNIT', 'CAT_BOM', 'CAT_PARTNER', 'CAT_LOT'],
   },
   { key: 'purchasing', path: '/purchasing', label: 'Mua hàng', icon: <ShoppingCartOutlined />, phase: 'GĐ5', functions: ['PURCHASE_ORDER'] },
   { key: 'sales', path: '/sales', label: 'Bán hàng', icon: <ShopOutlined />, phase: 'GĐ5', functions: ['SALES_ORDER'] },

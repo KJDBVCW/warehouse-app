@@ -3,7 +3,6 @@ import { Tabs } from 'antd';
 import { useCan } from '../../auth/usePermission.js';
 import WarehousesTab from './WarehousesTab.jsx';
 import WarehouseLayoutTab from './WarehouseLayoutTab.jsx';
-import QrGuideTab from './QrGuideTab.jsx';
 import PogOpsTab from './PogOpsTab.jsx';
 import ItemsTab from './ItemsTab.jsx';
 import UnitsTab from './UnitsTab.jsx';
@@ -20,7 +19,6 @@ const TABS = [
   { key: 'boms', label: 'Định mức', fn: 'CAT_BOM', Comp: BomsTab },
   { key: 'partners', label: 'Khách hàng, nhà cung cấp', fn: 'CAT_PARTNER', Comp: PartnersTab },
   { key: 'lots', label: 'Lô hàng', fn: 'CAT_LOT', Comp: LotsTab },
-  { key: 'qr-guide', label: 'Hướng dẫn QR', fn: 'CAT_WAREHOUSE', Comp: QrGuideTab },
 ];
 
 export default function CatalogPage() {

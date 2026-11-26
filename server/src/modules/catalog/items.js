@@ -137,7 +137,6 @@ const mapItem = (r) => ({
   hasPackaging: hasPackagingSpec(r),
   hasImage: !!r.image_file,
   status: r.status,
-  qrCode: `ITM:${r.code}`,
 });
 
 /** Lấy cả nhóm con khi lọc theo nhóm. */

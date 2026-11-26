@@ -98,12 +98,6 @@ export default function ItemsTab() {
             <Space wrap>
               {can('CAT_ITEM', 'create') && <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Thêm</Button>}
               {can('CAT_ITEM', 'import') && <Button size="small" icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>Nhập từ Excel</Button>}
-              {can('CAT_QR', 'print') && (
-                <Button size="small" icon={<PrinterOutlined />} disabled={!selected.length}
-                  onClick={() => catalogApi.printLabels('item', selected).catch((e) => message.error(e.message))}>
-                  In nhãn QR ({selected.length})
-                </Button>
-              )}
             </Space>
           }
         >
@@ -120,7 +114,6 @@ export default function ItemsTab() {
             columns={columns}
             scroll={{ x: 1100 }}
             dataSource={items.data?.data ?? []}
-            rowSelection={can('CAT_QR', 'print') ? { selectedRowKeys: selected, onChange: setSelected, preserveSelectedRowKeys: true } : undefined}
             pagination={{
               current: filters.page,
               pageSize: filters.pageSize,
@@ -337,7 +330,7 @@ function ItemGeneralForm({ item, onSaved }) {
           </Button>
         </div>
       )}
-      {!isNew && <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>Mã QR: {item.qrCode}</Typography.Paragraph>}
+      {!isNew && <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>Mã mặt hàng: {item.code}</Typography.Paragraph>}
     </Form>
   );
 }

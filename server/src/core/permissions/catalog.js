@@ -23,13 +23,12 @@ const INV_DOC_ACTIONS = ['view', 'create', 'update', 'cancel', 'approve', 'unpos
 export const FUNCTIONS = [
   { code: 'DASHBOARD', module: 'dashboard', name: 'Dashboard tổng quan', actions: ['view'] },
 
-  { code: 'CAT_WAREHOUSE', module: 'catalog', name: 'Kho, khu, ô', actions: CATALOG_ACTIONS },
+  { code: 'CAT_WAREHOUSE', module: 'catalog', name: 'Kho, khu, ô', actions: [...CATALOG_ACTIONS, 'print'] },
   { code: 'CAT_ITEM', module: 'catalog', name: 'Vật tư hàng hóa', actions: CATALOG_ACTIONS },
   { code: 'CAT_UNIT', module: 'catalog', name: 'Đơn vị tính', actions: CATALOG_ACTIONS },
   { code: 'CAT_BOM', module: 'catalog', name: 'Định mức', actions: CATALOG_ACTIONS },
   { code: 'CAT_PARTNER', module: 'catalog', name: 'Khách hàng, nhà cung cấp', actions: CATALOG_ACTIONS },
   { code: 'CAT_LOT', module: 'catalog', name: 'Lô hàng', actions: ['view', 'update', 'export'] },
-  { code: 'CAT_QR', module: 'catalog', name: 'Nhãn QR', actions: ['view', 'print'] },
 
   { code: 'PURCHASE_ORDER', module: 'purchasing', name: 'Đơn mua hàng', actions: SOURCE_DOC_ACTIONS },
   { code: 'SALES_ORDER', module: 'sales', name: 'Đơn bán hàng', actions: SOURCE_DOC_ACTIONS },

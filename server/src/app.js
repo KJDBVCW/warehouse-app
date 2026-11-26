@@ -17,7 +17,6 @@ import invoiceRoutes from './modules/invoices/routes.js';
 import costingRoutes from './modules/costing/routes.js';
 import reportsRoutes from './modules/reports/routes.js';
 import layoutRoutes from './modules/layout/routes.js';
-import qrOpsRoutes from './modules/qrOps/routes.js';
 import documentsRoutes from './modules/documents/routes.js';
 
 export function createApp() {
@@ -31,7 +30,7 @@ export function createApp() {
   app.use('/api/periods', periodRoutes);
   // Quản trị: /api/users, /api/roles, /api/approval-configs, /api/audit-logs, /api/backups, /api/company-info
   app.use('/api', adminRoutes);
-  // Danh mục: /api/warehouses, /zones, /bins, /item-groups, /units, /items, /boms, /partners, /lots, /scan, /labels, /imports
+  // Danh mục: /api/warehouses, /zones, /bins, /item-groups, /units, /items, /boms, /partners, /lots, /labels/locations, /imports
   app.use('/api', catalogRoutes);
   // Lõi kho: /api/inventory-documents, /transfer-discrepancies, /suggestions/*, /stock/*, /approvals/pending, /reports/stock-card
   app.use('/api', inventoryRoutes);
@@ -42,12 +41,11 @@ export function createApp() {
   app.use('/api', purchasingRoutes);
   app.use('/api', salesRoutes);
   app.use('/api', invoiceRoutes);
-  // GĐ6: Tính giá xuất kho & Báo cáo (01-VT, 02-VT, S12-DN, NXT)
+  // GĐ6: Tính giá xuất kho & Báo cáo (01-VT, 02-VT, S12-DN, NXT, Tồn theo vị trí)
   app.use('/api', costingRoutes);
   app.use('/api', reportsRoutes);
-  // GĐ6B: Sơ đồ kho (POG layout, Excel 50cm/ô, nhà máy kéo thả, POG Phần G) & QR vận hành
+  // GĐ6B & GĐ6D: Sơ đồ kho (POG layout, Excel 50cm/ô, khuôn viên Excel 1m/ô, POG Phần G)
   app.use('/api', layoutRoutes);
-  app.use('/api', qrOpsRoutes);
   // GĐ6C: Tham chiếu chứng từ 2 chiều, cấu hình cột danh sách, in hàng loạt & xuất Excel danh sách
   app.use('/api', documentsRoutes);
 

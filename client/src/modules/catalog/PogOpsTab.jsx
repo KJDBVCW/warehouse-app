@@ -182,9 +182,9 @@ export default function PogOpsTab() {
                                 size="small"
                                 type="primary"
                                 icon={<SwapOutlined />}
-                                onClick={() => navigate('/catalog/qr-guide')}
+                                onClick={() => navigate('/warehouse/transfers')}
                               >
-                                Chuyển vị trí (B6)
+                                Lập phiếu chuyển vị trí
                               </Button>
                               {can('CAT_WAREHOUSE', 'update') && (
                                 <Button

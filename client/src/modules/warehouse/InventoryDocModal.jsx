@@ -39,9 +39,7 @@ import {
   PaperClipOutlined,
   PlusOutlined,
   PrinterOutlined,
-  QrcodeOutlined,
   RollbackOutlined,
-  ScanOutlined,
   SendOutlined,
   StopOutlined,
   UploadOutlined,
@@ -62,6 +60,7 @@ import {
   salesOrderApi,
 } from '../../api/inventory.js';
 import { fmtQty } from '../../components/catalog.jsx';
+import PogBinSelect from '../../components/PogBinSelect.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
 import { DocumentReferencesBar } from '../../components/ReferenceLinks.jsx';
@@ -150,7 +149,6 @@ export default function InventoryDocModal({
   const [lines, setLines] = useState([blankLine()]);
   const [warnings, setWarnings] = useState([]);
   const [busy, setBusy] = useState(false);
-  const [scanText, setScanText] = useState('');
   const [itemDetails, setItemDetails] = useState({});
   const [itemLots, setItemLots] = useState({});
   const [approveComment, setApproveComment] = useState('');
@@ -161,9 +159,7 @@ export default function InventoryDocModal({
   const [receiveModal, setReceiveModal] = useState({ open: false, receivedDate: dayjs(), note: '', rows: [] });
   // GĐ4: Gợi ý định mức lắp ráp (LR)
   const [bomPicker, setBomPicker] = useState({ itemId: null, qty: 1 });
-  // GĐ5: Đối chiếu quét QR ô/lô khi xuất bán (tùy chọn) & hộp thoại lập phiếu trả hàng nhanh
-  const [verifyScanText, setVerifyScanText] = useState('');
-  const [verifiedMarks, setVerifiedMarks] = useState({});
+  // GĐ5: Hộp thoại lập phiếu trả hàng nhanh
   const [returnModal, setReturnModal] = useState({ open: false, docType: 'XK', initialValues: null });
 
   const resolvedDocType = docType;
@@ -482,6 +478,8 @@ export default function InventoryDocModal({
       itemId,
       unitId: baseUnitId,
       lotId: null,
+      binId: null,
+      destBinId: null,
       createNewLot: false,
       newLotNo: '',
       unitCost: defaultCost,
@@ -524,38 +522,6 @@ export default function InventoryDocModal({
       message.error(err.message);
     } finally {
       setBusy(false);
-    }
-  };
-
-  const onScanInForm = async (val) => {
-    const code = val.trim();
-    if (!code) return;
-    setScanText('');
-    try {
-      const r = await catalogApi.scan(code);
-      if (r.type === 'item') {
-        const empty = lines.find((l) => !l.itemId);
-        if (empty) {
-          await onSelectItem(empty._key, r.id);
-        } else {
-          const nl = blankLine({ lineRole: effectiveType === 'LR' ? 'component' : null });
-          setLines((prev) => [...prev, nl]);
-          setTimeout(() => onSelectItem(nl._key, r.id), 0);
-        }
-        message.success(`Đã chọn ${r.label}`);
-      } else if (r.type === 'bin') {
-        const target = [...lines].reverse().find((l) => !l.binId) ?? lines[lines.length - 1];
-        if (target) updateLine(target._key, { binId: r.id });
-        message.success(`Đã gán ${r.label}`);
-      } else if (r.type === 'lot') {
-        const target = [...lines].reverse().find((l) => l.itemId && !l.lotId) ?? lines[lines.length - 1];
-        if (target) updateLine(target._key, { lotId: r.id, createNewLot: false });
-        message.success(`Đã chọn ${r.label}`);
-      } else {
-        message.info(`Mã quét: ${r.label}`);
-      }
-    } catch (err) {
-      message.error(err.message);
     }
   };
 
@@ -632,48 +598,6 @@ export default function InventoryDocModal({
       message.error(err.message);
     } finally {
       setBusy(false);
-    }
-  };
-
-  const onVerifySalesQr = async (val) => {
-    const code = val.trim();
-    if (!code) return;
-    setVerifyScanText('');
-    try {
-      const r = await catalogApi.scan(code);
-      if (r.type === 'bin') {
-        const matched = lines.filter((l) => l.binId === r.id);
-        if (matched.length) {
-          setVerifiedMarks((prev) => {
-            const next = { ...prev };
-            matched.forEach((l) => {
-              next[l._key] = { ...(next[l._key] ?? {}), bin: true };
-            });
-            return next;
-          });
-          message.success(`Đối chiếu khớp ô: ${r.label} (${matched.length} dòng).`);
-        } else {
-          message.warning(`Ô vừa quét (${r.label}) không khớp với dòng nào trên phiếu xuất.`);
-        }
-      } else if (r.type === 'lot') {
-        const matched = lines.filter((l) => l.lotId === r.id);
-        if (matched.length) {
-          setVerifiedMarks((prev) => {
-            const next = { ...prev };
-            matched.forEach((l) => {
-              next[l._key] = { ...(next[l._key] ?? {}), lot: true };
-            });
-            return next;
-          });
-          message.success(`Đối chiếu khớp lô: ${r.label} (${matched.length} dòng).`);
-        } else {
-          message.warning(`Lô vừa quét (${r.label}) không khớp với dòng nào trên phiếu xuất.`);
-        }
-      } else {
-        message.info(`Mã quét "${r.label}" không phải mã ô hoặc lô.`);
-      }
-    } catch (err) {
-      message.error(err.message);
     }
   };
 
@@ -944,6 +868,7 @@ export default function InventoryDocModal({
       note: '',
       rows: (doc?.lines ?? []).map((l) => ({
         lineId: l.id,
+        itemId: l.itemId,
         itemCode: l.itemCode,
         itemName: l.itemName,
         lotNo: l.lotNo,
@@ -1030,15 +955,6 @@ export default function InventoryDocModal({
       cancelText: 'Đóng',
       onOk: () => setEditing(true),
     });
-  };
-
-  const onPrintLotLabels = () => {
-    const lotIds = [...new Set((doc?.lines ?? []).map((l) => l.lotId).filter(Boolean))];
-    if (!lotIds.length) {
-      message.info('Phiếu không có dòng quản lý theo lô.');
-      return;
-    }
-    catalogApi.printLabels('lot', lotIds).catch((err) => message.error(err.message));
   };
 
   const onUploadAttachment = async (file) => {
@@ -1306,13 +1222,14 @@ export default function InventoryDocModal({
         );
         return (
           <Space.Compact style={{ width: '100%' }}>
-            <Select
-              showSearch
-              optionFilterProp="label"
+            <PogBinSelect
+              warehouseId={selectedWarehouseId}
+              itemId={r.itemId}
+              mode={outbound ? 'outbound' : 'inbound'}
               placeholder="Chọn ô"
               style={{ width: 'calc(100% - 32px)' }}
               value={r.binId}
-              options={binOptions}
+              fallbackBins={binsQ.data ?? []}
               disabled={!selectedWarehouseId}
               onChange={(v) => updateLine(r._key, { binId: v })}
             />
@@ -1340,13 +1257,14 @@ export default function InventoryDocModal({
               const docLine = doc?.lines.find((x) => `d-${x.id}` === r._key);
               if (!editing) return docLine?.destBinCode ? `${docLine.destBinCode} (khu ${docLine.destZoneCode ?? ''})` : '—';
               return (
-                <Select
-                  showSearch
-                  optionFilterProp="label"
+                <PogBinSelect
+                  warehouseId={selectedWarehouseId}
+                  itemId={r.itemId}
+                  mode="inbound"
                   placeholder="Chọn ô đích"
                   style={{ width: '100%' }}
                   value={r.destBinId}
-                  options={binOptions}
+                  fallbackBins={binsQ.data ?? []}
                   disabled={!selectedWarehouseId}
                   onChange={(v) => updateLine(r._key, { destBinId: v })}
                 />
@@ -1404,12 +1322,6 @@ export default function InventoryDocModal({
               >
                 Giữ giá tay
               </Checkbox>
-            )}
-            {verifiedMarks[r._key] && (
-              <div style={{ marginTop: 2 }}>
-                {verifiedMarks[r._key].bin && <Tag color="green">QR Ô ✓</Tag>}
-                {verifiedMarks[r._key].lot && <Tag color="green">QR Lô ✓</Tag>}
-              </div>
             )}
           </div>
         ) : (
@@ -1541,11 +1453,6 @@ export default function InventoryDocModal({
             In 02-VT
           </Button>
         )}
-        {isPosted && effectiveType !== 'XK' && can('CAT_QR', 'print') && (
-          <Button icon={<QrcodeOutlined />} onClick={onPrintLotLabels}>
-            In nhãn QR lô
-          </Button>
-        )}
         {canUnpostDoc && (
           <Button danger icon={<RollbackOutlined />} onClick={() => openReasonAction('unpost')} loading={busy}>
             Bỏ ghi sổ
@@ -1585,11 +1492,6 @@ export default function InventoryDocModal({
                   v{doc.version}
                   {doc.postingCount > 0 ? ` · Ghi sổ lần ${doc.postingCount}` : ''}
                 </Typography.Text>
-              )}
-              {doc && ['XK', 'CK', 'LR'].includes(effectiveType) && doc.lines?.length > 0 && (
-                <Tag color={doc.lines.every((l) => l.scannedConfirmed) ? 'green' : 'geekblue'}>
-                  {doc.lines.filter((l) => l.scannedConfirmed).length}/{doc.lines.length} dòng đã quét
-                </Tag>
               )}
             </Space>
             <div style={{ textAlign: 'right' }}>
@@ -1881,20 +1783,6 @@ export default function InventoryDocModal({
                               />
                             </Form.Item>
                           </Col>
-                          {effectiveType === 'XK' && selectedReason === 'sales' && (
-                            <Col span={12}>
-                              <Form.Item label="Quét QR ô / lô để đối chiếu xuất bán (tùy chọn)">
-                                <Input.Search
-                                  value={verifyScanText}
-                                  onChange={(e) => setVerifyScanText(e.target.value)}
-                                  onSearch={onVerifySalesQr}
-                                  prefix={<QrcodeOutlined />}
-                                  placeholder="Quét LOC:... hoặc LOT:... để kiểm tra khớp dòng xuất"
-                                  enterButton="Đối chiếu"
-                                />
-                              </Form.Item>
-                            </Col>
-                          )}
                         </Row>
                       )}
 
@@ -2015,16 +1903,7 @@ export default function InventoryDocModal({
                     )}
 
                     {editing && (
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, gap: 12 }}>
-                        <Input.Search
-                          value={scanText}
-                          onChange={(e) => setScanText(e.target.value)}
-                          onSearch={onScanInForm}
-                          prefix={<ScanOutlined />}
-                          placeholder="Quét mã QR mặt hàng / ô / lô để điền nhanh"
-                          enterButton="Quét"
-                          style={{ maxWidth: 420 }}
-                        />
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8, gap: 12 }}>
                         <Button
                           icon={<PlusOutlined />}
                           onClick={() => setLines((prev) => [...prev, blankLine({ lineRole: effectiveType === 'LR' ? 'component' : null })])}
@@ -2242,15 +2121,16 @@ export default function InventoryDocModal({
             },
             {
               title: 'Ô đến *',
-              width: 200,
+              width: 240,
               render: (_, r, idx) => (
-                <Select
-                  showSearch
-                  optionFilterProp="label"
+                <PogBinSelect
+                  warehouseId={doc?.destWarehouseId}
+                  itemId={r.itemId}
+                  mode="inbound"
                   placeholder="Chọn ô kho đến"
                   style={{ width: '100%' }}
                   value={r.destBinId}
-                  options={destBinOptions}
+                  fallbackBins={destBinsQ.data ?? []}
                   onChange={(v) =>
                     setReceiveModal((p) => ({
                       ...p,
