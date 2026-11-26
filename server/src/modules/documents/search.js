@@ -2,12 +2,12 @@ import { getDb } from '../../db/connection.js';
 import { getUserPermissions } from '../../core/permissions/index.js';
 import { allowedWarehouseIds, assertWarehouseAccess } from '../../core/warehouseScope.js';
 
-const inventory = (permission) => ({
-  permission, table: 'inventory_documents d', warehouses: ['d.warehouse_id', 'd.dest_warehouse_id'],
+const inventory = (permission, transfer = false) => ({
+  permission, table: 'inventory_documents d', warehouses: transfer ? ['d.warehouse_id', 'd.dest_warehouse_id'] : ['d.warehouse_id'],
 });
 
 const TYPES = {
-  NK: inventory('INV_RECEIPT'), XK: inventory('INV_ISSUE'), CK: inventory('INV_TRANSFER'),
+  NK: inventory('INV_RECEIPT'), XK: inventory('INV_ISSUE'), CK: inventory('INV_TRANSFER', true),
   LR: inventory('INV_ASSEMBLY'), DK: inventory('OPENING_BALANCE'),
   LSX: { permission: 'PRODUCTION_ORDER', table: 'production_orders d', warehouses: ['d.material_warehouse_id', 'd.finished_warehouse_id'] },
   KK: { permission: 'STOCKTAKE', table: 'stocktakes d', warehouses: ['d.warehouse_id'] },

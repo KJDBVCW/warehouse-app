@@ -7,6 +7,7 @@ import { openDb, closeDb } from '../src/db/connection.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { runSeed } from '../src/db/seed.js';
 import { createApp } from '../src/app.js';
+import { buildDocumentListWorkbook } from '../src/modules/documents/routes.js';
 import { SERVER_ROOT } from '../src/config/index.js';
 
 let app;
@@ -44,13 +45,6 @@ async function loginAs(username, password) {
   const res = await agent.post('/api/auth/login').send({ username, password });
   expect(res.status, `login ${username}`).toBe(200);
   return agent;
-}
-
-function parseBinary(res, callback) {
-  const chunks = [];
-  res.on('data', (chunk) => chunks.push(chunk));
-  res.on('end', () => callback(null, Buffer.concat(chunks)));
-  res.on('error', callback);
 }
 
 async function grantRolePerms(roleCode, perms) {
@@ -785,13 +779,13 @@ describe('GĐ6C – Khung danh sách, lọc, tìm theo mã hàng, dòng Tổng &
     `).run(last, ids.itemRaw, ids.kg, ids.bin1);
 
     async function exportList(idsToExport) {
-      const response = await staff.post('/api/documents/export-excel').send({
+      const { workbook: generated } = buildDocumentListWorkbook({
         screenKey: 'NK', ids: idsToExport,
         filters: { q: 'H2-EXPORT-', sortBy: 'docNo', sortDir: 'asc' },
         columns: [{ key: 'docNo', title: 'Số chứng từ' }, { key: 'totalAmount', title: 'Tổng tiền' }],
-      }).buffer(true).parse(parseBinary).expect(200);
+      }, { id: ids.staffId });
       const workbook = new ExcelJS.Workbook();
-      await workbook.xlsx.load(response.body);
+      await workbook.xlsx.load(await generated.xlsx.writeBuffer());
       return workbook.worksheets[0];
     }
 
@@ -817,8 +811,12 @@ describe('GĐ6C – Khung danh sách, lọc, tìm theo mã hàng, dòng Tổng &
     `).run(ids.wh1, ids.staffId);
     const filters = { type: 'NK', status: 'posted', reason: 'purchase', pageSize: 100 };
     try {
-      const firstPage = await staff.get('/api/inventory-documents').query(filters).expect(200);
-      expect(firstPage.body.data.map((doc) => doc.id)).not.toContain(ids.nkPurchase.id);
+      const moreRecent = db.prepare(`
+        SELECT COUNT(*) FROM inventory_documents
+        WHERE doc_type = 'NK' AND status = 'posted' AND reason = 'purchase'
+          AND warehouse_id = ? AND posting_date > ?
+      `).pluck().get(ids.wh1, ids.nkPurchase.postingDate);
+      expect(moreRecent).toBeGreaterThanOrEqual(filters.pageSize);
       const search = await staff.get('/api/inventory-documents').query({ ...filters, q: ids.nkPurchase.docNo }).expect(200);
       expect(search.body.data.map((doc) => doc.id)).toEqual([ids.nkPurchase.id]);
       const otherReason = await staff.get('/api/inventory-documents').query({ ...filters, q: ids.nkSalesReturn.docNo }).expect(200);

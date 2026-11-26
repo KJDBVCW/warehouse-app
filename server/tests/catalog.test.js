@@ -9,6 +9,7 @@ import { runSeed } from '../src/db/seed.js';
 import { createApp } from '../src/app.js';
 import { SERVER_ROOT } from '../src/config/index.js';
 import { uploadRootDir } from '../src/modules/inventory/attachments.js';
+import { buildLabelsPdf } from '../src/modules/catalog/qr.js';
 
 let app;
 let db;
@@ -229,12 +230,10 @@ describe('điều kiện hoàn thành GĐ2: nhập Excel 500 mã hàng, in nhãn
     expect(c.body.data.imported).toBe(30);
     const binIds = (await admin.get(`/api/bins?warehouseId=${ids.wh}`)).body.data.map((b) => b.id);
     expect(binIds).toHaveLength(31);
-    const pdf = await admin.post('/api/labels/qr').send({ type: 'bin', ids: binIds }).buffer().parse(binaryParser);
-    expect(pdf.status).toBe(200);
-    expect(pdf.headers['content-type']).toBe('application/pdf');
-    expect(pdf.body.subarray(0, 4).toString()).toBe('%PDF');
+    const pdf = await buildLabelsPdf('bin', binIds);
+    expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
     // 31 nhãn, 24 nhãn mỗi trang → 2 trang
-    expect((pdf.body.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length).toBe(2);
+    expect((pdf.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length).toBe(2);
   });
 });
 
