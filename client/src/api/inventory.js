@@ -194,6 +194,8 @@ async function postFile(path, body, { filename } = {}) {
 }
 
 export const documentApi = {
+  search: (params) => listFetch(`/documents/search${qs(params)}`),
+  exportSearch: (params) => fetchFile(`/documents/search/export${qs(params)}`, { filename: 'tra-cuu-chung-tu.xlsx' }),
   references: (type, id) => apiFetch(`/documents/${type}/${id}/references`),
   creators: () => apiFetch('/documents/creators'),
   getColumnConfig: (screenKey) => apiFetch(`/list-column-configs/${screenKey}`),
@@ -202,6 +204,11 @@ export const documentApi = {
   batchPrint: (ids, form) => postFile('/documents/batch-print', { ids, form }),
   exportExcel: (payload, filename = 'danh-sach.xlsx') =>
     postFile('/documents/export-excel', payload, { filename }),
+};
+
+export const dashboardApi = {
+  overview: (month) => apiFetch(`/dashboard${qs({ month })}`),
+  warehouse: (id, month) => apiFetch(`/dashboard/warehouse/${id}${qs({ month })}`),
 };
 
 export const reportApi = {

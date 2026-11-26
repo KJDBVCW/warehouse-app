@@ -9,9 +9,11 @@ import TransfersTab from './TransfersTab.jsx';
 import ProductionOrdersTab from './ProductionOrdersTab.jsx';
 import StocktakesTab from './StocktakesTab.jsx';
 import CostingTab from './CostingTab.jsx';
+import { WarehouseChartTab } from '../dashboard/DashboardPage.jsx';
 
 const TAB_RENDERERS = {
   process: () => <ProcessTab />,
+  chart: () => <WarehouseChartTab />,
   receipts: () => <InventoryDocTab docType="NK" />,
   issues: () => <InventoryDocTab docType="XK" />,
   transfers: () => <TransfersTab />,

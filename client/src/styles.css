@@ -48,7 +48,21 @@ body {
 
 .app-content {
   padding: 20px;
+  min-width: 0;
   min-height: calc(100vh - 64px);
+}
+
+@media (max-width: 991px) {
+  .app-header {
+    height: auto;
+    min-height: 64px;
+    line-height: normal;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px !important;
+  }
+
+  .app-content { padding: 12px; }
 }
 
 .login-page {

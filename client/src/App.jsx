@@ -15,6 +15,7 @@ import PurchasingPage from './modules/purchasing/PurchasingPage.jsx';
 import SalesPage from './modules/sales/SalesPage.jsx';
 import InvoicesPage from './modules/invoices/InvoicesPage.jsx';
 import ReportsPage from './modules/reports/ReportsPage.jsx';
+import DashboardPage from './modules/dashboard/DashboardPage.jsx';
 import PhasePlaceholder from './components/PhasePlaceholder.jsx';
 import Forbidden from './components/Forbidden.jsx';
 import { ReferenceModalHostProvider } from './components/ReferenceModalHost.jsx';
@@ -53,6 +54,7 @@ function Home() {
 }
 
 const PAGES = {
+  dashboard: { path: '/dashboard', element: <DashboardPage /> },
   warehouse: { path: '/warehouse/:tab?', element: <WarehousePage /> },
   purchasing: { path: '/purchasing', element: <PurchasingPage /> },
   sales: { path: '/sales', element: <SalesPage /> },
