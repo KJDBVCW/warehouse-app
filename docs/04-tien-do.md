@@ -17,6 +17,58 @@ Mẫu:
 
 ---
 
+## GĐ6D – Vẽ sơ đồ kho chỉ bằng Excel, bỏ QR hoàn toàn và báo cáo "Tồn theo vị trí" (27/11/2026, Gemini, nhánh `gd6d-excel-ton-vi-tri`)
+
+### Đã làm
+- **Migration mới `015_gd6d_factory_excel_imports.sql`** (giữ nguyên `001_`–`014_`, **không xóa bảng `qr_scan_logs`** để giữ dữ liệu lịch sử):
+  - Tạo bảng `factory_excel_imports` lưu mọi tệp Excel mặt bằng khuôn viên nhà máy đã tải lên (kể cả tệp `rejected`), dữ liệu xem trước, người tải, người xác nhận và thời điểm áp dụng.
+  - Tự động chuyển quyền `CAT_QR:print` cũ (nếu có) sang `CAT_WAREHOUSE:print` khi nâng cấp CSDL để người dùng vẫn in được nhãn vị trí chữ to sau khi bỏ mã chức năng `CAT_QR`.
+- **Phần 1 – Sơ đồ kho chỉ bằng Excel, phần mềm chỉ để xem (kèm 2 điểm nhỏ của GĐ6B):**
+  - **Mặt bằng khuôn viên nhà máy bằng Excel (1 m/ô) (`server/src/modules/layout/factoryExcel.js`, `WarehouseLayoutTab.jsx`):**
+    - Gỡ bỏ hoàn toàn giao diện kéo thả / chỉnh kích thước trên màn hình sơ đồ và gỡ endpoint `PUT /api/layout/factory`.
+    - Bổ sung quy trình Excel giống hệt Phần C của mặt bằng kho: tải tệp mẫu 2 sheet (`Hướng dẫn`, `Khuôn viên` lưới 1 m/ô với ô gộp `KHO:<mã kho>`, `CONG:<tên>` nằm sát biên, `DUONG <bề rộng m>`, `XUONG:<tên>`, `BAI:<tên>`, `KHAC:<tên>`), tải lên đối chiếu lỗi theo `Sheet!Cell`, từ chối toàn bộ tệp nếu có mã kho không tồn tại trong danh mục hoặc chồng lấn, lưu tệp gốc kể cả khi bị từ chối và cho tải lại trong lịch sử, xem trước so sánh hiện tại/mới rồi bấm **Xác nhận** áp dụng trong 1 transaction, chặn xác nhận lại lần 2 (`409 ALREADY_APPLIED`), ghi nhật ký trước/sau (`FACTORY_EXCEL_PREVIEW`, `FACTORY_EXCEL_REJECTED`, `FACTORY_EXCEL_APPLY`).
+  - **Khóa tọa độ & kích thước khu/kệ/ô trong danh mục (`catalog/warehouses.js`, `catalog/schema.js`, `WarehousesTab.jsx`):**
+    - Form sửa Khu và Ô trong **Hàng hóa và kho → Kho, khu, ô** hiển thị tọa độ/kích thước ở chế độ chỉ đọc kèm ghi chú đổi bằng tệp Excel sơ đồ kho; server chặn mọi yêu cầu `PUT /zones/:id`, `PUT /racks/:id`, `PUT /bins/:id` cố thay đổi tọa độ/kích thước bằng mã lỗi `BR-LY5_GEOMETRY_EXCEL_ONLY`, vẫn cho phép sửa tên, điều kiện bảo quản, ngừng theo dõi và các trường phi hình học khác.
+  - **Sửa 2 điểm nhỏ tồn đọng của GĐ6B (`docs/review/gd6b-lan2.md` §4):**
+    1. Bỏ nhãn cổng vẽ cứng ở giữa cạnh trên mặt bằng nhà máy; chỉ vẽ đúng các cổng theo `wall` và `offsetCm` (từ Excel khuôn viên).
+    2. Mặt đứng kệ (Planogram) khi rộng hơn khung nhìn hiển thị dải mờ báo hiệu còn ngăn bên phải, nút cuộn nhanh **"Còn ngăn bên phải →"** và nút bật/tắt **"Thu gọn vừa khung"**.
+- **Phần 2 – Bỏ QR hoàn toàn & thay bằng ô chọn vị trí lọc theo POG và sức chứa:**
+  - **Gỡ sạch QR trên toàn ứng dụng:** xóa toàn bộ giao diện quét QR (ô quét thanh trên, nút Camera, `QrCameraModal.jsx`, `QrGuideTab.jsx`, thanh quét trên các form NK/XK/CK/ĐBH/KK, cột/trường mã QR và nút "In nhãn QR"), xóa hoàn toàn `server/src/modules/qrOps/`, `server/src/modules/catalog/qr.js`, các route `/api/scan*`, `/api/labels/qr`, `/api/qr-ops/*`, hình QR trên mẫu PDF/Excel 01-VT, 02-VT, danh sách kiểm kê; gỡ thư viện `html5-qrcode` khỏi `client/package.json` và `qrcode` khỏi `server/package.json`; bỏ mã chức năng `CAT_QR` và thêm quyền `print` vào `CAT_WAREHOUSE`. Quét toàn bộ `server/src` và `client/src` (ngoài migrations cũ) còn 0 tham chiếu QR/camera.
+  - **Giữ lại in nhãn vị trí chữ to không có QR (`POST /api/labels/locations`, `server/src/modules/catalog/labels.js`):** in PDF chữ lớn rõ mã ô/kệ, tên kho, khu, tầng/ngăn để dán lên kệ và ô.
+  - **Ô chọn vị trí lọc theo POG & sức chứa (`GET /api/bins/for-item`, `client/src/components/PogBinSelect.jsx`):** gắn vào mọi màn hình chọn vị trí (`NK`, `XK`, `CK`, chuyển vị trí, nhận chuyển kho, `LR`, `DK`, dòng thêm hàng khi kiểm kê). Khi chọn mặt hàng chỉ hiển thị đúng các ô POG của mặt hàng trong kho, xếp ô còn chỗ lên đầu kèm nhãn dạng `"A-01-03-02 · còn 4/12 kiện"`, ô đầy bị làm mờ và không cho chọn; server vẫn kiểm tra cứng `BR-PG2` và `BR-PG1` khi lưu, gửi duyệt, ghi sổ và nhận chuyển kho.
+- **Phần 3 – Báo cáo "Tồn theo vị trí":**
+  - **Một báo cáo duy nhất trong phân hệ Báo cáo (`ReportsPage.jsx` → tab "Tồn theo vị trí", `StockByLocationTab.jsx`, `server/src/modules/reports/stockByLocation.js`, `stockByLocationExport.js`):**
+    - Nút lối tắt **"Danh sách hàng"** đặt ở cả 5 cấp trên Sơ đồ kho (Khuôn viên nhà máy, Kho, Khu, Kệ, Ô) mở thẳng `/reports?tab=by-location&...` đã điền sẵn bộ lọc tương ứng; tự ẩn nếu người dùng không có quyền `REPORT:view`.
+    - Tính số liệu hoàn toàn từ `stock_ledger` của chứng từ `posted` với `posting_date <= asOfDate` (mặc định hôm nay, hỗ trợ chọn ngày quá khứ).
+    - Tách riêng nhóm **"Chưa xếp vào ô lưu trữ"** cho hàng đang ở khu nhận hoặc khu không có kệ; hiển thị riêng bảng **Hàng đang vận chuyển (đi đường)** từ `in_transit_ledger` kèm số phiếu chuyển kho và kho đi → kho đến.
+    - **Đối chiếu từng kho với Báo cáo Nhập – Xuất – Tồn (NXT) cùng ngày chốt:** hiển thị dòng đối chiếu cuối mỗi kho; nếu phát hiện lệch dù 0,001 thì tô đỏ, chỉ rõ số chênh lệch và **chặn xuất Excel/PDF** (`422 BR-RPT1_RECONCILIATION_MISMATCH`).
+    - Đủ bộ lọc (nhiều kho, khu, kệ, ô, nhóm hàng, mặt hàng, số lô, ngày chốt, chỉ hàng sai POG, chỉ hàng hết hạn / sắp hết hạn) và đủ 13 cột (Kho, Khu, Kệ, Ô, Mã hàng, Tên hàng, Quy cách / số kiện, Số lô, Hạn dùng, Số lượng, ĐVT, Trạng thái, Ghi chú). Dòng cộng nhóm theo Kho / Khu / Kệ và tổng cuối báo cáo tách **riêng từng ĐVT**, không cộng lẫn các đơn vị khác nhau.
+    - Bấm vào bất kỳ dòng hàng nào (hoặc dòng hàng đi đường) mở danh sách các chứng từ đã ghi sổ tạo nên tồn tại vị trí đó (`GET /api/reports/stock-by-location/sources`), bấm số chứng từ mở trực tiếp qua `ReferenceModalHost` (tôn trọng quyền xem).
+    - Xuất Excel (`.xlsx`, số liệu là số thật, tiêu đề nêu rõ bộ lọc và ngày chốt) và PDF khổ A4 ngang font DejaVu tiếng Việt (chân trang ghi người in, thời điểm in, trang `i / N`), ghi nhật ký `REPORT_LOCATION_EXPORT`, dùng quyền `REPORT` sẵn có (không sinh mã quyền mới).
+
+### Chưa làm / để giai đoạn sau
+- GĐ7 (Dashboard, tab Biểu đồ kho, tra cứu chứng từ, dữ liệu giả lập đầy đủ, kiểm thử tổng thể, kiểm tra tablet).
+
+### Quyết định tự đưa ra – cần xác nhận
+- **Ngưỡng cảnh báo "sắp hết hạn" trên báo cáo Tồn theo vị trí:** tạm mặc định `30 ngày` tính từ ngày chốt (`expiringWithinDays = 30`, có thể truyền tham số query) vì `docs/01-srs.md` mục 10 chưa chốt ngưỡng cảnh báo hạn dùng.
+- **Quyền in nhãn vị trí chữ to sau khi bỏ `CAT_QR`:** bỏ mã chức năng `CAT_QR` khỏi danh mục quyền và bổ sung hành động `'print'` vào `CAT_WAREHOUSE` (kèm câu lệnh SQL trong `015_` tự động chuyển quyền `CAT_QR:print` hiện có sang `CAT_WAREHOUSE:print`) để giao diện phân quyền không còn nhắc đến QR.
+- **Mã lỗi quy tắc mới GĐ6D:** dùng `BR-LY5_GEOMETRY_EXCEL_ONLY` khi sửa tọa độ/kích thước khu/kệ/ô qua API danh mục và `BR-RPT1_RECONCILIATION_MISMATCH` khi đối chiếu báo cáo Tồn theo vị trí với NXT bị lệch.
+
+### Câu hỏi cho chủ dự án
+1. Xác nhận ngưỡng **"sắp hết hạn"** trên báo cáo Tồn theo vị trí (hiện tạm đặt **30 ngày**).
+2. Xác nhận việc gộp quyền in nhãn vị trí chữ to vào `CAT_WAREHOUSE:print` sau khi gỡ hoàn toàn `CAT_QR`.
+
+### Cách kiểm tra thủ công
+1. Vào **Hàng hóa và kho → Sơ đồ kho**: kiểm tra không còn nút kéo thả mặt bằng; tải tệp mẫu Excel khuôn viên (1 m/ô) → tải lên bản có mã kho sai để xác nhận báo lỗi `Sheet!Cell`, lưu lịch sử và tải lại được tệp gốc → tải lên bản đúng, xem trước rồi bấm **Xác nhận**, kiểm tra cổng vẽ đúng vị trí trên biên (không có cổng cứng cạnh trên); mở 1 kệ dài kiểm tra thanh cuộn ngang có dấu hiệu *"Còn ngăn bên phải →"* và nút *"Thu gọn vừa khung"*.
+2. Vào **Hàng hóa và kho → Kho, khu, ô**: sửa 1 khu và 1 ô, xác nhận các ô tọa độ/kích thước bị khóa chỉ đọc nhưng vẫn đổi tên / điều kiện bảo quản được; bấm nút **In nhãn vị trí** kiểm tra PDF chữ to không có QR.
+3. Kiểm tra toàn ứng dụng không còn thanh quét QR, nút Camera, tab Hướng dẫn QR hay QR trên phiếu in 01-VT / 02-VT / kiểm kê; mở form **Phiếu nhập kho / Xuất kho / Chuyển kho**, chọn mặt hàng đã khai báo POG để kiểm tra ô chọn vị trí chỉ hiện ô POG, xếp ô còn chỗ lên trên (`"A-01-03-02 · còn X/Y kiện"`) và làm mờ ô đầy.
+4. Bấm nút **"Danh sách hàng"** từ các cấp Khuôn viên / Kho / Khu / Kệ / Ô trên Sơ đồ kho → mở thẳng **Báo cáo → Tồn theo vị trí** với bộ lọc tương ứng; đổi ngày chốt về ngày quá khứ kiểm tra số liệu khớp 100% với **Báo cáo Nhập – Xuất – Tồn** cùng ngày; kiểm tra nhóm *"Chưa xếp vào ô lưu trữ"*, bảng **Hàng đi đường**, cộng tách theo ĐVT, bấm vào 1 dòng để mở phiếu nguồn, xuất Excel và PDF khổ ngang A4.
+
+### Kiểm thử tự động
+- **133/133 ca đạt** (10/10 file test: `server/tests/gd6d.test.js` gồm 7 bộ ca mới kiểm thử đầy đủ cả 7 tiêu chí hoàn thành GĐ6D – Excel khuôn viên 1 m/ô & chặn xác nhận lần 2 & bỏ `PUT /layout/factory`, khóa hình học `BR-LY5` trên khu/kệ/ô, bỏ sạch route/thư viện QR & giữ `qr_scan_logs` & in nhãn chữ to, `/api/bins/for-item` lọc POG & sức chứa + chặn `BR-PG2`, báo cáo Tồn theo vị trí khớp NXT ở quá khứ & hiện tại + nhóm Chưa xếp vào ô lưu trữ + không cộng lẫn ĐVT + hàng đi đường + xem nguồn + xuất Excel/PDF + nhật ký, chặn xuất `BR-RPT1` khi lệch đối chiếu, và nâng cấp CSDL từ `014_` qua `015_`; cùng 126 ca GĐ0–GĐ6C). `npm run build` đạt; `server/data/` giữ nguyên không bị thay đổi.
+
+---
+
 ## GĐ6C – Chuẩn hóa khung danh sách chứng từ Master–Detail, tham chiếu 2 chiều, một chứng từ nhiều góc nhìn và nâng cấp form (26/11/2026, Gemini, nhánh `gd6c-danh-sach-tham-chieu`)
 
 **Kiểm tra lần 1 (Codex, 26/11/2026): CHƯA ĐẠT.** Bản `1f5a083` cần sửa tham chiếu hóa đơn thay thế, giới hạn xuất Excel, điều kiện menu Xem và tìm chứng từ nguồn. Build đạt, 123/123 ca đạt khi chạy một worker. Xem [kết quả kiểm tra lần 1](review/gd6c-lan1.md).

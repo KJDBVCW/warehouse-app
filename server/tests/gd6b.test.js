@@ -294,7 +294,6 @@ beforeAll(async () => {
     { functionCode: 'STOCKTAKE', action: 'view' },
     { functionCode: 'STOCKTAKE', action: 'create' },
     { functionCode: 'STOCKTAKE', action: 'update' },
-    { functionCode: 'CAT_QR', action: 'view' },
     { functionCode: 'REPORT', action: 'print' },
   ]);
   await grantRolePerms('STOREKEEPER', [
@@ -391,75 +390,13 @@ describe('GĐ6B-H1 & H2: Đã gỡ sạch cảm biến và Microsoft 365 + đi�
   });
 });
 
-describe('GĐ6B-H5: Sơ đồ tổng quan nhà máy vẽ theo vị trí thật & kéo thả', () => {
-  it('lưu vị trí kho (xoay 0/90°), cổng, đường, công trình; chặn chồng lấn & vượt khuôn viên; ghi nhật ký', async () => {
-    // Lưu hợp lệ
-    const ok = await keeper.put('/api/layout/factory').send({
-      siteLengthCm: 12000,
-      siteWidthCm: 8000,
-      gates: [{ label: 'CỔNG NHẬP – XUẤT', wall: 'top', offsetCm: 4500, widthCm: 1000 }],
-      roads: [{ label: 'Đường chính', xCm: 0, yCm: 3500, lengthCm: 12000, widthCm: 800 }],
-      structures: [{ kind: 'factory', label: 'Xưởng ép nhựa', xCm: 500, yCm: 4800, lengthCm: 4000, widthCm: 2400 }],
-      warehouses: [
-        { warehouseId: ids.whRaw, siteXCm: 500, siteYCm: 500, siteLengthCm: 2500, siteWidthCm: 2000, siteRotation: 0 },
-        { warehouseId: ids.whFin, siteXCm: 4000, siteYCm: 500, siteLengthCm: 2000, siteWidthCm: 1500, siteRotation: 90 },
-        { warehouseId: ids.whNew, siteXCm: 7000, siteYCm: 500, siteLengthCm: 1600, siteWidthCm: 1200, siteRotation: 0 },
-      ],
-    });
-    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
-    expect(ok.body.data.site.lengthCm).toBe(12000);
-    expect(ok.body.data.placedWarehouses.length).toBe(3);
-    expect(ok.body.data.unplacedWarehouses.length).toBeGreaterThanOrEqual(3);
-    const finPlaced = ok.body.data.placedWarehouses.find((w) => w.id === ids.whFin);
-    // Xoay 90° đổi footprintW/H
-    expect(finPlaced.siteFootprintW).toBe(1500);
-    expect(finPlaced.siteFootprintH).toBe(2000);
-
-    // Chặn chồng lấn 2 kho
-    const overlap = await keeper.put('/api/layout/factory').send({
-      siteLengthCm: 12000,
-      siteWidthCm: 8000,
-      gates: [],
-      roads: [],
-      structures: [],
-      warehouses: [
-        { warehouseId: ids.whRaw, siteXCm: 500, siteYCm: 500, siteLengthCm: 2000, siteWidthCm: 1500, siteRotation: 0 },
-        { warehouseId: ids.whFin, siteXCm: 1500, siteYCm: 800, siteLengthCm: 2000, siteWidthCm: 1500, siteRotation: 0 },
-      ],
-    });
-    expect(overlap.status).toBe(422);
-    expect(overlap.body.error.code).toBe('BR-LY3_OVERLAP');
-
-    // Chặn kho đè đường nội bộ
-    const hitRoad = await keeper.put('/api/layout/factory').send({
-      siteLengthCm: 12000,
-      siteWidthCm: 8000,
-      gates: [],
-      roads: [{ label: 'Đường', xCm: 0, yCm: 1000, lengthCm: 12000, widthCm: 600 }],
-      structures: [],
-      warehouses: [{ warehouseId: ids.whRaw, siteXCm: 500, siteYCm: 800, siteLengthCm: 2000, siteWidthCm: 1000, siteRotation: 0 }],
-    });
-    expect(hitRoad.status).toBe(422);
-    expect(hitRoad.body.error.code).toBe('BR-LY3_OVERLAP');
-
-    // Chặn ra ngoài khuôn viên
-    const oob = await keeper.put('/api/layout/factory').send({
-      siteLengthCm: 5000,
-      siteWidthCm: 4000,
-      gates: [],
-      roads: [],
-      structures: [],
-      warehouses: [{ warehouseId: ids.whRaw, siteXCm: 4500, siteYCm: 500, siteLengthCm: 1000, siteWidthCm: 1000, siteRotation: 0 }],
-    });
-    expect(oob.status).toBe(422);
-    expect(oob.body.error.code).toBe('BR-LY1_OUT_OF_BOUNDS');
-
-    // Người không có quyền CAT_WAREHOUSE:update bị 403
-    expect((await staff.put('/api/layout/factory').send({ siteLengthCm: 5000, siteWidthCm: 4000, gates: [], roads: [], structures: [], warehouses: [] })).status).toBe(403);
-
-    // Có nhật ký FACTORY_LAYOUT_UPDATE
-    const audit = db.prepare("SELECT COUNT(*) FROM audit_logs WHERE action = 'FACTORY_LAYOUT_UPDATE'").pluck().get();
-    expect(audit).toBeGreaterThanOrEqual(1);
+describe('GĐ6B-H5 → GĐ6D: Bỏ kéo thả PUT /layout/factory, thay bằng tải Excel khuôn viên 1 m/ô', () => {
+  it('PUT /api/layout/factory trả 404 (đã bỏ kéo thả ở GĐ6D); GET /api/layout/overview vẫn hoạt động', async () => {
+    const res = await keeper.put('/api/layout/factory').send({ siteLengthCm: 12000, siteWidthCm: 8000 });
+    expect(res.status).toBe(404);
+    const ov = await keeper.get('/api/layout/overview');
+    expect(ov.status).toBe(200);
+    expect(ov.body.data.warehouses.length).toBeGreaterThanOrEqual(3);
   });
 });
 
@@ -754,21 +691,16 @@ describe('GĐ6B-Phần G (G1–G7): POG có chức năng thật, Kho hàng mới
     expect(tasks2[0].currentPacks).toBe(1);
     expect(tasks2[0].neededPacks).toBe(15);
 
-    // Thực hiện bổ sung bằng B6 (Chuyển vị trí 100 kg = 4 bao từ A-01-01-02 sang A-01-01-01) → lên 5 bao >= 4 → tự đóng việc!
-    const relocDraft = await staff.post('/api/qr-ops/quick-relocate').send({
-      fromBinScan: 'LOC:K-NVL/A-01-01-02',
-      toBinScan: 'LOC:K-NVL/A-01-01-01',
-      itemOrLotScan: 'LOT:PP-BAO25/L-LATE',
-      qty: 100,
+    // Thực hiện bổ sung bằng phiếu chuyển vị trí (CK relocate 100 kg = 4 bao từ A-01-01-02 sang A-01-01-01) → lên 5 bao >= 4 → tự đóng việc!
+    const relocPosted = await postDoc(staff, keeper, accountant, {
+      docType: 'CK',
+      reason: 'relocate',
       docDate: '2026-09-05',
+      warehouseId: ids.whRaw,
       note: 'Bổ sung hàng theo việc G5',
+      lines: [{ itemId: ids.itemBag, unitId: ids.kg, qty: 100, binId: ids.binA12, destBinId: ids.binA11, lotId: ids.lotLate }],
     });
-    expect(relocDraft.status, JSON.stringify(relocDraft.body)).toBe(201);
-    const d0 = relocDraft.body.data;
-    const s = await staff.post(`/api/inventory-documents/${d0.id}/submit`).send({ version: d0.version });
-    const a1 = await keeper.post(`/api/inventory-documents/${d0.id}/approve`).send({ version: s.body.data.version });
-    const a2 = await accountant.post(`/api/inventory-documents/${d0.id}/approve`).send({ version: a1.body.data.version });
-    expect(a2.status).toBe(200);
+    expect(relocPosted.status).toBe('posted');
 
     const openAfter = (await keeper.get(`/api/layout/replenishment-tasks?warehouseId=${ids.whRaw}&status=open`)).body.data;
     expect(openAfter.length).toBe(0);
@@ -914,12 +846,11 @@ describe('GĐ6B-D, E, Điểm nhỏ 2, A5 & B1–B7: Loại kho, bảo quản, Q
     expect(blindPdf.status).toBe(200);
     expect(blindPdf.body.slice(0, 4).toString()).toBe('%PDF');
 
-    // B1 & B7: Tra cứu RCK: và in nhãn kệ; chặn quyền kho BR17
+    // GĐ6D đã gỡ /api/qr-ops/* → trả 404
     const rck = await staff.get('/api/qr-ops/lookup?code=RCK:K-NVL/A-01');
-    expect(rck.status).toBe(200);
-    expect(rck.body.data.type).toBe('rack');
+    expect(rck.status).toBe(404);
     const rckDenied = await restricted.get('/api/qr-ops/lookup?code=RCK:K-NVL/A-01');
-    expect(rckDenied.status).toBe(403);
+    expect(rckDenied.status).toBe(404);
 
     // Phần C + A1: Tải tệp Excel bỏ ô đang có tồn (A-01-01-01) → từ chối với BR-LY2_BIN_IN_USE, không ghi gì
     const curTpl = await keeper.get(`/api/layout/excel-template?warehouseId=${ids.whRaw}`).buffer(true).parse(binaryParser);

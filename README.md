@@ -3,7 +3,7 @@
 Ứng dụng web quản lý kho cho doanh nghiệp sản xuất nhựa (giả lập).
 Frontend React + Vite + Ant Design, backend Node.js + Express, database SQLite (better-sqlite3).
 
-**Trạng thái: đã xong GĐ0 (khung dự án), GĐ1 (quản trị, phân quyền), GĐ2 (danh mục), GĐ3 (lõi kho), GĐ4 (chuyển kho, lắp ráp, lệnh SX, kiểm kê, trang Quy trình), GĐ5 (đơn mua, đơn bán, sinh phiếu kho từ đơn, hóa đơn & đối chiếu), GĐ6 (tính giá bình quân cuối kỳ, khóa sổ, báo cáo 01-VT, 02-VT, S12-DN, NXT), GĐ6B (sơ đồ khuôn viên nhà máy kéo thả, mặt bằng kho tỷ lệ & planogram theo kiện, vẽ sơ đồ bằng Excel 50cm/ô, QR vận hành B1–B7, kho xử lý/hủy/tái chế/hàng mới, điều kiện bảo quản và POG có chức năng thật Phần G) và GĐ6C (khung danh sách Master–Detail dùng chung cho 11 loại chứng từ, tham chiếu 2 chiều xếp chồng, một chứng từ nhiều góc nhìn ở Mua hàng / Bán hàng và nâng cấp form).** Xem các mục "Phạm vi" bên dưới.
+**Trạng thái: đã xong GĐ0 (khung dự án), GĐ1 (quản trị, phân quyền), GĐ2 (danh mục), GĐ3 (lõi kho), GĐ4 (chuyển kho, lắp ráp, lệnh SX, kiểm kê, trang Quy trình), GĐ5 (đơn mua, đơn bán, sinh phiếu kho từ đơn, hóa đơn & đối chiếu), GĐ6 (tính giá bình quân cuối kỳ, khóa sổ, báo cáo 01-VT, 02-VT, S12-DN, NXT), GĐ6B (sơ đồ kho 4 cấp, vẽ sơ đồ bằng Excel 50cm/ô, kho xử lý/hủy/tái chế/hàng mới, điều kiện bảo quản và POG có chức năng thật Phần G), GĐ6C (khung danh sách Master–Detail dùng chung cho 11 loại chứng từ, tham chiếu 2 chiều xếp chồng, một chứng từ nhiều góc nhìn ở Mua hàng / Bán hàng và nâng cấp form) và GĐ6D (vẽ sơ đồ nhà máy & kho hoàn toàn bằng Excel, bỏ QR và thay bằng ô chọn vị trí lọc POG/sức chứa, báo cáo Tồn theo vị trí đối chiếu NXT).** Xem các mục "Phạm vi" bên dưới.
 
 ## Tài liệu
 
@@ -64,7 +64,7 @@ warehouse-app/
 │   └── src/
 │       ├── api/            gọi API (client.js: định dạng lỗi chung)
 │       ├── auth/           ngữ cảnh đăng nhập
-│       ├── layouts/        khung trang, menu 10 phân hệ, ô quét QR, đổi mật khẩu
+│       ├── layouts/        khung trang, menu 10 phân hệ, đổi mật khẩu
 │       ├── components/     thành phần dùng chung
 │       ├── modules/        mã nguồn theo phân hệ (registry.jsx: danh sách phân hệ, tab Kho)
 │       └── pages/          đăng nhập, 404
@@ -204,6 +204,21 @@ Menu **Hàng hóa và kho**:
 - **Tham chiếu chứng từ 2 chiều (`GET /api/documents/:type/:id/references`):** tự động hiển thị liên kết 2 chiều giữa mọi cặp chứng từ (`DMH ↔ NK ↔ HD ↔ XK trả NCC`, `DBH ↔ XK ↔ HD ↔ NK hàng bán trả lại`, `LSX ↔ phiếu kho SX`, `CK ↔ BBCL ↔ phiếu xử lý`, `KK ↔ NK thừa/XK thiếu`, `phiếu điều chỉnh TV5 ↔ phiếu gốc`), lọc theo quyền & quyền kho (`canOpen: false` hiện mờ kèm tooltip), bấm mở modal chứng từ đích xếp chồng lên trên (`ReferenceModalHost`).
 - **Một chứng từ, nhiều góc nhìn (Mua hàng & Bán hàng):** Mua hàng có đủ 3 tab (*Đơn mua hàng*, *Nhập mua*, *Trả lại hàng mua*); Bán hàng có đủ 3 tab (*Đơn bán hàng*, *Xuất bán*, *Hàng bán trả lại*). Dùng chung đúng 1 bản ghi NK/XK không nhân đôi dữ liệu, áp dụng phân quyền kép (cần đồng thời quyền phân hệ và quyền kho ở cả UI và API).
 - **Nâng cấp form chứng từ:** bổ sung dòng **Tham chiếu** trên đủ 6 modal chứng từ; bổ sung chế độ xem góc nhìn mua hàng trên `InventoryDocModal`, đếm `"Tổng số: N bản ghi"`, phân trang bảng dòng hàng và nút **Thêm dòng** / **Xóa hết dòng**.
+
+## Phạm vi GĐ6D – Vẽ sơ đồ kho chỉ bằng Excel, bỏ QR và báo cáo Tồn theo vị trí
+
+- **Sơ đồ kho chỉ bằng Excel, phần mềm chỉ để xem:**
+  - Gỡ bỏ kéo thả mặt bằng trong phần mềm (`PUT /api/layout/factory`); bổ sung tệp Excel mẫu mặt bằng khuôn viên nhà máy **1 m/ô** (`KHO:<mã>`, `CONG:<tên>`, `DUONG <m>`, `XUONG:`, `BAI:`, `KHAC:`), kiểm tra lỗi theo `Sheet!Cell`, lưu mọi tệp gốc đã tải (kể cả khi bị từ chối), xem trước rồi xác nhận áp dụng nguyên tử có nhật ký trước/sau.
+  - Khóa tọa độ & kích thước khu/kệ/ô trên form danh mục (`BR-LY5_GEOMETRY_EXCEL_ONLY`), vẫn sửa được tên, điều kiện bảo quản và các trường khác.
+  - Sửa 2 điểm nhỏ của GĐ6B: cổng mặt bằng nhà máy vẽ đúng theo `wall`/`offsetCm` (không vẽ cổng cứng ở giữa cạnh trên); Planogram cuộn ngang có dấu hiệu *"Còn ngăn bên phải →"* và nút *"Thu gọn vừa khung"*.
+- **Bỏ QR hoàn toàn & ô chọn vị trí lọc theo POG/sức chứa:**
+  - Gỡ toàn bộ giao diện, route, biểu mẫu in QR và thư viện `html5-qrcode`, `qrcode`; giữ nguyên bảng `qr_scan_logs` trong CSDL để bảo toàn dữ liệu lịch sử.
+  - Giữ lại tính năng in nhãn vị trí chữ to không QR (`POST /api/labels/locations`, quyền `CAT_WAREHOUSE:print`).
+  - Mọi màn hình lập/nhận phiếu và kiểm kê dùng ô chọn vị trí lọc POG (`GET /api/bins/for-item`, `PogBinSelect.jsx`), hiển thị ô còn chỗ trước kèm số kiện trống, làm mờ ô đầy; server vẫn chặn cứng `BR-PG2`/`BR-PG1`.
+- **Báo cáo "Tồn theo vị trí" (`Báo cáo → Tồn theo vị trí`):**
+  - Một báo cáo duy nhất kèm lối tắt **"Danh sách hàng"** từ cả 5 cấp trên Sơ đồ kho (ẩn khi thiếu quyền `REPORT:view`).
+  - Dựng từ sổ kho `stock_ledger` theo ngày chốt (hỗ trợ ngày quá khứ), tách nhóm **"Chưa xếp vào ô lưu trữ"** và bảng **Hàng đi đường**, cộng tổng **tách riêng từng ĐVT**, bấm dòng xem phiếu nguồn mở trực tiếp qua `ReferenceModalHost`.
+  - Đối chiếu tự động từng kho với **Báo cáo Nhập – Xuất – Tồn** cùng ngày chốt; nếu lệch báo đỏ và chặn xuất Excel/PDF (`BR-RPT1_RECONCILIATION_MISMATCH`). Xuất Excel (số thật) và PDF khổ A4 ngang font DejaVu có chân trang người in, thời điểm, số trang, ghi nhật ký `REPORT_LOCATION_EXPORT`.
 
 ## Ghi chú kỹ thuật
 

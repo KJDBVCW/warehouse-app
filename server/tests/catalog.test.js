@@ -57,7 +57,6 @@ describe('kho, khu, ô', () => {
     ids.zone = z.body.data.id;
     const b = await admin.post('/api/bins').send({ zoneId: ids.zone, code: 'K-NVL-A-001', capacity: 2, capacityUnit: 'pallet' });
     expect(b.status).toBe(201);
-    expect(b.body.data.qrCode).toBe('LOC:K-NVL/K-NVL-A-001');
     expect(b.body.data.occupancy).toBe('empty');
     ids.bin = b.body.data.id;
     const tree = await admin.get(`/api/warehouses/${ids.wh}/tree`);
@@ -155,16 +154,13 @@ describe('đối tác, lô, quét QR', () => {
     expect(r.body.data.status).toBe('quarantine');
   });
 
-  it('giải mã QR ô, mặt hàng, lô và mã không tiền tố', async () => {
-    expect((await admin.get('/api/scan/' + encodeURIComponent('LOC:K-NVL/K-NVL-A-001'))).body.data).toMatchObject({ type: 'bin', id: ids.bin });
-    expect((await admin.get('/api/scan/ITM:HN-PP-001')).body.data).toMatchObject({ type: 'item', id: ids.item });
-    expect((await admin.get('/api/scan/' + encodeURIComponent('LOT:HN-PP-001/L-MOI'))).body.data.type).toBe('lot');
-    expect((await admin.get('/api/scan/HN-PP-001')).body.data.type).toBe('item');
-    expect((await admin.get('/api/scan/KHONG-CO')).status).toBe(404);
+  it('tuyến quét cũ đã gỡ (GĐ6D bỏ QR)', async () => {
+    expect((await admin.get('/api/scan/HN-PP-001')).status).toBe(404);
+    expect((await admin.post('/api/labels/qr').send({ type: 'bin', ids: [ids.bin] })).status).toBe(404);
   });
 });
 
-describe('điều kiện hoàn thành GĐ2: nhập Excel 500 mã hàng, in nhãn QR ô', () => {
+describe('điều kiện hoàn thành GĐ2: nhập Excel 500 mã hàng, in nhãn vị trí ô', () => {
   it('file mẫu tải về được', async () => {
     const r = await admin.get('/api/imports/items/sample').buffer().parse(binaryParser);
     expect(r.status).toBe(200);
@@ -220,7 +216,7 @@ describe('điều kiện hoàn thành GĐ2: nhập Excel 500 mã hàng, in nhãn
     expect(list.body.total).toBe(500);
   });
 
-  it('nhập ô từ Excel rồi in nhãn QR thành PDF', async () => {
+  it('nhập ô từ Excel rồi in nhãn vị trí chữ to thành PDF', async () => {
     const file = await xlsx(
       ['Mã kho', 'Mã khu', 'Mã ô', 'Loại ô', 'Sức chứa', 'Đơn vị sức chứa'],
       Array.from({ length: 30 }, (_, i) => ['K-NVL', 'A', `K-NVL-A-${String(i + 2).padStart(3, '0')}`, i % 2 ? 'Kệ' : 'Pallet', 1000, 'kg']),
@@ -229,7 +225,7 @@ describe('điều kiện hoàn thành GĐ2: nhập Excel 500 mã hàng, in nhãn
     expect(c.body.data.imported).toBe(30);
     const binIds = (await admin.get(`/api/bins?warehouseId=${ids.wh}`)).body.data.map((b) => b.id);
     expect(binIds).toHaveLength(31);
-    const pdf = await admin.post('/api/labels/qr').send({ type: 'bin', ids: binIds }).buffer().parse(binaryParser);
+    const pdf = await admin.post('/api/labels/locations').send({ type: 'bin', ids: binIds }).buffer().parse(binaryParser);
     expect(pdf.status).toBe(200);
     expect(pdf.headers['content-type']).toBe('application/pdf');
     expect(pdf.body.subarray(0, 4).toString()).toBe('%PDF');
@@ -245,7 +241,7 @@ describe('quyền', () => {
     await u.post('/api/auth/login').send({ username: 'nv', password: 'p' });
     expect((await u.get('/api/items')).status).toBe(200);
     expect((await u.post('/api/units').send({ code: 'L', name: 'Lít' })).status).toBe(403);
-    expect((await u.post('/api/labels/qr').send({ type: 'bin', ids: [ids.bin] })).status).toBe(403);
+    expect((await u.post('/api/labels/locations').send({ type: 'bin', ids: [ids.bin] })).status).toBe(403);
     expect((await u.get('/api/imports/items/sample')).status).toBe(403);
   });
 

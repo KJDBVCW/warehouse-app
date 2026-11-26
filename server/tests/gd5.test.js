@@ -144,7 +144,6 @@ beforeAll(async () => {
     ...['view', 'create', 'update', 'cancel', 'approve'].map((action) => ({ functionCode: 'PURCHASE_ORDER', action })),
     { functionCode: 'CAT_ITEM', action: 'view' },
     { functionCode: 'CAT_PARTNER', action: 'view' },
-    { functionCode: 'CAT_QR', action: 'view' },
   ]);
   ids.roleBuyer = rBuyer.id;
 
@@ -152,7 +151,6 @@ beforeAll(async () => {
     ...['view', 'create', 'update', 'cancel', 'approve'].map((action) => ({ functionCode: 'SALES_ORDER', action })),
     { functionCode: 'CAT_ITEM', action: 'view' },
     { functionCode: 'CAT_PARTNER', action: 'view' },
-    { functionCode: 'CAT_QR', action: 'view' },
   ]);
   ids.roleSeller = rSeller.id;
 
@@ -219,11 +217,6 @@ describe('GĐ5-1: Đơn mua hàng (DMH) – duyệt 2 cấp, không tự cấu h
     ids.po1 = po.id;
     ids.po1Line1 = po.lines[0].id;
     ids.po1Line2 = po.lines[1].id;
-
-    // QR DOC:DMH2026-00001 giải mã đúng
-    const scanPo = await buyer.get(`/api/scan/${encodeURIComponent(`DOC:${po.docNo}`)}`);
-    expect(scanPo.status).toBe(200);
-    expect(scanPo.body.data).toMatchObject({ type: 'document', docType: 'DMH', id: po.id });
 
     // Đính kèm L2 (file giả bị chặn BR-F1) & L4 (gỡ bắt buộc lý do)
     const badAtt = await buyer
@@ -642,13 +635,6 @@ describe('GĐ5-3: Đơn bán (DBH – BR05 cảnh báo tồn), Xuất bán (FEFO
     ids.so1 = so.id;
     ids.so1Line1 = so.lines[0].id;
     ids.so1Line2 = so.lines[1].id;
-
-    // QR DOC:DBH giải mã đúng
-    expect((await seller.get(`/api/scan/${encodeURIComponent(`DOC:${so.docNo}`)}`)).body.data).toMatchObject({
-      type: 'document',
-      docType: 'DBH',
-      id: so.id,
-    });
 
     // Gửi duyệt: chưa cấu hình → APPROVAL_NOT_CONFIGURED
     const sub = (await seller.post(`/api/sales-orders/${so.id}/submit`).send({ version: so.version })).body.data;

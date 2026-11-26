@@ -374,7 +374,7 @@ describe('GĐ4.1 – Chuyển kho 2 bước, hàng đang vận chuyển, biên b
     expect(afterWh.byBinLot.find((x) => x.binId === ids.bin1B).qty).toBe(20);
   });
 
-  it('chuyển kho 2 bước nhận đủ: kho đi giảm → đang vận chuyển → quét QR → Thủ kho kho đến nhận → kho đến tăng, chặn người không quyền kho đến và chặn bỏ ghi sổ sau khi nhận', async () => {
+  it('chuyển kho 2 bước nhận đủ: kho đi giảm → đang vận chuyển → Thủ kho kho đến nhận → kho đến tăng, chặn người không quyền kho đến và chặn bỏ ghi sổ sau khi nhận', async () => {
     const ck = await createAndPostInvDoc(staff, keeper1, accountant, {
       docType: 'CK',
       docDate: '2026-06-03',
@@ -392,11 +392,6 @@ describe('GĐ4.1 – Chuyển kho 2 bước, hàng đang vận chuyển, biên b
     expect((await staff.get(`/api/stock/available?itemId=${ids.color}&warehouseId=${ids.wh2}`)).body.data.totalQty).toBe(0);
     const transit1 = (await staff.get(`/api/stock/in-transit?itemId=${ids.color}`)).body.data;
     expect(transit1.totalQty).toBe(10);
-
-    // Quét QR mở đúng phiếu CK
-    const scan = await keeper2.get('/api/scan/' + encodeURIComponent(`DOC:${ck.docNo}`));
-    expect(scan.status).toBe(200);
-    expect(scan.body.data).toMatchObject({ type: 'document', docType: 'CK', id: ck.id });
 
     // Người không có quyền kho đến (keeper1 chỉ có wh1) bị chặn
     const noScope = await keeper1.post(`/api/inventory-documents/${ck.id}/receive`).send({
@@ -963,11 +958,6 @@ describe('GĐ4.3 – Lệnh sản xuất (LSX) trọn vòng, vượt định m�
     const traceRaw = (await prodUser.get(`/api/lots/${ids.lotResin1}/trace`)).body.data;
     expect(traceRaw.usedInOrders.some((o) => o.orderDocNo === po.docNo && o.producedLots.some((pl) => pl.lotNo === `${po.docNo}-01`))).toBe(true);
 
-    // Quét QR LSX
-    const scanPo = await prodUser.get('/api/scan/' + encodeURIComponent(`DOC:${po.docNo}`));
-    expect(scanPo.status).toBe(200);
-    expect(scanPo.body.data).toMatchObject({ type: 'document', docType: 'LSX', id: po.id });
-
     // G5: Nhập thành phẩm / phế liệu / trả NVL thừa / xuất NVL sản xuất lập tay không gắn LSX → BR-SX2_PRODUCTION_ORDER_REQUIRED
     for (const [docType, reason, whId, binId, itemId, unitId, extra] of [
       ['NK', 'production_finished', ids.wh2, ids.bin2A, ids.box, ids.cai, { newLot: { lotNo: 'TAY-01' } }],
@@ -1141,11 +1131,7 @@ describe('GĐ4.4 – Kiểm kê kho (KK), khóa BR-K1, nhập tay & Excel, duy�
     expect((await staff.get(`/api/stock/available?itemId=${ids.color}&binId=${ids.bin1A}`)).body.data.totalQty).toBe(colorBefore - 2);
     expect((await staff.get(`/api/stock/available?itemId=${ids.body}&binId=${ids.bin1A}`)).body.data.totalQty).toBe(bodyBefore + 3);
 
-    // Quét QR KK & Lịch sử chỉ đọc
-    const scanKk = await keeper1.get('/api/scan/' + encodeURIComponent(`DOC:${stPosted.docNo}`));
-    expect(scanKk.status).toBe(200);
-    expect(scanKk.body.data).toMatchObject({ type: 'document', docType: 'KK', id: stPosted.id });
-
+    // Lịch sử chỉ đọc
     const hist = await keeper1.get(`/api/stocktakes/${stPosted.id}/history`);
     expect(hist.status).toBe(200);
     expect(hist.body.data.timeline.some((t) => t.action === 'STOCKTAKE_SNAPSHOT')).toBe(true);

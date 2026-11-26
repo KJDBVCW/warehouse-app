@@ -334,11 +334,9 @@ describe('phiếu nhập kho, duyệt 2 cấp, ghi sổ, quy đổi đơn vị v
     expect(stock.totalQty).toBe(625);
     expect(stock.byBinLot[0]).toMatchObject({ binId: ids.binPog, lotId: ids.lotA, qty: 625 });
 
+    // GĐ6D đã gỡ bỏ hoàn toàn tuyến quét QR
     const scan1 = await staff.get('/api/scan/' + encodeURIComponent('DOC:NK2026-00001'));
-    expect(scan1.status).toBe(200);
-    expect(scan1.body.data).toMatchObject({ type: 'document', id: doc.id, docType: 'NK', docNo: 'NK2026-00001' });
-    const scan2 = await staff.get('/api/scan/NK2026-00001');
-    expect(scan2.body.data.id).toBe(doc.id);
+    expect(scan1.status).toBe(404);
   });
 
   it('A3-a: trùng số lô với lô đã có nhưng khác NSX/HSD báo BR-L1_LOT_MISMATCH ngay khi lưu, khi gửi duyệt và khi ghi sổ', async () => {
