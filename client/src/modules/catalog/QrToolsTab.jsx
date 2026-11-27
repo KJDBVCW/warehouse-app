@@ -14,6 +14,7 @@ import {
   Space,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from 'antd';
 import {
@@ -162,13 +163,22 @@ export default function QrToolsTab() {
             </Button>
             <Divider style={{ margin: '14px 0' }} />
             <Typography.Text strong>Quy ước mã QR ngắn gọn tối ưu cho Webcam:</Typography.Text>
-            <ul style={{ marginTop: 6, paddingLeft: 18, marginBottom: 0 }}>
-              <li><code>LOC:&lt;mã kho&gt;/&lt;mã ô&gt;</code> – Ô vị trí trong kho</li>
-              <li><code>RCK:&lt;mã kho&gt;/&lt;mã kệ&gt;</code> – Kệ kho</li>
-              <li><code>ITM:&lt;mã mặt hàng&gt;</code> – Vật tư / hàng hóa</li>
-              <li><code>LOT:&lt;mã mặt hàng&gt;/&lt;số lô&gt;</code> – Lô hàng</li>
-              <li><code>DOC:&lt;số chứng từ&gt;</code> – Phiếu kho / Đơn / Lệnh / Kiểm kê</li>
-            </ul>
+            <Space direction="vertical" size={6} style={{ width: '100%', marginTop: 8 }}>
+              {[
+                { color: 'blue', code: 'LOC:<kho>/<ô>', desc: 'Ô vị trí trong kho' },
+                { color: 'cyan', code: 'RCK:<kho>/<kệ>', desc: 'Kệ kho' },
+                { color: 'green', code: 'ITM:<mã hàng>', desc: 'Vật tư / hàng hóa' },
+                { color: 'purple', code: 'LOT:<mã hàng>/<lô>', desc: 'Lô hàng theo HSD' },
+                { color: 'geekblue', code: 'DOC:<số phiếu>', desc: 'Phiếu kho / Đơn / Lệnh / Kiểm kê' },
+              ].map((row) => (
+                <div key={row.code} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+                  <Tag color={row.color} style={{ margin: 0, fontFamily: 'monospace', minWidth: 148 }}>
+                    {row.code}
+                  </Tag>
+                  <Typography.Text type="secondary">{row.desc}</Typography.Text>
+                </div>
+              ))}
+            </Space>
           </Card>
         </Col>
 
@@ -181,24 +191,32 @@ export default function QrToolsTab() {
               </Space>
             }
           >
-            <Row gutter={[12, 12]}>
+            <Row gutter={[16, 12]} align="middle">
               <Col xs={24} md={15}>
                 <Space direction="vertical" style={{ width: '100%' }} size={10}>
-                  <Space wrap>
-                    <Select
-                      style={{ width: 200 }}
-                      value={entityType}
-                      options={ENTITY_OPTIONS}
-                      onChange={(v) => {
-                        setEntityType(v);
-                        setSelectedIds([]);
-                      }}
-                    />
+                  <Select
+                    style={{ width: '100%' }}
+                    value={entityType}
+                    options={ENTITY_OPTIONS}
+                    onChange={(v) => {
+                      setEntityType(v);
+                      setSelectedIds([]);
+                    }}
+                  />
+
+                  <div>
+                    <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
+                      Độ bền mã QR (tỷ lệ bẩn/trầy mà vẫn quét được):
+                    </Typography.Text>
                     <Radio.Group value={ecLevel} onChange={(e) => setEcLevel(e.target.value)} size="small">
-                      <Radio.Button value="M">Mức sửa lỗi M</Radio.Button>
-                      <Radio.Button value="Q">Mức sửa lỗi Q</Radio.Button>
+                      <Tooltip title="Khuyên dùng cho Webcam laptop, ảnh trên màn hình và phiếu in A4 – chấm thưa, bắt nét nhanh nhất.">
+                        <Radio.Button value="M">M – Quét nhanh (chịu bẩn 15%)</Radio.Button>
+                      </Tooltip>
+                      <Tooltip title="Khuyên dùng khi in tem khổ lớn dán ngoài kệ/ô kho nhựa dễ bám bụi, trầy xước.">
+                        <Radio.Button value="Q">Q – Dán kệ bền (chịu bẩn 25%)</Radio.Button>
+                      </Tooltip>
                     </Radio.Group>
-                  </Space>
+                  </div>
 
                   <Select
                     mode="multiple"
@@ -240,26 +258,32 @@ export default function QrToolsTab() {
               <Col xs={24} md={9} style={{ textAlign: 'center' }}>
                 <div
                   style={{
-                    border: '1px dashed #d9d9d9',
-                    borderRadius: 8,
-                    padding: 10,
-                    minHeight: 168,
+                    border: previewUrl ? '1.5px solid #91caff' : '1px dashed #d9d9d9',
+                    borderRadius: 10,
+                    padding: 12,
+                    minHeight: 196,
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    background: '#fafafa',
+                    background: previewUrl ? '#ffffff' : '#fafafa',
+                    boxShadow: previewUrl ? '0 2px 8px rgba(0,0,0,0.05)' : 'none',
                   }}
                 >
                   {previewUrl ? (
                     <>
-                      <img src={previewUrl} alt="Xem trước mã QR" style={{ width: 132, height: 132 }} />
-                      <Typography.Text code style={{ marginTop: 4, fontSize: 12 }}>
+                      <Tag color="blue" style={{ marginBottom: 6 }}>
+                        Mức {ecLevel === 'Q' ? 'Q (25%)' : 'M (15%)'}
+                      </Tag>
+                      <img src={previewUrl} alt="Xem trước mã QR" style={{ width: 136, height: 136 }} />
+                      <Typography.Text strong code style={{ marginTop: 6, fontSize: 12 }}>
                         {previewText}
                       </Typography.Text>
                     </>
                   ) : (
-                    <Typography.Text type="secondary">Chọn 1 đối tượng để xem trước mã QR</Typography.Text>
+                    <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
+                      Chọn đối tượng bên trái để xem trước mẫu tem QR
+                    </Typography.Text>
                   )}
                 </div>
               </Col>

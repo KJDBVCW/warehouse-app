@@ -13,7 +13,7 @@ import QrToolsTab from './QrToolsTab.jsx';
 
 const TABS = [
   { key: 'layout', label: 'Sơ đồ kho', fn: 'CAT_WAREHOUSE', Comp: WarehouseLayoutTab },
-  { key: 'pog-ops', label: 'Bổ sung & Tuân thủ POG', fn: 'CAT_WAREHOUSE', Comp: PogOpsTab },
+  { key: 'pog-ops', label: 'Quy hoạch vị trí (POG)', fn: 'CAT_WAREHOUSE', Comp: PogOpsTab },
   { key: 'qr', label: 'Quét & Tạo mã QR', fn: null, Comp: QrToolsTab },
   { key: 'warehouses', label: 'Kho, khu, ô', fn: 'CAT_WAREHOUSE', Comp: WarehousesTab },
   { key: 'items', label: 'Vật tư hàng hóa', fn: 'CAT_ITEM', Comp: ItemsTab },

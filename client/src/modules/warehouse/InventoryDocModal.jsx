@@ -1980,12 +1980,6 @@ export default function InventoryDocModal({
                         <Button icon={<QrcodeOutlined />} onClick={() => setQrPickOpen(true)}>
                           Quét QR điền dòng
                         </Button>
-                        <Button
-                          icon={<PlusOutlined />}
-                          onClick={() => setLines((prev) => [...prev, blankLine({ lineRole: effectiveType === 'LR' ? 'component' : null })])}
-                        >
-                          Thêm dòng
-                        </Button>
                       </div>
                     )}
 
