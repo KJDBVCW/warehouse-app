@@ -33,6 +33,7 @@ const STOCKTAKE_SELECT = `
          pu.full_name AS posted_by_name,
          sd.doc_no AS surplus_doc_no,
          shd.doc_no AS shortage_doc_no,
+         (SELECT m.status FROM stocktake_resolution_minutes m WHERE m.stocktake_id = s.id ORDER BY m.revision DESC LIMIT 1) AS minutes_status,
          (SELECT COUNT(*) FROM stocktake_lines l WHERE l.stocktake_id = s.id) AS line_count,
          (SELECT COUNT(*) FROM stocktake_lines l WHERE l.stocktake_id = s.id AND l.diff_qty_milli <> 0) AS diff_line_count,
          (SELECT COALESCE(SUM(CASE WHEN l.diff_value > 0 THEN l.diff_value ELSE 0 END), 0) FROM stocktake_lines l WHERE l.stocktake_id = s.id) AS surplus_value,
@@ -81,6 +82,7 @@ function mapStocktakeHeader(r) {
     scopeType: r.scope_type,
     scopeId: r.scope_id ?? null,
     twoRounds: !!r.two_rounds,
+    minutesStatus: r.minutes_status ?? null,
     scopeLabel: resolveScopeLabel(r.scope_type, r.scope_id),
     status: r.status,
     snapshotAt: r.snapshot_at ?? null,
@@ -837,7 +839,7 @@ export function submitStocktake(id, { version, comment }, actor, ip) {
  * GĐ4 – Sinh và tự ghi sổ phiếu NK (`stocktake_surplus`) / XK (`stocktake_shortage`) khi duyệt cấp 2 phiếu kiểm kê.
  * Chạy TRONG CÙNG TRANSACTION của `approveDocument`.
  */
-function postStocktakeAdjustments(st, actor, ip) {
+export function postStocktakeAdjustments(st, actor, ip, pairs = []) {
   const lines = db()
     .prepare(
       `SELECT l.*, i.base_unit_id, i.code AS item_code
@@ -848,8 +850,22 @@ function postStocktakeAdjustments(st, actor, ip) {
     )
     .all(st.id);
 
-  const surplusLines = lines.filter((l) => l.diff_qty_milli > 0);
-  const shortageLines = lines.filter((l) => l.diff_qty_milli < 0);
+  const lineById = new Map(lines.map((line) => [line.id, line]));
+  const remaining = new Map(lines.map((line) => [line.id, line.diff_qty_milli]));
+  const relocations = pairs.map(({ fromId, toId, qtyMilli, note }) => {
+    const from = lineById.get(fromId);
+    const to = lineById.get(toId);
+    remaining.set(fromId, remaining.get(fromId) + qtyMilli);
+    remaining.set(toId, remaining.get(toId) - qtyMilli);
+    return { ...from, dest_bin_id: to.bin_id, diff_qty_milli: qtyMilli, diff_value: Math.round(fromMilli(qtyMilli) * from.unit_cost), reason: note, resolution: '' };
+  });
+  const residual = lines.flatMap((line) => {
+    const qty = remaining.get(line.id);
+    if (!qty) return [];
+    return [{ ...line, diff_qty_milli: qty, diff_value: qty === line.diff_qty_milli ? line.diff_value : Math.round(fromMilli(qty) * line.unit_cost) }];
+  });
+  const surplusLines = residual.filter((l) => l.diff_qty_milli > 0);
+  const shortageLines = residual.filter((l) => l.diff_qty_milli < 0);
 
   let surplusDocId = null;
   let shortageDocId = null;
@@ -861,25 +877,25 @@ function postStocktakeAdjustments(st, actor, ip) {
       db()
         .prepare(
           `INSERT INTO inventory_documents
-            (doc_no, doc_date, posting_date, doc_type, reason, warehouse_id,
+            (doc_no, doc_date, posting_date, doc_type, reason, warehouse_id, dest_warehouse_id,
              source_type, source_id, status, posted_at, posted_by, note, version, created_by)
-           VALUES (?, ?, ?, ?, ?, ?, 'KK', ?, 'posted', ${NOW}, ?, ?, 1, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'KK', ?, 'posted', ${NOW}, ?, ?, 1, ?)`,
         )
-        .run(docNo, st.posting_date, st.posting_date, docType, reason, st.warehouse_id, st.id, actor.id, note, actor.id)
+        .run(docNo, st.posting_date, st.posting_date, docType, reason, st.warehouse_id, docType === 'CK' ? st.warehouse_id : null, st.id, actor.id, note, actor.id)
         .lastInsertRowid,
     );
 
     const insLine = db().prepare(
       `INSERT INTO inventory_document_lines
         (document_id, line_no, item_id, unit_id, qty_milli, ratio, base_qty_milli,
-         lot_id, bin_id, unit_cost, amount, keep_manual_cost, note)
-       VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, 1, ?)`,
+         lot_id, bin_id, dest_bin_id, unit_cost, amount, keep_manual_cost, note)
+       VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, 1, ?)`,
     );
     targetLines.forEach((l, idx) => {
       const absMilli = Math.abs(l.diff_qty_milli);
       const amount = Math.abs(l.diff_value);
       const lineNote = [l.reason, l.resolution].filter(Boolean).join(' | ');
-      insLine.run(docId, idx + 1, l.item_id, l.base_unit_id, absMilli, absMilli, l.lot_id ?? null, l.bin_id, l.unit_cost, amount, lineNote);
+      insLine.run(docId, idx + 1, l.item_id, l.base_unit_id, absMilli, absMilli, l.lot_id ?? null, l.bin_id, l.dest_bin_id ?? null, l.unit_cost, amount, lineNote);
     });
 
     // Ghi sổ kho qua service ghi sổ duy nhất, bỏ qua khóa kiểm kê của chính phiếu kiểm kê này
@@ -896,6 +912,7 @@ function postStocktakeAdjustments(st, actor, ip) {
     return docId;
   };
 
+  const relocationDocId = relocations.length ? createAndPostDoc('CK', 'relocate', relocations, 'điều chỉnh sai vị trí') : null;
   if (surplusLines.length) {
     surplusDocId = createAndPostDoc('NK', 'stocktake_surplus', surplusLines, 'nhập thừa kiểm kê');
   }
@@ -907,7 +924,7 @@ function postStocktakeAdjustments(st, actor, ip) {
     .prepare('UPDATE stocktakes SET surplus_doc_id = ?, shortage_doc_id = ? WHERE id = ?')
     .run(surplusDocId, shortageDocId, st.id);
 
-  return { surplusDocId, shortageDocId };
+  return pairs.length ? { surplusDocId, shortageDocId, relocationDocId } : { surplusDocId, shortageDocId };
 }
 
 export function approveStocktake(id, { version, comment }, actor, ip) {
@@ -915,6 +932,8 @@ export function approveStocktake(id, { version, comment }, actor, ip) {
     throw forbidden('Bạn không có quyền duyệt phiếu kiểm kê.');
   }
   const st = mustGetStocktakeRaw(id);
+  assertWarehouseAccess(actor, st.warehouse_id);
+  if (st.two_rounds) throw ruleViolation('STOCKTAKE_ROUNDS_REQUIRED', 'Duyệt xử lý trên biên bản kiểm kê hai vòng.');
   approveDocument({
     table: 'stocktakes',
     doc: st,
@@ -979,6 +998,11 @@ export function cancelStocktake(id, { version, comment }, actor, ip) {
     throw forbidden('Bạn không có quyền hủy phiếu kiểm kê.');
   }
   const st = mustGetStocktakeRaw(id);
+  assertWarehouseAccess(actor, st.warehouse_id);
+  if (st.two_rounds && db().prepare(`SELECT 1 FROM stocktake_resolution_minutes WHERE stocktake_id = ?
+    AND status IN ('pending_accountant', 'pending_director')`).get(id)) {
+    throw ruleViolation('STOCKTAKE_MINUTES_PENDING', 'Cần kết thúc xử lý biên bản đang chờ trước khi hủy phiếu.');
+  }
   cancelDocument({
     table: 'stocktakes',
     doc: st,

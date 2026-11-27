@@ -36,7 +36,7 @@ export async function comparisonExcel(data, showValue) {
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 
-export function comparisonPdf(data, showValue) {
+export function comparisonPdf(data, showValue, minutes = null) {
   const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 32 });
   const chunks = [];
   const done = new Promise((resolve, reject) => {
@@ -44,9 +44,23 @@ export function comparisonPdf(data, showValue) {
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
   });
-  doc.font(font).fontSize(14).text(`ĐỐI CHIẾU KIỂM KÊ HAI VÒNG – ${data.docNo}`);
+  doc.font(font).fontSize(14).text(minutes ? `BIÊN BẢN XỬ LÝ CHÊNH LỆCH – ${data.docNo} · Bản ${minutes.current.revision}`
+    : `ĐỐI CHIẾU KIỂM KÊ HAI VÒNG – ${data.docNo}`);
   doc.fontSize(10).text(`${data.warehouseCode} – ${data.warehouseName}   |   ${data.scopeLabel}   |   Ngày chốt ${data.postingDate}`);
   for (const group of data.assignments) doc.text(`Vòng ${group.round}: ${group.teamNames} (${group.workplace})`);
+  if (minutes) {
+    const m = minutes.current;
+    const statuses = { pending_accountant: 'Chờ kế toán', pending_director: 'Chờ giám đốc', rejected: 'Đã từ chối', posted: 'Đã ghi sổ' };
+    doc.moveDown().text(`Trạng thái: ${statuses[m.status]} · Hội đồng lập: ${m.createdBy} · ${m.createdAt}`);
+    doc.text(`Giải trình và đề xuất: ${m.explanation}`);
+    if (m.accountant) doc.text(`Kế toán kiểm tra: ${m.accountant} · ${m.accountantAt} · ${m.accountantNote}`);
+    if (m.director) doc.text(`Giám đốc phê duyệt: ${m.director} · ${m.directorAt} · ${m.directorNote}`);
+    if (m.rejectedBy) doc.text(`Từ chối: ${m.rejectedBy} · ${m.rejectedAt} · ${m.rejectNote}`);
+    for (const pair of minutes.pairs) {
+      doc.text(`Sai vị trí: ${pair.itemCode} / lô ${pair.lotNo ?? '–'} / ${pair.fromBin} → ${pair.toBin} / ${pair.qtyMilli / 1000} · ${pair.note}`);
+    }
+    if (minutes.documents.length) doc.text(`Chứng từ kho: ${minutes.documents.map((entry) => entry.docNo).join(', ')}`);
+  }
   doc.moveDown();
   for (const [index, row] of data.comparison.entries()) {
     const counts = row.amounts.map((n) => n == null ? 'chưa đếm' : String(n));
@@ -56,6 +70,7 @@ export function comparisonPdf(data, showValue) {
     if (row.search) doc.text(`Phụ trách ${row.search.assigneeName} · ${[row.search.searchedArea, row.search.result, row.search.evidence, row.search.finalReason].filter(Boolean).join(' · ')}`);
     doc.moveDown(0.5);
   }
+  if (minutes) doc.moveDown().fontSize(10).text('Hội đồng kiểm kê ký: __________________     Kế toán ký: __________________     Giám đốc ký: __________________');
   doc.end();
   return done;
 }

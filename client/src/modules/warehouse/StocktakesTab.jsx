@@ -148,8 +148,9 @@ export default function StocktakesTab() {
         title: 'Trạng thái',
         dataIndex: 'status',
         sortKey: 'status',
-        width: 130,
-        render: (s) => <DocStatusTag status={s} />,
+        width: 155,
+        render: (s, row) => row.minutesStatus === 'pending_accountant' ? <Tag color="gold">Chờ kế toán</Tag>
+          : row.minutesStatus === 'pending_director' ? <Tag color="blue">Chờ giám đốc</Tag> : <DocStatusTag status={s} />,
       },
       {
         key: 'references',

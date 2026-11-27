@@ -202,7 +202,9 @@ Thí điểm sơ đồ nền trên web gắn mã vị trí hiện có, chuẩn h
 
 Trên bản thử GĐ8, vào **Hàng hóa và kho → Sơ đồ kho**, chọn kho rồi mở **Sơ đồ nền**. Chọn ảnh PNG hoặc JPEG, gắn vị trí, xem trước và xác nhận. Dùng **In sơ đồ** để mở bản in có số phiên bản. POG đã hiển thị lượng gợi ý theo từng ô nguồn.
 
-Để thử GĐ8C, vào **Kho → Kiểm kê → Thêm**, chọn **Áp dụng kiểm kê hai vòng** rồi chụp tồn. Mỗi vòng có một người nhập thay mặt nhóm và một lượt hội đồng xác minh. In phiếu đếm mù, đính kèm bản đã ký, rồi mở bảng đối chiếu sau hai vòng để giao tìm hàng. Quyền **Tính giá xuất kho → Xem** cấp cho người được xem giá trên bảng đối chiếu. Khi xác nhận số cuối, hồ sơ chờ biên bản và duyệt điều chỉnh của GĐ8D.
+Để thử GĐ8C, vào **Kho → Kiểm kê → Thêm**, chọn **Áp dụng kiểm kê hai vòng** rồi chụp tồn. Mỗi vòng có một người nhập thay mặt nhóm và một lượt hội đồng xác minh. In phiếu đếm mù, đính kèm bản đã ký, rồi mở bảng đối chiếu sau hai vòng để giao tìm hàng. Quyền **Tính giá xuất kho → Xem** cấp cho người được xem giá trên bảng đối chiếu.
+
+Trong GĐ8D, hội đồng lập **Biên bản xử lý chênh lệch** khi các dòng đã có số cuối. Ghép ô thiếu và ô thừa cùng mã hàng, cùng lô nếu hàng đang nằm sai vị trí. Kế toán kho kiểm tra, giám đốc duyệt, sau đó hệ thống sinh chứng từ chuyển vị trí, nhập thừa và xuất thiếu theo biên bản. Cấp quyền **Kiểm kê → Xem, Duyệt**, **Tính giá xuất kho → Xem** và quyền kho cho hai tài khoản kế toán, giám đốc. In biên bản PDF để lưu hồ sơ và ký giấy khi cần.
 
 ## Phạm vi GĐ7 – Dashboard, Biểu đồ kho và Tra cứu chứng từ
 

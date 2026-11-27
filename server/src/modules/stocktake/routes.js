@@ -4,11 +4,12 @@ import { z } from 'zod';
 import { requireAuth } from '../../middlewares/auth.js';
 import { asyncHandler } from '../../middlewares/permission.js';
 import { forbidden } from '../../core/errors/index.js';
-import { hasPermission, isAdmin } from '../../core/permissions/index.js';
+import { hasPermission } from '../../core/permissions/index.js';
 import { parsePaging, pageResult } from '../../core/paging.js';
 import * as s from './schema.js';
 import * as svc from './service.js';
 import * as rounds from './rounds.js';
+import * as minutes from './minutes.js';
 import { comparisonExcel, comparisonPdf } from './roundExport.js';
 import { buildStocktakeSheetPdf } from '../layout/export.js';
 
@@ -41,7 +42,7 @@ router.get('/stocktakes/:id/rounds/sheet', asyncHandler(async (req, res) => {
 
 router.get('/stocktakes/:id/rounds/comparison', asyncHandler(async (req, res) => {
   const data = rounds.getRounds(idOf(req), req.user);
-  if (data.next || (!isAdmin(req.user) && !rounds.mayVerifyRounds(req.user))) throw forbidden();
+  if (!data.canViewMinutes) throw forbidden();
   const format = z.enum(['pdf', 'xlsx']).parse(req.query.format);
   const showValue = hasPermission(req.user, 'COSTING', 'view');
   const buffer = format === 'pdf' ? await comparisonPdf(data, showValue) : await comparisonExcel(data, showValue);
@@ -53,6 +54,24 @@ router.post('/stocktakes/:id/rounds/search/:lineId/:action', (req, res) => {
   const lineId = z.coerce.number().int().positive().parse(req.params.lineId);
   const action = z.enum(['assign', 'report', 'confirm']).parse(req.params.action);
   res.json({ data: rounds.updateSearch(idOf(req), lineId, action, searchSchemas[action].parse(req.body), req.user, req.ip) });
+});
+
+router.get('/stocktakes/:id/minutes', (req, res) => res.json({ data: minutes.readMinutes(idOf(req), req.user) }));
+router.post('/stocktakes/:id/minutes', (req, res) => res.status(201).json({ data: minutes.createMinutes(idOf(req),
+  minutes.createMinutesSchema.parse(req.body), req.user, req.ip) }));
+
+router.get('/stocktakes/:id/minutes/pdf', asyncHandler(async (req, res) => {
+  const id = idOf(req);
+  const data = minutes.readMinutes(id, req.user);
+  if (!data.current) throw forbidden('Chưa có biên bản để in.');
+  const source = rounds.getRounds(id, req.user);
+  const pdf = await comparisonPdf(source, hasPermission(req.user, 'COSTING', 'view'), data);
+  res.attachment(`bien-ban-${source.docNo}-ban-${data.current.revision}.pdf`).send(pdf);
+}));
+
+router.post('/stocktakes/:id/minutes/:action', (req, res) => {
+  const action = z.enum(['check', 'approve', 'reject']).parse(req.params.action);
+  res.json({ data: minutes.actOnMinutes(idOf(req), action, minutes.actMinutesSchema.parse(req.body), req.user, req.ip) });
 });
 
 router.get('/stocktakes', (req, res) => {

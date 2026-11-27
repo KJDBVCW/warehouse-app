@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Checkbox, Descriptions, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, Typography } from 'antd';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { inventoryApi, stocktakeApi } from '../../api/inventory.js';
+import StocktakeMinutes from './StocktakeMinutes.jsx';
 
 const qtyText = (value) => value == null ? '—' : value.toLocaleString('vi-VN');
 const signedText = (value) => `${value > 0 ? '+' : ''}${qtyText(value)}`;
@@ -102,6 +103,7 @@ function SearchForm({ action, row, busy, submit, onClose }) {
 
 export default function StocktakeRoundsPanel({ stocktake, bins }) {
   const { message } = App.useApp();
+  const qc = useQueryClient();
   const [exceptions, setExceptions] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
   const [job, setJob] = useState(null);
@@ -109,7 +111,11 @@ export default function StocktakeRoundsPanel({ stocktake, bins }) {
   const data = query.data;
   const save = useMutation({
     mutationFn: (action) => action(),
-    onSuccess: () => { setAssignOpen(false); setJob(null); void query.refetch(); message.success('Đã lưu hồ sơ kiểm kê.'); },
+    onSuccess: () => {
+      setAssignOpen(false); setJob(null); void query.refetch();
+      void qc.invalidateQueries({ queryKey: ['stocktake-minutes', stocktake.id] });
+      message.success('Đã lưu hồ sơ kiểm kê.');
+    },
     onError: (error) => message.error(error.message),
   });
   const download = (fn) => fn().catch((error) => message.error(error.message));
@@ -155,7 +161,7 @@ export default function StocktakeRoundsPanel({ stocktake, bins }) {
           {data.canManageSearch && row.search?.reportedAt && !row.search.confirmedAt && <Button size="small" onClick={() => setJob({ action: 'confirm', row })}>Xác nhận số cuối</Button>}
         </Space> },
       ]} />
-      <Alert type="info" showIcon message="Kết quả hai vòng lưu trong hồ sơ kiểm kê. Chờ biên bản và phê duyệt xử lý để điều chỉnh sổ kho." />
+      {data.canViewMinutes && <StocktakeMinutes stocktakeId={stocktake.id} comparison={data.comparison} />}
     </>}
     {!!data.searchJobs.length && <Table size="small" rowKey="id" dataSource={data.searchJobs} pagination={false} columns={[
       ...locationColumns, { title: 'Việc cần làm', render: (_, row) => row.search.instructions },

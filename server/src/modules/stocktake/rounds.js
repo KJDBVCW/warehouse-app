@@ -9,6 +9,7 @@ import { fromMilli, toMilli } from '../../core/qty.js';
 import { provisionalBaseCost } from '../../core/posting/index.js';
 import { findActiveUserById } from '../auth/repository.js';
 import { getStocktakeLines, isEntryInStocktakeScope, resolveScopeLabel } from './service.js';
+import { mayCheckMinutes, mayApproveMinutes } from './minutesRoles.js';
 
 const db = () => getDb();
 const now = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -102,6 +103,7 @@ export function getRounds(stocktakeId, actor) {
       && !log.some((row) => row.kind === 'count' && row.userId === actor.id));
   const lines = st.snapshot_at ? getStocktakeLines(stocktakeId) : [];
   const complete = !next;
+  const canViewMinutes = complete && (manager || mayCheckMinutes(actor) || mayApproveMinutes(actor));
   const all = complete ? comparison(st, lines, actor) : [];
   const searchJobs = all.filter((line) => counting && line.search?.assigneeId === actor.id && !line.search.confirmedAt).map((line) => ({
     ...publicLine(line), search: { instructions: line.search.instructions, reportedAt: line.search.reportedAt },
@@ -111,9 +113,10 @@ export function getRounds(stocktakeId, actor) {
     postingDate: st.posting_date, scopeLabel: resolveScopeLabel(st.scope_type, st.scope_id),
     next: next ? { round: next[0], kind: next[1] } : null, counting, canSubmit,
     canAssign: counting && manager, canManageSearch: counting && board, assignment: (manager || assignment?.counterId === actor.id) ? assignment ?? null : null,
-    assignments: manager ? teamAssignments : [], records: manager ? log : log.map(({ round, kind }) => ({ round, kind })),
+    canViewMinutes,
+    assignments: manager || canViewMinutes ? teamAssignments : [], records: manager ? log : log.map(({ round, kind }) => ({ round, kind })),
     lines: (manager || canSubmit ? lines : []).filter((line) => next?.[1] !== 'count' || !line.isUnexpected).map(publicLine),
-    comparison: complete && manager ? all : [], searchJobs,
+    comparison: canViewMinutes ? all : [], searchJobs,
   };
 }
 
