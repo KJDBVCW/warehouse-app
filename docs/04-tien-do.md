@@ -37,6 +37,22 @@ Mẫu:
 - Build và 142/142 ca kiểm thử đạt. Bản thử tổng hợp tại `http://127.0.0.1:4189/catalog/pog-ops`. Tìm `POG-TD-01` để xem các luồng mẫu.
 - Chủ dự án chọn tiếp tục với dữ liệu mẫu. Nghiệm thu thực địa sẽ đối chiếu sơ đồ với tem và đường đi tại khu kho được chọn, kiểm đếm có chữ ký và xử lý chênh lệch theo vai trò đã cấu hình.
 
+### Nghiệm thu trọn đợt trên khu A mẫu, kho HH-TD
+
+Ngày 27/11/2026, chạy phiếu `KK2026-00012` trên bản sao độc lập của dữ liệu mẫu. Kiểm tra ảnh sơ đồ phiên bản 1 và các mã ô `TD-A-01`, `TD-A-02`, `TD-A-03`. Hai nhóm khác nhau tải phiếu đếm mù và nộp hai PDF có nội dung chữ ký mô phỏng. Hội đồng xác minh sau từng vòng, giao tìm hàng và chốt số cuối. Kế toán xem được đơn giá và giá trị, tài khoản đếm và tài khoản hội đồng trong kịch bản không được cấp quyền xem giá.
+
+| Ô | Mã hàng | Tồn sổ | Số xác nhận | Chênh lệch |
+| --- | --- | ---: | ---: | ---: |
+| TD-A-01 | POG-TD-01 | 4 | 0 | −4 |
+| TD-A-02 | POG-TD-01 | 3 | 3 | 0 |
+| TD-A-03 | POG-TD-01 | 0 | 2 | +2 |
+| TD-A-02 | POG-TD-02 | 0 | 1 | +1 |
+
+- Hệ thống chặn lập biên bản khi chưa xác nhận số cuối. Kế toán kiểm tra trước, giám đốc duyệt sau. Sau khi duyệt, hệ thống sinh `CK2026-00011` chuyển 2 đơn vị sai vị trí, `NK2026-00062` nhập 1 đơn vị thừa và `XK2026-00032` xuất 2 đơn vị thiếu. Trước phê duyệt cuối, sổ kho không phát sinh. Gửi duyệt lại giữ nguyên bộ chứng từ.
+- Tồn cuối từ 7 xuống 6 đơn vị, giá trị tạm 7.200 đồng; báo cáo Tồn theo vị trí và Nhập–Xuất–Tồn khớp sổ. Phiếu chuyển có chênh lệch ròng bằng 0 cả về lượng và giá trị. Việc POG của `POG-TD-01` từ hai ô sai và một ô cần bổ sung còn một ô sai tại `TD-A-02`. Kiểm tra tải lại hai phiếu có chữ ký mô phỏng, Excel đối chiếu, PDF biên bản và toàn vẹn SQLite.
+- [Mở hồ sơ đã ghi sổ tại cổng thử 4190](http://127.0.0.1:4190/warehouse/stocktake?open=14) bằng tài khoản demo hiện có. Cổng 4189 vẫn dùng dữ liệu thực hành ban đầu. Build đạt; 142/142 ca hồi quy đạt.
+- Phạm vi đợt mẫu gồm một khu, ba ô và hai mã hàng không quản lý lô. Khi có khu thật, cần xác nhận vị trí kệ, tầng và ô sàn, quét tem tại chỗ, dùng hàng có lô nếu khu có quản lý lô, kiểm tra trên thiết bị thực tế và hoàn tất bộ phiếu ký thật.
+
 ## GĐ7 – Dashboard, Biểu đồ kho, Tra cứu chứng từ và dữ liệu mẫu (26/11/2026, Codex, nhánh `gd7-dashboard-tra-cuu`)
 
 **Sửa ngày chốt (27/11/2026).** Các chỉ số còn tồn, dưới tồn tối thiểu và lô sắp hết hạn tính từ sổ kho đến cùng ngày chốt với giá trị NXT. Ca hồi quy lập và ghi sổ phiếu nhập ngày tương lai, xác nhận chỉ số giữ nguyên trước ngày hạch toán và cập nhật đúng từ ngày đó.

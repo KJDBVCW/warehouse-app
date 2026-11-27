@@ -208,6 +208,8 @@ Vào **Hàng hóa và kho → Bổ sung và tuân thủ POG → Việc cần x�
 
 Trong GĐ8D, hội đồng lập **Biên bản xử lý chênh lệch** khi các dòng đã có số cuối. Ghép ô thiếu và ô thừa cùng mã hàng, cùng lô nếu hàng đang nằm sai vị trí. Kế toán kho kiểm tra, giám đốc duyệt, sau đó hệ thống sinh chứng từ chuyển vị trí, nhập thừa và xuất thiếu theo biên bản. Cấp quyền **Kiểm kê → Xem, Duyệt**, **Tính giá xuất kho → Xem** và quyền kho cho hai tài khoản kế toán, giám đốc. In biên bản PDF để lưu hồ sơ và ký giấy khi cần.
 
+Kịch bản mẫu `KK2026-00012` tại khu A kho `HH-TD` đã chạy từ sơ đồ, POG đến ghi sổ cả chuyển vị trí, nhập thừa và xuất thiếu. Xem số liệu từng ô và cách mở hồ sơ đã ghi sổ trong [nhật ký tiến độ](docs/04-tien-do.md).
+
 ## Phạm vi GĐ7 – Dashboard, Biểu đồ kho và Tra cứu chứng từ
 
 - **Dashboard** hiển thị biểu đồ giá trị nhập – xuất – tồn 12 tháng và ngày chốt của tháng cuối biểu đồ. Tab **Kho → Biểu đồ** hiển thị cùng biểu đồ, 5 chỉ số vận hành và bộ chọn kho theo quyền.
