@@ -1,8 +1,8 @@
 import { z } from 'zod';
+import { calendarDate } from '../../core/calendarDate.js';
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const optDate = z
-  .union([z.string().regex(DATE_RE, 'Định dạng ngày YYYY-MM-DD.'), z.literal(''), z.null()])
+  .union([calendarDate, z.literal(''), z.null()])
   .optional()
   .transform((v) => (v ? v : null));
 const optId = z.coerce.number().int().positive().nullable().optional().transform((v) => v ?? null);
@@ -98,7 +98,7 @@ const lineSchema = z.object({
 export const createDocSchema = z
   .object({
     docType: z.enum(GD4_DOC_TYPES, { message: 'Loại chứng từ không hợp lệ (NK, XK, CK, LR, DK).' }),
-    docDate: z.string().regex(DATE_RE, 'Ngày chứng từ phải theo dạng YYYY-MM-DD.'),
+    docDate: calendarDate,
     postingDate: optDate,
     reason: z.string().trim().min(1, 'Chọn lý do.'),
     warehouseId: z.coerce.number().int().positive('Chọn kho.'),
@@ -203,7 +203,7 @@ export const docActionSchema = z.object({
 
 export const receiveTransferSchema = z.object({
   version: z.coerce.number().int().positive('Thiếu số phiên bản chứng từ.'),
-  receivedDate: z.string().regex(DATE_RE, 'Ngày nhận phải theo dạng YYYY-MM-DD.'),
+  receivedDate: calendarDate,
   note: z.string().trim().max(500).optional().default(''),
   lines: z
     .array(
@@ -221,7 +221,7 @@ export const resolveDiscrepancySchema = z.object({
     message:
       'Hướng xử lý không hợp lệ (thiếu: transfer_loss / return_transfer; thừa: supplement_transfer / return_surplus_physical).',
   }),
-  docDate: z.string().regex(DATE_RE, 'Ngày chứng từ phải theo dạng YYYY-MM-DD.').optional(),
+  docDate: calendarDate.optional(),
   postingDate: optDate,
   note: z.string().trim().min(1, 'Bắt buộc nhập lý do / ghi chú xử lý chênh lệch.').max(500),
 });
@@ -239,8 +239,8 @@ export const listDocsQuery = z.object({
   viewContext: z.enum(['warehouse', 'purchasing', 'sales']).optional(),
   sortBy: z.enum(['postingDate', 'docDate', 'docNo', 'totalAmount', 'status', 'createdAt']).optional(),
   sortDir: z.enum(['asc', 'desc']).optional(),
-  from: z.string().regex(DATE_RE).optional(),
-  to: z.string().regex(DATE_RE).optional(),
+  from: calendarDate.optional(),
+  to: calendarDate.optional(),
   q: z.string().trim().optional(),
 });
 
@@ -281,8 +281,8 @@ export const discrepancyListQuery = z.object({
   documentId: z.coerce.number().int().positive().optional(),
   warehouseId: z.coerce.number().int().positive().optional(),
   createdBy: z.coerce.number().int().positive().optional(),
-  from: z.string().regex(DATE_RE).optional(),
-  to: z.string().regex(DATE_RE).optional(),
+  from: calendarDate.optional(),
+  to: calendarDate.optional(),
   q: z.string().trim().optional(),
   sortBy: z.enum(['postingDate', 'docNo', 'status', 'diffBaseQty', 'createdAt']).optional(),
   sortDir: z.enum(['asc', 'desc']).optional(),
@@ -291,8 +291,8 @@ export const discrepancyListQuery = z.object({
 export const stockCardQuery = z.object({
   itemId: z.coerce.number().int().positive('Chọn vật tư hàng hóa.'),
   warehouseId: z.coerce.number().int().positive('Chọn kho.'),
-  from: z.string().regex(DATE_RE, 'Từ ngày phải theo dạng YYYY-MM-DD.'),
-  to: z.string().regex(DATE_RE, 'Đến ngày phải theo dạng YYYY-MM-DD.'),
+  from: calendarDate,
+  to: calendarDate,
   lotId: z.coerce.number().int().positive().optional(),
   binId: z.coerce.number().int().positive().optional(),
 });

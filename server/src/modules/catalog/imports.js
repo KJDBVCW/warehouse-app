@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import ExcelJS from 'exceljs';
+import { isCalendarDate } from '../../core/calendarDate.js';
 import { badRequest, ruleViolation } from '../../core/errors/index.js';
 import { writeAudit } from '../../core/audit.js';
 import { toMilli } from '../../core/qty.js';
@@ -391,8 +392,6 @@ function validateBins(rows) {
   return { errors, records };
 }
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 function validateOpeningBalance(rows, actor) {
   const errors = [];
   const records = [];
@@ -409,12 +408,14 @@ function validateOpeningBalance(rows, actor) {
     const docDate = String(r.docDate ?? '').trim();
     const rawPostingDate = String(r.postingDate ?? '').trim();
     const postingDate = rawPostingDate || docDate;
+    const validDocDate = isCalendarDate(docDate);
+    const validPostingDate = isCalendarDate(postingDate);
     if (!docDate) err('Ngày chứng từ', 'Bắt buộc.');
-    else if (!DATE_RE.test(docDate)) err('Ngày chứng từ', 'Định dạng YYYY-MM-DD.');
+    else if (!validDocDate) err('Ngày chứng từ', 'Ngày không hợp lệ. Dùng YYYY-MM-DD.');
 
-    if (rawPostingDate && !DATE_RE.test(rawPostingDate)) {
-      err('Ngày hạch toán', 'Định dạng YYYY-MM-DD.');
-    } else if (DATE_RE.test(docDate) && DATE_RE.test(postingDate)) {
+    if (rawPostingDate && !validPostingDate) {
+      err('Ngày hạch toán', 'Ngày không hợp lệ. Dùng YYYY-MM-DD.');
+    } else if (validDocDate && validPostingDate) {
       if (postingDate < docDate) {
         err('Ngày hạch toán', 'Ngày hạch toán không được nhỏ hơn ngày chứng từ (BR-D8).', 'BR-D8_POSTING_BEFORE_DOC_DATE');
       } else {
@@ -471,13 +472,15 @@ function validateOpeningBalance(rows, actor) {
       if (item.lot_tracked && !lotNo) err('Số lô', 'Mặt hàng quản lý theo lô bắt buộc nhập số lô (BR-L1).');
       if (!item.lot_tracked && lotNo) err('Số lô', 'Mặt hàng không quản lý theo lô, để trống cột này.');
     }
-    if (mfgDate && !DATE_RE.test(mfgDate)) err('Ngày SX', 'Định dạng YYYY-MM-DD.');
-    if (expDate && !DATE_RE.test(expDate)) err('Hạn dùng', 'Định dạng YYYY-MM-DD.');
-    if (mfgDate && expDate && DATE_RE.test(mfgDate) && DATE_RE.test(expDate) && expDate < mfgDate) {
+    const validMfgDate = !mfgDate || isCalendarDate(mfgDate);
+    const validExpDate = !expDate || isCalendarDate(expDate);
+    if (!validMfgDate) err('Ngày SX', 'Ngày không hợp lệ. Dùng YYYY-MM-DD.');
+    if (!validExpDate) err('Hạn dùng', 'Ngày không hợp lệ. Dùng YYYY-MM-DD.');
+    if (mfgDate && expDate && validMfgDate && validExpDate && expDate < mfgDate) {
       err('Hạn dùng', 'Phải sau hoặc bằng ngày SX.');
     }
     // A3-a: kiểm tra lệch NSX/HSD nếu số lô đã tồn tại cho mặt hàng này
-    if (item && item.lot_tracked && lotNo && (!mfgDate || DATE_RE.test(mfgDate)) && (!expDate || DATE_RE.test(expDate))) {
+    if (item && item.lot_tracked && lotNo && validMfgDate && validExpDate) {
       const existingLot = lotBy(item.id, lotNo);
       if (existingLot && ((existingLot.mfg_date ?? null) !== mfgDate || (existingLot.exp_date ?? null) !== expDate)) {
         err('Số lô', `Lô "${lotNo}" đã tồn tại nhưng khác ngày SX hoặc hạn dùng (BR-L1).`, 'BR-L1_LOT_MISMATCH');

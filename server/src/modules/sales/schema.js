@@ -1,8 +1,8 @@
 import { z } from 'zod';
+import { calendarDate } from '../../core/calendarDate.js';
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const optDate = z
-  .union([z.string().regex(DATE_RE, 'Định dạng ngày YYYY-MM-DD.'), z.literal(''), z.null()])
+  .union([calendarDate, z.literal(''), z.null()])
   .optional()
   .transform((v) => (v ? v : null));
 
@@ -16,7 +16,7 @@ const lineSchema = z.object({
 });
 
 export const createSalesOrderSchema = z.object({
-  docDate: z.string().regex(DATE_RE, 'Ngày chứng từ phải theo dạng YYYY-MM-DD.'),
+  docDate: calendarDate,
   postingDate: optDate,
   expectedDate: optDate,
   customerId: z.coerce.number().int().positive('Chọn khách hàng.'),
@@ -40,7 +40,7 @@ export const listSalesOrdersQuery = z.object({
   createdBy: z.coerce.number().int().positive().optional(),
   sortBy: z.enum(['postingDate', 'docDate', 'docNo', 'grandTotal', 'status', 'createdAt']).optional(),
   sortDir: z.enum(['asc', 'desc']).optional(),
-  from: z.string().regex(DATE_RE).optional(),
-  to: z.string().regex(DATE_RE).optional(),
+  from: calendarDate.optional(),
+  to: calendarDate.optional(),
   q: z.string().trim().optional(),
 });

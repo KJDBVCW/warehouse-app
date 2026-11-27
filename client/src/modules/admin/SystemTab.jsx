@@ -197,7 +197,8 @@ function BackupCard({ runnable }) {
                   title="Phục hồi dữ liệu từ bản này?"
                   description={
                     <div style={{ maxWidth: 320 }}>
-                      Toàn bộ dữ liệu hiện tại sẽ được thay bằng bản sao lưu. Hệ thống tự sao lưu dữ liệu hiện tại trước khi phục hồi.
+                      Phục hồi sẽ thay toàn bộ dữ liệu trong SQLite. Hệ thống tạo bản sao SQLite hiện tại trước khi thay.
+                      Hãy dùng gói sao lưu đầy đủ nếu cần phục hồi cả tệp đính kèm.
                     </div>
                   }
                   okText="Phục hồi"

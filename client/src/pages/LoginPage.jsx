@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { Alert, Button, Card, Form, Input, Typography } from 'antd';
 import { LockOutlined, UserOutlined, HomeOutlined } from '@ant-design/icons';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -7,20 +7,22 @@ import { toFormErrors } from '../api/client.js';
 
 export default function LoginPage() {
   const { user, login } = useAuth();
-  const navigate = useNavigate();
   const location = useLocation();
   const [form] = Form.useForm();
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
-  if (user) return <Navigate to="/" replace />;
+  const from = location.state?.from;
+  const destination = from?.pathname?.startsWith('/') && !from.pathname.startsWith('//')
+    ? { pathname: from.pathname, search: from.search, hash: from.hash }
+    : '/';
+  if (user) return <Navigate to={destination} replace />;
 
   const onFinish = async ({ username, password }) => {
     setError(null);
     setSubmitting(true);
     try {
       await login(username, password);
-      navigate(location.state?.from?.pathname ?? '/', { replace: true });
     } catch (err) {
       const fieldErrors = toFormErrors(err);
       if (fieldErrors.length) form.setFields(fieldErrors);

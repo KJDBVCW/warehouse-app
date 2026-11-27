@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { calendarDate as isoDate } from '../../core/calendarDate.js';
 import { requireAuth } from '../../middlewares/auth.js';
 import { asyncHandler } from '../../middlewares/permission.js';
 import { forbidden } from '../../core/errors/index.js';
@@ -14,7 +15,6 @@ import * as locExp from './stockByLocationExport.js';
 const router = Router();
 router.use(requireAuth);
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày không đúng định dạng YYYY-MM-DD.');
 const idOf = (req) => z.coerce.number().int().positive().parse(req.params.id);
 
 const stockCardQuery = z.object({

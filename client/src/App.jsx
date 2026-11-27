@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { Spin } from 'antd';
+import { Button, Result, Spin } from 'antd';
 import { useAuth } from './auth/AuthContext.jsx';
 import { useCan } from './auth/usePermission.js';
 import LoginPage from './pages/LoginPage.jsx';
@@ -22,7 +22,7 @@ import { ReferenceModalHostProvider } from './components/ReferenceModalHost.jsx'
 import { MODULES } from './modules/registry.jsx';
 
 function RequireAuth({ children }) {
-  const { user, loading } = useAuth();
+  const { user, loading, error, retry } = useAuth();
   const location = useLocation();
   if (loading) {
     return (
@@ -30,6 +30,10 @@ function RequireAuth({ children }) {
         <Spin size="large" />
       </div>
     );
+  }
+  if (!user && error) {
+    return <Result status="warning" title="Chưa kết nối được máy chủ"
+      extra={<Button type="primary" onClick={() => retry()}>Thử lại</Button>} />;
   }
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
   return children;

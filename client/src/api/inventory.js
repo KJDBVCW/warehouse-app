@@ -1,9 +1,9 @@
-import { apiFetch, ApiError } from './client.js';
+import { apiFetch, apiRequest, ApiError } from './client.js';
 import { qs } from './admin.js';
 import { fetchFile } from './catalog.js';
 
 async function listFetch(path) {
-  const res = await fetch(`/api${path}`, { credentials: 'include' });
+  const res = await apiRequest(path);
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     const e = json?.error;
@@ -16,7 +16,7 @@ async function uploadFile(path, file, fields = {}) {
   const fd = new FormData();
   if (file) fd.append('file', file);
   for (const [name, value] of Object.entries(fields)) fd.append(name, value);
-  const res = await fetch(`/api${path}`, { method: 'POST', body: fd, credentials: 'include' });
+  const res = await apiRequest(path, { method: 'POST', body: fd });
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     const e = json?.error;
@@ -173,9 +173,8 @@ export const costingApi = {
 };
 
 async function postFile(path, body, { filename } = {}) {
-  const res = await fetch(`/api${path}`, {
+  const res = await apiRequest(path, {
     method: 'POST',
-    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body ?? {}),
   });

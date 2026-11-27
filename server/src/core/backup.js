@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import Database from 'better-sqlite3';
 import { config } from '../config/index.js';
-import { getDb, openDb, closeDb } from '../db/connection.js';
+import { getDb, openDb, closeDb, isMemoryDb } from '../db/connection.js';
 import { runMigrations } from '../db/migrate.js';
 import { badRequest, notFound, AppError } from './errors/index.js';
 
@@ -10,9 +11,11 @@ const NAME_RE = /^warehouse-\d{8}-\d{6}(-[a-z0-9-]+)?\.sqlite$/;
 
 // Database trong bộ nhớ (chỉ dùng khi kiểm thử): sao lưu vào thư mục tạm, không đụng dữ liệu thật.
 const memoryBackupDir = path.join(os.tmpdir(), `warehouse-test-backups-${process.pid}`);
+let activeBackups = 0;
+let restoring = false;
 
 export function backupDir() {
-  if (config.dbPath === ':memory:') return memoryBackupDir;
+  if (isMemoryDb()) return memoryBackupDir;
   return path.join(path.dirname(config.dbPath), 'backups');
 }
 
@@ -27,11 +30,21 @@ export async function createBackup(reason = '') {
   const dir = backupDir();
   fs.mkdirSync(dir, { recursive: true });
   const suffix = reason ? `-${reason.toLowerCase().replace(/[^a-z0-9-]/g, '')}` : '';
-  let name = `warehouse-${stamp()}${suffix}.sqlite`;
-  let n = 1;
-  while (fs.existsSync(path.join(dir, name))) name = `warehouse-${stamp()}${suffix}-${++n}.sqlite`;
-  await getDb().backup(path.join(dir, name));
-  return describe(name);
+  const staging = fs.mkdtempSync(path.join(dir, '.backup-'));
+  const snapshot = path.join(staging, 'snapshot.sqlite');
+  activeBackups++;
+  try {
+    await getDb().backup(snapshot);
+    const base = `warehouse-${stamp()}${suffix}`;
+    let name = `${base}.sqlite`;
+    let n = 1;
+    while (fs.existsSync(path.join(dir, name))) name = `${base}-${++n}.sqlite`;
+    fs.renameSync(snapshot, path.join(dir, name));
+    return describe(name);
+  } finally {
+    activeBackups--;
+    fs.rmSync(staging, { recursive: true, force: true });
+  }
 }
 
 function describe(name) {
@@ -43,27 +56,78 @@ export function listBackups() {
   const dir = backupDir();
   if (!fs.existsSync(dir)) return [];
   return fs
-    .readdirSync(dir)
-    .filter((f) => NAME_RE.test(f))
-    .map(describe)
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && NAME_RE.test(entry.name))
+    .map((entry) => describe(entry.name))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-/**
- * Phục hồi từ một bản sao lưu. Tự sao lưu database hiện tại trước ("truoc-phuc-hoi"),
- * rồi thay file database và mở lại kết nối.
- */
+function prepareRestore(candidate) {
+  let db;
+  try {
+    db = new Database(candidate, { fileMustExist: true });
+    if (db.pragma('integrity_check', { simple: true }) !== 'ok') throw new Error('integrity_check');
+    const known = new Set(getDb().prepare('SELECT name FROM schema_migrations').pluck().all());
+    const applied = db.prepare('SELECT name FROM schema_migrations').pluck().all();
+    if (!applied.length || applied.some((name) => !known.has(name))) throw new Error('schema_migrations');
+    db.pragma('foreign_keys = ON');
+    runMigrations(db);
+    db.prepare('SELECT id, username FROM users LIMIT 0').all();
+    db.prepare('SELECT id FROM warehouses LIMIT 0').all();
+    if (db.pragma('foreign_key_check').length) throw new Error('foreign_key_check');
+    db.pragma('journal_mode = DELETE');
+  } catch {
+    throw new AppError(422, 'BACKUP_DATABASE_INVALID', 'Bản sao lưu bị hỏng hoặc không tương thích với phiên bản hiện tại.');
+  } finally {
+    db?.close();
+  }
+}
+
 export async function restoreBackup(name) {
   if (!NAME_RE.test(name)) throw badRequest('Tên bản sao lưu không hợp lệ.');
-  if (config.dbPath === ':memory:') throw new AppError(400, 'RESTORE_UNAVAILABLE', 'Không phục hồi được database trong bộ nhớ.');
+  if (isMemoryDb()) throw new AppError(400, 'RESTORE_UNAVAILABLE', 'Không phục hồi được database trong bộ nhớ.');
+  if (restoring) throw new AppError(409, 'RESTORE_BUSY', 'Một bản sao lưu đang được phục hồi.');
   const source = path.join(backupDir(), name);
-  if (!fs.existsSync(source)) throw notFound('Không tìm thấy bản sao lưu.');
+  if (!fs.lstatSync(source, { throwIfNoEntry: false })?.isFile()) {
+    throw notFound('Không tìm thấy bản sao lưu.');
+  }
 
-  const safety = await createBackup('truoc-phuc-hoi');
-  closeDb();
-  for (const ext of ['', '-wal', '-shm']) fs.rmSync(config.dbPath + ext, { force: true });
-  fs.copyFileSync(source, config.dbPath);
-  const db = openDb();
-  runMigrations(db);
-  return { restoredFrom: name, safetyBackup: safety.name };
+  const live = config.dbPath;
+  const staging = fs.mkdtempSync(path.join(path.dirname(live), '.restore-'));
+  const candidate = path.join(staging, 'candidate.sqlite');
+  const previous = path.join(staging, 'previous.sqlite');
+  let preserveStaging = false;
+  restoring = true;
+  try {
+    fs.copyFileSync(source, candidate);
+    prepareRestore(candidate);
+    const safety = await createBackup('truoc-phuc-hoi');
+    if (activeBackups) throw new AppError(409, 'RESTORE_BUSY', 'Hãy thử lại sau khi các bản sao lưu đang tạo hoàn tất.');
+
+    closeDb();
+    let originalMoved = false;
+    let candidateInstalled = false;
+    try {
+      if (['-wal', '-shm'].some((ext) => fs.existsSync(live + ext))) {
+        throw new AppError(409, 'RESTORE_BUSY', 'Cơ sở dữ liệu còn kết nối khác. Hãy đóng kết nối đó và thử lại.');
+      }
+      fs.renameSync(live, previous);
+      originalMoved = true;
+      fs.renameSync(candidate, live);
+      candidateInstalled = true;
+      openDb();
+    } catch (error) {
+      preserveStaging = originalMoved;
+      closeDb();
+      if (candidateInstalled) fs.renameSync(live, candidate);
+      if (originalMoved) fs.renameSync(previous, live);
+      openDb(live);
+      preserveStaging = false;
+      throw error;
+    }
+    return { restoredFrom: name, safetyBackup: safety.name };
+  } finally {
+    restoring = false;
+    if (!preserveStaging) fs.rmSync(staging, { recursive: true, force: true });
+  }
 }

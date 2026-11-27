@@ -1,9 +1,9 @@
 import { getDb } from '../db/connection.js';
 import { badRequest, notFound, ruleViolation } from './errors/index.js';
 import { writeAudit } from './audit.js';
+import { isCalendarDate } from './calendarDate.js';
 import { assertNoCostingInProgress } from './posting/index.js';
 
-const DATE_RE = /^(\d{4})-(\d{2})-\d{2}$/;
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
 function pad2(n) {
@@ -61,10 +61,9 @@ export function getPeriodById(id) {
 }
 
 export function getPeriodByDate(date) {
-  const m = DATE_RE.exec(date ?? '');
-  if (!m) throw badRequest('Ngày không hợp lệ (định dạng YYYY-MM-DD).');
-  const year = Number(m[1]);
-  const month = Number(m[2]);
+  if (!isCalendarDate(date)) throw badRequest('Ngày không hợp lệ (định dạng YYYY-MM-DD).');
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
   ensureYear(year);
   const latestLocked = getLatestLockedPeriod();
   return mapPeriod(

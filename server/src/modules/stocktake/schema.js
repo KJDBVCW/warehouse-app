@@ -1,8 +1,8 @@
 import { z } from 'zod';
+import { calendarDate } from '../../core/calendarDate.js';
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const optDate = z
-  .union([z.string().regex(DATE_RE, 'Định dạng ngày YYYY-MM-DD.'), z.literal(''), z.null()])
+  .union([calendarDate, z.literal(''), z.null()])
   .optional()
   .transform((v) => (v ? v : null));
 const optId = z.coerce.number().int().positive().nullable().optional().transform((v) => v ?? null);
@@ -16,7 +16,7 @@ export const SCOPE_TYPES = {
 
 export const createStocktakeSchema = z
   .object({
-    docDate: z.string().regex(DATE_RE, 'Ngày chứng từ phải theo dạng YYYY-MM-DD.'),
+    docDate: calendarDate,
     postingDate: optDate, // thời điểm chốt kiểm kê
     warehouseId: z.coerce.number().int().positive('Chọn kho kiểm kê.'),
     scopeType: z.enum(['warehouse', 'item_group', 'zone', 'bin'], { message: 'Phạm vi kiểm kê không hợp lệ.' }),
@@ -70,7 +70,7 @@ export const listStocktakesQuery = z.object({
   createdBy: z.coerce.number().int().positive().optional(),
   sortBy: z.enum(['postingDate', 'docDate', 'docNo', 'status', 'createdAt']).optional(),
   sortDir: z.enum(['asc', 'desc']).optional(),
-  from: z.string().regex(DATE_RE).optional(),
-  to: z.string().regex(DATE_RE).optional(),
+  from: calendarDate.optional(),
+  to: calendarDate.optional(),
   q: z.string().trim().optional(),
 });

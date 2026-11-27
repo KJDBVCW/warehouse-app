@@ -1,8 +1,8 @@
-import { apiFetch, ApiError } from './client.js';
+import { apiFetch, apiRequest, ApiError } from './client.js';
 import { qs } from './admin.js';
 
 export async function listFetch(path) {
-  const res = await fetch(`/api${path}`, { credentials: 'include' });
+  const res = await apiRequest(path);
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     const e = json?.error;
@@ -15,7 +15,7 @@ export async function listFetch(path) {
 async function upload(path, file) {
   const fd = new FormData();
   fd.append('file', file);
-  const res = await fetch(`/api${path}`, { method: 'POST', body: fd, credentials: 'include' });
+  const res = await apiRequest(path, { method: 'POST', body: fd });
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     const e = json?.error;
@@ -26,9 +26,8 @@ async function upload(path, file) {
 
 /** Gọi API trả file (PDF/Excel) rồi mở hoặc tải về. */
 export async function fetchFile(path, { method = 'GET', body, filename } = {}) {
-  const res = await fetch(`/api${path}`, {
+  const res = await apiRequest(path, {
     method,
-    credentials: 'include',
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   });

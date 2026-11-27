@@ -1,6 +1,6 @@
 import { z } from 'zod';
+import { calendarDate as isoDate } from '../../core/calendarDate.js';
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày không đúng định dạng YYYY-MM-DD.');
 
 export const INVOICE_DIRECTIONS = ['purchase', 'sales'];
 export const PAYMENT_STATUSES = ['unpaid', 'partial', 'paid'];

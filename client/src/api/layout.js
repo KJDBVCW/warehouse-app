@@ -1,4 +1,4 @@
-import { apiFetch, ApiError } from './client.js';
+import { apiFetch, apiRequest, ApiError } from './client.js';
 import { qs } from './admin.js';
 import { fetchFile } from './catalog.js';
 
@@ -8,7 +8,7 @@ async function uploadMultipart(path, file, extraFields = {}) {
   for (const [k, v] of Object.entries(extraFields)) {
     if (v !== undefined && v !== null) fd.append(k, String(v));
   }
-  const res = await fetch(`/api${path}`, { method: 'POST', body: fd, credentials: 'include' });
+  const res = await apiRequest(path, { method: 'POST', body: fd });
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     const e = json?.error;

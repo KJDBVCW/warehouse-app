@@ -126,7 +126,7 @@ router.post(
   asyncHandler(async (req, res) => {
     const result = await backups.restoreBackup(req.params.name);
     // Nhật ký ghi vào database vừa phục hồi; người thao tác có thể chưa tồn tại trong bản cũ.
-    const actorExists = !!repo.getUser(req.user.id);
+    const actorExists = repo.getUser(req.user.id)?.username === req.user.username;
     writeAudit({
       userId: actorExists ? req.user.id : null,
       action: 'BACKUP_RESTORE',

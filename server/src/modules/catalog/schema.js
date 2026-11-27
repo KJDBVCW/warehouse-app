@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { calendarDate } from '../../core/calendarDate.js';
 import { STORAGE_CONDITION_CODES } from '../../core/storageConditions.js';
 import { PACK_TYPE_CODES } from '../../core/pog.js';
 
@@ -50,9 +51,7 @@ const optTemp = z.number().min(-100).max(200).nullable().optional().transform((v
 const optHumidity = z.number().min(0).max(100).nullable().optional().transform((v) => v ?? null);
 const storageConditions = z.array(z.enum(STORAGE_CONDITION_CODES)).max(20).optional().default([]);
 const hexColor = z.string().trim().max(30).optional().default('');
-const date = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày dạng YYYY-MM-DD.')
+const date = calendarDate
   .nullable()
   .optional()
   .transform((v) => v ?? null);

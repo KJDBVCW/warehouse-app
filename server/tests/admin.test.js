@@ -158,6 +158,20 @@ describe('cấu hình duyệt', () => {
 });
 
 describe('kỳ, số chứng từ', () => {
+  it('từ chối ngày sai lịch và chấp nhận ngày nhuận', async () => {
+    expect(() => assertPeriodOpen('2026-13-01')).toThrow(/Ngày không hợp lệ/);
+    expect(() => assertPeriodOpen('2026-02-29')).toThrow(/Ngày không hợp lệ/);
+    expect(assertPeriodOpen('2028-02-29')).toMatchObject({ year: 2028, month: 2 });
+
+    for (const url of ['/api/reports/inventory-summary', '/api/purchase-orders', '/api/stocktakes']) {
+      const response = await admin.get(url).query({ from: '2026-02-31', to: '2026-03-01' });
+      expect(response.status, url).toBe(400);
+      expect(response.body.error.details, url).toEqual(
+        expect.arrayContaining([expect.objectContaining({ field: 'from' })]),
+      );
+    }
+  });
+
   it('tự tạo 12 kỳ của năm', async () => {
     const r = await admin.get('/api/periods?year=2026');
     expect(r.body.data).toHaveLength(12);

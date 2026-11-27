@@ -17,6 +17,14 @@ Mẫu:
 
 ---
 
+## Rà soát ổn định sau GĐ10 (27/11/2026, Codex)
+
+- Đăng nhập từ liên kết chứng từ quay lại đúng màn hình và mở đúng chứng từ. Yêu cầu dữ liệu, nhập tệp và tải tệp cùng xử lý khi phiên hết hạn. Khi dịch vụ xác thực tạm gián đoạn, người dùng có thể thử kết nối lại trên màn hình hiện tại.
+- API và nhập Excel tồn đầu kỳ kiểm tra ngày theo lịch, gồm ngày nhuận. Dữ liệu sai được báo ở trường nhập tương ứng trước khi xử lý nghiệp vụ.
+- Bản sao SQLite chỉ xuất hiện trong danh sách sau khi đã ghi xong. Phục hồi kiểm tra toàn vẹn, phiên bản và khóa ngoại trên bản tạm trước khi thay. Bản trước khi phục hồi được giữ để quay lại khi cần.
+- Build đạt và 152 ca kiểm thử tự động đạt. Chrome mở được 41 màn hình hoặc tab bằng tài khoản quản trị trên dữ liệu mẫu, gồm Dashboard, Sơ đồ kho, POG, mua và bán hàng, kiểm kê, báo cáo và quản trị. Kiểm tra thêm mở đơn mua sau khi đăng nhập, đăng nhập lại khi phiên hết hạn và thử kết nối lại sau khi dịch vụ xác thực gián đoạn.
+- [Bản mẫu Windows](http://127.0.0.1:4198) chạy trên bản sao riêng của cơ sở dữ liệu và tệp mẫu. Nghiệm thu tại kho, tablet thật và tải đồng thời vẫn cần thực hiện trên điều kiện sử dụng của doanh nghiệp.
+
 ## GĐ10 – Chuẩn bị vận hành và phục hồi dữ liệu (27/11/2026, Codex)
 
 - Màn **Quản trị hệ thống → Sao lưu và doanh nghiệp** có **Sao lưu đầy đủ và phục hồi thử**. Gói chứa `warehouse.sqlite`, thư mục `uploads` khi có tệp và `manifest.json` có mã SHA-256. Bao gồm tài liệu chứng từ, tệp từng gỡ mềm trong lịch sử, tệp nhập Excel, ảnh vật tư, sơ đồ và dữ liệu đã ký trong SQLite. Một tham chiếu thiếu tệp làm dừng việc tạo gói.

@@ -1,4 +1,4 @@
-import { apiFetch, ApiError } from './client.js';
+import { apiFetch, apiRequest, ApiError } from './client.js';
 
 /** Ghép query string, bỏ giá trị rỗng. */
 export function qs(params = {}) {
@@ -12,7 +12,7 @@ export function qs(params = {}) {
 
 /** apiFetch cho API danh sách: trả nguyên { data, page, pageSize, total }. */
 async function listFetch(path) {
-  const res = await fetch(`/api${path}`, { credentials: 'include' });
+  const res = await apiRequest(path);
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     const e = json?.error;
