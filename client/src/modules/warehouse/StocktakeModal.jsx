@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
@@ -26,6 +26,7 @@ import {
   DownloadOutlined,
   FileExcelOutlined,
   PlusOutlined,
+  QrcodeOutlined,
   SaveOutlined,
   SendOutlined,
   StopOutlined,
@@ -37,6 +38,7 @@ import { layoutApi } from '../../api/layout.js';
 import { AUDIT_ACTION_LABELS, STOCKTAKE_SCOPES, fmtMoney, inventoryApi, stocktakeApi } from '../../api/inventory.js';
 import { fmtQty } from '../../components/catalog.jsx';
 import PogBinSelect from '../../components/PogBinSelect.jsx';
+import QrScannerModal from '../../components/QrScannerModal.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
 import { DocumentReferencesBar } from '../../components/ReferenceLinks.jsx';
@@ -58,10 +60,16 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
   const [addRowLots, setAddRowLots] = useState([]);
   const [importModal, setImportModal] = useState({ open: false, file: null, result: null });
   const [adjDocModal, setAdjDocModal] = useState({ open: false, docType: 'NK', docId: null });
+  const [qrCountOpen, setQrCountOpen] = useState(false);
+  const [qrFilterBin, setQrFilterBin] = useState(null); // { id, code }
+  const [highlightedRowKey, setHighlightedRowKey] = useState(null);
+  const countInputRefs = useRef({});
 
   useEffect(() => {
     setActiveId(stocktakeId);
     setApproveComment('');
+    setQrFilterBin(null);
+    setHighlightedRowKey(null);
     if (!stocktakeId && open) {
       const now = dayjs();
       form.setFieldsValue({
@@ -248,6 +256,67 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
     );
     setApproveComment('');
   };
+
+  const onQrCountResolved = async (res) => {
+    if (!st) return;
+    if (res.type === 'bin' && res.detail?.binId) {
+      if (res.detail.warehouseId !== st.warehouseId) {
+        message.error(`Ô ${res.detail.binCode} thuộc kho ${res.detail.warehouseCode}, không khớp kho đang kiểm kê.`);
+        return;
+      }
+      setQrFilterBin({ id: res.detail.binId, code: res.detail.binCode });
+      setHighlightedRowKey(null);
+      const inBin = rows.filter((r) => r.binId === res.detail.binId);
+      if (inBin.length) {
+        message.success(`Đã lọc ô ${res.detail.binCode} (${inBin.length} dòng cần đếm).`);
+      } else {
+        message.info(`Ô ${res.detail.binCode} không có tồn sổ sách — bạn có thể bấm "Thêm dòng phát hiện" nếu thấy hàng thực tế.`);
+      }
+      return;
+    }
+
+    if ((res.type === 'item' || res.type === 'lot') && res.detail?.itemId) {
+      const targetItemId = res.detail.itemId;
+      const targetLotId = res.type === 'lot' ? res.detail.lotId : null;
+      const pool = qrFilterBin ? rows.filter((r) => r.binId === qrFilterBin.id) : rows;
+      const matched =
+        pool.find((r) => r.itemId === targetItemId && (targetLotId == null || r.lotId === targetLotId)) ??
+        rows.find((r) => r.itemId === targetItemId && (targetLotId == null || r.lotId === targetLotId));
+
+      if (matched) {
+        if (qrFilterBin && matched.binId !== qrFilterBin.id) {
+          setQrFilterBin({ id: matched.binId, code: matched.binCode });
+        }
+        setHighlightedRowKey(matched._key);
+        setTimeout(() => {
+          const inputEl = countInputRefs.current[matched._key];
+          if (inputEl?.focus) inputEl.focus();
+        }, 80);
+        message.success(`Đã nhảy tới dòng: Ô ${matched.binCode} · ${matched.itemCode}${matched.lotNo ? ` (lô ${matched.lotNo})` : ''}. Nhập SL thực tế!`);
+      } else {
+        // Không có trong sổ sách → mở sẵn hộp thoại Thêm dòng phát hiện ngoài sổ
+        setAddRowModal({
+          open: true,
+          binId: qrFilterBin?.id ?? null,
+          itemId: targetItemId,
+          lotId: targetLotId,
+          countedQty: 1,
+        });
+        if (targetItemId) {
+          inventoryApi.lotsForSelect(targetItemId).then(setAddRowLots).catch(() => setAddRowLots([]));
+        }
+        message.info(`Không có dòng ${res.detail.itemCode} trong sổ sách — đã mở sẵn biểu mẫu "Thêm dòng phát hiện".`);
+      }
+      return;
+    }
+
+    message.info(`Quét kiểm kê hỗ trợ mã Ô (LOC:), Mặt hàng (ITM:) hoặc Lô (LOT:).`);
+  };
+
+  const visibleRows = useMemo(
+    () => (qrFilterBin ? rows.filter((r) => r.binId === qrFilterBin.id) : rows),
+    [rows, qrFilterBin],
+  );
 
   const onConfirmReason = async () => {
     const txt = reasonModal.text.trim();
@@ -560,7 +629,17 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                     )}
 
                     {canEditCounts && (
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                        <Space wrap>
+                          <Button type="primary" size="small" icon={<QrcodeOutlined />} onClick={() => setQrCountOpen(true)}>
+                            Quét QR đếm nhanh
+                          </Button>
+                          {qrFilterBin && (
+                            <Tag color="blue" closable onClose={() => setQrFilterBin(null)} style={{ margin: 0 }}>
+                              Đang lọc ô: <b>{qrFilterBin.code}</b> ({visibleRows.length} dòng)
+                            </Tag>
+                          )}
+                        </Space>
                         <Space wrap>
                           <Button
                             size="small"
@@ -575,7 +654,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                           <Button
                             size="small"
                             icon={<PlusOutlined />}
-                            onClick={() => setAddRowModal({ open: true, binId: null, itemId: null, lotId: null, countedQty: 0 })}
+                            onClick={() => setAddRowModal({ open: true, binId: qrFilterBin?.id ?? null, itemId: null, lotId: null, countedQty: 0 })}
                           >
                             Thêm dòng phát hiện
                           </Button>
@@ -618,7 +697,10 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                         rowKey="_key"
                         pagination={false}
                         scroll={{ x: 1120 }}
-                        dataSource={rows}
+                        dataSource={visibleRows}
+                        onRow={(r) => ({
+                          style: r._key === highlightedRowKey ? { background: '#e6f4ff' } : undefined,
+                        })}
                         columns={[
                           { title: 'Ô', dataIndex: 'binCode', width: 105 },
                           { title: 'Mặt hàng', width: 200, render: (_, r) => `${r.itemCode} – ${r.itemName}` },
@@ -635,6 +717,9 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                                 <div>
                                   {canEditCounts ? (
                                     <InputNumber
+                                      ref={(el) => {
+                                        if (el) countInputRefs.current[r._key] = el;
+                                      }}
                                       min={0}
                                       size="small"
                                       style={{ width: '100%' }}
@@ -885,6 +970,17 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
         <Typography.Paragraph>{reasonModal.desc}</Typography.Paragraph>
         <Input.TextArea rows={3} value={reasonModal.text} onChange={(e) => setReasonModal((p) => ({ ...p, text: e.target.value }))} />
       </Modal>
+
+      <QrScannerModal
+        open={qrCountOpen}
+        onClose={() => setQrCountOpen(false)}
+        mode="pick"
+        contextType="stocktake"
+        contextId={st?.id ?? null}
+        title={`Quét QR đếm nhanh – ${st?.docNo ?? 'Kiểm kê'}`}
+        hint="Quét mã Ô (LOC:) để lọc đúng các dòng thuộc ô đó; quét mã Mặt hàng (ITM:) hoặc Lô (LOT:) để nhảy thẳng tới ô nhập SL thực tế."
+        onResolved={onQrCountResolved}
+      />
     </>
   );
 }

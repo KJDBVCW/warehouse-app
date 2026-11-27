@@ -419,6 +419,16 @@ describe('GĐ10 – Quét mã QR qua Webcam laptop & tệp ảnh QR', () => {
 
     const auditCount = db.prepare("SELECT COUNT(*) FROM audit_logs WHERE action = 'QR_GENERATE'").pluck().get();
     expect(auditCount).toBeGreaterThanOrEqual(2);
+
+    // Nhóm 2: Phiếu in 01-VT đã ghi sổ xuất PDF hợp lệ có nhúng ảnh QR DOC:<số phiếu>
+    const v01 = await admin
+      .get(`/api/documents/${ids.nk1.id}/print?form=01-VT`)
+      .buffer(true)
+      .parse(binaryParser);
+    expect(v01.status).toBe(200);
+    expect(v01.body.subarray(0, 4).toString()).toBe('%PDF');
+    // PDF có nhúng đối tượng ảnh XObject (/Subtype /Image) của mã QR DOC:
+    expect(v01.body.toString('latin1')).toContain('/Subtype /Image');
   });
 
   it('quét QR không nới lỏng quy tắc kho: quét ô không thuộc POG vẫn bị chặn BR-PG2_NOT_IN_POG khi lưu phiếu', async () => {

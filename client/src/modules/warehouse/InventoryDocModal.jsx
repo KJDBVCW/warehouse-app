@@ -160,6 +160,7 @@ export default function InventoryDocModal({
 
   // GĐ4: Hộp thoại bước nhận chuyển kho (CK)
   const [receiveModal, setReceiveModal] = useState({ open: false, receivedDate: dayjs(), note: '', rows: [] });
+  const [receiveQrState, setReceiveQrState] = useState({ open: false, targetIdx: null });
   // GĐ4: Gợi ý định mức lắp ráp (LR)
   const [bomPicker, setBomPicker] = useState({ itemId: null, qty: 1 });
   // GĐ5: Hộp thoại lập phiếu trả hàng nhanh
@@ -950,6 +951,29 @@ export default function InventoryDocModal({
       `Đã xác nhận nhận hàng cho ${doc.docNo}.`,
     );
     if (res) setReceiveModal((prev) => ({ ...prev, open: false }));
+  };
+
+  const onReceiveQrResolved = (res) => {
+    if (!doc) return;
+    if (res.type === 'bin' && res.detail?.binId) {
+      if (doc.destWarehouseId && res.detail.warehouseId !== doc.destWarehouseId) {
+        message.error(`Ô ${res.detail.binCode} thuộc kho ${res.detail.warehouseCode}, không khớp kho đến (${doc.destWarehouseCode}) của phiếu chuyển kho.`);
+        return;
+      }
+      setReceiveModal((p) => {
+        const idx =
+          receiveQrState.targetIdx != null
+            ? receiveQrState.targetIdx
+            : Math.max(0, p.rows.findIndex((r) => !r.destBinId));
+        return {
+          ...p,
+          rows: p.rows.map((row, i) => (i === idx ? { ...row, destBinId: res.detail.binId } : row)),
+        };
+      });
+      message.success(`Đã điền ô nhận ${res.detail.binCode} từ mã QR (vẫn kiểm tra POG/sức chứa khi xác nhận).`);
+      return;
+    }
+    message.info('Vui lòng quét mã QR của Ô vị trí (LOC:) thuộc kho đến để điền ô nhận.');
   };
 
   const openReasonAction = (action) => {
@@ -2145,6 +2169,19 @@ export default function InventoryDocModal({
             />
           </Col>
         </Row>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            Chọn ô kho đến theo POG hoặc bấm quét QR ô vị trí (LOC:) trên kệ nhận:
+          </Typography.Text>
+          <Button
+            size="small"
+            type="primary"
+            icon={<QrcodeOutlined />}
+            onClick={() => setReceiveQrState({ open: true, targetIdx: null })}
+          >
+            Quét QR chọn ô nhận
+          </Button>
+        </div>
         <Table
           size="small"
           rowKey="lineId"
@@ -2173,23 +2210,31 @@ export default function InventoryDocModal({
             },
             {
               title: 'Ô đến *',
-              width: 240,
+              width: 270,
               render: (_, r, idx) => (
-                <PogBinSelect
-                  warehouseId={doc?.destWarehouseId}
-                  itemId={r.itemId}
-                  mode="inbound"
-                  placeholder="Chọn ô kho đến"
-                  style={{ width: '100%' }}
-                  value={r.destBinId}
-                  fallbackBins={destBinsQ.data ?? []}
-                  onChange={(v) =>
-                    setReceiveModal((p) => ({
-                      ...p,
-                      rows: p.rows.map((row, i) => (i === idx ? { ...row, destBinId: v } : row)),
-                    }))
-                  }
-                />
+                <Space.Compact style={{ width: '100%' }}>
+                  <PogBinSelect
+                    warehouseId={doc?.destWarehouseId}
+                    itemId={r.itemId}
+                    mode="inbound"
+                    placeholder="Chọn ô kho đến"
+                    style={{ width: '100%' }}
+                    value={r.destBinId}
+                    fallbackBins={destBinsQ.data ?? []}
+                    onChange={(v) =>
+                      setReceiveModal((p) => ({
+                        ...p,
+                        rows: p.rows.map((row, i) => (i === idx ? { ...row, destBinId: v } : row)),
+                      }))
+                    }
+                  />
+                  <Tooltip title="Quét QR chọn ô nhận cho dòng này">
+                    <Button
+                      icon={<QrcodeOutlined />}
+                      onClick={() => setReceiveQrState({ open: true, targetIdx: idx })}
+                    />
+                  </Tooltip>
+                </Space.Compact>
               ),
             },
           ]}
@@ -2234,6 +2279,17 @@ export default function InventoryDocModal({
         title="Quét QR điền nhanh dòng phiếu kho"
         hint="Quét mã Mặt hàng (ITM:), Lô hàng (LOT:) hoặc Ô vị trí (LOC:) bằng Webcam hoặc tệp ảnh QR. Các ràng buộc POG, sức chứa và bảo quản vẫn được kiểm tra chặt khi lưu/ghi sổ."
         onResolved={onQrPickResolved}
+      />
+
+      <QrScannerModal
+        open={receiveQrState.open}
+        onClose={() => setReceiveQrState({ open: false, targetIdx: null })}
+        mode="pick"
+        contextType="receive"
+        contextId={doc?.id ?? null}
+        title={`Quét QR chọn ô kho đến (${doc?.destWarehouseCode ?? ''})`}
+        hint="Quét mã Ô vị trí (LOC:) thuộc kho đến bằng Webcam hoặc tệp ảnh QR để điền nhanh ô nhận hàng."
+        onResolved={onReceiveQrResolved}
       />
     </>
   );
