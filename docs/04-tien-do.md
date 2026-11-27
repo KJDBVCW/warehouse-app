@@ -17,6 +17,12 @@ Mẫu:
 
 ---
 
+## Diễn tập trọn ca kho nguyên vật liệu trên dữ liệu mẫu (27/11/2026, Codex)
+
+- Chạy và lưu hồ sơ hoàn chỉnh trên [bản Windows cổng 4200](http://127.0.0.1:4200), kho mẫu `K-NVL` khu `Z1`. Lô `TD-MWZ4LDHT` đi qua đơn mua, nhập 10 kg, QC đạt, chuyển 10 kg vào ô cất, đếm và xác minh hai vòng được 9 kg. Biên bản qua kế toán và giám đốc sinh một phiếu xuất thiếu 1 kg. Tồn 9 kg khớp sổ và báo cáo theo vị trí.
+- Xác minh tài khoản lập phiếu nhập bị từ chối khi ghi kết luận QC. Duyệt trước kế toán bị từ chối và lượt duyệt lại trả cùng phiếu xuất. Xuất được PDF bảng so sánh và biên bản. Phục hồi thử gói sao lưu giữ tồn 9 kg và tệp đính kèm.
+- Bổ sung mục kiểm tra quyền lập và duyệt chuyển vị trí trước ca. [Kịch bản và hồ sơ diễn tập](yeu-cau/thi-diem-kho-nvl.md) ghi riêng dữ liệu mẫu, số đếm giả lập và phiếu chưa có chữ ký thật.
+
 ## Chuẩn bị ca thí điểm kho nguyên vật liệu (27/11/2026, Codex)
 
 - Cập nhật ưu tiên trong `GEMINI.md` và lập [kịch bản triển khai, mẫu đo và xác nhận ca](yeu-cau/thi-diem-kho-nvl.md). Phạm vi một khu, một lô, từ nhập mua và QC đến đối chiếu sổ sau kiểm kê hai vòng.

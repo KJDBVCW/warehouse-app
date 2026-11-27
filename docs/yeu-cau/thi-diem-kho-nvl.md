@@ -10,7 +10,7 @@ Hồ sơ bàn giao gồm mã chứng từ liên kết, phiếu đếm hai vòng 
 
 1. **Diễn tập.** Mở [bản chạy thí điểm mẫu](http://127.0.0.1:4199) trên máy Windows. Bản mẫu dùng thư mục dữ liệu riêng. Để mở lại từ thư mục `gd8-workspace` của máy này, chạy `node node_modules/.gd8-preview/serve-pilot-nvl.mjs`. Có thể mở [hồ sơ QC](http://127.0.0.1:4199/catalog/incoming-quality), [sơ đồ](http://127.0.0.1:4199/catalog/layout), [kiểm kê](http://127.0.0.1:4199/warehouse/stocktake) và [tồn theo vị trí](http://127.0.0.1:4199/reports?tab=by-location).
 2. **Chốt khu thật và ca.** Ghi mã kho, khu, danh sách ô và sơ đồ hoặc ảnh mặt bằng. Đi một lượt với thủ kho để đối chiếu biển dán với mã trên hệ thống. Chọn vật tư theo lô, đơn vị cơ sở và quy đổi cân/bao/kiện nếu dùng. Chốt ô nhận hoặc chờ QC, ô cất, quy tắc POG và sức chứa.
-3. **Chốt vai trò.** Chỉ định người lập/ghi sổ nhập, QC độc lập với người lập và người ghi sổ, thủ kho, nhóm đếm từng vòng, hội đồng, kế toán kiểm tra và người phê duyệt. Gán quyền chức năng và quyền kho theo vai trò. Thử đăng nhập, thao tác đúng quyền và xem dữ liệu từ tài khoản được phân công trước khi bắt đầu.
+3. **Chốt vai trò.** Chỉ định người lập/ghi sổ nhập, QC độc lập với người lập và người ghi sổ, thủ kho, nhóm đếm từng vòng, hội đồng, kế toán kiểm tra và người phê duyệt. Gán quyền chức năng và quyền kho theo vai trò. Thử đăng nhập, thao tác đúng quyền và xem dữ liệu từ tài khoản được phân công trước khi bắt đầu. Kiểm tra riêng quyền lập và duyệt phiếu chuyển vị trí vì quyền này độc lập với quyền lập phiếu nhập.
 4. **Chuẩn bị dữ liệu được duyệt.** Dùng bản triển khai riêng trên Windows, trỏ `DB_PATH` và `UPLOAD_DIR` vào bộ dữ liệu được doanh nghiệp cho phép. Kiểm tra khôi phục cả CSDL và tệp từ gói sao lưu đầy đủ, rồi đối chiếu tồn đầu ca. Chốt trước ca sẽ chạy song song để đối chiếu hay được phép hạch toán chính thức. Khi chạy song song, hệ thống nghiệp vụ hiện hành là sổ đối chiếu và mỗi chứng từ chỉ ghi một lần trên sổ chính thức.
 5. **Chốt mốc kiểm đếm.** Chụp tồn theo kho, ô, mã hàng và lô tại mốc cắt. Hoàn tất chuyển vị trí trước khi mở kiểm kê để hai vòng dùng cùng mốc tồn. Điều phối với thủ kho về phát sinh trong phạm vi đang kiểm và ghi rõ mọi ngoại lệ. Nếu cần tablet hoặc máy khác, thử truy cập trên đúng thiết bị và mạng được phép trước ca.
 
@@ -48,3 +48,16 @@ Bản diễn tập có kho mẫu `K-NVL`, khu `Z1`, lô `QC-A` đạt, `QC-B` kh
 - Báo số tuyệt đối trước. Tỷ lệ dòng lệch bằng số dòng đã xác nhận lệch chia số dòng đã đếm và xác nhận. Báo số dòng chưa xác nhận riêng. Ô hoặc lô có nhiều dòng cần phân nhóm rõ để tránh đếm trùng khi đổi thước đo.
 - Nếu có số quy trình cũ đo trên phạm vi, đầu việc và nhân lực tương đương, tính mức giảm thời gian bằng `(phút cũ − phút hệ thống) / phút cũ × 100%` khi thời gian cũ lớn hơn 0. Nếu hai cách dùng số người khác nhau, báo thêm phút-người hoặc mô tả chênh lệch nhân lực. Nếu chỉ có một ca chạy hệ thống, báo số phút thực tế và phạm vi quan sát.
 - Dùng một chuỗi chứng từ xuyên suốt trong báo cáo và buổi bảo vệ. Dẫn chiếu bảng số liệu đã xác nhận. Ẩn thông tin doanh nghiệp, giá và dữ liệu cá nhân khi đưa ra ngoài nếu chưa được phép công bố. Tách số chạy trên dữ liệu mẫu khỏi số đo thực địa.
+
+## Kết quả diễn tập kỹ thuật trên dữ liệu mẫu
+
+Ngày 27/11/2026, chạy trên [bản riêng cổng 4200](http://127.0.0.1:4200) tại kho mẫu `K-NVL`, khu `Z1`. Phạm vi kiểm kê một ô cất và một lô. Bản cổng 4199 dành cho thao tác lại từ phiếu nháp.
+
+| Bước | Hồ sơ và kết quả mẫu |
+| --- | --- |
+| Nhập mua và QC | [DMH2026-00006](http://127.0.0.1:4200/purchasing?open=6) → [NK2026-00009](http://127.0.0.1:4200/warehouse/receipts?open=13). Nhập 10 kg lô `TD-MWZ4LDHT`. Lô chuyển từ cách ly sang đạt sau khi tài khoản QC ghi kết luận. Quyền kết luận bị từ chối với tài khoản lập phiếu nhập. |
+| Cất hàng | [CK2026-00001](http://127.0.0.1:4200/warehouse/transfers?open=14) chuyển 10 kg từ `TD-NHAN-MWZ4LDHT` sang `TD-CAT-MWZ4LDHT`. Tổng lượng lô trong kho khớp 10 kg sau chuyển. |
+| Hai vòng và xử lý | [KK2026-00001](http://127.0.0.1:4200/warehouse/stocktake?open=1) ghi số đếm và xác minh của hai vòng đều 9 kg. Hội đồng xác nhận thiếu giả lập 1 kg. Phê duyệt trước bước kế toán bị chặn. Phê duyệt đúng thứ tự sinh một [XK2026-00005](http://127.0.0.1:4200/warehouse/issues?open=15), gửi lại yêu cầu duyệt vẫn trả cùng chứng từ. |
+| Đối chiếu và phục hồi thử | Sổ kho theo lô ghi +10 kg nhập, 0 kg ròng do chuyển ô và −1 kg điều chỉnh. Tồn theo vị trí còn 9 kg tại ô cất. Xuất được PDF bảng đối chiếu và biên bản. Bản phục hồi thử giữ số tồn 9 kg và tệp đính kèm. |
+
+Số đếm và kết luận QC được tạo để thử nghiệp vụ. Phiếu PDF đính kèm trong hai vòng là phiếu mẫu chưa có chữ ký thật. Ca này minh chứng cho quy trình, phân quyền và tính nhất quán dữ liệu. Các bảng số đo thực địa phía trên dùng khi có ca tại doanh nghiệp.
