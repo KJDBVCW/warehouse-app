@@ -43,6 +43,24 @@ Bản diễn tập có kho mẫu `K-NVL`, khu `Z1`, lô `QC-A` đạt, `QC-B` kh
 
 **Xác nhận ca** — Mã đơn mua ___ · Phiếu nhập ___ · Hồ sơ QC ___ · Phiếu chuyển vị trí ___ · Phiếu kiểm kê ___ · Báo cáo đối chiếu ___ · Ngoại lệ và hạn xử lý ___ · Nhận xét của thủ kho ___ · Người xác nhận/ngày ___
 
+## Bảng đánh giá ca thí điểm
+
+Thang 10 dùng để nghiệm thu ca và thu minh chứng cho khóa luận. Mỗi tiêu chí được **1 điểm** khi thực hiện đạt và có minh chứng, **0,5 điểm** khi đã thực hiện nhưng minh chứng còn thiếu, **0 điểm** khi chưa thực hiện hoặc có sai sót. Hội đồng chấm điểm khóa luận theo rubric của trường.
+
+| Nhóm | Tiêu chí | Minh chứng cần ghi | Mã minh chứng thực tế | Điểm |
+| --- | --- | --- | --- | ---: |
+| Tính thực tế | 1. Phạm vi lấy từ công việc thật tại kho | Ngày/ca, mã kho–khu, mã các ô, mã vật tư và lô. Thủ kho xác nhận mã trên phần mềm khớp biển ngoài kho. | ___ | ___ / 1 |
+| Tính thực tế | 2. Người trực tiếp làm kho sử dụng hệ thống | Vai trò, số người tham gia, thao tác họ tự thực hiện, thao tác cần hỗ trợ và vấn đề gặp trong ca. | ___ | ___ / 1 |
+| Tính thực tế | 3. Kết quả có người phụ trách xác nhận | Thủ kho xác nhận số liệu, ghi thao tác thuận tiện, điểm còn vướng và ảnh hưởng đến ca. | ___ | ___ / 1 |
+| Có số liệu báo cáo | 4. Đo thời gian kiểm kê và đối chiếu | Số phút vòng 1, vòng 2 và bước lập danh sách lệch. Ghi riêng thời gian chờ duyệt, số người và số ô/lô được kiểm. | ___ | ___ / 1 |
+| Có số liệu báo cáo | 5. Đo chênh lệch tồn | Số dòng lệch trên tổng số dòng đã xác nhận, kg thừa, kg thiếu và số dòng còn chờ giải trình. Một dòng tính theo ô, mã hàng và lô trong kho đã chọn. | ___ | ___ / 1 |
+| Có số liệu báo cáo | 6. Đo thời gian truy xuất một lô | Thời gian từ lúc nhận mã lô đến khi tìm đủ phiếu nhập, kết quả QC, ô cất và số tồn. Ghi mã hồ sơ tìm được. | ___ | ___ / 1 |
+| Chuẩn nghiệp vụ | 7. Nhập lô, QC và cất hàng có dấu vết | Phiếu nhập, kết luận QC và chứng từ chuyển vị trí cùng tham chiếu đúng lô. Tài khoản QC tách khỏi người lập và người ghi sổ phiếu nhập. | ___ | ___ / 1 |
+| Chuẩn nghiệp vụ | 8. Kiểm kê hai vòng đúng quy trình | Hai vòng dùng cùng mốc tồn và phạm vi. Có người đếm, phiếu ký, kết quả xác minh của hội đồng. Phân biệt chưa đếm với đã đếm bằng 0. | ___ | ___ / 1 |
+| Chuẩn nghiệp vụ | 9. Chênh lệch được xác minh trước khi điều chỉnh | Dòng lệch có kết quả tìm hàng, giải trình và người xác nhận. Nếu cần điều chỉnh, có biên bản qua kế toán và người phê duyệt. Nếu khớp hết, lưu bảng đối chiếu với chênh lệch bằng 0. | ___ | ___ / 1 |
+| Chuẩn nghiệp vụ | 10. Tồn cuối đối chiếu được với sổ kho | Tồn theo ô/lô khớp sổ tại cùng mốc. Nếu có điều chỉnh, lần theo được từ biên bản đến phiếu điều chỉnh và dòng sổ. | ___ | ___ / 1 |
+| | **Tổng điểm nghiệm thu ca** | | | **___ / 10** |
+
 ## Đưa kết quả vào khóa luận
 
 - Báo số tuyệt đối trước. Tỷ lệ dòng lệch bằng số dòng đã xác nhận lệch chia số dòng đã đếm và xác nhận. Báo số dòng chưa xác nhận riêng. Ô hoặc lô có nhiều dòng cần phân nhóm rõ để tránh đếm trùng khi đổi thước đo.

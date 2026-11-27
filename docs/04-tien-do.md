@@ -17,6 +17,10 @@ Mẫu:
 
 ---
 
+## Chốt bảng nghiệm thu ca thí điểm (27/11/2026, Codex)
+
+- Dùng [bảng đánh giá 10 tiêu chí](yeu-cau/thi-diem-kho-nvl.md#bảng-đánh-giá-ca-thí-điểm) gồm tính thực tế, số liệu báo cáo và chuẩn nghiệp vụ. Mỗi dòng có chỗ ghi mã minh chứng và điểm. Chờ kết quả ca thật để điền.
+
 ## Diễn tập trọn ca kho nguyên vật liệu trên dữ liệu mẫu (27/11/2026, Codex)
 
 - Chạy và lưu hồ sơ hoàn chỉnh trên [bản Windows cổng 4200](http://127.0.0.1:4200), kho mẫu `K-NVL` khu `Z1`. Lô `TD-MWZ4LDHT` đi qua đơn mua, nhập 10 kg, QC đạt, chuyển 10 kg vào ô cất, đếm và xác minh hai vòng được 9 kg. Biên bản qua kế toán và giám đốc sinh một phiếu xuất thiếu 1 kg. Tồn 9 kg khớp sổ và báo cáo theo vị trí.

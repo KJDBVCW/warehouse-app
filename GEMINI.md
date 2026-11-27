@@ -7,6 +7,7 @@ File này dành cho Gemini (và các trợ lý AI khác – xem `AGENTS.md`, cù
 - Dành lượt triển khai tiếp theo cho **một ca ở một khu nguyên vật liệu thật**, từ phiếu nhập lô hạt nhựa, QC, chuyển vào ô, kiểm kê hai vòng đến đối chiếu sổ. Tạm hoãn mở rộng AI, QR và các tính năng mới. Dùng chức năng đã có, chỉ sửa lỗi tái hiện được gây gián đoạn ca.
 - Làm theo [kịch bản triển khai và mẫu thu số liệu](docs/yeu-cau/thi-diem-kho-nvl.md). Trên Windows, dùng bản chạy thí điểm riêng. Chỉ dùng dữ liệu doanh nghiệp, mở truy cập mạng nội bộ hoặc ghi sổ thật sau khi chủ dự án và doanh nghiệp chốt phạm vi, tài khoản và mốc đối chiếu.
 - Khi chưa chốt khu, diễn tập với dữ liệu mẫu và ghi đúng nguồn kết quả. Ca thực địa chỉ hoàn tất khi có số đo, hồ sơ từ chứng từ đến sổ kho và xác nhận của thủ kho. Báo cáo giá trị ứng dụng theo phạm vi đã đo.
+- Khi nghiệm thu ca thật, sử dụng [bảng đánh giá 10 tiêu chí](docs/yeu-cau/thi-diem-kho-nvl.md#bảng-đánh-giá-ca-thí-điểm) về tính thực tế, số liệu báo cáo và chuẩn nghiệp vụ. Điền mã minh chứng và điểm sau khi thu hồ sơ của ca.
 
 ## 1. Dự án
 
