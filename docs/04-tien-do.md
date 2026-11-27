@@ -58,6 +58,9 @@ Ngày 27/11/2026, chạy phiếu `KK2026-00012` trên bản sao độc lập c�
 - Trên cơ sở dữ liệu kiểm thử độc lập, sơ đồ khu A gắn kệ `K03` và ô sàn `HH-A-S05`. Phiếu đếm mù PDF nay ghi rõ tầng, ví dụ `A / K03 / T2 / HH-A-K03-T02-O04`. Nhãn chữ kệ và ô vẫn in được trong kho được cấp quyền. Yêu cầu in có vị trí thuộc kho ngoài quyền bị từ chối, kể cả khi gửi chung với vị trí được cấp quyền.
 - Kiểm thử hai nhóm đếm, hội đồng xác minh và kế toán, giám đốc xử lý chênh lệch. Chuyển 3 đơn vị lô `LO-A` từ kệ sang ô sàn và xuất điều chỉnh 2 đơn vị thiếu cùng lô. Lô `LO-B` dù cùng mã hàng vẫn bị chặn ghép với `LO-A`; 2 đơn vị thừa của lô này được nhập riêng, cùng 1 đơn vị của mã hàng khác.
 - Tồn cuối theo sổ là 11 đơn vị, trong đó 2 đơn vị `LO-B` tra được tại đúng ô sàn. Kiểm thử ghi sổ đúng một lần và đối chiếu báo cáo khớp sổ. Ca kiểm thử tại `server/tests/gd8Minutes.test.js`. Build đạt, 142/142 ca kiểm thử đạt. Nghiệm thu thực địa chờ chọn khu kho.
+- Đã mở bản thử trên Windows tại cổng 4191, dùng SQLite riêng. [Phiếu KK2026-00001](http://127.0.0.1:4191/warehouse/stocktake?open=1) đã ghi sổ với ba chứng từ liên kết. [Sơ đồ khu A](http://127.0.0.1:4191/catalog/layout?warehouseId=1) mở qua nút **Sơ đồ nền**. [Tồn theo vị trí](http://127.0.0.1:4191/reports?tab=by-location) có thể lọc `LO-B` để thấy 2 đơn vị tại `HH-A-S05`. Tài khoản thử `demo-kho-lo` xem hồ sơ, PDF biên bản và Excel. Tài khoản `hoi-dong` xem được cả hai bản đếm có xác nhận mô phỏng.
+- Kiểm tra trên Chrome đã mở được phiếu, ảnh sơ đồ, báo cáo có lô và màn chi tiết ở khổ tablet mô phỏng 768 × 1.024. Kiểm tra tải hai bản đếm PDF, PDF biên bản và Excel đối chiếu bằng tài khoản tương ứng.
+- Khởi động lại bản thử từ thư mục GĐ8 bằng `node node_modules/.gd8-preview/serve-lot-pilot.mjs` với bộ dữ liệu mẫu cục bộ hiện có. Bản thử dùng địa chỉ máy Windows đang chạy dự án.
 
 ## GĐ7 – Dashboard, Biểu đồ kho, Tra cứu chứng từ và dữ liệu mẫu (26/11/2026, Codex, nhánh `gd7-dashboard-tra-cuu`)
 
