@@ -218,7 +218,13 @@ Menu **Hàng hóa và kho**:
 - **Báo cáo "Tồn theo vị trí" (`Báo cáo → Tồn theo vị trí`):**
   - Một báo cáo duy nhất kèm lối tắt **"Danh sách hàng"** từ cả 5 cấp trên Sơ đồ kho (ẩn khi thiếu quyền `REPORT:view`).
   - Dựng từ sổ kho `stock_ledger` theo ngày chốt (hỗ trợ ngày quá khứ), tách nhóm **"Chưa xếp vào ô lưu trữ"** và bảng **Hàng đi đường**, cộng tổng **tách riêng từng ĐVT**, bấm dòng xem phiếu nguồn mở trực tiếp qua `ReferenceModalHost`.
-  - Đối chiếu tự động từng kho với **Báo cáo Nhập – Xuất – Tồn** cùng ngày chốt; nếu lệch báo đỏ và chặn xuất Excel/PDF (`BR-RPT1_RECONCILIATION_MISMATCH`). Xuất Excel (số thật) và PDF khổ A4 ngang font DejaVu có chân trang người in, thời điểm, số trang, ghi nhật ký `REPORT_LOCATION_EXPORT`.
+  - **Đối chiếu tự động từng kho với Báo cáo Nhập – Xuất – Tồn** cùng ngày chốt; nếu lệch báo đỏ và chặn xuất Excel/PDF (`BR-RPT1_RECONCILIATION_MISMATCH`). Xuất Excel (số thật) và PDF khổ A4 ngang font DejaVu có chân trang người in, thời điểm, số trang, ghi nhật ký `REPORT_LOCATION_EXPORT`.
+
+## Phạm vi GĐ10 – Quét mã QR qua Webcam laptop và tệp ảnh QR (không cần điện thoại)
+
+- **Hộp thoại quét QR 2 chế độ (`QrScannerModal.jsx`):** hoạt động trọn vẹn trên máy tính/laptop gồm **Quét bằng Webcam** (chọn camera, tự tắt & giải phóng camera sạch sau khi quét hoặc đóng) và **Quét từ tệp ảnh QR** (`.png`, `.jpg`, `.jpeg`, `.webp` giải mã thật bằng `html5-qrcode`), kèm ô nhận mã tương thích **máy quét QR cầm tay USB** và nhập tay.
+- **Tạo & tải ảnh QR mẫu (`Hàng hóa và kho → Quét & Tạo mã QR`):** hỗ trợ xem trước, tải ảnh PNG (`POST /api/qr/generate-png`) và in tờ PDF khổ lớn **6 × 6 cm** (`POST /api/qr/generate-sheet`) cho Ô (`LOC:`), Kệ (`RCK:`), Mặt hàng (`ITM:`), Lô (`LOT:`) và Chứng từ (`DOC:`).
+- **Giải mã chặt quyền & truy vết (`GET /api/qr/resolve/:code`, `GET /api/qr/logs`):** kiểm tra quyền chức năng & quyền kho (`BR17`, trả `403` ngoài quyền), tái sử dụng bảng `qr_scan_logs` (migration `016_`) bổ sung nguồn quét (`webcam` / `image` / `usb` / `manual`), tích hợp nút **Quét QR** trên thanh đầu trang và **Quét QR điền dòng** trên phiếu kho mà không nới lỏng bất kỳ ràng buộc POG/bảo quản/hạn dùng nào.
 
 ## Ghi chú kỹ thuật
 

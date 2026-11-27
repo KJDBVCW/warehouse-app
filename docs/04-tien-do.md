@@ -17,6 +17,44 @@ Mẫu:
 
 ---
 
+## GĐ10 – Quét mã QR qua Webcam laptop và tệp ảnh QR (27/11/2026, Gemini, nhánh `gd10-quet-qr-webcam-anh`)
+
+### Đã làm
+- **Migration mới `016_gd10_qr_webcam_image.sql`** (giữ nguyên `001_`–`015_`):
+  - Tái sử dụng bảng `qr_scan_logs` (đã giữ lại từ GĐ6D) và bổ sung cột `source` (`webcam` | `image` | `usb` | `manual`, mặc định `'manual'`) cùng các chỉ mục tra cứu theo người quét và nguồn quét; giữ nguyên dữ liệu lịch sử cũ.
+- **API giải mã, sinh ảnh/tem QR khổ lớn & nhật ký (`server/src/modules/qr/schema.js`, `service.js`, `routes.js`):**
+  - `GET /api/qr/resolve/:code`: giải mã đủ 5 định dạng ngắn gọn tối ưu cho Webcam laptop (`LOC:<kho>/<ô>`, `RCK:<kho>/<kệ>`, `ITM:<mã hàng>`, `LOT:<mã hàng>/<lô>`, `DOC:<số chứng từ>` hỗ trợ `NK/XK/CK/LR/DK/DMH/DBH/LSX/KK`) và mã trần không prefix; kiểm tra chặt quyền chức năng & quyền kho (`BR17` – trả `403`, không rò rỉ dữ liệu ngoài quyền); lọc tồn kho trả về theo phạm vi kho được cấp; ghi đầy đủ mọi lượt quét (`confirmed`, `warning`, `error`) vào `qr_scan_logs` kèm `source` và `ip`.
+  - `POST /api/qr/generate-png`: sinh ảnh PNG QR sắc nét (420×420 px, mức sửa lỗi `M`/`Q`) cho đối tượng trong phạm vi quyền để tải về kiểm thử trực tiếp trên máy tính; ghi nhật ký `QR_GENERATE` trong `audit_logs`.
+  - `POST /api/qr/generate-sheet`: sinh tờ PDF A4 (2 × 3 tem/trang, mỗi hình QR kích thước **6 × 6 cm** > 5 × 5 cm tối thiểu) font DejaVu tiếng Việt giúp Webcam laptop dễ lấy nét.
+  - `GET /api/qr/logs` & `GET /api/qr/targets`: tra cứu lịch sử quét (ADMIN/`SYS_AUDIT:view` xem tất cả, tài khoản thường chỉ xem lượt quét của chính mình) và danh sách đối tượng trong phạm vi quyền để tạo nhanh ảnh QR mẫu.
+- **Giao diện quét QR 2 chế độ & tạo ảnh QR mẫu trên máy tính/laptop:**
+  - `client/src/components/QrScannerModal.jsx`: dùng chung toàn ứng dụng với **Chế độ 1 (Chính) – Quét bằng Webcam laptop** (chọn thiết bị camera, tự tắt và giải phóng luồng camera sạch ngay khi quét xong / chuyển tab / đóng hộp thoại), **Chế độ 2 (Dự phòng) – Quét từ tệp ảnh QR** (`.png`, `.jpg`, `.jpeg`, `.webp` giải mã thật bằng `Html5Qrcode.scanFile`), và ô nhập chung hỗ trợ **máy quét QR USB cầm tay** hoặc nhập tay.
+  - `client/src/modules/catalog/QrToolsTab.jsx` (**Hàng hóa và kho → Quét & Tạo mã QR**): mở nhanh hộp thoại quét, xem trước & tải ảnh PNG mẫu, in tờ PDF tem QR 6×6 cm và xem bảng lịch sử quét `qr_scan_logs` theo nguồn/kết quả.
+  - Gắn nút **Quét QR** trên thanh đầu trang (`MainLayout.jsx`) và nút **Quét QR điền dòng** khi lập/sửa phiếu kho (`InventoryDocModal.jsx`); quét QR chỉ điền nhanh / tra cứu, **không nới lỏng** bất kỳ kiểm tra POG (`BR-PG1`, `BR-PG2`), bảo quản (`BR-ST1`), lô hết hạn (`BR-L2`) hay duyệt 2 cấp nào.
+- **Thư viện:** bổ sung lại `html5-qrcode` (client) và `qrcode` (server) theo phê duyệt của chủ dự án và cập nhật [03-ke-hoach.md](03-ke-hoach.md).
+
+### Chưa làm / để giai đoạn sau
+- Không tách bản mobile riêng (theo quyết định chốt chỉ chạy & kiểm thử trên máy tính/laptop); không đụng tới nhánh `gd6d-excel-ton-vi-tri`, `main` hay thư mục thí điểm `gd8-workspace`.
+
+### Quyết định tự đưa ra – cần xác nhận
+- Tái sử dụng hệ thống quyền hiện có (quyền `view` của từng đối tượng + quyền kho `BR17` cho giải mã và tải ảnh/tem QR) thay vì tạo lại mã chức năng `CAT_QR`.
+- Tờ in tem PDF khổ lớn chọn bố cục **2 × 3 tem/trang A4 (hình QR 6 × 6 cm)** để webcam laptop thông thường lấy nét tốt nhất.
+
+### Câu hỏi cho chủ dự án
+- Không có câu hỏi mới; cần kiểm thử thực tế với Webcam laptop tại máy người dùng để xác nhận tốc độ lấy nét với tem 6 × 6 cm.
+
+### Cách kiểm tra thủ công
+1. Chạy ứng dụng (`npm run dev` hoặc `npm start`) tại `http://localhost:5173` / `http://localhost:3001`, vào **Hàng hóa và kho → Quét & Tạo mã QR**.
+2. Chọn 1 Ô vị trí / Mặt hàng / Lô / Chứng từ → bấm **Tải ảnh PNG mẫu** (hoặc **In tờ PDF khổ lớn 6×6 cm**).
+3. Bấm nút **Quét QR** trên thanh đầu trang → thử **Tab "Quét từ tệp ảnh QR"** kéo thả file `.png` vừa tải để thấy giải mã thật và mở đúng đối tượng; thử **Tab "Quét bằng Webcam"** đưa tờ in QR vào khung hình và xác nhận đèn camera tự tắt ngay sau khi nhận mã hoặc bấm Đóng.
+4. Mở **Kho → Nhập kho → Thêm mới**, bấm **Quét QR điền dòng** quét `ITM:` / `LOC:` → kiểm tra ô không thuộc POG vẫn bị chặn `BR-PG2` khi lưu.
+5. Kiểm tra bảng **Lịch sử quét mã QR** hiển thị đúng nguồn (`Webcam` / `Tệp ảnh` / `Máy quét USB` / `Nhập tay`), thời điểm và kết quả; thử bằng tài khoản giới hạn kho để xác nhận mã kho khác bị chặn `403`.
+
+### Kiểm thử tự động
+- **138/138 ca đạt** (11/11 file test: `server/tests/gd10.test.js` gồm 5 bộ ca mới kiểm thử giải mã đủ 5 loại `LOC/RCK/ITM/LOT/DOC` & mã trần + ghi `qr_scan_logs` đủ 4 nguồn `webcam/image/usb/manual`, chặn chặt quyền kho & quyền chức năng `403` không rò log/targets, sinh ảnh PNG chuẩn & PDF 6×6 cm + nhật ký `QR_GENERATE`, không nới lỏng `BR-PG2`, và nâng cấp migration `015_` → `016_` giữ nguyên `qr_scan_logs` cũ; cùng 133 ca GĐ0–GĐ6D). `npm run build` đạt; `server/data/` giữ nguyên không bị thay đổi.
+
+---
+
 ## GĐ6D – Vẽ sơ đồ kho chỉ bằng Excel, bỏ QR hoàn toàn và báo cáo "Tồn theo vị trí" (27/11/2026, Gemini, nhánh `gd6d-excel-ton-vi-tri`)
 
 ### Đã làm

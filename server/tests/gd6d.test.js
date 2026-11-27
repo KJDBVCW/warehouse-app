@@ -525,11 +525,8 @@ describe('GĐ6D Phần 2: Bỏ QR hoàn toàn, nhãn chữ to, ô chọn vị tr
     const hasOldTable = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'qr_scan_logs'").get();
     expect(hasOldTable).toBeTruthy();
 
-    // Không còn html5-qrcode / qrcode trong package.json
-    const clientPkg = JSON.parse(fs.readFileSync(path.join(SERVER_ROOT, '..', 'client', 'package.json'), 'utf8'));
-    const serverPkg = JSON.parse(fs.readFileSync(path.join(SERVER_ROOT, 'package.json'), 'utf8'));
-    expect(clientPkg.dependencies['html5-qrcode']).toBeUndefined();
-    expect(serverPkg.dependencies.qrcode).toBeUndefined();
+    // Lưu ý: GĐ10 đã bổ sung lại html5-qrcode và qrcode theo phê duyệt chủ dự án cho luồng quét QR Webcam/tệp ảnh (/api/qr/*);
+    // các tuyến QR cũ trước GĐ6D (/api/scan, /api/labels/qr, /api/qr-ops/*) vẫn giữ trạng thái đã gỡ (404 ở trên).
 
     // In nhãn vị trí chữ to cho kệ & ô thành công, không cần QR
     const binPdf = await keeper.post('/api/labels/locations').send({ type: 'bin', ids: [ids.binA11, ids.binA12] }).buffer(true).parse(binaryParser);

@@ -4,7 +4,7 @@ Chốt ngày 24/11/2026 (K1–K3 theo đề xuất, K4: code trên GitHub `KJDBV
 
 ## Thư viện
 
-React, Vite, Express, better-sqlite3 (12.x – có bản dựng sẵn cho Node 24 Windows), Ant Design, React Router, TanStack Query, Day.js, Zod, bcryptjs, jsonwebtoken, cookie-parser, ExcelJS, PDFKit + font DejaVu (`dejavu-fonts-ttf`), multer, Vitest + supertest. Dự kiến: Recharts (GĐ7). *(Đã gỡ `qrcode` và `html5-qrcode` ở GĐ6D theo quyết định bỏ QR.)*
+React, Vite, Express, better-sqlite3 (12.x – có bản dựng sẵn cho Node 24 Windows), Ant Design, React Router, TanStack Query, Day.js, Zod, bcryptjs, jsonwebtoken, cookie-parser, ExcelJS, PDFKit + font DejaVu (`dejavu-fonts-ttf`), multer, Vitest + supertest, `qrcode` và `html5-qrcode` *(bổ sung lại theo phê duyệt chủ dự án cho GĐ10 – quét QR qua Webcam laptop và tệp ảnh QR)*. Dự kiến: Recharts (GĐ7).
 
 Không thêm thư viện ngoài danh sách khi chưa hỏi chủ dự án.
 
@@ -25,6 +25,7 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 | 6C | Chuẩn hóa danh sách, phân trang, tìm kiếm, cột tham chiếu 2 chiều, một chứng từ nhiều góc nhìn và nâng cấp form | Toàn bộ 11 màn hình danh sách chuẩn hóa theo `docs/yeu-cau/gd6c-danh-sach-va-tham-chieu.md` | ✅ Xong |
 | 6D | Vẽ sơ đồ kho chỉ bằng Excel, bỏ QR và báo cáo Tồn theo vị trí (kèm 2 điểm nhỏ GĐ6B) | Làm theo `docs/yeu-cau/gd6d-ve-excel-bo-qr-ton-theo-vi-tri.md` | ✅ Xong |
 | **7** | **Dashboard, tab Biểu đồ kho, tra cứu chứng từ, dữ liệu giả lập đầy đủ, kiểm thử tổng thể, kiểm tra tablet** | Chạy một tháng nghiệp vụ giả lập từ đầu đến khóa sổ | ⏭ Tiếp theo |
+| 10 | Quét mã QR qua Webcam laptop và tệp ảnh QR (không cần điện thoại), sinh ảnh PNG / PDF tem khổ lớn ≥ 6×6 cm và ghi nhật ký `qr_scan_logs` | Quét được bằng Webcam laptop + tệp ảnh `.png`/`.jpg`, kiểm tra chặt quyền kho (`BR17`) và không nới lỏng POG | ✅ Xong |
 
 ## Dữ liệu giả lập
 

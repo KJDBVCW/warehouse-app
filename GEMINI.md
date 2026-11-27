@@ -2,6 +2,10 @@
 
 File này dành cho Gemini (và các trợ lý AI khác – xem `AGENTS.md`, cùng nội dung). Đọc hết trước khi sửa code.
 
+## Ưu tiên hiện tại – Triển khai ca thí điểm kho nguyên vật liệu
+
+Thực hiện trên bản dự án đang dùng tại `gd8-workspace`. Đọc [hướng dẫn tác nghiệp của Gemini](gd8-workspace/GEMINI.md) và [kịch bản triển khai, mẫu thu số liệu](gd8-workspace/docs/yeu-cau/thi-diem-kho-nvl.md) trước khi thao tác. Tạm hoãn các đề xuất QR và AI trong lúc chuẩn bị và chạy ca thí điểm.
+
 ## 1. Dự án
 
 Ứng dụng web **quản lý tập trung và điều hành kho** cho doanh nghiệp sản xuất nhựa (giả lập). Giao diện và tài liệu bằng **tiếng Việt**.
@@ -99,6 +103,33 @@ Tài liệu: `docs/01-srs.md` mục 5.7 và **mục 6 (Tính giá xuất kho –
 - [ ] 01-VT, 02-VT in đúng (PDF mở được, tiếng Việt đúng, tiền bằng chữ đúng); S12-DN và NXT xuất Excel/PDF, số liệu khớp sổ kho.
 - [ ] BR14 đúng; mọi quy tắc GĐ3–GĐ5 vẫn đúng; dựng lại tồn khớp.
 - [ ] `npm test` đạt toàn bộ (có test mới); `npm run build` OK; `npm test` không đụng `server/data` (kể cả thư mục sao lưu).
+
+## 5B. GĐ10 – Quét mã QR qua Webcam laptop và tệp ảnh QR (chờ triển khai sau GĐ7–GĐ9)
+
+Nhánh dự kiến: `gd10-quet-qr-webcam-anh` (tách từ `main` sau khi xong các giai đoạn trước). Mục tiêu là triển khai đề tài quét mã QR hoạt động trọn vẹn **ngay trên máy tính/laptop, không bắt buộc có điện thoại**, tuân thủ toàn bộ quy tắc nghiệp vụ chặt, quyền kho (`BR17`), khóa kỳ (`BR08`) và truy vết của dự án.
+
+**Thư viện sử dụng (bổ sung vào `docs/03-ke-hoach.md` khi bắt đầu GĐ10):**
+- Client: `html5-qrcode` (hỗ trợ cả quét bằng Webcam và quét trực tiếp từ tệp ảnh trong cùng một thư viện).
+- Server: `qrcode` (sinh ảnh/tem mã QR để in hoặc tải về kiểm thử trên máy tính).
+
+**Phạm vi**
+1. **Hộp thoại quét QR 2 chế độ dùng chung (`QrScannerModal`):**
+   - **Chế độ 1 (Chính) – Quét bằng Webcam máy tính/laptop:** mở camera ngay trên trình duyệt (`localhost` hoặc HTTPS), cho chọn thiết bị camera nếu máy có nhiều camera, tự động giải mã khi đưa mã QR vào khung và **tự giải phóng/tắt camera** khi quét xong hoặc đóng hộp thoại.
+   - **Chế độ 2 (Dự phòng) – Quét từ tệp ảnh QR (`.png`, `.jpg`, `.jpeg`, `.webp`):** chọn hoặc kéo thả tệp ảnh chứa mã QR trên máy tính để giải mã thật bằng đúng bộ giải mã (`scanFile`) — đảm bảo demo/vận hành không bị gián đoạn khi webcam mờ, thiếu sáng hoặc PC không có webcam.
+   - **Mở rộng tương thích:** ô nhận mã vẫn hỗ trợ máy quét QR cầm tay USB (chế độ bàn phím) và nhập/dán mã thủ công.
+2. **Sinh & tải ảnh mã QR tối ưu cho Webcam laptop:**
+   - Sinh mã QR nội dung ngắn gọn (mã định danh: `LOC:<kho>/<ô>`, `RCK:<kho>/<kệ>`, `ITM:<mã hàng>`, `LOT:<mã hàng>/<lô>`, `DOC:<số phiếu>`), mức sửa lỗi `M`/`Q`, hỗ trợ tải ảnh PNG hoặc in khổ lớn (tối thiểu 5 × 5 cm) để webcam laptop dễ lấy nét.
+3. **API giải mã, đối chiếu & ghi vết:**
+   - `GET /api/qr/resolve/:code` (hoặc tương đương): giải mã và trả đúng đối tượng kèm kiểm tra quyền chức năng & quyền kho (`BR17`, không rò rỉ dữ liệu ngoài quyền).
+   - Tái sử dụng bảng `qr_scan_logs` (đã giữ lại trong CSDL từ GĐ6D) để ghi nhật ký mọi lượt quét (người quét, thời điểm, IP, nguồn `webcam` / `image` / `manual`, mã quét, kết quả).
+   - Quét QR chỉ hỗ trợ tra cứu / điền nhanh / đối chiếu trên form; **không nới lỏng** bất kỳ kiểm tra nào của POG (`BR-PG1`, `BR-PG2`), điều kiện bảo quản (`BR-ST1`), lô hết hạn (`BR-L2`) hay duyệt 2 cấp.
+
+**Điều kiện hoàn thành GĐ10**
+- [ ] Quét được mã QR thật qua **Webcam laptop** và tự tắt luồng camera sạch sau khi quét / đóng hộp thoại.
+- [ ] Giải mã được mã QR thật từ **tệp ảnh `.png`/`.jpg`** trong cùng màn hình; báo lỗi rõ khi ảnh không có QR hoặc mã không tồn tại.
+- [ ] Tải/in được ảnh mã QR mẫu để tự kiểm thử trên máy tính không cần điện thoại.
+- [ ] Kiểm tra chặt quyền chức năng & quyền kho (`403` khi quét đối tượng ngoài quyền); ghi đầy đủ `qr_scan_logs`.
+- [ ] `npm test` đạt toàn bộ (có test mới cho GĐ10); `npm run build` OK; `npm test` không đụng `server/data`.
 
 ## 6. Quy trình bàn giao mỗi giai đoạn (để Claude kiểm tra)
 
