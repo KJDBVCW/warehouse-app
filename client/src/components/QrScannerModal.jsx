@@ -69,8 +69,13 @@ export default function QrScannerModal({
 
   const scannerRef = useRef(null);
   const runningRef = useRef(false);
+  const openRef = useRef(open);
   const handlingDecodeRef = useRef(false);
   const keystrokeTimesRef = useRef([]);
+
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
 
   const [activeTab, setActiveTab] = useState('webcam');
   const [cameras, setCameras] = useState([]);
@@ -161,7 +166,13 @@ export default function QrScannerModal({
 
         await inst.start(
           camId,
-          { fps: 10, qrbox: { width: 250, height: 250 } },
+          {
+            fps: 10,
+            qrbox: (vw, vh) => {
+              const s = Math.max(150, Math.min(250, Math.floor(Math.min(vw, vh) * 0.7)));
+              return { width: s, height: s };
+            },
+          },
           async (decodedText) => {
             if (handlingDecodeRef.current) return;
             handlingDecodeRef.current = true;
@@ -173,6 +184,10 @@ export default function QrScannerModal({
           },
         );
         runningRef.current = true;
+        if (!openRef.current) {
+          await stopWebcam();
+          return;
+        }
         setCameraRunning(true);
       } catch (err) {
         await stopWebcam();
@@ -380,23 +395,24 @@ export default function QrScannerModal({
                 )}
 
                 <div
-                  id={webcamRegionId}
                   style={{
                     width: '100%',
                     minHeight: cameraRunning ? 280 : 120,
                     background: '#fafafa',
                     border: '1px dashed #d9d9d9',
                     borderRadius: 8,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
                     overflow: 'hidden',
+                    position: 'relative',
                   }}
                 >
+                  {/* Container dành riêng cho html5-qrcode — luôn để rỗng tuyệt đối để tránh đụng độ DOM với React */}
+                  <div id={webcamRegionId} style={{ width: '100%' }} />
                   {!cameraRunning && (
-                    <Typography.Text type="secondary">
-                      Bấm <b>"Bật Webcam quét QR"</b> rồi đưa mã QR (khổ ≥ 5×5 cm) vào khung hình. Camera sẽ tự tắt ngay khi quét xong.
-                    </Typography.Text>
+                    <div style={{ padding: '36px 16px', textAlign: 'center' }}>
+                      <Typography.Text type="secondary">
+                        Bấm <b>"Bật Webcam quét QR"</b> rồi đưa mã QR (khổ ≥ 5×5 cm) vào khung hình. Camera sẽ tự tắt ngay khi quét xong.
+                      </Typography.Text>
+                    </div>
                   )}
                 </div>
               </div>
