@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Checkbox, Descriptions, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Checkbox, Descriptions, Form, Grid, Input, InputNumber, Modal, Pagination, Select, Space, Table, Tag, Typography } from 'antd';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { inventoryApi, stocktakeApi } from '../../api/inventory.js';
 import StocktakeMinutes from './StocktakeMinutes.jsx';
@@ -9,16 +9,22 @@ const qtyText = (value) => value == null ? '—' : value.toLocaleString('vi-VN')
 const signedText = (value) => `${value > 0 ? '+' : ''}${qtyText(value)}`;
 const stocktakeKey = (row) => `${row.binId}:${row.itemId}:${row.lotId ?? 0}`;
 const roundsText = (row) => `${row.kind === 'verify' ? 'Hội đồng xác minh' : 'Nhân viên đếm'} vòng ${row.round}`;
+const locationText = (row) => [row.zoneCode, row.rackCode, row.levelNo == null ? null : `Tầng ${row.levelNo}`, row.binCode].filter(Boolean).join(' / ');
+const lotText = (row) => [row.lotNo, row.expDate].filter(Boolean).join(' / ');
+const pageSize = 20;
 const locationColumns = [
-  { title: 'Khu / Kệ / Tầng / Ô', width: 180, render: (_, row) => [row.zoneCode, row.rackCode, row.levelNo, row.binCode].filter(Boolean).join(' / ') },
+  { title: 'Khu / Kệ / Tầng / Ô', width: 180, render: (_, row) => locationText(row) },
   { title: 'Mặt hàng', width: 220, render: (_, row) => `${row.itemCode} – ${row.itemName}` },
-  { title: 'Lô / Hạn dùng', width: 125, render: (_, row) => [row.lotNo, row.expDate].filter(Boolean).join(' / ') || '—' },
+  { title: 'Lô / Hạn dùng', width: 125, render: (_, row) => lotText(row) || '—' },
   { title: 'ĐVT', dataIndex: 'baseUnitCode', width: 65 },
 ];
 const required = [{ required: true, message: 'Bắt buộc nhập.' }];
 
 function RoundRecord({ data, bins, onSubmit, busy }) {
+  const { lg } = Grid.useBreakpoint();
+  const compact = !lg;
   const [extra, setExtra] = useState([]);
+  const [page, setPage] = useState(1);
   const [counts, setCounts] = useState({});
   const [file, setFile] = useState(null);
   const [note, setNote] = useState('');
@@ -29,6 +35,8 @@ function RoundRecord({ data, bins, onSubmit, busy }) {
   const { message } = App.useApp();
   const lots = useQuery({ queryKey: ['stocktake-round-lots', item?.id], queryFn: () => inventoryApi.lotsForItem(item.id), enabled: !!item?.lotTracked });
   const rows = [...data.lines, ...extra];
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize)));
+  const pagination = { current: currentPage, pageSize, showSizeChanger: false, onChange: setPage };
   const foundCount = rows.filter((row) => counts[stocktakeKey(row)] != null).length;
   const countStep = data.next.kind === 'count';
 
@@ -40,6 +48,7 @@ function RoundRecord({ data, bins, onSubmit, busy }) {
       levelNo: bin.levelNo, itemCode: item.code, itemName: item.name, baseUnitCode: item.baseUnitCode, lotNo: lot?.lotNo, expDate: lot?.expDate };
     if (rows.some((entry) => stocktakeKey(entry) === stocktakeKey(row))) { message.warning('Dòng này đã có trong danh sách đếm.'); return; }
     setExtra((previous) => [...previous, row]);
+    setPage(Math.ceil((rows.length + 1) / pageSize));
     setItem(null); setLotId(null); setAck(false);
   }
 
@@ -49,6 +58,17 @@ function RoundRecord({ data, bins, onSubmit, busy }) {
       return qty == null ? [] : [{ binId: row.binId, itemId: row.itemId, lotId: row.lotId ?? null, qty }];
     });
     onSubmit({ ...data.next, note, values }, file);
+  }
+
+  function countInput(row) {
+    const key = stocktakeKey(row);
+    const lotLabel = row.lotNo ? `, lô ${row.lotNo}` : '';
+    return <InputNumber min={0} max={1e9} precision={3} inputMode="decimal" controls={!compact} size={compact ? 'large' : 'middle'}
+      aria-label={`Số đếm ô ${row.binCode}, mã ${row.itemCode}${lotLabel}`}
+      value={counts[key]} onChange={(value) => {
+        setCounts((previous) => ({ ...previous, [key]: value }));
+        setAck(false);
+      }} />;
   }
 
   return <Space direction="vertical" size="middle" style={{ width: '100%' }}>
@@ -62,12 +82,23 @@ function RoundRecord({ data, bins, onSubmit, busy }) {
         options={(lots.data ?? []).map((row) => ({ value: row.id, label: row.lotNo }))} onChange={setLotId} />}
       <Button onClick={addFound} disabled={!binId || !item || (item.lotTracked && !lotId)}>Thêm hàng phát hiện</Button>
     </Space>
-    <Table rowKey={stocktakeKey} size="small" dataSource={rows} scroll={{ x: 690 }} pagination={{ pageSize: 20 }} columns={[
-      ...locationColumns, { title: 'Số đếm thực tế', width: 125, render: (_, row) => <InputNumber min={0} max={1e9} precision={3}
-        aria-label={`Số đếm ${row.binCode} ${row.itemCode}`} value={counts[stocktakeKey(row)]} onChange={(value) => {
-          setCounts((previous) => ({ ...previous, [stocktakeKey(row)]: value })); setAck(false);
-        }} /> },
-    ]} />
+    {compact && rows.length > 0
+      ? <Space direction="vertical" size="small" style={{ width: '100%' }}>
+        {rows.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((row) => (
+          <Card key={stocktakeKey(row)} size="small">
+            <Space direction="vertical" size={4} style={{ width: '100%' }}>
+              <Typography.Text strong>{row.itemCode} – {row.itemName}</Typography.Text>
+              <Typography.Text>{locationText(row)}</Typography.Text>
+              {row.lotNo && <Typography.Text strong>Lô {lotText(row)}</Typography.Text>}
+              <Space wrap><Typography.Text>Số đếm ({row.baseUnitCode})</Typography.Text>{countInput(row)}</Space>
+            </Space>
+          </Card>
+        ))}
+        {rows.length > pageSize && <Pagination {...pagination} total={rows.length} size="small" />}
+      </Space>
+      : <Table rowKey={stocktakeKey} size="small" dataSource={rows} scroll={{ x: 690 }} pagination={pagination} columns={[
+        ...locationColumns, { title: 'Số đếm thực tế', width: 125, render: (_, row) => countInput(row) },
+      ]} />}
     <Input.TextArea aria-label="Ghi chú lượt đếm" placeholder="Ghi chú lượt đếm" maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} />
     {countStep && <label style={{ display: 'grid', gap: 4 }}>Phiếu đã ký (PDF, JPG hoặc PNG, tối đa 5 MB)
       <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />

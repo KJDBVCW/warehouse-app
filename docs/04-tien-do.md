@@ -80,6 +80,11 @@ Ngày 27/11/2026, chạy phiếu `KK2026-00012` trên bản sao độc lập c�
 
 Đích kiểm tra là 3 chứng từ chuyển 1, nhập thừa 1 và xuất thiếu 2, tồn cuối 10 đơn vị. Đã chạy trọn kịch bản trên bản sao kiểm thử và mở biểu mẫu phân công trên Chrome. Cổng 4192 còn ở bước chuẩn bị để người dùng tự làm. Cổng 4191 giữ hồ sơ mẫu đã ghi sổ để tra cứu. Khởi động lại cổng 4192 bằng `node node_modules/.gd8-preview/serve-lot-training.mjs --serve` từ thư mục GĐ8.
 
+### Nhập số đếm trên tablet
+
+- Ở khổ hẹp dưới 992 px, mỗi dòng đếm hiển thị mã hàng, vị trí, lô và hạn dùng ngay phía trên ô nhập. Ô nhập mở bàn phím số, dùng nhãn gồm cả mã lô khi có. Màn rộng dùng bảng. Số đang nhập giữ được khi chuyển khổ màn hình hoặc đổi trang. Dòng hàng phát hiện mới mở ở đúng trang chứa dòng vừa thêm.
+- Đã thử trên Chrome mô phỏng 768 × 1.024 và màn rộng 1.366 × 900 với bản sao độc lập của phiếu `KK2026-00002`. Trong cùng ô sàn, nhập `LO-A = 0`, `LO-B = 3`, để trống hai dòng khác, đổi khổ màn hình rồi tải tệp xác nhận mẫu và lưu. Lượt đếm chỉ ghi hai dòng đúng lô và chuyển bước hội đồng xác minh. Build đạt, 142/142 ca kiểm thử đạt. Cổng 4192 đã phục vụ giao diện mới.
+
 ## GĐ7 – Dashboard, Biểu đồ kho, Tra cứu chứng từ và dữ liệu mẫu (26/11/2026, Codex, nhánh `gd7-dashboard-tra-cuu`)
 
 **Sửa ngày chốt (27/11/2026).** Các chỉ số còn tồn, dưới tồn tối thiểu và lô sắp hết hạn tính từ sổ kho đến cùng ngày chốt với giá trị NXT. Ca hồi quy lập và ghi sổ phiếu nhập ngày tương lai, xác nhận chỉ số giữ nguyên trước ngày hạch toán và cập nhật đúng từ ngày đó.
