@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { App, Button, Card, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import { CloseCircleOutlined, FileExcelOutlined, FilePdfOutlined, ReloadOutlined, SwapOutlined } from '@ant-design/icons';
@@ -19,11 +19,12 @@ export default function PogOpsTab() {
   const { can } = useCan();
   const { message } = App.useApp();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const queryClient = useQueryClient();
   const warehouses = useQuery({ queryKey: ['warehouses-mine'], queryFn: () => catalogApi.warehouses({ mine: true }) });
 
-  const [warehouseId, setWarehouseId] = useState(undefined);
-  const [activeTab, setActiveTab] = useState('worklist');
+  const [warehouseId, setWarehouseId] = useState(() => Number(params.get('warehouseId')) || undefined);
+  const [activeTab, setActiveTab] = useState(() => params.get('tab') === 'replenishment' ? 'replenishment' : 'worklist');
   const [taskStatus, setTaskStatus] = useState('open');
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancelReason, setCancelReason] = useState('');
@@ -193,7 +194,7 @@ export default function PogOpsTab() {
                         width: 180,
                         render: (_, r) =>
                           r.status === 'open' ? (
-                            <Space size={4}>
+                            <Space size={4} wrap>
                               <Button
                                 size="small"
                                 type="primary"
@@ -202,6 +203,10 @@ export default function PogOpsTab() {
                               >
                                 Lập phiếu chuyển vị trí
                               </Button>
+                              {can('WH_TASK', 'view') && can('WH_TASK', 'create') && <Button size="small"
+                                onClick={() => navigate(`/warehouse/tasks?${new URLSearchParams({
+                                  warehouseId: r.warehouseId, replenishmentId: r.id, bin: r.binCode,
+                                })}`)}>Giao việc</Button>}
                               {can('CAT_WAREHOUSE', 'update') && (
                                 <Button
                                   size="small"

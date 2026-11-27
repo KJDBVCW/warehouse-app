@@ -33,7 +33,7 @@ export const MODULES = [
     path: '/warehouse',
     label: 'Kho',
     icon: <HomeOutlined />,
-    functions: ['INV_RECEIPT', 'INV_ISSUE', 'INV_TRANSFER', 'INV_ASSEMBLY', 'PRODUCTION_ORDER', 'STOCKTAKE', 'COSTING', 'WH_CHART'],
+    functions: ['INV_RECEIPT', 'INV_ISSUE', 'INV_TRANSFER', 'INV_ASSEMBLY', 'PRODUCTION_ORDER', 'STOCKTAKE', 'COSTING', 'WH_CHART', 'WH_TASK', 'CYCLE_COUNT'],
   },
   {
     key: 'opening-balance',
@@ -66,5 +66,7 @@ export const WAREHOUSE_TABS = [
   { key: 'production', label: 'Lệnh sản xuất', phase: 'GĐ4', fn: 'PRODUCTION_ORDER' },
   { key: 'assembly', label: 'Lắp ráp, tháo dỡ', phase: 'GĐ4', fn: 'INV_ASSEMBLY' },
   { key: 'stocktake', label: 'Kiểm kê', phase: 'GĐ4', fn: 'STOCKTAKE' },
+  { key: 'tasks', label: 'Giao việc kho', fn: 'WH_TASK' },
+  { key: 'cycle-count', label: 'Kiểm kê luân phiên', fn: 'CYCLE_COUNT' },
   { key: 'costing', label: 'Tính giá xuất kho', fn: 'COSTING' },
 ];

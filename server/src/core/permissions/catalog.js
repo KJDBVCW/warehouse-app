@@ -53,6 +53,8 @@ export const FUNCTIONS = [
   },
   { code: 'COSTING', module: 'warehouse', name: 'Tính giá xuất kho', actions: ['view', 'run'] },
   { code: 'WH_CHART', module: 'warehouse', name: 'Biểu đồ kho', actions: ['view'] },
+  { code: 'WH_TASK', module: 'warehouse', name: 'Giao việc kho', actions: ['view', 'create', 'update', 'cancel'] },
+  { code: 'CYCLE_COUNT', module: 'warehouse', name: 'Lịch kiểm kê luân phiên', actions: ['view', 'create', 'run', 'cancel'] },
 
   {
     code: 'OPENING_BALANCE',

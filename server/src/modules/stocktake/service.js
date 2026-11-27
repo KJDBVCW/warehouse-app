@@ -337,6 +337,7 @@ export function getStocktake(id, actor) {
   assertWarehouseAccess(actor, raw.warehouse_id);
   return {
     ...mapStocktakeHeader(raw),
+    cyclePlanId: db().prepare('SELECT plan_id FROM cycle_count_runs WHERE stocktake_id = ?').pluck().get(id) ?? null,
     ...computeApprovalUiMeta(raw, actor),
     lines: raw.two_rounds ? [] : getStocktakeLines(id),
     approvalHistories: getApprovalHistory('STOCKTAKE', id),
@@ -404,6 +405,12 @@ export function updateStocktake(id, input, actor, ip) {
   }
   assertWarehouseAccess(actor, existing.warehouse_id);
   assertWarehouseAccess(actor, input.warehouseId);
+
+  if (db().prepare('SELECT 1 FROM cycle_count_runs WHERE stocktake_id = ?').get(id)
+    && (input.warehouseId !== existing.warehouse_id || input.scopeType !== existing.scope_type
+      || input.scopeId !== existing.scope_id || input.twoRounds === false)) {
+    throw ruleViolation('CYCLE_COUNT_SCOPE_LOCKED', 'Phiếu từ lịch luân phiên giữ phạm vi khu và quy trình hai vòng.');
+  }
 
   const postingDate = input.postingDate ?? input.docDate;
   if (postingDate < input.docDate) {

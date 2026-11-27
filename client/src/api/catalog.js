@@ -1,7 +1,7 @@
 import { apiFetch, ApiError } from './client.js';
 import { qs } from './admin.js';
 
-async function listFetch(path) {
+export async function listFetch(path) {
   const res = await fetch(`/api${path}`, { credentials: 'include' });
   const json = await res.json().catch(() => null);
   if (!res.ok) {

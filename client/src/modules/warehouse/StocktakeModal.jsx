@@ -523,6 +523,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                         <Col span={5}>
                           <Form.Item name="warehouseId" label="Kho kiểm kê" rules={[{ required: true, message: 'Chọn kho.' }]}>
                             <Select
+                              disabled={!!st?.cyclePlanId}
                               showSearch
                               optionFilterProp="label"
                               options={(warehousesQ.data ?? [])
@@ -535,6 +536,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                         <Col span={5}>
                           <Form.Item name="scopeType" label="Phạm vi kiểm kê" rules={[{ required: true }]}>
                             <Select
+                              disabled={!!st?.cyclePlanId}
                               options={Object.entries(STOCKTAKE_SCOPES).map(([value, label]) => ({ value, label }))}
                               onChange={() => form.setFieldValue('scopeId', undefined)}
                             />
@@ -543,7 +545,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                         {selectedScopeType !== 'warehouse' && (
                           <Col span={6}>
                             <Form.Item name="scopeId" label="Đối tượng phạm vi *" rules={[{ required: true, message: 'Chọn phạm vi.' }]}>
-                              <Select showSearch optionFilterProp="label" options={scopeOptions} />
+                              <Select disabled={!!st?.cyclePlanId} showSearch optionFilterProp="label" options={scopeOptions} />
                             </Form.Item>
                           </Col>
                         )}
@@ -552,7 +554,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                         <Input placeholder="VD: Kiểm kê cuối tháng 06/2026" />
                       </Form.Item>
                       <Form.Item name="twoRounds" valuePropName="checked">
-                        <Checkbox>Áp dụng kiểm kê hai vòng</Checkbox>
+                        <Checkbox disabled={!!st?.cyclePlanId}>Áp dụng kiểm kê hai vòng</Checkbox>
                       </Form.Item>
                     </Form>
 

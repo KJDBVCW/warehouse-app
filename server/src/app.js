@@ -20,6 +20,7 @@ import layoutRoutes from './modules/layout/routes.js';
 import documentsRoutes from './modules/documents/routes.js';
 import documentSearchRoutes from './modules/documents/searchRoutes.js';
 import dashboardRoutes from './modules/dashboard/routes.js';
+import operationsRoutes from './modules/operations/routes.js';
 
 export function createApp() {
   const app = express();
@@ -52,6 +53,7 @@ export function createApp() {
   app.use('/api', documentsRoutes);
   app.use('/api', documentSearchRoutes);
   app.use('/api', dashboardRoutes);
+  app.use('/api', operationsRoutes);
 
   app.use('/api', apiNotFound);
 

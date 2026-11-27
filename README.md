@@ -216,6 +216,10 @@ Phiếu đếm mù của GĐ8 ghi khu, kệ, tầng và mã ô đối với hàn
 
 Trong **Vật tư hàng hóa**, bật **Quản lý theo lô** và **Kiểm tra chất lượng khi nhập mua** cho mặt hàng áp dụng. Nhập mua bằng mã lô mới. Sau khi ghi sổ, mở **Hàng hóa và kho → Kiểm tra chất lượng** để ghi kết luận. Tài khoản QC cần quyền **Xem**, **Duyệt** và quyền trên kho nhập. Xem [tiến độ GĐ9](docs/04-tien-do.md).
 
+Trong **Kho → Giao việc kho**, thủ kho giao việc theo ca có thể gắn số phiếu kho. Từ **Việc bổ sung hàng** của POG, nút **Giao việc** mở phân công với nguồn đã chọn. Cấp quyền **Giao việc kho → Xem, Thêm, Hủy** cho người phân công và **Xem, Sửa** cho người nhận trên kho được giao.
+
+Trong **Kho → Kiểm kê luân phiên**, chọn kho, khu, ngày đầu và chu kỳ. Mở phiếu nháp hai vòng khi đến hạn, rồi chụp tồn và phân công như phiếu kiểm kê thường. Người tạo lịch cần quyền xem danh mục kho. Người mở phiếu cần quyền chạy lịch và quyền xem, thêm Kiểm kê.
+
 ## Phạm vi GĐ7 – Dashboard, Biểu đồ kho và Tra cứu chứng từ
 
 - **Dashboard** hiển thị biểu đồ giá trị nhập – xuất – tồn 12 tháng và ngày chốt của tháng cuối biểu đồ. Tab **Kho → Biểu đồ** hiển thị cùng biểu đồ, 5 chỉ số vận hành và bộ chọn kho theo quyền.

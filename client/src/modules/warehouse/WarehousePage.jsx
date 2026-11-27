@@ -9,6 +9,7 @@ import TransfersTab from './TransfersTab.jsx';
 import ProductionOrdersTab from './ProductionOrdersTab.jsx';
 import StocktakesTab from './StocktakesTab.jsx';
 import CostingTab from './CostingTab.jsx';
+import { WarehouseTasksTab, CycleCountTab } from './WarehouseOperations.jsx';
 import { WarehouseChartTab } from '../dashboard/DashboardPage.jsx';
 
 const TAB_RENDERERS = {
@@ -20,6 +21,8 @@ const TAB_RENDERERS = {
   production: () => <ProductionOrdersTab />,
   assembly: () => <InventoryDocTab docType="LR" />,
   stocktake: () => <StocktakesTab />,
+  tasks: () => <WarehouseTasksTab />,
+  'cycle-count': () => <CycleCountTab />,
   costing: () => <CostingTab />,
 };
 

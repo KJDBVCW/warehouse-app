@@ -23,20 +23,25 @@ Mẫu:
 
 - Kiểm tra chất lượng đầu vào cho vật tư bật quản lý lô và bật QC khi nhập mua. Ghi sổ phiếu nhập tự lập hồ sơ QC liên kết phiếu gốc và đưa lô mới vào cách ly. Lô đạt được mở cho sử dụng, lô không đạt tiếp tục cách ly. Lưu tiêu chí, kết quả, tham chiếu bằng chứng, người kiểm và thời điểm.
 - Danh sách QC có bộ lọc và giới hạn theo kho. Quyền xem và ghi kết quả cấp riêng. Người lập và người ghi sổ phiếu nhập không thể ghi kết quả QC của phiếu đó. Kết luận đã lưu được giữ lại trong hồ sơ và nhật ký.
+- **Giao việc theo ca.** Thủ kho giao cho tài khoản đang hoạt động và có quyền trên kho. Việc lưu ca, hạn, hướng dẫn và nguồn chứng từ hoặc việc bổ sung POG. Nhân viên bắt đầu, xác nhận hoàn tất hoặc báo ngoại lệ. Việc giao trùng cùng nguồn đang mở bị chặn. Cập nhật và hủy có kiểm tra phiên bản, kết quả và nhật ký.
+- **Kiểm kê luân phiên.** Đặt ngày đầu tiên và số ngày giữa hai đợt theo khu. Khi đến hạn, người có quyền lập phiếu nháp hai vòng từ lịch. Bước chụp tồn, phân công và ghi sổ dùng quy trình GĐ8. Lịch tránh tạo phiếu trùng, giữ lịch sử phiếu hủy và tính kỳ kế từ ngày hạch toán của phiếu đã ghi sổ.
 
 ### Quyết định áp dụng cho bản đầu
 
 - Bật QC cho từng vật tư. Mã lô nội bộ mới được dùng cho từng đợt nhập cần QC, để đợt nhận sau đi qua kiểm tra riêng. Lô QC đã tồn tại không được dùng lại khi nhập mua. Phiếu nhập có hồ sơ QC xử lý sai bằng chứng từ điều chỉnh hoặc trả nhà cung cấp. Kết quả lần này áp dụng cho toàn lô.
 - Tham chiếu bằng chứng lưu số biên bản hoặc chứng nhận. Tiêu chí kiểm nhập theo nghiệp vụ của doanh nghiệp.
+- Giao việc quản lý tiến độ thực địa; các phiếu nguồn vẫn đi qua quy trình ghi sổ tương ứng. Một nguồn có tối đa một việc đang mở. Lịch luân phiên áp dụng theo khu, mỗi khu có một lịch hoạt động. Khi dừng lịch, phiếu đã lập tiếp tục được xử lý qua luồng kiểm kê.
 
 ### Kiểm thử và bản thử trên Windows
 
 - 143/143 ca kiểm thử đạt và build thành công. Kiểm thử từ đơn mua đến ghi sổ nhập, chặn xuất khi lô đang chờ kiểm hoặc không đạt, ghi sổ xuất sau kết luận đạt, chặn đổi trạng thái bằng danh mục, chặn nhập lại mã lô và phân quyền QC theo kho. Nâng bản sao từ migration `018` lên `019` giữ dữ liệu sổ kho, số dư, hồ sơ kiểm kê và lô.
 - [Mở Kiểm tra chất lượng](http://127.0.0.1:4193/catalog/incoming-quality) trên bản thử địa chỉ cục bộ. Tài khoản mẫu `qc_g9` có quyền kiểm tra tại kho NVL. Lô `QC-A` đã đạt, `QC-B` không đạt, `QC-C` đang chờ để thực hành. Đã mở màn và biểu mẫu trên Chrome, kiểm tra cả ba trạng thái bằng API.
+- Bản thử GĐ9 cổng 4194 có [Việc kho](http://127.0.0.1:4194/warehouse/tasks) với việc cất lô `QC-A` và [Lịch kiểm kê](http://127.0.0.1:4194/warehouse/cycle-count) cho khu `Z1` kho NVL, chu kỳ mẫu 14 ngày. Tài khoản `keeper_g5` đóng vai thủ kho và `staff_g5` nhận việc. Dữ liệu tách riêng từ bản sao GĐ9 QC. Khởi động lại từ thư mục GĐ9 bằng `node node_modules/.gd8-preview/serve-gd9-operations.mjs`.
+- Build thành công và 145/145 ca kiểm thử đạt. Chrome xác nhận thủ kho mở hai màn và nhân viên thấy việc được giao. Kiểm thử API kiểm tra phân quyền, chặn giao trùng, lưu ngoại lệ, lập lại phiếu khi phiếu lịch bị hủy và tính kỳ sau khi phiếu ghi sổ. Nâng bản sao từ migration `019` lên `020` giữ số dòng sổ kho và qua kiểm tra toàn vẹn.
 
 ### Các phần tiếp theo
 
-- Giao việc kho theo ca và lịch kiểm kê luân phiên dùng chứng từ, vị trí và POG hiện có. Thu hồi lô cần truy xuất đến lô thành phẩm và khách nhận. Giữ hàng và đề nghị mua nguyên liệu cần chốt quy tắc ưu tiên và dữ liệu nhu cầu trước khi đưa vào vận hành.
+- Thu hồi lô cần truy xuất đến lô thành phẩm và khách nhận. Giữ hàng và đề nghị mua nguyên liệu cần chốt quy tắc ưu tiên và dữ liệu nhu cầu trước khi đưa vào vận hành.
 
 ## GĐ8 – Sơ đồ kho, POG và kiểm kê hai vòng (27/11/2026, Codex, nhánh `gd8-so-do-pog-kiem-ke`)
 
