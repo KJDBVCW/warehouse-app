@@ -62,6 +62,24 @@ Ngày 27/11/2026, chạy phiếu `KK2026-00012` trên bản sao độc lập c�
 - Kiểm tra trên Chrome đã mở được phiếu, ảnh sơ đồ, báo cáo có lô và màn chi tiết ở khổ tablet mô phỏng 768 × 1.024. Kiểm tra tải hai bản đếm PDF, PDF biên bản và Excel đối chiếu bằng tài khoản tương ứng.
 - Khởi động lại bản thử từ thư mục GĐ8 bằng `node node_modules/.gd8-preview/serve-lot-pilot.mjs` với bộ dữ liệu mẫu cục bộ hiện có. Bản thử dùng địa chỉ máy Windows đang chạy dự án.
 
+### Bài thực hành GĐ8 từ phân công đến ghi sổ
+
+[Mở phiếu KK2026-00002 tại cổng 4192](http://127.0.0.1:4192/warehouse/stocktake?open=2). Bản thực hành dùng SQLite và phiên đăng nhập riêng. Phiếu đã chụp tồn kho HH, khu A, đang chờ phân công vòng 1. Có bốn dòng đếm và chưa phát sinh dòng sổ cho phiếu.
+
+1. Đăng nhập `hoi-dong`, chọn **Phân công vòng đếm**. Giao vòng 1 cho `nhom-dem`, vòng 2 cho `nhom-dem-hai`, nhập họ tên nhóm và kho làm việc.
+2. Mỗi nhóm dùng tài khoản đã phân công, vào lại phiếu, tải **In phiếu đếm mù (PDF)**, nhập số đếm và tải bản xác nhận mô phỏng lên. Sau mỗi vòng, `hoi-dong` xác minh lượt vừa đếm. Có thể dùng cùng bộ số thực hành dưới đây cho cả bốn lượt.
+3. Sau lượt xác minh thứ hai, `hoi-dong` giao tìm ba dòng lệch cho `nhom-dem`. Nhóm ghi kết quả và số đã kiểm lại, hội đồng xác nhận số cuối rồi lập biên bản.
+4. Ghép 1 đơn vị `HH1 / LO-A` từ ô kệ thiếu sang ô sàn thừa. Giải trình còn thiếu 2 đơn vị `LO-A` và thừa 1 đơn vị `LO-B`. `ke-toan` kiểm tra trước, `giam-doc` phê duyệt sau.
+
+| Vị trí | Mã hàng | Lô | Số đếm thực hành |
+| --- | --- | --- | ---: |
+| HH-A-K03-T02-O04 | HH1 | LO-A | 2 |
+| HH-A-S05 | HH1 | LO-A | 4 |
+| HH-A-S05 | HH1 | LO-B | 3 |
+| HH-A-S05 | HH2 |  | 1 |
+
+Đích kiểm tra là 3 chứng từ chuyển 1, nhập thừa 1 và xuất thiếu 2, tồn cuối 10 đơn vị. Đã chạy trọn kịch bản trên bản sao kiểm thử và mở biểu mẫu phân công trên Chrome. Cổng 4192 còn ở bước chuẩn bị để người dùng tự làm. Cổng 4191 giữ hồ sơ mẫu đã ghi sổ để tra cứu. Khởi động lại cổng 4192 bằng `node node_modules/.gd8-preview/serve-lot-training.mjs --serve` từ thư mục GĐ8.
+
 ## GĐ7 – Dashboard, Biểu đồ kho, Tra cứu chứng từ và dữ liệu mẫu (26/11/2026, Codex, nhánh `gd7-dashboard-tra-cuu`)
 
 **Sửa ngày chốt (27/11/2026).** Các chỉ số còn tồn, dưới tồn tối thiểu và lô sắp hết hạn tính từ sổ kho đến cùng ngày chốt với giá trị NXT. Ca hồi quy lập và ghi sổ phiếu nhập ngày tương lai, xác nhận chỉ số giữ nguyên trước ngày hạch toán và cập nhật đúng từ ngày đó.
