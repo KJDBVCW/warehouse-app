@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import PDFDocument from 'pdfkit';
-import { badRequest, notFound } from '../../core/errors/index.js';
+import { badRequest, forbidden, notFound } from '../../core/errors/index.js';
+import { allowedWarehouseIds } from '../../core/warehouseScope.js';
 import { db } from './common.js';
 import { ZONE_TYPES } from './schema.js';
 
@@ -13,7 +14,7 @@ function locationLabelsFor(type, ids) {
   if (type === 'bin') {
     return db()
       .prepare(
-        `SELECT b.code, b.level_no, b.bay_no, rk.code AS rack_code,
+        `SELECT b.code, b.warehouse_id, b.level_no, b.bay_no, rk.code AS rack_code,
                 w.code AS wcode, w.name AS wname, z.code AS zcode, z.type AS ztype
          FROM bins b
          JOIN zones z ON z.id = b.zone_id
@@ -24,6 +25,7 @@ function locationLabelsFor(type, ids) {
       )
       .all(...ids)
       .map((r) => ({
+        warehouseId: r.warehouse_id,
         tag: 'VỊ TRÍ Ô',
         code: r.code,
         lines: [
@@ -37,7 +39,7 @@ function locationLabelsFor(type, ids) {
   if (type === 'rack') {
     return db()
       .prepare(
-        `SELECT r.code, r.levels, r.bays_per_level, r.length_cm, r.depth_cm, r.height_cm,
+        `SELECT r.code, r.warehouse_id, r.levels, r.bays_per_level, r.length_cm, r.depth_cm, r.height_cm,
                 w.code AS wcode, w.name AS wname, z.code AS zcode
          FROM racks r
          JOIN zones z ON z.id = r.zone_id
@@ -47,6 +49,7 @@ function locationLabelsFor(type, ids) {
       )
       .all(...ids)
       .map((r) => ({
+        warehouseId: r.warehouse_id,
         tag: 'NHÃN KỆ',
         code: r.code,
         lines: [
@@ -64,8 +67,15 @@ const MM = 72 / 25.4;
  * GĐ6D Phần 2: Sinh PDF nhãn vị trí kệ và ô bằng chữ to dễ đọc bằng mắt (không dùng mã vạch/hình quét).
  * Giấy A4 chia 3 × 8 tem (70 × 37 mm).
  */
-export async function buildLocationLabelsPdf(type, ids) {
+export async function buildLocationLabelsPdf(type, ids, actor) {
   const labels = locationLabelsFor(type, ids);
+  const allowed = allowedWarehouseIds(actor);
+  if (allowed !== null) {
+    const warehouseIds = new Set(allowed);
+    if (labels.some((label) => !warehouseIds.has(label.warehouseId))) {
+      throw forbidden('Bạn không được in nhãn của kho này.');
+    }
+  }
   if (!labels.length) throw notFound('Không có vị trí nào để in nhãn.');
 
   const doc = new PDFDocument({ size: 'A4', margin: 0, info: { Title: 'Nhãn vị trí kho' } });

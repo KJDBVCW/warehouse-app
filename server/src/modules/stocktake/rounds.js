@@ -216,7 +216,9 @@ export function getRoundSheet(stocktakeId, actor) {
       postingDate: data.postingDate, bookQtyNotice: 'Đếm mù', includeBookQty: false,
       countingGroup: data.assignment.teamNames, workplace: data.assignment.workplace },
     rows: [...rows.map((line, index) => ({ ...line, stt: index + 1,
-      binCode: `${line.zoneCode} / ${line.rackCode ?? 'Sàn'} / ${line.binCode}`, unitCode: line.baseUnitCode })),
+      binCode: [line.zoneCode, line.rackCode ?? 'Sàn', line.levelNo == null ? null : `T${line.levelNo}`, line.binCode]
+        .filter(Boolean).join(' / '),
+      unitCode: line.baseUnitCode })),
     {}, {}, {}],
   };
 }

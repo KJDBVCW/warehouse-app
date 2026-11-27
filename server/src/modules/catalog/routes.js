@@ -247,7 +247,7 @@ router.post(
     const { type, ids } = z
       .object({ type: z.enum(['bin', 'rack']), ids: z.array(z.number().int().positive()).min(1).max(2000) })
       .parse(req.body);
-    const pdf = await labels.buildLocationLabelsPdf(type, ids);
+    const pdf = await labels.buildLocationLabelsPdf(type, ids, req.user);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="nhan-vi-tri-${type}.pdf"`);
     res.send(pdf);

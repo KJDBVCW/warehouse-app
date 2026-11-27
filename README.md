@@ -210,6 +210,8 @@ Trong GĐ8D, hội đồng lập **Biên bản xử lý chênh lệch** khi các
 
 Kịch bản mẫu `KK2026-00012` tại khu A kho `HH-TD` đã chạy từ sơ đồ, POG đến ghi sổ cả chuyển vị trí, nhập thừa và xuất thiếu. Xem số liệu từng ô và cách mở hồ sơ đã ghi sổ trong [nhật ký tiến độ](docs/04-tien-do.md).
 
+Phiếu đếm mù của GĐ8 ghi khu, kệ, tầng và mã ô đối với hàng trên kệ. Đối chiếu mã này với nhãn chữ in từ Sơ đồ kho. Tài khoản in nhãn cần quyền in và quyền trên kho có vị trí được chọn.
+
 ## Phạm vi GĐ7 – Dashboard, Biểu đồ kho và Tra cứu chứng từ
 
 - **Dashboard** hiển thị biểu đồ giá trị nhập – xuất – tồn 12 tháng và ngày chốt của tháng cuối biểu đồ. Tab **Kho → Biểu đồ** hiển thị cùng biểu đồ, 5 chỉ số vận hành và bộ chọn kho theo quyền.

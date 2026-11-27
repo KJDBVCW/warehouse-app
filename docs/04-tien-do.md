@@ -51,7 +51,13 @@ Ngày 27/11/2026, chạy phiếu `KK2026-00012` trên bản sao độc lập c�
 - Hệ thống chặn lập biên bản khi chưa xác nhận số cuối. Kế toán kiểm tra trước, giám đốc duyệt sau. Sau khi duyệt, hệ thống sinh `CK2026-00011` chuyển 2 đơn vị sai vị trí, `NK2026-00062` nhập 1 đơn vị thừa và `XK2026-00032` xuất 2 đơn vị thiếu. Trước phê duyệt cuối, sổ kho không phát sinh. Gửi duyệt lại giữ nguyên bộ chứng từ.
 - Tồn cuối từ 7 xuống 6 đơn vị, giá trị tạm 7.200 đồng; báo cáo Tồn theo vị trí và Nhập–Xuất–Tồn khớp sổ. Phiếu chuyển có chênh lệch ròng bằng 0 cả về lượng và giá trị. Việc POG của `POG-TD-01` từ hai ô sai và một ô cần bổ sung còn một ô sai tại `TD-A-02`. Kiểm tra tải lại hai phiếu có chữ ký mô phỏng, Excel đối chiếu, PDF biên bản và toàn vẹn SQLite.
 - [Mở hồ sơ đã ghi sổ tại cổng thử 4190](http://127.0.0.1:4190/warehouse/stocktake?open=14) bằng tài khoản demo hiện có. Cổng 4189 vẫn dùng dữ liệu thực hành ban đầu. Build đạt; 142/142 ca hồi quy đạt.
-- Phạm vi đợt mẫu gồm một khu, ba ô và hai mã hàng không quản lý lô. Khi có khu thật, cần xác nhận vị trí kệ, tầng và ô sàn, quét tem tại chỗ, dùng hàng có lô nếu khu có quản lý lô, kiểm tra trên thiết bị thực tế và hoàn tất bộ phiếu ký thật.
+- Phạm vi đợt mẫu gồm một khu, ba ô và hai mã hàng không quản lý lô. Khi có khu thật, cần xác nhận vị trí kệ, tầng và ô sàn, đối chiếu nhãn chữ tại chỗ, dùng hàng có lô nếu khu có quản lý lô, kiểm tra trên thiết bị thực tế và hoàn tất bộ phiếu ký thật.
+
+### Kiểm thử bổ sung hàng theo lô, kệ và ô sàn
+
+- Trên cơ sở dữ liệu kiểm thử độc lập, sơ đồ khu A gắn kệ `K03` và ô sàn `HH-A-S05`. Phiếu đếm mù PDF nay ghi rõ tầng, ví dụ `A / K03 / T2 / HH-A-K03-T02-O04`. Nhãn chữ kệ và ô vẫn in được trong kho được cấp quyền. Yêu cầu in có vị trí thuộc kho ngoài quyền bị từ chối, kể cả khi gửi chung với vị trí được cấp quyền.
+- Kiểm thử hai nhóm đếm, hội đồng xác minh và kế toán, giám đốc xử lý chênh lệch. Chuyển 3 đơn vị lô `LO-A` từ kệ sang ô sàn và xuất điều chỉnh 2 đơn vị thiếu cùng lô. Lô `LO-B` dù cùng mã hàng vẫn bị chặn ghép với `LO-A`; 2 đơn vị thừa của lô này được nhập riêng, cùng 1 đơn vị của mã hàng khác.
+- Tồn cuối theo sổ là 11 đơn vị, trong đó 2 đơn vị `LO-B` tra được tại đúng ô sàn. Kiểm thử ghi sổ đúng một lần và đối chiếu báo cáo khớp sổ. Ca kiểm thử tại `server/tests/gd8Minutes.test.js`. Build đạt, 142/142 ca kiểm thử đạt. Nghiệm thu thực địa chờ chọn khu kho.
 
 ## GĐ7 – Dashboard, Biểu đồ kho, Tra cứu chứng từ và dữ liệu mẫu (26/11/2026, Codex, nhánh `gd7-dashboard-tra-cuu`)
 

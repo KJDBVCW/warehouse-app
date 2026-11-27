@@ -57,11 +57,12 @@ export async function buildStocktakeSheetPdf(data) {
 
   // Cấu hình cột (tổng = 786pt)
   const incBook = data.header.includeBookQty;
+  const locationWidth = data.header.countingGroup ? 144 : 96;
   const cols = [
     { key: 'stt', title: 'STT', width: 28, align: 'center' },
-    { key: 'binCode', title: 'Mã ô', width: 96 },
+    { key: 'binCode', title: data.header.countingGroup ? 'Vị trí kiểm đếm' : 'Mã ô', width: locationWidth },
     { key: 'itemCode', title: 'Mã hàng', width: 88 },
-    { key: 'itemName', title: 'Tên vật tư hàng hóa', width: incBook ? 174 : 228 },
+    { key: 'itemName', title: 'Tên vật tư hàng hóa', width: (incBook ? 270 : 324) - locationWidth },
     { key: 'lotNo', title: 'Số lô', width: 78 },
     { key: 'expDate', title: 'HSD', width: 60, align: 'center' },
     { key: 'unitCode', title: 'ĐVT', width: 42, align: 'center' },
