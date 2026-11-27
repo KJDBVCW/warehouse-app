@@ -212,6 +212,10 @@ Kịch bản mẫu `KK2026-00012` tại khu A kho `HH-TD` đã chạy từ sơ �
 
 Phiếu đếm mù của GĐ8 ghi khu, kệ, tầng và mã ô đối với hàng trên kệ. Đối chiếu mã này với nhãn chữ in từ Sơ đồ kho. Tài khoản in nhãn cần quyền in và quyền trên kho có vị trí được chọn.
 
+## GĐ9 – Kiểm tra chất lượng đầu vào
+
+Trong **Vật tư hàng hóa**, bật **Quản lý theo lô** và **Kiểm tra chất lượng khi nhập mua** cho mặt hàng áp dụng. Nhập mua bằng mã lô mới. Sau khi ghi sổ, mở **Hàng hóa và kho → Kiểm tra chất lượng** để ghi kết luận. Tài khoản QC cần quyền **Xem**, **Duyệt** và quyền trên kho nhập. Xem [tiến độ GĐ9](docs/04-tien-do.md).
+
 ## Phạm vi GĐ7 – Dashboard, Biểu đồ kho và Tra cứu chứng từ
 
 - **Dashboard** hiển thị biểu đồ giá trị nhập – xuất – tồn 12 tháng và ngày chốt của tháng cuối biểu đồ. Tab **Kho → Biểu đồ** hiển thị cùng biểu đồ, 5 chỉ số vận hành và bộ chọn kho theo quyền.

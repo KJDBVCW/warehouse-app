@@ -1106,3 +1106,61 @@ describe('GĐ5-5: Toàn vẹn sổ kho & cách ly thư mục test', () => {
     expect(path.resolve(uploadRootDir()).startsWith(path.resolve(os.tmpdir()))).toBe(true);
   });
 });
+
+it('GĐ9 QC giữ riêng từng lô nhập mua, tách quyền và chỉ mở lô đạt', async () => {
+  await grantRolePerms('STOCKTAKE_BOARD', [
+    { functionCode: 'LOT_QUALITY', action: 'view' },
+    { functionCode: 'LOT_QUALITY', action: 'approve' },
+  ]);
+  await grantRolePerms('WH_STAFF', [{ functionCode: 'LOT_QUALITY', action: 'approve' }]);
+  for (const [username, warehouseId] of [['qc_g9', ids.wh1], ['qc_khac', ids.wh2]]) {
+    const user = (await admin.post('/api/users').send({
+      username, fullName: username, password: 'Password123', roleCodes: ['STOCKTAKE_BOARD'],
+    }).expect(201)).body.data;
+    await admin.put(`/api/users/${user.id}/warehouses`).send({ warehouseIds: [warehouseId] }).expect(200);
+  }
+  const qc = await loginAs('qc_g9', 'Password123');
+  const other = await loginAs('qc_khac', 'Password123');
+  const day = '2026-11-27';
+  const item = (await admin.post('/api/items').send({
+    code: 'PP-QC', name: 'Hạt nhựa kiểm tra chất lượng', itemType: 'raw', baseUnitId: ids.kg, lotTracked: true, incomingQuality: true,
+  }).expect(201)).body.data;
+  expect(item.incomingQuality).toBe(true);
+  const order = (await buyer.post('/api/purchase-orders').send({
+    docDate: day, supplierId: ids.ncc1, lines: [{ itemId: item.id, unitId: ids.kg, qty: 30, unitPrice: 10000 }],
+  }).expect(201)).body.data;
+  const url = `/api/purchase-orders/${order.id}`;
+  const sub = (await buyer.post(url + '/submit').send({ version: order.version }).expect(200)).body.data;
+  const a1 = (await buyer2.post(url + '/approve').send({ version: sub.version }).expect(200)).body.data;
+  await bod.post(url + '/approve').send({ version: a1.version }).expect(200);
+  const line = { itemId: item.id, unitId: ids.kg, qty: 10, binId: ids.bin1, sourceLineId: order.lines[0].id, unitCost: 10000 };
+  const purchase = { docType: 'NK', docDate: day, reason: 'purchase', warehouseId: ids.wh1, partnerId: ids.ncc1, sourceType: 'DMH', sourceId: order.id };
+  const receipt = await createAndPostInvDoc(staff, keeper, accountant, {
+    ...purchase, lines: ['QC-A', 'QC-B'].map((lotNo) => ({ ...line, newLot: { lotNo, expDate: '2090-11-01' } })),
+  });
+  const { data: pending } = (await qc.get('/api/incoming-quality?status=pending&q=PP-QC').expect(200)).body;
+  expect(pending).toHaveLength(2);
+  expect(pending.every(row => row.lotStatus === 'quarantine' && row.documentId === receipt.id)).toBe(true);
+  const good = pending.find(row => row.lotNo === 'QC-A');
+  const bad = pending.find(row => row.lotNo === 'QC-B');
+  expect((await other.get('/api/incoming-quality').expect(200)).body.total).toBe(0);
+  const result = (status) => ({ status, criteria: 'Đối chiếu nhãn và kết quả kiểm', resultNote: 'Kết quả mẫu', evidenceRef: 'BB-01' });
+  await other.post(`/api/incoming-quality/${good.lotId}/result`).send(result('passed')).expect(403);
+  await staff.post(`/api/incoming-quality/${good.lotId}/result`).send(result('passed')).expect(403);
+  await admin.post(`/api/lots/${good.lotId}/status`).send({ status: 'available' }).expect(422);
+  const reuse = await staff.post('/api/inventory-documents').send({ ...purchase, lines: [{ ...line, lotId: good.lotId }] }).expect(422);
+  expect(reuse.body.error.code).toBe('QC_NEW_LOT_REQUIRED');
+  const issue = (lotId) => ({ docType: 'XK', docDate: day, reason: 'other', warehouseId: ids.wh1, note: 'Thử cấp lô đã kiểm',
+    lines: [{ itemId: item.id, unitId: ids.kg, qty: 1, binId: ids.bin1, lotId }] });
+  const blocked = await staff.post('/api/inventory-documents').send(issue(good.lotId)).expect(422);
+  expect(blocked.body.error.code).toBe('BR-L2_LOT_NOT_AVAILABLE');
+  const ledgerRows = db.prepare('SELECT COUNT(*) FROM stock_ledger').pluck();
+  const before = ledgerRows.get();
+  await qc.post(`/api/incoming-quality/${good.lotId}/result`).send(result('passed')).expect(200);
+  await qc.post(`/api/incoming-quality/${good.lotId}/result`).send(result('failed')).expect(422);
+  await qc.post(`/api/incoming-quality/${bad.lotId}/result`).send(result('failed')).expect(200);
+  expect(ledgerRows.get()).toBe(before);
+  await staff.post('/api/inventory-documents').send(issue(bad.lotId)).expect(422);
+  await createAndPostInvDoc(staff, keeper, accountant, issue(good.lotId));
+  expect(db.prepare("SELECT COUNT(*) FROM audit_logs WHERE action = 'INCOMING_QUALITY_RESULT'").pluck().get()).toBe(2);
+}, 30000);

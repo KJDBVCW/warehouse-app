@@ -114,6 +114,7 @@ const mapItem = (r) => ({
   baseUnitCode: r.unit_code,
   baseUnitName: r.unit_name,
   lotTracked: !!r.lot_tracked,
+  incomingQuality: !!r.incoming_quality,
   defaultWarehouseId: r.default_warehouse_id,
   defaultWarehouseName: r.warehouse_name,
   minStock: fromMilli(r.min_stock_milli),
@@ -182,6 +183,9 @@ export function getItem(id) {
 }
 
 function checkItemRefs(input) {
+  if (input.incomingQuality && !input.lotTracked) {
+    throw ruleViolation('QC_LOT_REQUIRED', 'Kiểm tra chất lượng đầu vào yêu cầu mặt hàng quản lý theo lô.');
+  }
   mustBeActiveRef('units', input.baseUnitId, 'Đơn vị tính chính', 'baseUnitId');
   mustBeActiveRef('item_groups', input.groupId, 'Nhóm hàng', 'groupId');
   mustBeActiveRef('warehouses', input.defaultWarehouseId, 'Kho mặc định', 'defaultWarehouseId');
@@ -194,6 +198,7 @@ const itemParams = (i) => [
   i.groupId,
   i.baseUnitId,
   i.lotTracked ? 1 : 0,
+  i.incomingQuality ? 1 : 0,
   i.defaultWarehouseId,
   toMilli(i.minStock),
   toMilli(i.maxStock),
@@ -219,10 +224,10 @@ export function insertItem(input, actorId) {
   return Number(
     db()
       .prepare(
-        `INSERT INTO items (code, name, item_type, group_id, base_unit_id, lot_tracked, default_warehouse_id, min_stock_milli,
+        `INSERT INTO items (code, name, item_type, group_id, base_unit_id, lot_tracked, incoming_quality, default_warehouse_id, min_stock_milli,
            max_stock_milli, planned_cost, costing_by_warehouse, spec, color, storage_conditions_json, max_temp, max_humidity,
            pack_type, pack_qty_milli, pack_length_cm, pack_width_cm, pack_height_cm, pack_weight_kg, pack_max_stack, pack_orientation, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(...itemParams(input), actorId).lastInsertRowid,
   );
@@ -239,6 +244,7 @@ export function createItem(input, actor, ip) {
 
 export function updateItem(id, input, actor, ip) {
   const before = getItem(id);
+  input = { ...input, incomingQuality: input.incomingQuality ?? before.incomingQuality };
   assertUniqueCode('items', input.code, { exceptId: id, label: 'Mã hàng' });
   checkItemRefs(input);
   if (before.hasTransactions) {
@@ -278,7 +284,7 @@ export function updateItem(id, input, actor, ip) {
   }
   db()
     .prepare(
-      `UPDATE items SET code = ?, name = ?, item_type = ?, group_id = ?, base_unit_id = ?, lot_tracked = ?, default_warehouse_id = ?,
+      `UPDATE items SET code = ?, name = ?, item_type = ?, group_id = ?, base_unit_id = ?, lot_tracked = ?, incoming_quality = ?, default_warehouse_id = ?,
          min_stock_milli = ?, max_stock_milli = ?, planned_cost = ?, costing_by_warehouse = ?, spec = ?, color = ?,
          storage_conditions_json = ?, max_temp = ?, max_humidity = ?,
          pack_type = ?, pack_qty_milli = ?, pack_length_cm = ?, pack_width_cm = ?, pack_height_cm = ?,

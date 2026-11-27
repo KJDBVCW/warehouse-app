@@ -317,6 +317,9 @@ function ItemGeneralForm({ item, onSaved }) {
       </Card>
       <Space size="large">
         <Form.Item name="lotTracked" valuePropName="checked"><Checkbox disabled={locked}>Quản lý theo lô / hạn sử dụng</Checkbox></Form.Item>
+        <Form.Item name="incomingQuality" valuePropName="checked">
+          <Checkbox>Kiểm tra chất lượng khi nhập mua (yêu cầu quản lý theo lô)</Checkbox>
+        </Form.Item>
         <Form.Item name="costingByWarehouse" valuePropName="checked"><Checkbox>Tính giá theo kho</Checkbox></Form.Item>
       </Space>
       {editable && (

@@ -1,6 +1,7 @@
 import { getDb } from '../../db/connection.js';
 import { forbidden, notFound, ruleViolation } from '../../core/errors/index.js';
 import { writeAudit } from '../../core/audit.js';
+import { assertNewPurchaseLot } from '../../core/incomingQuality.js';
 import { nextDocNumber } from '../../core/numbering.js';
 import { assertPeriodOpen } from '../../core/periods.js';
 import { fromMilli, toMilli } from '../../core/qty.js';
@@ -1346,6 +1347,9 @@ function prepareHeaderAndLines(input, { currentDocId = null, allowSystemReason =
     let newLotNo = null;
     let newLotMfgDate = null;
     let newLotExpDate = null;
+    if (input.docType === 'NK' && input.reason === 'purchase') {
+      assertNewPurchaseLot(item.id, lotId, l.newLot?.lotNo, `lines.${idx}.lotId`);
+    }
 
     if (l.newLot) {
       if (!inboundLine) {
@@ -1828,6 +1832,9 @@ function validateBeforeSubmitDoc(doc) {
 
   // A3-a + Phần E: kiểm tra lại lệch NSX/HSD cho lô mới và điều kiện bảo quản trước khi gửi duyệt
   rows.forEach((r, idx) => {
+    if (doc.doc_type === 'NK' && doc.reason === 'purchase') {
+      assertNewPurchaseLot(r.item_id, r.lot_id, r.new_lot_no, `lines.${idx}.lotId`);
+    }
     if (isInbound(r)) {
       if (!r.lot_id && r.new_lot_no) {
         assertPendingLotNoMismatch(r.item_id, r.item_code, r.new_lot_no, r.new_lot_mfg_date, r.new_lot_exp_date, `lines.${idx}.newLot.lotNo`);
@@ -1971,7 +1978,7 @@ export function approveInventoryDoc(id, { version, comment }, actor, ip) {
           throw ruleViolation('BR16_PRODUCTION_ORDER_CLOSED', `Lệnh sản xuất "${order.doc_no}" đã đóng, không thể ghi sổ phiếu liên quan (BR16).`);
         }
       }
-      return postInventoryDocument(doc.id, { userId: actor.id });
+      return postInventoryDocument(doc.id, { userId: actor.id, ip });
     },
   });
   return getDocument(id, actor);

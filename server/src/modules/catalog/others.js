@@ -247,11 +247,16 @@ export function getLot(id) {
 }
 
 export function setLotStatus(id, status, actor, ip) {
-  const before = getLot(id);
-  db().prepare(`UPDATE lots SET status = ?, updated_at = ${NOW}, updated_by = ? WHERE id = ?`).run(status, actor.id, id);
-  const after = getLot(id);
-  audit(actor, ip, 'LOT_STATUS_UPDATE', 'lots', id, { status: before.status }, { status });
-  return after;
+  return db().transaction(() => {
+    const before = getLot(id);
+    if (db().prepare("SELECT 1 FROM incoming_quality_checks WHERE lot_id = ? AND status IN ('pending', 'failed')").get(id)) {
+      throw ruleViolation('QC_LOT_HELD', 'Lô chờ kiểm hoặc không đạt được quản lý theo hồ sơ kiểm tra chất lượng.');
+    }
+    db().prepare(`UPDATE lots SET status = ?, updated_at = ${NOW}, updated_by = ? WHERE id = ?`).run(status, actor.id, id);
+    const after = getLot(id);
+    audit(actor, ip, 'LOT_STATUS_UPDATE', 'lots', id, { status: before.status }, { status });
+    return after;
+  })();
 }
 
 /**

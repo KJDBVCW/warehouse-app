@@ -29,6 +29,7 @@ export const FUNCTIONS = [
   { code: 'CAT_BOM', module: 'catalog', name: 'Định mức', actions: CATALOG_ACTIONS },
   { code: 'CAT_PARTNER', module: 'catalog', name: 'Khách hàng, nhà cung cấp', actions: CATALOG_ACTIONS },
   { code: 'CAT_LOT', module: 'catalog', name: 'Lô hàng', actions: ['view', 'update', 'export'] },
+  { code: 'LOT_QUALITY', module: 'catalog', name: 'Kiểm tra chất lượng lô đầu vào', actions: ['view', 'approve'] },
 
   { code: 'PURCHASE_ORDER', module: 'purchasing', name: 'Đơn mua hàng', actions: SOURCE_DOC_ACTIONS },
   { code: 'SALES_ORDER', module: 'sales', name: 'Đơn bán hàng', actions: SOURCE_DOC_ACTIONS },

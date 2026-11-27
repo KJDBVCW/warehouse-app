@@ -9,6 +9,7 @@ import UnitsTab from './UnitsTab.jsx';
 import BomsTab from './BomsTab.jsx';
 import PartnersTab from './PartnersTab.jsx';
 import LotsTab from './LotsTab.jsx';
+import IncomingQualityTab from './IncomingQualityTab.jsx';
 
 const TABS = [
   { key: 'layout', label: 'Sơ đồ kho', fn: 'CAT_WAREHOUSE', Comp: WarehouseLayoutTab },
@@ -19,6 +20,7 @@ const TABS = [
   { key: 'boms', label: 'Định mức', fn: 'CAT_BOM', Comp: BomsTab },
   { key: 'partners', label: 'Khách hàng, nhà cung cấp', fn: 'CAT_PARTNER', Comp: PartnersTab },
   { key: 'lots', label: 'Lô hàng', fn: 'CAT_LOT', Comp: LotsTab },
+  { key: 'incoming-quality', label: 'Kiểm tra chất lượng', fn: 'LOT_QUALITY', Comp: IncomingQualityTab },
 ];
 
 export default function CatalogPage() {

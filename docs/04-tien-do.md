@@ -17,6 +17,27 @@ Mẫu:
 
 ---
 
+## GĐ9 – Chuyển đổi số vận hành kho (27/11/2026, Codex)
+
+### Đã làm
+
+- Kiểm tra chất lượng đầu vào cho vật tư bật quản lý lô và bật QC khi nhập mua. Ghi sổ phiếu nhập tự lập hồ sơ QC liên kết phiếu gốc và đưa lô mới vào cách ly. Lô đạt được mở cho sử dụng, lô không đạt tiếp tục cách ly. Lưu tiêu chí, kết quả, tham chiếu bằng chứng, người kiểm và thời điểm.
+- Danh sách QC có bộ lọc và giới hạn theo kho. Quyền xem và ghi kết quả cấp riêng. Người lập và người ghi sổ phiếu nhập không thể ghi kết quả QC của phiếu đó. Kết luận đã lưu được giữ lại trong hồ sơ và nhật ký.
+
+### Quyết định áp dụng cho bản đầu
+
+- Bật QC cho từng vật tư. Mã lô nội bộ mới được dùng cho từng đợt nhập cần QC, để đợt nhận sau đi qua kiểm tra riêng. Lô QC đã tồn tại không được dùng lại khi nhập mua. Phiếu nhập có hồ sơ QC xử lý sai bằng chứng từ điều chỉnh hoặc trả nhà cung cấp. Kết quả lần này áp dụng cho toàn lô.
+- Tham chiếu bằng chứng lưu số biên bản hoặc chứng nhận. Tiêu chí kiểm nhập theo nghiệp vụ của doanh nghiệp.
+
+### Kiểm thử và bản thử trên Windows
+
+- 143/143 ca kiểm thử đạt và build thành công. Kiểm thử từ đơn mua đến ghi sổ nhập, chặn xuất khi lô đang chờ kiểm hoặc không đạt, ghi sổ xuất sau kết luận đạt, chặn đổi trạng thái bằng danh mục, chặn nhập lại mã lô và phân quyền QC theo kho. Nâng bản sao từ migration `018` lên `019` giữ dữ liệu sổ kho, số dư, hồ sơ kiểm kê và lô.
+- [Mở Kiểm tra chất lượng](http://127.0.0.1:4193/catalog/incoming-quality) trên bản thử địa chỉ cục bộ. Tài khoản mẫu `qc_g9` có quyền kiểm tra tại kho NVL. Lô `QC-A` đã đạt, `QC-B` không đạt, `QC-C` đang chờ để thực hành. Đã mở màn và biểu mẫu trên Chrome, kiểm tra cả ba trạng thái bằng API.
+
+### Các phần tiếp theo
+
+- Giao việc kho theo ca và lịch kiểm kê luân phiên dùng chứng từ, vị trí và POG hiện có. Thu hồi lô cần truy xuất đến lô thành phẩm và khách nhận. Giữ hàng và đề nghị mua nguyên liệu cần chốt quy tắc ưu tiên và dữ liệu nhu cầu trước khi đưa vào vận hành.
+
 ## GĐ8 – Sơ đồ kho, POG và kiểm kê hai vòng (27/11/2026, Codex, nhánh `gd8-so-do-pog-kiem-ke`)
 
 - Đã lập [yêu cầu, thứ tự triển khai và tiêu chí nghiệm thu](yeu-cau/gd8-so-do-pog-kiem-ke.md). GĐ8 dựa trên bản GĐ7 đang chạy cục bộ. Hạng mục đầu tiên là xử lý lỗi giao diện và bộ chọn mặt hàng tìm được khi rà soát GĐ7.

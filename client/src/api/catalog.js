@@ -89,6 +89,8 @@ export const catalogApi = {
   partner: crud('/partners'),
 
   lots: (params) => listFetch(`/lots${qs(params)}`),
+  incomingQuality: (params) => listFetch(`/incoming-quality${qs(params)}`),
+  recordIncomingQuality: (lotId, body) => apiFetch(`/incoming-quality/${lotId}/result`, { method: 'POST', body }),
   setLotStatus: (id, status) => apiFetch(`/lots/${id}/status`, { method: 'POST', body: { status } }),
 
   userWarehouses: (userId) => apiFetch(`/users/${userId}/warehouses`),

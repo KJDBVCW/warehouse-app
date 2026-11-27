@@ -1,6 +1,8 @@
 import { getDb } from '../../db/connection.js';
 import { ruleViolation, notFound } from '../errors/index.js';
 import { fromMilli } from '../qty.js';
+import { writeAudit } from '../audit.js';
+import { assertNewPurchaseLot } from '../incomingQuality.js';
 import { assertBinMeetsItemStorage, assertWarehouseTypeDocRules, isNewItemsWarehouse } from '../storageConditions.js';
 import {
   assertInboundPogAndCapacity,
@@ -306,7 +308,7 @@ function loadDocAndLines(docId) {
   const lines = db()
     .prepare(
       `SELECT l.*,
-              i.code AS item_code, i.name AS item_name, i.lot_tracked, i.planned_cost, i.costing_by_warehouse,
+              i.code AS item_code, i.name AS item_name, i.lot_tracked, i.incoming_quality, i.planned_cost, i.costing_by_warehouse,
               u.code AS unit_code,
               bu.code AS base_unit_code,
               b.code AS bin_code, b.warehouse_id AS bin_warehouse_id, b.status AS bin_status,
@@ -331,7 +333,8 @@ function loadDocAndLines(docId) {
  * Với NK thành phẩm từ LSX (`source_type='LSX'`, `reason='production_finished'`):
  * tự sinh mã lô `<số LSX>-<2 chữ số thứ tự>` nếu chưa gán lô, và gắn `production_order_id`.
  */
-function resolvePendingLotsAtPosting(doc, lines) {
+function resolvePendingLotsAtPosting(doc, lines, userId, ip) {
+  const purchase = doc.doc_type === 'NK' && doc.reason === 'purchase';
   const isInboundRole = (l) => {
     if (doc.doc_type === 'NK' || doc.doc_type === 'DK') return true;
     if (doc.doc_type === 'LR') {
@@ -374,6 +377,7 @@ function resolvePendingLotsAtPosting(doc, lines) {
 
     const existing = assertPendingLotNoMismatch(l.item_id, l.item_code, lotNo, mfg, exp, `lines.${idx}.newLot.lotNo`);
     let lotId;
+    const status = existing?.status ?? (purchase && l.incoming_quality ? 'quarantine' : 'available');
     if (existing) {
       lotId = existing.id;
       if (prodOrderId) {
@@ -382,8 +386,13 @@ function resolvePendingLotsAtPosting(doc, lines) {
     } else {
       const supplierId = doc.doc_type === 'NK' && doc.reason === 'purchase' ? doc.partner_id : null;
       lotId = Number(
-        insLot.run(l.item_id, lotNo, mfg, exp, supplierId, prodOrderId, 'available', doc.created_by).lastInsertRowid,
+        insLot.run(l.item_id, lotNo, mfg, exp, supplierId, prodOrderId, status, doc.created_by).lastInsertRowid,
       );
+      if (status === 'quarantine') {
+        db().prepare('INSERT INTO incoming_quality_checks (lot_id, document_id) VALUES (?, ?)').run(lotId, doc.id);
+        writeAudit({ userId: userId ?? doc.created_by, ip, action: 'INCOMING_QUALITY_PENDING', entity: 'lots', entityId: lotId,
+          after: { documentId: doc.id, lotNo, status: 'pending' } });
+      }
     }
     setLineLot.run(lotId, lotNo, l.id);
     l.lot_id = lotId;
@@ -391,7 +400,7 @@ function resolvePendingLotsAtPosting(doc, lines) {
     l.lot_item_id = l.item_id;
     l.lot_mfg_date = mfg;
     l.lot_exp_date = exp;
-    l.lot_status = existing?.status ?? 'available';
+    l.lot_status = status;
   });
 }
 
@@ -1677,7 +1686,7 @@ function savePostingSnapshot(doc, lines, effectivePostingDate, postingSeq, poste
  * Ghi sổ một chứng từ kho (gọi bên trong transaction).
  * Kiểm tra khóa kiểm kê BR-K1, tăng `posting_count`, lưu ảnh chụp `document_posting_snapshots` (TV4).
  */
-export function postInventoryDocument(docId, { userId, skipStocktakeId = null } = {}) {
+export function postInventoryDocument(docId, { userId, ip, skipStocktakeId = null } = {}) {
   assertNoCostingInProgress();
   const { doc, lines } = loadDocAndLines(docId);
   const already =
@@ -1701,7 +1710,10 @@ export function postInventoryDocument(docId, { userId, skipStocktakeId = null } 
     assertNoActiveStocktakeLock(lockWhId, effectivePostingDate, touched, { skipStocktakeId });
   }
 
-  resolvePendingLotsAtPosting(doc, lines);
+  if (doc.doc_type === 'NK' && doc.reason === 'purchase') {
+    lines.forEach((line, index) => assertNewPurchaseLot(line.item_id, line.lot_id, line.new_lot_no, `lines.${index}.lotId`));
+  }
+  resolvePendingLotsAtPosting(doc, lines, userId, ip);
   validateLinesAtPosting(doc, lines, effectivePostingDate);
   assertSourceRemainingAtPosting(doc, lines);
   const periodYm = Number(effectivePostingDate.slice(0, 4)) * 100 + Number(effectivePostingDate.slice(5, 7));
@@ -1793,6 +1805,9 @@ export function unpostInventoryDocument(docId, { userId, reason = '' } = {}) {
     .prepare('SELECT id, doc_date, posting_date, doc_type, reason, transfer_status, source_type, source_id, posting_count FROM inventory_documents WHERE id = ?')
     .get(docId);
   if (!doc) throw notFound('Không tìm thấy chứng từ kho.');
+  if (db().prepare('SELECT 1 FROM incoming_quality_checks WHERE document_id = ?').get(docId)) {
+    throw ruleViolation('QC_RECEIPT_LINKED', 'Phiếu nhập đã có hồ sơ QC. Xử lý bằng chứng từ điều chỉnh hoặc trả nhà cung cấp.');
+  }
 
   // G1: Không bỏ ghi sổ được phiếu thừa/thiếu sinh từ kiểm kê
   if (doc.source_type === 'KK') {

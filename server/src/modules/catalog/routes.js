@@ -10,6 +10,7 @@ import * as wh from './warehouses.js';
 import * as items from './items.js';
 import * as others from './others.js';
 import * as labels from './labels.js';
+import * as quality from './incomingQuality.js';
 import * as imports from './imports.js';
 import { getBinsForItem } from '../inventory/suggestions.js';
 
@@ -25,6 +26,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 *
 const idOf = (req) => z.coerce.number().int().positive().parse(req.params.id);
 const optBool = z.enum(['true', 'false']).optional().transform((v) => (v === undefined ? undefined : v === 'true'));
 const optId = z.coerce.number().int().positive().optional();
+const qualityStatus = z.enum(['pending', 'passed', 'failed']);
 const ok = (res) => res.json({ data: { ok: true } });
 
 /** Hai route ngừng theo dõi / dùng lại cho một loại danh mục. */
@@ -235,6 +237,19 @@ router.get('/lots', requirePermission('CAT_LOT', 'view'), (req, res) => {
 });
 router.get('/lots/:id', requirePermission('CAT_LOT', 'view'), (req, res) => res.json({ data: others.getLot(idOf(req)) }));
 router.get('/lots/:id/trace', requirePermission('CAT_LOT', 'view'), (req, res) => res.json({ data: others.traceLot(idOf(req)) }));
+router.get('/incoming-quality', requirePermission('LOT_QUALITY', 'view'), (req, res) => {
+  const filters = z.object({ status: qualityStatus.optional(), q: z.string().trim().max(120).optional() }).parse(req.query);
+  const paging = parsePaging(req.query);
+  const { rows, total } = quality.listIncomingChecks(filters, paging, req.user);
+  res.json(pageResult(rows, total, paging));
+});
+router.post('/incoming-quality/:id/result', requirePermission('LOT_QUALITY', 'approve'), (req, res) => {
+  const input = z.object({
+    status: z.enum(['passed', 'failed']), criteria: z.string().trim().min(1).max(500),
+    resultNote: z.string().trim().min(1).max(1000), evidenceRef: z.string().trim().max(300).optional(),
+  }).parse(req.body);
+  res.json({ data: quality.recordIncomingCheck(idOf(req), input, req.user, req.ip) });
+});
 router.post('/lots/:id/status', requirePermission('CAT_LOT', 'update'), (req, res) =>
   res.json({ data: others.setLotStatus(idOf(req), s.lotStatusSchema.parse(req.body).status, req.user, req.ip) }),
 );

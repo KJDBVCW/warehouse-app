@@ -187,6 +187,7 @@ export const itemSchema = z
     groupId: optId,
     baseUnitId: id,
     lotTracked: z.boolean().default(false),
+    incomingQuality: z.boolean().optional(),
     defaultWarehouseId: optId,
     minStock: optQty,
     maxStock: optQty,
