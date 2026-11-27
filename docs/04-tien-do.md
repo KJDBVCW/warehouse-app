@@ -17,6 +17,12 @@ Mẫu:
 
 ---
 
+## GĐ8 – Sơ đồ kho, POG và kiểm kê hai vòng (27/11/2026, Codex, nhánh `gd8-so-do-pog-kiem-ke`)
+
+- Đã lập [yêu cầu, thứ tự triển khai và tiêu chí nghiệm thu](yeu-cau/gd8-so-do-pog-kiem-ke.md). GĐ8 dựa trên bản GĐ7 đang chạy cục bộ. Hạng mục đầu tiên là xử lý lỗi giao diện và bộ chọn mặt hàng tìm được khi rà soát GĐ7.
+- Đề xuất thí điểm ở một khu. Dùng PNG hoặc JPEG mặt bằng làm nền, gắn mã vị trí hiện hữu trên web, tách kết quả từng vòng đếm khỏi phê duyệt xử lý chênh lệch. Cần chốt kho, khu, mặt bằng thực tế và danh sách người tham gia trước khi kiểm thử tại kho.
+- Trạng thái hiện tại là lập kế hoạch. Nghiệm thu từng bước theo yêu cầu GĐ8, kiểm thử toàn bộ và chạy build trước khi triển khai.
+
 ## GĐ7 – Dashboard, Biểu đồ kho, Tra cứu chứng từ và dữ liệu mẫu (26/11/2026, Codex, nhánh `gd7-dashboard-tra-cuu`)
 
 **Sửa ngày chốt (27/11/2026).** Các chỉ số còn tồn, dưới tồn tối thiểu và lô sắp hết hạn tính từ sổ kho đến cùng ngày chốt với giá trị NXT. Ca hồi quy lập và ghi sổ phiếu nhập ngày tương lai, xác nhận chỉ số giữ nguyên trước ngày hạch toán và cập nhật đúng từ ngày đó.

@@ -196,6 +196,10 @@ Menu **Hàng hóa và kho**:
 - **POG có chức năng thật (Phần G – `Hàng hóa và kho → Bổ sung & Tuân thủ POG`):**
   - Quy cách đóng gói chính trên mặt hàng (`BR-PG0`), công thức gợi ý sức chứa theo kiện thử 2 hướng xoay ngang & giới hạn số lớp (sửa tay không vượt gợi ý), chặn vượt sức chứa kiện (`BR-PG1`) & ngoài POG (`BR-PG2`) tại lưu/gửi duyệt/ghi sổ/nhận CK/chuyển vị trí, tự động tạo & tự động đóng **Việc bổ sung hàng** (gợi ý ô nguồn FEFO), **Báo cáo tuân thủ POG & Hàng chờ xếp POG** (xuất Excel/PDF), soạn hàng & kiểm kê theo kiện (kèm cảnh báo nhập nhầm khi vượt sức chứa ô).
 
+## Kế hoạch GĐ8 – Sơ đồ kho, POG và kiểm kê hai vòng
+
+Thí điểm sơ đồ nền trên web gắn mã vị trí hiện có, chuẩn hóa POG và kiểm kê hai vòng có chữ ký. Kết quả đếm được lưu theo vòng. Chênh lệch được xác minh, lập biên bản và xử lý sau phê duyệt. Xem [phạm vi và tiêu chí nghiệm thu GĐ8](docs/yeu-cau/gd8-so-do-pog-kiem-ke.md).
+
 ## Phạm vi GĐ7 – Dashboard, Biểu đồ kho và Tra cứu chứng từ
 
 - **Dashboard** hiển thị biểu đồ giá trị nhập – xuất – tồn 12 tháng và ngày chốt của tháng cuối biểu đồ. Tab **Kho → Biểu đồ** hiển thị cùng biểu đồ, 5 chỉ số vận hành và bộ chọn kho theo quyền.

@@ -8,7 +8,7 @@ React, Vite, Express, better-sqlite3 (12.x – có bản dựng sẵn cho Node 2
 
 Không thêm thư viện ngoài danh sách khi chưa hỏi chủ dự án.
 
-## Thứ tự 8 giai đoạn
+## Thứ tự các giai đoạn
 
 Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản chạy được, có kiểm thử, để chủ dự án (và Claude) kiểm tra trước khi làm tiếp.
 
@@ -25,6 +25,7 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 | 6C | Chuẩn hóa danh sách, phân trang, tìm kiếm, cột tham chiếu 2 chiều, một chứng từ nhiều góc nhìn và nâng cấp form | Toàn bộ 11 màn hình danh sách chuẩn hóa theo `docs/yeu-cau/gd6c-danh-sach-va-tham-chieu.md` | ✅ Xong |
 | 6D | Vẽ sơ đồ kho chỉ bằng Excel, bỏ QR và báo cáo Tồn theo vị trí (kèm 2 điểm nhỏ GĐ6B) | Làm theo `docs/yeu-cau/gd6d-ve-excel-bo-qr-ton-theo-vi-tri.md` | ✅ Đạt [nghiệm thu kỹ thuật](review/gd6d-lan1.md) trên nhánh GĐ6D |
 | 7 | Dashboard, tab Biểu đồ kho, tra cứu chứng từ, dữ liệu giả lập đầy đủ, kiểm thử tổng thể, kiểm tra tablet | Chạy một tháng nghiệp vụ giả lập từ đầu đến khóa sổ | Đạt [nghiệm thu kỹ thuật](review/gd7-lan1.md), đã triển khai cục bộ trên Windows, còn xác nhận trên tablet thật trước khi dùng qua mạng nội bộ |
+| 8 | Sơ đồ kho từ mặt bằng, chuẩn hóa mã vị trí và POG, kiểm kê hai vòng và biên bản xử lý chênh lệch | Chạy trọn một đợt ở khu thí điểm. Biển, sơ đồ, phiếu đếm và sổ sau xử lý đối chiếu được | Đã lập [yêu cầu và tiêu chí nghiệm thu](yeu-cau/gd8-so-do-pog-kiem-ke.md) |
 
 ## Dữ liệu giả lập
 
