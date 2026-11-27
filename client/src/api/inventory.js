@@ -12,9 +12,10 @@ async function listFetch(path) {
   return json;
 }
 
-async function uploadFile(path, file) {
+async function uploadFile(path, file, fields = {}) {
   const fd = new FormData();
-  fd.append('file', file);
+  if (file) fd.append('file', file);
+  for (const [name, value] of Object.entries(fields)) fd.append(name, value);
   const res = await fetch(`/api${path}`, { method: 'POST', body: fd, credentials: 'include' });
   const json = await res.json().catch(() => null);
   if (!res.ok) {
@@ -89,6 +90,13 @@ export const stocktakeApi = {
   reject: (id, body) => apiFetch(`/stocktakes/${id}/reject`, { method: 'POST', body }),
   cancel: (id, body) => apiFetch(`/stocktakes/${id}/cancel`, { method: 'POST', body }),
   history: (id) => apiFetch(`/stocktakes/${id}/history`),
+  rounds: (id) => apiFetch(`/stocktakes/${id}/rounds`),
+  assignRound: (id, body) => apiFetch(`/stocktakes/${id}/rounds/assign`, { method: 'POST', body }),
+  recordRound: (id, record, file) => uploadFile(`/stocktakes/${id}/rounds`, file, { record: JSON.stringify(record) }),
+  printRound: (id) => fetchFile(`/stocktakes/${id}/rounds/sheet`, { filename: 'phieu-dem-kiem-ke.pdf' }),
+  downloadSignedRound: (id, recordId) => fetchFile(`/stocktakes/${id}/rounds/${recordId}/signed`),
+  exportRoundComparison: (id, format) => fetchFile(`/stocktakes/${id}/rounds/comparison${qs({ format })}`, { filename: `doi-chieu-hai-vong.${format}` }),
+  updateRoundSearch: (id, lineId, action, body) => apiFetch(`/stocktakes/${id}/rounds/search/${lineId}/${action}`, { method: 'POST', body }),
   validateCountsImport: (stocktakeId, file) =>
     uploadFile(`/imports/stocktake-counts/validate${qs({ stocktakeId })}`, file),
   commitCountsImport: (stocktakeId, file) =>

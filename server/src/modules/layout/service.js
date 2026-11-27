@@ -1099,6 +1099,7 @@ export function buildStocktakeSheetData({ warehouseId, zoneId, rackId, stocktake
       .get(stocktakeId);
     if (!st) throw notFound('Không tìm thấy phiếu kiểm kê.');
     assertWarehouseAccess(actor, st.warehouse_id);
+    if (st.two_rounds) throw ruleViolation('STOCKTAKE_ROUNDS_REQUIRED', 'In phiếu từ hồ sơ kiểm kê hai vòng.');
     if (!st.snapshot_at) {
       throw ruleViolation('STOCKTAKE_NOT_SNAPSHOTTED', 'Phiếu kiểm kê chưa chụp tồn sổ sách, chưa thể in danh sách kiểm kê.');
     }

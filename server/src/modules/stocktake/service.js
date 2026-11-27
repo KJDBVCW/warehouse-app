@@ -51,7 +51,7 @@ function mustGetStocktakeRaw(id) {
   return row;
 }
 
-function resolveScopeLabel(scopeType, scopeId) {
+export function resolveScopeLabel(scopeType, scopeId) {
   if (scopeType === 'warehouse') return 'Toàn kho';
   if (!scopeId) return '';
   if (scopeType === 'item_group') {
@@ -80,6 +80,7 @@ function mapStocktakeHeader(r) {
     warehouseName: r.warehouse_name,
     scopeType: r.scope_type,
     scopeId: r.scope_id ?? null,
+    twoRounds: !!r.two_rounds,
     scopeLabel: resolveScopeLabel(r.scope_type, r.scope_id),
     status: r.status,
     snapshotAt: r.snapshot_at ?? null,
@@ -105,11 +106,12 @@ function mapStocktakeHeader(r) {
   };
 }
 
-function getStocktakeLines(stocktakeId) {
+export function getStocktakeLines(stocktakeId) {
   return db()
     .prepare(
       `SELECT l.*,
               b.code AS bin_code, b.width_cm, b.depth_cm, b.height_cm, z.code AS zone_code,
+              r.code AS rack_code, b.level_no, b.bay_no,
               i.code AS item_code, i.name AS item_name, i.lot_tracked, u.code AS base_unit_code,
               i.pack_type, i.pack_qty_milli, i.pack_length_cm, i.pack_width_cm, i.pack_height_cm, i.pack_max_stack,
               pog.max_packs AS pog_max_packs,
@@ -117,12 +119,13 @@ function getStocktakeLines(stocktakeId) {
        FROM stocktake_lines l
        JOIN bins b ON b.id = l.bin_id
        JOIN zones z ON z.id = b.zone_id
+       LEFT JOIN racks r ON r.id = b.rack_id
        JOIN items i ON i.id = l.item_id
        JOIN units u ON u.id = i.base_unit_id
        LEFT JOIN item_bin_assignments pog ON pog.bin_id = l.bin_id AND pog.item_id = l.item_id
        LEFT JOIN lots lt ON lt.id = l.lot_id
        WHERE l.stocktake_id = ?
-       ORDER BY b.code ASC, i.code ASC, lt.lot_no ASC`,
+       ORDER BY z.code, r.code, b.level_no, b.bay_no, b.code, i.code, lt.lot_no`,
     )
     .all(stocktakeId)
     .map((r) => {
@@ -138,6 +141,8 @@ function getStocktakeLines(stocktakeId) {
         binId: r.bin_id,
         binCode: r.bin_code,
         zoneCode: r.zone_code,
+        rackCode: r.rack_code ?? null,
+        levelNo: r.level_no ?? null,
         itemId: r.item_id,
         itemCode: r.item_code,
         itemName: r.item_name,
@@ -331,7 +336,7 @@ export function getStocktake(id, actor) {
   return {
     ...mapStocktakeHeader(raw),
     ...computeApprovalUiMeta(raw, actor),
-    lines: getStocktakeLines(id),
+    lines: raw.two_rounds ? [] : getStocktakeLines(id),
     approvalHistories: getApprovalHistory('STOCKTAKE', id),
   };
 }
@@ -364,10 +369,10 @@ export function createStocktake(input, actor, ip) {
     stId = Number(
       db()
         .prepare(
-          `INSERT INTO stocktakes (doc_no, doc_date, posting_date, warehouse_id, scope_type, scope_id, status, note, version, created_by)
-           VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, 1, ?)`,
+          `INSERT INTO stocktakes (doc_no, doc_date, posting_date, warehouse_id, scope_type, scope_id, status, note, version, created_by, two_rounds)
+           VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, 1, ?, ?)`,
         )
-        .run(docNo, input.docDate, postingDate, input.warehouseId, input.scopeType, scopeId, input.note, actor.id).lastInsertRowid,
+        .run(docNo, input.docDate, postingDate, input.warehouseId, input.scopeType, scopeId, input.note, actor.id, Number(!!input.twoRounds)).lastInsertRowid,
     );
     recordDocumentEditor('STOCKTAKE', stId, actor.id);
     writeAudit({
@@ -413,11 +418,11 @@ export function updateStocktake(id, input, actor, ip) {
     db()
       .prepare(
         `UPDATE stocktakes
-         SET doc_date = ?, posting_date = ?, warehouse_id = ?, scope_type = ?, scope_id = ?, note = ?,
+         SET doc_date = ?, posting_date = ?, warehouse_id = ?, scope_type = ?, scope_id = ?, note = ?, two_rounds = ?,
              version = version + 1, updated_at = ${NOW}, updated_by = ?
          WHERE id = ? AND version = ?`,
       )
-      .run(input.docDate, postingDate, input.warehouseId, input.scopeType, scopeId, input.note, actor.id, id, existing.version);
+      .run(input.docDate, postingDate, input.warehouseId, input.scopeType, scopeId, input.note, Number(input.twoRounds ?? !!existing.two_rounds), actor.id, id, existing.version);
     recordDocumentEditor('STOCKTAKE', id, actor.id);
     writeAudit({
       userId: actor.id,
@@ -614,6 +619,7 @@ export function applyStocktakeCounts(id, lines, { expectedVersion = null, source
   const st = mustGetStocktakeRaw(id);
   if (expectedVersion !== null) assertVersion(st.version, expectedVersion);
   assertWarehouseAccess(actor, st.warehouse_id);
+  if (st.two_rounds) throw ruleViolation('STOCKTAKE_ROUNDS_REQUIRED', 'Nhập số đếm qua hồ sơ kiểm kê hai vòng.');
   if (actor.id !== st.created_by) {
     throw ruleViolation('BR-D7_NOT_CREATOR', 'Chỉ người lập phiếu kiểm kê mới được nhập số đếm.');
   }
@@ -799,6 +805,8 @@ export function submitStocktake(id, { version, comment }, actor, ip) {
     throw forbidden('Bạn không có quyền gửi duyệt phiếu kiểm kê.');
   }
   const st = mustGetStocktakeRaw(id);
+  assertWarehouseAccess(actor, st.warehouse_id);
+  if (st.two_rounds) throw ruleViolation('STOCKTAKE_ROUNDS_REQUIRED', 'Xử lý chênh lệch qua hồ sơ kiểm kê hai vòng.');
   submitDocument({
     table: 'stocktakes',
     doc: st,
@@ -1027,8 +1035,8 @@ export function getStocktakeHistory(id, actor) {
         ip: r.ip,
         comment: after?.comment ?? '',
         version: after?.version ?? before?.version ?? null,
-        before,
-        after,
+        before: st.two_rounds ? null : before,
+        after: st.two_rounds ? null : after,
       };
     });
 

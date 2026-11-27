@@ -197,7 +197,9 @@ export default function StocktakesTab() {
     const items = [];
     const isCreator = row.createdBy === user?.id;
     if (row.status === 'draft' || row.status === 'counting') {
-      if (isCreator && can('STOCKTAKE', 'update')) {
+      if (row.twoRounds && row.status === 'counting') {
+        items.push({ key: 'rounds', icon: <EditOutlined />, label: 'Mở hồ sơ hai vòng', onClick: () => openStocktake(row.id) });
+      } else if (isCreator && can('STOCKTAKE', 'update')) {
         items.push({ key: 'edit', icon: <EditOutlined />, label: row.status === 'counting' ? 'Nhập số đếm' : 'Sửa', onClick: () => openStocktake(row.id) });
       }
       if (isCreator && can('STOCKTAKE', 'cancel')) {

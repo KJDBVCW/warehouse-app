@@ -70,6 +70,10 @@ export async function buildStocktakeSheetPdf(data) {
     { key: 'note', title: 'Ghi chú', width: incBook ? 98 : 102 },
   ];
 
+  if (data.header.countingGroup) {
+    doc.font('regular').fontSize(8.5).text(`Nhóm đếm: ${data.header.countingGroup}   |   Kho làm việc: ${data.header.workplace}`,
+      left, doc.y + 4, { width: usableW });
+  }
   let y = Math.max(doc.y + 12, topY + 60);
   const pageBottom = doc.page.height - doc.page.margins.bottom - 20;
 

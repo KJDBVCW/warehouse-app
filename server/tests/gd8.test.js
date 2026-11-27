@@ -73,3 +73,76 @@ it('GĐ8B gợi ý đủ các ô nguồn hiện có và báo lượng còn thi�
     { binId: ids[1], suggestedQty: 4 }, { binId: ids[2], suggestedQty: 3 },
   ] });
 });
+
+it('GĐ8C đếm mù hai vòng, lưu phiếu ký, đối chiếu và tìm hàng mà chưa ghi sổ', async () => {
+  async function account(username, role, actions) {
+    const { body: { data } } = await admin.post('/api/users').send({ username, fullName: username, password: secret, roleCodes: [role] }).expect(201);
+    const roleId = db.prepare('SELECT id FROM roles WHERE code = ?').pluck().get(role);
+    for (const action of actions) db.prepare("INSERT OR IGNORE INTO role_permissions(role_id, function_code, action) VALUES (?, 'STOCKTAKE', ?)").run(roleId, action);
+    db.prepare('INSERT INTO user_warehouses(user_id, warehouse_id) VALUES (?, ?)').run(data.id, warehouse);
+    const session = request.agent(app);
+    await session.post('/api/auth/login').send({ username, password: secret }).expect(200);
+    return session;
+  }
+  const first = await account('nhom-mot', 'WH_STAFF', ['view', 'update']);
+  const second = await account('nhom-hai', 'WH_STAFF', ['view', 'update']);
+  const board = await account('hoi-dong', 'STOCKTAKE_BOARD', ['view', 'approve']);
+  const st = (await admin.post('/api/stocktakes').send({ docDate: '2026-11-01', warehouseId: warehouse,
+    scopeType: 'zone', scopeId: ownZone, twoRounds: true, note: 'Kiểm kê thử hai vòng' }).expect(201)).body.data;
+  const bins = [];
+  for (const code of ['KK-01', 'KK-02']) {
+    bins.push((await admin.post('/api/bins').send({ zoneId: ownZone, code }).expect(201)).body.data.id);
+  }
+  const unitId = (await admin.post('/api/units').send({ code: 'KG', name: 'Kilôgam' }).expect(201)).body.data.id;
+  const itemId = (await admin.post('/api/items').send({ code: 'KK-01', name: 'Hàng kiểm kê', itemType: 'goods', baseUnitId: unitId }).expect(201)).body.data.id;
+  await admin.post(`/api/stocktakes/${st.id}/snapshot`).send({ version: st.version }).expect(200);
+  db.prepare('INSERT INTO stocktake_lines (stocktake_id, bin_id, item_id, book_qty_milli, unit_cost) VALUES (?, ?, ?, 5000, 1000)')
+    .run(st.id, bins[0], itemId);
+  const line = { itemId, binId: bins[0], lotId: null };
+  const found = { itemId, binId: bins[1], lotId: null };
+  const rounds = `/api/stocktakes/${st.id}/rounds`;
+  for (const [round, username] of [[1, 'nhom-mot'], [2, 'nhom-hai']]) {
+    await board.post(`${rounds}/assign`).send({ round, username, teamNames: `Nhóm ${round}`, workplace: 'Kho HH' }).expect(200);
+  }
+  const initial = (await first.get(rounds).expect(200)).body.data;
+  expect(initial.canSubmit).toBe(true);
+  expect(initial.lines[0]).not.toHaveProperty('bookQty');
+  expect((await first.get(`/api/stocktakes/${st.id}`).expect(200)).body.data.lines).toEqual([]);
+  await first.get(`${rounds}/sheet`).expect(200).expect('Content-Type', /application\/pdf/);
+  await admin.get(`/api/layout/stocktake-sheet?stocktakeId=${st.id}&format=pdf`).expect(422);
+  function save(agent, round, kind, values, sign = false) {
+    const call = agent.post(rounds).field('record', JSON.stringify({ round, kind, values }));
+    return sign ? call.attach('file', PNG, { filename: 'phieu.png', contentType: 'image/png' }) : call;
+  }
+  await save(first, 1, 'count', [{ ...line, qty: 0 }]).expect(400);
+  await save(second, 1, 'count', [{ ...line, qty: 8 }], true).expect(403);
+  await save(first, 1, 'count', [{ ...line, qty: 0 }, { ...found, qty: 3 }], true).expect(201);
+  await save(first, 1, 'count', [{ ...line, qty: 99 }], true).expect(409);
+  await save(admin, 1, 'verify', [{ ...line, qty: 1 }]).expect(403);
+  await save(board, 1, 'verify', [{ ...line, qty: 1 }, { ...found, qty: 3 }]).expect(201);
+  const secondView = (await second.get(rounds).expect(200)).body.data;
+  expect(secondView.lines).toHaveLength(1);
+  expect(JSON.stringify(secondView)).not.toMatch(/"bookQty"|"amounts"|"unitCost"/);
+  await save(second, 2, 'count', [{ ...found, qty: 3 }], true).expect(201);
+  await save(board, 2, 'verify', [{ ...line, qty: 1 }, { ...found, qty: 3 }]).expect(201);
+  const report = (await board.get(rounds).expect(200)).body.data;
+  expect(report.comparison.find((row) => row.binId === bins[0]).amounts).toEqual([0, 1, null, 1]);
+  expect(report.comparison[0]).not.toHaveProperty('unitCost');
+  await board.get(`${rounds}/${report.records[0].id}/signed`).expect(200).expect('Content-Type', /image\/png/);
+  await second.get(`${rounds}/${report.records[0].id}/signed`).expect(403);
+  await second.get(`${rounds}/comparison?format=pdf`).expect(403);
+  await admin.get(`${rounds}/comparison?format=pdf`).expect(200).expect('Content-Type', /application\/pdf/);
+  await admin.get(`${rounds}/comparison?format=xlsx`).expect(200).expect('Content-Type', /spreadsheetml/);
+  const search = `${rounds}/search/${report.comparison.find((row) => row.binId === bins[0]).id}`;
+  await board.post(`${search}/assign`).send({ username: 'nhom-hai', instructions: 'Tìm các ô cạnh nhau' }).expect(200);
+  await first.post(`${search}/report`).send({ searchedArea: 'Khu A', result: 'Không tìm thấy', qty: 1 }).expect(403);
+  await second.post(`${search}/report`).send({ searchedArea: 'Khu A', result: 'Còn một', qty: 1 }).expect(200);
+  const result = (await board.post(`${search}/confirm`).send({ qty: 1, reason: 'Đã kiểm tra lại' }).expect(200)).body.data;
+  expect(result.comparison.find((row) => row.binId === bins[0])).toMatchObject({ finalQty: 1, delta: -4 });
+  const withValue = (await admin.get(rounds).expect(200)).body.data.comparison.find((row) => row.binId === bins[0]);
+  expect(withValue).toMatchObject({ deltaValue: -4000, bookValue: 5000 });
+  const after = (await admin.get(`/api/stocktakes/${st.id}`).expect(200)).body.data;
+  await admin.post(`/api/stocktakes/${st.id}/submit`).send({ version: after.version }).expect(422);
+  expect(after.status).toBe('counting');
+  expect(db.prepare('SELECT COUNT(*) FROM stock_ledger').pluck().get()).toBe(0);
+});

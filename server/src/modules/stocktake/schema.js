@@ -21,6 +21,7 @@ export const createStocktakeSchema = z
     warehouseId: z.coerce.number().int().positive('Chọn kho kiểm kê.'),
     scopeType: z.enum(['warehouse', 'item_group', 'zone', 'bin'], { message: 'Phạm vi kiểm kê không hợp lệ.' }),
     scopeId: optId,
+    twoRounds: z.boolean().optional(),
     note: z.string().trim().min(1, 'Bắt buộc nhập diễn giải phiếu kiểm kê.').max(500),
   })
   .superRefine((val, ctx) => {

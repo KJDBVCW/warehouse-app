@@ -5,6 +5,7 @@ import {
   Alert,
   App,
   Button,
+  Checkbox,
   Col,
   DatePicker,
   Form,
@@ -40,6 +41,7 @@ import { fmtQty } from '../../components/catalog.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
 import { DocumentReferencesBar } from '../../components/ReferenceLinks.jsx';
+import StocktakeRoundsPanel from './StocktakeRoundsPanel.jsx';
 import InventoryDocModal, { DocStatusTag } from './InventoryDocModal.jsx';
 
 export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }) {
@@ -70,6 +72,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
         warehouseId: undefined,
         scopeType: 'warehouse',
         scopeId: undefined,
+        twoRounds: false,
         note: '',
       });
       setRows([]);
@@ -121,6 +124,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
       warehouseId: st.warehouseId,
       scopeType: st.scopeType,
       scopeId: st.scopeId ?? undefined,
+      twoRounds: st.twoRounds,
       note: st.note,
     });
     setRows(
@@ -166,6 +170,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
       warehouseId: vals.warehouseId,
       scopeType: vals.scopeType,
       scopeId: vals.scopeType === 'warehouse' ? null : vals.scopeId,
+      twoRounds: !!vals.twoRounds,
       note: vals.note,
       ...(st ? { version: st.version } : {}),
     };
@@ -329,7 +334,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
   const isCounting = st?.status === 'counting';
   const isPending = st && (st.status === 'pending_l1' || st.status === 'pending_l2');
   const isCreator = !st || st.createdBy === user?.id;
-  const canEditCounts = isCounting && isCreator && (can('STOCKTAKE', 'update') || can('STOCKTAKE', 'create'));
+  const canEditCounts = isCounting && !st.twoRounds && isCreator && (can('STOCKTAKE', 'update') || can('STOCKTAKE', 'create'));
 
   const updateRow = (key, patch) => {
     setRows((prev) =>
@@ -546,6 +551,9 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                       <Form.Item name="note" label="Diễn giải *" rules={[{ required: true, whitespace: true, message: 'Bắt buộc nhập diễn giải.' }]}>
                         <Input placeholder="VD: Kiểm kê cuối tháng 06/2026" />
                       </Form.Item>
+                      <Form.Item name="twoRounds" valuePropName="checked">
+                        <Checkbox>Áp dụng kiểm kê hai vòng</Checkbox>
+                      </Form.Item>
                     </Form>
 
                     {activeId && (
@@ -607,7 +615,8 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                       </div>
                     )}
 
-                    {st && st.status !== 'draft' && (
+                    {st?.twoRounds && st.status !== 'draft' && <StocktakeRoundsPanel stocktake={st} bins={binsQ.data ?? []} />}
+                    {st && !st.twoRounds && st.status !== 'draft' && (
                       <Table
                         size="small"
                         rowKey="_key"

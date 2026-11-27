@@ -1,14 +1,59 @@
 import { Router } from 'express';
+import multer from 'multer';
 import { z } from 'zod';
 import { requireAuth } from '../../middlewares/auth.js';
+import { asyncHandler } from '../../middlewares/permission.js';
+import { forbidden } from '../../core/errors/index.js';
+import { hasPermission, isAdmin } from '../../core/permissions/index.js';
 import { parsePaging, pageResult } from '../../core/paging.js';
 import * as s from './schema.js';
 import * as svc from './service.js';
+import * as rounds from './rounds.js';
+import { comparisonExcel, comparisonPdf } from './roundExport.js';
+import { buildStocktakeSheetPdf } from '../layout/export.js';
 
 const router = Router();
 router.use(requireAuth);
 
 const idOf = (req) => z.coerce.number().int().positive().parse(req.params.id);
+const signedUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 1 } });
+
+router.get('/stocktakes/:id/rounds', (req, res) => res.json({ data: rounds.getRounds(idOf(req), req.user) }));
+
+router.post('/stocktakes/:id/rounds/assign', (req, res) => res.json({ data: rounds.assignRound(idOf(req),
+  rounds.roundAssignmentSchema.parse(req.body), req.user, req.ip) }));
+
+router.post('/stocktakes/:id/rounds', signedUpload.single('file'), (req, res) => res.status(201).json({ data: rounds.recordRound(
+  idOf(req), req.body?.record, req.file, req.user, req.ip) }));
+
+router.get('/stocktakes/:id/rounds/:recordId/signed', (req, res) => {
+  const recordId = z.coerce.number().int().positive().parse(req.params.recordId);
+  const file = rounds.getSignedRound(idOf(req), recordId, req.user);
+  const ext = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' }[file.signed_mime];
+  res.set({ 'Content-Type': file.signed_mime, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
+  res.attachment(`phieu-da-ky-${recordId}.${ext}`).send(file.signed_sheet);
+});
+
+router.get('/stocktakes/:id/rounds/sheet', asyncHandler(async (req, res) => {
+  const data = rounds.getRoundSheet(idOf(req), req.user);
+  res.attachment('phieu-dem-kiem-ke.pdf').type('application/pdf').send(await buildStocktakeSheetPdf(data));
+}));
+
+router.get('/stocktakes/:id/rounds/comparison', asyncHandler(async (req, res) => {
+  const data = rounds.getRounds(idOf(req), req.user);
+  if (data.next || (!isAdmin(req.user) && !rounds.mayVerifyRounds(req.user))) throw forbidden();
+  const format = z.enum(['pdf', 'xlsx']).parse(req.query.format);
+  const showValue = hasPermission(req.user, 'COSTING', 'view');
+  const buffer = format === 'pdf' ? await comparisonPdf(data, showValue) : await comparisonExcel(data, showValue);
+  res.attachment(`doi-chieu-${data.docNo}.${format}`).send(buffer);
+}));
+
+const searchSchemas = { assign: rounds.searchAssignmentSchema, report: rounds.searchResultSchema, confirm: rounds.searchConfirmationSchema };
+router.post('/stocktakes/:id/rounds/search/:lineId/:action', (req, res) => {
+  const lineId = z.coerce.number().int().positive().parse(req.params.lineId);
+  const action = z.enum(['assign', 'report', 'confirm']).parse(req.params.action);
+  res.json({ data: rounds.updateSearch(idOf(req), lineId, action, searchSchemas[action].parse(req.body), req.user, req.ip) });
+});
 
 router.get('/stocktakes', (req, res) => {
   const paging = parsePaging(req.query);
