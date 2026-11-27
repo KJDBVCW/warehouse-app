@@ -164,7 +164,7 @@ function resolveBinByCodes(whCode, binCode, actor) {
     subtitle: `Kho ${row.warehouse_code} – ${row.warehouse_name} · Khu ${row.zone_code}${row.rack_code ? ` · Kệ ${row.rack_code}` : ''}`,
     warehouseId: row.warehouse_id,
     warehouseCode: row.warehouse_code,
-    route: `/catalog/layout?warehouseId=${row.warehouse_id}`,
+    route: `/catalog/layout?warehouseId=${row.warehouse_id}&binId=${row.id}${row.rack_id ? `&rackId=${row.rack_id}` : ''}`,
     warnings,
     detail: {
       binId: row.id,
@@ -219,7 +219,7 @@ function resolveRackByCodes(whCode, rackCode, actor) {
     subtitle: `Kho ${row.warehouse_code} – ${row.warehouse_name} · Khu ${row.zone_code} (${row.levels} tầng × ${row.bays_per_level} ngăn)`,
     warehouseId: row.warehouse_id,
     warehouseCode: row.warehouse_code,
-    route: `/catalog/layout?warehouseId=${row.warehouse_id}`,
+    route: `/catalog/layout?warehouseId=${row.warehouse_id}&rackId=${row.id}`,
     warnings,
     detail: {
       rackId: row.id,

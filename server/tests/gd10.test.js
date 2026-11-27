@@ -314,11 +314,18 @@ describe('GĐ10 – Quét mã QR qua Webcam laptop & tệp ảnh QR', () => {
       id: ids.bin1,
       normalizedCode: 'LOC:K-NVL/A-01-01-01',
       source: 'webcam',
+      route: `/catalog/layout?warehouseId=${ids.wh1}&binId=${ids.bin1}&rackId=${ids.rack1}`,
     });
 
     const rRck = await staff1.get(`/api/qr/resolve/${encodeURIComponent('RCK:K-NVL/A-01')}?source=image`);
     expect(rRck.status).toBe(200);
-    expect(rRck.body.data).toMatchObject({ type: 'rack', id: ids.rack1, normalizedCode: 'RCK:K-NVL/A-01', source: 'image' });
+    expect(rRck.body.data).toMatchObject({
+      type: 'rack',
+      id: ids.rack1,
+      normalizedCode: 'RCK:K-NVL/A-01',
+      source: 'image',
+      route: `/catalog/layout?warehouseId=${ids.wh1}&rackId=${ids.rack1}`,
+    });
 
     const rItm = await staff1.get(`/api/qr/resolve/${encodeURIComponent('ITM:PP-25')}?source=usb`);
     expect(rItm.status).toBe(200);
