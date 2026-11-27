@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Card, Col, Form, Input, InputNumber, Popconfirm, Row, Table } from 'antd';
+import { Alert, App, Button, Card, Col, Descriptions, Form, Input, InputNumber, Popconfirm, Row, Space, Table, Tag, Typography } from 'antd';
 import { CloudDownloadOutlined, RollbackOutlined, SaveOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { adminApi } from '../../api/admin.js';
@@ -17,7 +17,10 @@ export default function SystemTab() {
       )}
       {can('SYS_BACKUP', 'view') && (
         <Col xs={24} lg={14}>
-          <BackupCard runnable={can('SYS_BACKUP', 'run')} />
+          <Space direction="vertical" style={{ width: '100%' }}>
+            <CompleteBackupCard runnable={can('SYS_BACKUP', 'run')} />
+            <BackupCard runnable={can('SYS_BACKUP', 'run')} />
+          </Space>
         </Col>
       )}
     </Row>
@@ -78,6 +81,60 @@ function CompanyCard({ editable }) {
 }
 
 const formatSize = (b) => (b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(b / 1024)} KB`);
+const formatTime = (value) => value ? dayjs(value).format('DD/MM/YYYY HH:mm') : '—';
+const tableLabels = {
+  stock_ledger: 'Dòng sổ kho', stock_balances: 'Dòng tồn theo vị trí', stocktakes: 'Phiếu kiểm kê',
+  incoming_quality_checks: 'Hồ sơ QC', warehouse_tasks: 'Việc kho', cycle_count_plans: 'Lịch luân phiên',
+  stock_reservations: 'Lượt giữ hàng', material_purchase_drafts: 'Đơn mua từ đề nghị NVL',
+};
+
+function CompleteBackupCard({ runnable }) {
+  const { message, modal } = App.useApp();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const query = useQuery({ queryKey: ['complete-backups'], queryFn: adminApi.completeBackups });
+  function showResult(result) {
+    modal.success({ title: 'Phục hồi thử thành công', width: 620, content: <Space direction="vertical">
+      <Typography.Text>SQLite, tệp và tồn theo ô/lô đã được kiểm tra trong thư mục riêng.</Typography.Text>
+      <Typography.Text copyable style={{ overflowWrap: 'anywhere' }}>{result.directory}</Typography.Text>
+      <Descriptions size="small" column={2} items={[
+        { key: 'files', label: 'Tệp đã kiểm tra', children: result.fileCount },
+        ...Object.entries(result.tables).map(([key, value]) => ({ key, label: tableLabels[key] ?? key, children: value })),
+      ]} />
+    </Space> });
+  }
+  async function run(action, onSuccess) {
+    setBusy(true);
+    try {
+      const result = await action();
+      void qc.invalidateQueries({ queryKey: ['complete-backups'] });
+      onSuccess(result);
+    } catch (error) {
+      message.error(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <Card title="Sao lưu đầy đủ và phục hồi thử"
+    extra={runnable && <Button type="primary" loading={busy} onClick={() => run(adminApi.createCompleteBackup,
+      () => message.success('Đã tạo gói sao lưu đầy đủ.'))}>Tạo gói</Button>}>
+    <Typography.Paragraph>Gói gồm SQLite và các tệp có trong hồ sơ. Phục hồi thử tạo một bản riêng trên máy chủ.</Typography.Paragraph>
+    {query.error && <Alert showIcon type="error" message={query.error.message} />}
+    <Table size="small" rowKey="name" loading={query.isFetching} dataSource={query.data ?? []} scroll={{ x: 590 }}
+      pagination={{ pageSize: 6 }} locale={{ emptyText: 'Chưa có gói sao lưu đầy đủ' }} columns={[
+        { title: 'Gói trên máy chủ', render: (_, row) => row.invalid ? <>{row.name}<br /><Tag color="red">Không đọc được</Tag></>
+          : <><Typography.Text copyable={{ text: row.directory }}>{row.name}</Typography.Text><br />
+            <Typography.Text type="secondary">{row.fileCount} tệp · {formatSize(row.size)}</Typography.Text></> },
+        { title: 'Thời điểm tạo', dataIndex: 'createdAt', render: formatTime },
+        { title: 'Phục hồi thử gần nhất', render: (_, row) => row.lastRehearsal
+          ? <Button type="link" onClick={() => showResult(row.lastRehearsal)}>{formatTime(row.lastRehearsal.verifiedAt)}</Button> : '—' },
+        { title: 'Thao tác', render: (_, row) => runnable && !row.invalid &&
+          <Button size="small" disabled={busy} onClick={() => run(() => adminApi.rehearseCompleteBackup(row.name), showResult)}>
+            Phục hồi thử
+          </Button> },
+      ]} />
+  </Card>;
+}
 
 function BackupCard({ runnable }) {
   const { message, modal } = App.useApp();
@@ -116,8 +173,8 @@ function BackupCard({ runnable }) {
 
   return (
     <Card
-      title="Sao lưu và phục hồi"
-      extra={runnable && <Button type="primary" icon={<CloudDownloadOutlined />} loading={busy} onClick={create}>Sao lưu ngay</Button>}
+      title="Bản sao SQLite"
+      extra={runnable && <Button icon={<CloudDownloadOutlined />} loading={busy} onClick={create}>Sao lưu SQLite</Button>}
     >
       <Table
         rowKey="name"

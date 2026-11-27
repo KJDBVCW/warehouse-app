@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { config } from '../../config/index.js';
+import { itemImageDir } from '../../core/itemImagePath.js';
 import { assertBinMeetsItemStorage, parseConditions, serializeConditions } from '../../core/storageConditions.js';
 import {
   PACK_TYPES,
@@ -403,17 +403,12 @@ export function setItemBins(itemId, bins, actor, ip) {
 
 const IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 
-function imageDir() {
-  const base = config.dbPath === ':memory:' ? path.join(process.cwd(), 'data') : path.dirname(config.dbPath);
-  return path.join(base, 'uploads', 'items');
-}
-
 export function saveItemImage(itemId, file, actor, ip) {
   const item = mustGet('items', itemId, 'vật tư hàng hóa');
   if (!file) throw badRequest('Chưa chọn ảnh.');
   const ext = IMAGE_TYPES[file.mimetype];
   if (!ext) throw badRequest('Chỉ nhận ảnh PNG, JPG hoặc WEBP.');
-  const dir = imageDir();
+  const dir = itemImageDir();
   fs.mkdirSync(dir, { recursive: true });
   const name = `${itemId}-${Date.now()}.${ext}`;
   fs.writeFileSync(path.join(dir, name), file.buffer);
@@ -424,7 +419,7 @@ export function saveItemImage(itemId, file, actor, ip) {
 
 export function deleteItemImage(itemId, actor, ip) {
   const item = mustGet('items', itemId, 'vật tư hàng hóa');
-  if (item.image_file) fs.rmSync(path.join(imageDir(), item.image_file), { force: true });
+  if (item.image_file) fs.rmSync(path.join(itemImageDir(), item.image_file), { force: true });
   db().prepare(`UPDATE items SET image_file = NULL, updated_at = ${NOW}, updated_by = ? WHERE id = ?`).run(actor.id, itemId);
   audit(actor, ip, 'ITEM_IMAGE_DELETE', 'items', itemId, { image: item.image_file }, { image: null });
 }
@@ -432,7 +427,7 @@ export function deleteItemImage(itemId, actor, ip) {
 export function itemImagePath(itemId) {
   const item = mustGet('items', itemId, 'vật tư hàng hóa');
   if (!item.image_file) throw notFound('Mặt hàng chưa có ảnh.');
-  const p = path.join(imageDir(), item.image_file);
+  const p = path.join(itemImageDir(), item.image_file);
   if (!fs.existsSync(p)) throw notFound('Không tìm thấy file ảnh.');
   return p;
 }

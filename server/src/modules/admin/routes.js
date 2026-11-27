@@ -6,6 +6,7 @@ import { notFound } from '../../core/errors/index.js';
 import { parsePaging, pageResult } from '../../core/paging.js';
 import { ACTIONS, FUNCTIONS } from '../../core/permissions/catalog.js';
 import * as backups from '../../core/backup.js';
+import { createCompleteBackup, listCompleteBackups, rehearseCompleteBackup } from '../../core/completeBackup.js';
 import { writeAudit } from '../../core/audit.js';
 import * as schema from './schema.js';
 import * as repo from './repository.js';
@@ -93,6 +94,18 @@ router.put('/company-info', requirePermission('SYS_COMPANY', 'update'), (req, re
 });
 
 // ---------- Sao lưu / phục hồi ----------
+router.get('/complete-backups', requirePermission('SYS_BACKUP', 'view'), (req, res) => {
+  res.json({ data: listCompleteBackups() });
+});
+
+router.post('/complete-backups', requirePermission('SYS_BACKUP', 'run'), (req, res) => {
+  res.status(201).json({ data: createCompleteBackup(req.user, req.ip) });
+});
+
+router.post('/complete-backups/:name/rehearse', requirePermission('SYS_BACKUP', 'run'), (req, res) => {
+  res.json({ data: rehearseCompleteBackup(req.params.name, req.user, req.ip) });
+});
+
 router.get('/backups', requirePermission('SYS_BACKUP', 'view'), (req, res) => {
   res.json({ data: backups.listBackups() });
 });

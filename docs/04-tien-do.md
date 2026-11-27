@@ -17,6 +17,14 @@ Mẫu:
 
 ---
 
+## GĐ10 – Chuẩn bị vận hành và phục hồi dữ liệu (27/11/2026, Codex)
+
+- Màn **Quản trị hệ thống → Sao lưu và doanh nghiệp** có **Sao lưu đầy đủ và phục hồi thử**. Gói chứa `warehouse.sqlite`, thư mục `uploads` khi có tệp và `manifest.json` có mã SHA-256. Bao gồm tài liệu chứng từ, tệp từng gỡ mềm trong lịch sử, tệp nhập Excel, ảnh vật tư, sơ đồ và dữ liệu đã ký trong SQLite. Một tham chiếu thiếu tệp làm dừng việc tạo gói.
+- Phục hồi thử tạo thư mục mới, kiểm tra mã tệp, toàn vẹn SQLite, khóa ngoại và khớp tồn theo kho, ô, mặt hàng, lô với sổ kho. Màn quản trị hiển thị lần phục hồi thử thành công gần nhất và các số đếm. Bản SQLite riêng vẫn phục vụ chức năng sao lưu cơ sở dữ liệu hiện có.
+- Hai bộ dữ liệu mẫu đã phục hồi đạt. Bộ có QC khớp 14 dòng sổ, 6 dòng tồn, 3 hồ sơ QC, 1 việc kho và 1 lịch. Tệp PDF của đơn `DMH2026-00004` tải được từ cả nguồn và bản phục hồi, giống nhau từng byte. Bộ thứ hai giữ 2 phiếu kiểm kê, 2 lượt giữ và 1 đơn mua từ đề nghị NVL. Build đạt, 149/149 ca kiểm thử đạt.
+- [Màn sao lưu trên bản mẫu Windows](http://127.0.0.1:4196/admin/system). [Đơn mua trên ứng dụng đọc bản phục hồi](http://127.0.0.1:4197/purchasing?open=4). Có thể khởi động lại hai bản mẫu từ thư mục dự án bằng `node node_modules/.gd8-preview/serve-gd10-recovery.mjs --source` và `node node_modules/.gd8-preview/serve-gd10-recovery.mjs --restored`.
+- Việc tạo gói thực hiện đồng bộ trên tiến trình đang ghi. Khi dùng dữ liệu lớn, chọn thời điểm ít giao dịch và đo thời gian tạo, phục hồi trong thí điểm. Bản lưu dự phòng ngoài máy và nghiệm thu tại kho thật cần thực hiện theo điều kiện của doanh nghiệp.
+
 ## GĐ9 – Chuyển đổi số vận hành kho (27/11/2026, Codex)
 
 ### Đã làm

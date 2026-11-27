@@ -222,6 +222,10 @@ Trong **Kho → Kiểm kê luân phiên**, chọn kho, khu, ngày đầu và chu
 
 **Kho → Phạm vi thu hồi lô** tra theo mã hàng và số lô để xem lô thành phẩm cần xác minh, tồn theo ô và phiếu giao, trả. **Kho → Giữ hàng** dành lượng tồn tại một ô/lô cho đơn bán hoặc LSX đã duyệt. **Kho → Đề nghị mua NVL** đối chiếu nhu cầu LSX với tồn dùng được và lượng mua chờ về đúng kho. Người có quyền mua có thể báo giá dự kiến và lập đơn nháp từ lượng thiếu.
 
+## GĐ10 – Sao lưu đầy đủ và phục hồi thử
+
+Trong **Quản trị hệ thống → Sao lưu và doanh nghiệp**, chọn **Tạo gói**, sau đó **Phục hồi thử**. Giữ nguyên cả thư mục gói khi sao chép, gồm `warehouse.sqlite`, `manifest.json` và `uploads` nếu có. Khi chạy một bản phục hồi thử trên máy khác, đặt `DB_PATH` tới file `warehouse.sqlite` và `UPLOAD_DIR` tới thư mục `uploads` cùng cấp, rồi khởi động bản ứng dụng tương ứng tại địa chỉ thử. Dùng tài khoản quản trị phù hợp với bản dữ liệu được phục hồi. Xem [kết quả phục hồi mẫu](docs/04-tien-do.md).
+
 ## Phạm vi GĐ7 – Dashboard, Biểu đồ kho và Tra cứu chứng từ
 
 - **Dashboard** hiển thị biểu đồ giá trị nhập – xuất – tồn 12 tháng và ngày chốt của tháng cuối biểu đồ. Tab **Kho → Biểu đồ** hiển thị cùng biểu đồ, 5 chỉ số vận hành và bộ chọn kho theo quyền.

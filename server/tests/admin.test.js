@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import Database from 'better-sqlite3';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { openDb, closeDb } from '../src/db/connection.js';
@@ -9,6 +10,8 @@ import { createApp } from '../src/app.js';
 import { nextDocNumber } from '../src/core/numbering.js';
 import { assertPeriodOpen, getPeriodByDate } from '../src/core/periods.js';
 import { backupDir } from '../src/core/backup.js';
+import { documentsUploadDir } from '../src/modules/inventory/attachments.js';
+import { itemImageDir } from '../src/core/itemImagePath.js';
 
 let app;
 let db;
@@ -201,3 +204,57 @@ describe('nhật ký, doanh nghiệp, sao lưu', () => {
     expect([400, 404]).toContain(r.status);
   });
 });
+
+it('Phục hồi thử gói đầy đủ giữ tệp hồ sơ, chặn sai checksum và để nguyên dữ liệu đang chạy', async () => {
+  async function add(url, body) {
+    return (await admin.post('/api/' + url).send(body).expect(201)).body.data;
+  }
+  const warehouse = await add('warehouses', { code: 'BK-HH', name: 'Kho sao lưu mẫu', type: 'goods' });
+  const zone = await add('zones', { warehouseId: warehouse.id, code: 'A', name: 'Khu A', type: 'storage' });
+  const bin = await add('bins', { zoneId: zone.id, code: 'A-01' });
+  const unit = await add('units', { code: 'BK-CAI', name: 'Cái' });
+  const item = await add('items', { code: 'BK-HH-01', name: 'Hàng sao lưu', itemType: 'goods', baseUnitId: unit.id });
+  const doc = await add('inventory-documents', { docType: 'NK', docDate: '2026-11-27', warehouseId: warehouse.id,
+    reason: 'other', note: 'Hồ sơ thử phục hồi', lines: [{ itemId: item.id, unitId: unit.id, qty: 1, unitCost: 1000, binId: bin.id }] });
+  const pdfBuffer = Buffer.from('%PDF-1.4\nHồ sơ thử phục hồi\n%%EOF');
+  const pngBuffer = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lB0AAAAASUVORK5CYII=', 'base64');
+  const docFiles = `/api/inventory-documents/${doc.id}/attachments`;
+  await admin.post(docFiles).attach('file', pdfBuffer, { filename: 'phieu-mau.pdf', contentType: 'application/pdf' }).expect(201);
+  await admin.post(`/api/items/${item.id}/image`).attach('file', pngBuffer, { filename: 'anh.png', contentType: 'image/png' }).expect(200);
+  const storedDoc = db.prepare('SELECT stored_file FROM document_attachments WHERE document_id = ?').pluck().get(doc.id);
+  const storedImage = db.prepare('SELECT image_file FROM items WHERE id = ?').pluck().get(item.id);
+  const originalPDF = path.join(documentsUploadDir(), storedDoc);
+  const originalImage = path.join(itemImageDir(), storedImage);
+  try {
+    const created = (await admin.post('/api/complete-backups').expect(201)).body.data;
+    expect(created.fileCount).toBe(2);
+    expect(fs.readFileSync(path.join(created.directory, 'uploads', 'documents', storedDoc))).toEqual(pdfBuffer);
+    expect(fs.readFileSync(path.join(created.directory, 'uploads', 'items', storedImage))).toEqual(pngBuffer);
+    db.prepare("UPDATE items SET name = 'Tên sau khi sao lưu' WHERE id = ?").run(item.id);
+    const url = `/api/complete-backups/${created.name}/rehearse`;
+    const checked = (await admin.post(url).expect(200)).body.data;
+    expect(checked.fileCount).toBe(2);
+    const candidate = new Database(path.join(checked.directory, 'warehouse.sqlite'), { readonly: true, fileMustExist: true });
+    try {
+      expect(candidate.prepare('SELECT name FROM items WHERE id=?').pluck().get(item.id)).toBe(item.name);
+      expect(db.prepare('SELECT name FROM items WHERE id=?').pluck().get(item.id)).toBe('Tên sau khi sao lưu');
+      expect(fs.readFileSync(path.join(checked.directory, 'uploads', 'items', storedImage))).toEqual(pngBuffer);
+    } finally {
+      candidate.close();
+    }
+    const second = (await admin.post(url).expect(200)).body.data;
+    expect(second.directory).not.toBe(checked.directory);
+    expect((await admin.get('/api/complete-backups').expect(200)).body.data[0].lastRehearsal.rehearsal).toBe(second.rehearsal);
+    fs.appendFileSync(path.join(created.directory, 'uploads', 'documents', storedDoc), 'tampered');
+    const invalid = await admin.post(url).expect(422);
+    expect(invalid.body.error.code).toBe('BACKUP_CHECKSUM_MISMATCH');
+    fs.unlinkSync(originalPDF);
+    const missing = await admin.post('/api/complete-backups').expect(422);
+    expect(missing.body.error.code).toBe('BACKUP_FILE_MISSING');
+    expect((await admin.get('/api/complete-backups').expect(200)).body.data.length).toBe(1);
+    expect(fs.readFileSync(originalImage)).toEqual(pngBuffer);
+  } finally {
+    fs.rmSync(originalPDF, { force: true });
+    fs.rmSync(originalImage, { force: true });
+  }
+}, 20000);

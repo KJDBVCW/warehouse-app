@@ -43,6 +43,9 @@ export const adminApi = {
   saveCompany: (body) => apiFetch('/company-info', { method: 'PUT', body }),
 
   backups: () => apiFetch('/backups'),
+  completeBackups: () => apiFetch('/complete-backups'),
+  createCompleteBackup: () => apiFetch('/complete-backups', { method: 'POST' }),
+  rehearseCompleteBackup: (name) => apiFetch(`/complete-backups/${encodeURIComponent(name)}/rehearse`, { method: 'POST' }),
   createBackup: () => apiFetch('/backups', { method: 'POST' }),
   restoreBackup: (name) => apiFetch(`/backups/${encodeURIComponent(name)}/restore`, { method: 'POST' }),
 
