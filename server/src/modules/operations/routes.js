@@ -4,6 +4,9 @@ import { requireAuth } from '../../middlewares/auth.js';
 import { requirePermission } from '../../middlewares/permission.js';
 import { pageResult, parsePaging } from '../../core/paging.js';
 import * as svc from './service.js';
+import { listReservations, releaseStock, reservationStock, reserveStock } from './reservations.js';
+import { recallImpact } from './recall.js';
+import { draftMaterialOrder, materialNeeds } from './materialPlanning.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -19,6 +22,12 @@ const taskInput = z.object({
 const actionInput = z.object({ version: id, status: statuses.exclude(['assigned', 'cancelled']), note: z.string().trim().max(1000).optional() });
 const cancelInput = z.object({ version: id, note: text(1000) });
 const planInput = z.object({ warehouseId: id, zoneId: id, firstDate: isoDate, intervalDays: z.number().int().min(1).max(365) });
+const warehouseIdQuery = z.coerce.number().int().positive();
+const reserveInput = z.object({
+  warehouseId: id, balanceId: id, sourceType: z.enum(['DBH', 'LSX']), sourceNo: text(80), expiresOn: isoDate,
+  qty: z.number().min(0.001).max(1e9).refine((value) => Math.abs(value * 1000 - Math.round(value * 1000)) < 0.0001,
+    'Số lượng giữ tối đa ba chữ số thập phân.'),
+});
 
 router.get('/warehouse-tasks', requirePermission('WH_TASK', 'view'), (req, res) => {
   const query = z.object({ status: statuses.optional(), warehouseId: z.coerce.number().int().positive().optional() }).parse(req.query);
@@ -49,6 +58,37 @@ router.post('/cycle-count-plans/:id/open', requirePermission('CYCLE_COUNT', 'run
 router.post('/cycle-count-plans/:id/stop', requirePermission('CYCLE_COUNT', 'cancel'), (req, res) => {
   const { note } = z.object({ note: text(1000) }).parse(req.body);
   res.json({ data: svc.stopPlan(idOf(req), note, req.user, req.ip) });
+});
+
+router.get('/stock-reservations', requirePermission('STOCK_RESERVATION', 'view'), (req, res) => {
+  const warehouseId = warehouseIdQuery.parse(req.query.warehouseId);
+  const paging = parsePaging(req.query);
+  const { rows, total } = listReservations(warehouseId, paging, req.user);
+  res.json(pageResult(rows, total, paging));
+});
+router.get('/stock-reservation-stock', requirePermission('STOCK_RESERVATION', 'create'), (req, res) => {
+  const input = z.object({ warehouseId: warehouseIdQuery, q: text(100) }).parse(req.query);
+  res.json({ data: reservationStock(input.warehouseId, input.q, req.user) });
+});
+router.post('/stock-reservations', requirePermission('STOCK_RESERVATION', 'create'), (req, res) => {
+  res.status(201).json({ data: reserveStock(reserveInput.parse(req.body), req.user, req.ip) });
+});
+router.post('/stock-reservations/:id/release', requirePermission('STOCK_RESERVATION', 'cancel'), (req, res) => {
+  const { note } = z.object({ note: text(1000) }).parse(req.body);
+  res.json({ data: releaseStock(idOf(req), note, req.user, req.ip) });
+});
+router.get('/lot-recall-impact', requirePermission('LOT_RECALL', 'view'), (req, res) => {
+  const { itemCode, lotNo } = z.object({ itemCode: text(80), lotNo: text(120) }).parse(req.query);
+  res.json({ data: recallImpact(itemCode, lotNo, req.user) });
+});
+router.get('/material-purchase-needs', requirePermission('MATERIAL_PLAN', 'view'), (req, res) => {
+  const { warehouseId, needBy } = z.object({ warehouseId: warehouseIdQuery, needBy: isoDate }).parse(req.query);
+  res.json({ data: materialNeeds(warehouseId, needBy, req.user) });
+});
+router.post('/material-purchase-needs/draft', requirePermission('MATERIAL_PLAN', 'create'), (req, res) => {
+  const input = z.object({ warehouseId: id, needBy: isoDate, itemId: id, supplierId: id, expectedDate: isoDate,
+    unitPrice: z.number().positive().max(1e12), taxRate: z.number().min(0).max(100) }).parse(req.body);
+  res.json({ data: draftMaterialOrder(input, req.user, req.ip) });
 });
 
 export default router;

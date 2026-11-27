@@ -3,6 +3,8 @@ import { ruleViolation, notFound } from '../errors/index.js';
 import { fromMilli } from '../qty.js';
 import { writeAudit } from '../audit.js';
 import { assertNewPurchaseLot } from '../incomingQuality.js';
+import { heldByOtherDemand, localDay } from '../reservations.js';
+import { assertMaterialPurchaseWarehouse } from '../materialPurchaseScope.js';
 import { assertBinMeetsItemStorage, assertWarehouseTypeDocRules, isNewItemsWarehouse } from '../storageConditions.js';
 import {
   assertInboundPogAndCapacity,
@@ -227,7 +229,7 @@ function checkTimelineNonNegative({
 /**
  * A1, B7, B8: Kiểm tra đủ tồn lũy kế từ `postingDate` trở về sau cho các dòng xuất (XK, CK, LR thành phần/bộ xuất).
  */
-export function assertIssueStockAvailable(warehouseId, postingDate, lines) {
+export function assertIssueStockAvailable(warehouseId, postingDate, lines, document) {
   const groups = new Map();
   lines.forEach((l, idx) => {
     const k = balKey(warehouseId, l.binId, l.itemId, l.lotId);
@@ -265,6 +267,14 @@ export function assertIssueStockAvailable(warehouseId, postingDate, lines) {
         date: chk.negativeDate,
         message: `Dòng ${g.firstIdx + 1} (${g.itemCode}, ô ${g.binCode}${lotInfo}): tồn lũy kế ngày ${chk.negativeDate} sẽ bị âm (${fromMilli(chk.resultingMilli)}${unit}) khi xuất ${fromMilli(g.totalOutMilli)}${unit}.`,
       });
+    }
+    const held = heldByOtherDemand(g, document);
+    if (held > 0 && !checkTimelineNonNegative({
+      ...g, fromDate: postingDate < localDay() ? localDay() : postingDate, deltaAtFromDateMilli: -g.totalOutMilli - held,
+    }).ok) {
+      throw ruleViolation('STOCK_RESERVED', 'Số lượng này đang được giữ cho đơn bán hoặc lệnh sản xuất khác.', [
+        { field: `lines.${g.firstIdx}.qty`, message: 'Chọn ô/lô còn khả dụng hoặc giải phóng phần giữ trước.' },
+      ]);
     }
   }
 
@@ -702,6 +712,7 @@ function postIssue(doc, lines, effectivePostingDate, periodYm) {
       lotNo: l.lot_no,
       baseUnitCode: l.base_unit_code,
     })),
+    { docType: doc.doc_type, reason: doc.reason, sourceType: doc.source_type, sourceId: doc.source_id },
   );
 
   const updateLineCost = db().prepare('UPDATE inventory_document_lines SET unit_cost = ?, amount = ? WHERE id = ?');
@@ -1322,6 +1333,7 @@ function assertSourceRemainingAtPosting(doc, lines) {
   if (!doc.source_type || !doc.source_id) return;
 
   if (doc.source_type === 'DMH' && doc.doc_type === 'NK' && doc.reason === 'purchase') {
+    assertMaterialPurchaseWarehouse(doc.source_id, doc.warehouse_id);
     const po = db().prepare('SELECT id, doc_no, status, supplier_id FROM purchase_orders WHERE id = ?').get(doc.source_id);
     if (!po || po.status !== 'approved') {
       throw ruleViolation('INVALID_SOURCE_DOC', 'Đơn mua hàng gốc không tồn tại hoặc chưa được duyệt.');
@@ -1916,6 +1928,12 @@ export function unpostInventoryDocument(docId, { userId, reason = '' } = {}) {
           'BR03_NEGATIVE_STOCK',
           `Không thể bỏ ghi sổ vì tồn lũy kế tại ngày ${chk.negativeDate} sẽ bị âm (${fromMilli(chk.resultingMilli)}).`,
         );
+      }
+      const held = heldByOtherDemand(d);
+      if (held > 0 && !checkTimelineNonNegative({
+        ...d, fromDate: d.minDate < localDay() ? localDay() : d.minDate, deltaAtFromDateMilli: -held, excludeDocumentId: docId,
+      }).ok) {
+        throw ruleViolation('STOCK_RESERVED', 'Cần giải phóng phần giữ hàng trước khi bỏ ghi sổ phiếu này.');
       }
       const cur = getBalanceMilli(d.warehouseId, d.binId, d.itemId, d.lotId);
       if (cur + d.delta < 0) {

@@ -2,6 +2,7 @@ import { getDb } from '../../db/connection.js';
 import { forbidden, notFound, ruleViolation } from '../../core/errors/index.js';
 import { writeAudit } from '../../core/audit.js';
 import { assertNewPurchaseLot } from '../../core/incomingQuality.js';
+import { assertMaterialPurchaseWarehouse } from '../../core/materialPurchaseScope.js';
 import { nextDocNumber } from '../../core/numbering.js';
 import { assertPeriodOpen } from '../../core/periods.js';
 import { fromMilli, toMilli } from '../../core/qty.js';
@@ -660,6 +661,7 @@ function validateSourceReference(input, wh, { currentDocId = null, allowSystemRe
 
   // GĐ5: Đơn mua hàng (DMH) cho NK lý do purchase
   if (input.sourceType === 'DMH') {
+    assertMaterialPurchaseWarehouse(input.sourceId, input.warehouseId);
     if (input.docType !== 'NK' || input.reason !== 'purchase') {
       throw ruleViolation('INVALID_SOURCE_DOC', 'Đơn mua hàng (DMH) chỉ được gắn cho Phiếu nhập kho lý do Mua hàng.');
     }
@@ -1498,7 +1500,7 @@ function prepareHeaderAndLines(input, { currentDocId = null, allowSystemReason =
   // A1, B7, B8: Chặn xuất vượt tồn / xuất lùi ngày theo NGÀY HẠCH TOÁN ngay khi lưu (XK, CK, LR xuất)
   const outLines = prepared.filter((l) => l._isOut);
   if (outLines.length && !(input.docType === 'XK' && input.reason === 'transfer_loss')) {
-    assertIssueStockAvailable(input.warehouseId, postingDate, outLines);
+    assertIssueStockAvailable(input.warehouseId, postingDate, outLines, input);
   }
 
   // GĐ4: Kiểm tra vượt định mức NVL khi xuất cho lệnh SX
@@ -1720,6 +1722,9 @@ export function updateDocument(id, input, actor, ip) {
 
 /** Kiểm tra lại ràng buộc ngày hạch toán, chứng từ gốc, lô, tồn và đơn giá trước khi gửi duyệt. */
 function validateBeforeSubmitDoc(doc) {
+  if (doc.source_type === 'DMH' && doc.doc_type === 'NK' && doc.reason === 'purchase') {
+    assertMaterialPurchaseWarehouse(doc.source_id, doc.warehouse_id);
+  }
   const effectivePostingDate = doc.posting_date ?? doc.doc_date;
   if (effectivePostingDate < doc.doc_date) {
     throw ruleViolation('BR-D8_POSTING_BEFORE_DOC_DATE', 'Ngày hạch toán không được nhỏ hơn ngày chứng từ.');
@@ -1916,6 +1921,7 @@ function validateBeforeSubmitDoc(doc) {
         lotNo: r.lot_no,
         baseUnitCode: r.base_unit_code,
       })),
+      { docType: doc.doc_type, reason: doc.reason, sourceType: doc.source_type, sourceId: doc.source_id },
     );
   }
 

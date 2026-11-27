@@ -10,6 +10,7 @@ import ProductionOrdersTab from './ProductionOrdersTab.jsx';
 import StocktakesTab from './StocktakesTab.jsx';
 import CostingTab from './CostingTab.jsx';
 import { WarehouseTasksTab, CycleCountTab } from './WarehouseOperations.jsx';
+import { RecallTab, ReservationsTab, MaterialNeedsTab } from './StockDecisions.jsx';
 import { WarehouseChartTab } from '../dashboard/DashboardPage.jsx';
 
 const TAB_RENDERERS = {
@@ -23,6 +24,9 @@ const TAB_RENDERERS = {
   stocktake: () => <StocktakesTab />,
   tasks: () => <WarehouseTasksTab />,
   'cycle-count': () => <CycleCountTab />,
+  recall: () => <RecallTab />,
+  reservations: () => <ReservationsTab />,
+  'material-needs': () => <MaterialNeedsTab />,
   costing: () => <CostingTab />,
 };
 

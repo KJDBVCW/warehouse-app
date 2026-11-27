@@ -39,9 +39,14 @@ Mẫu:
 - Bản thử GĐ9 cổng 4194 có [Việc kho](http://127.0.0.1:4194/warehouse/tasks) với việc cất lô `QC-A` và [Lịch kiểm kê](http://127.0.0.1:4194/warehouse/cycle-count) cho khu `Z1` kho NVL, chu kỳ mẫu 14 ngày. Tài khoản `keeper_g5` đóng vai thủ kho và `staff_g5` nhận việc. Dữ liệu tách riêng từ bản sao GĐ9 QC. Khởi động lại từ thư mục GĐ9 bằng `node node_modules/.gd8-preview/serve-gd9-operations.mjs`.
 - Build thành công và 145/145 ca kiểm thử đạt. Chrome xác nhận thủ kho mở hai màn và nhân viên thấy việc được giao. Kiểm thử API kiểm tra phân quyền, chặn giao trùng, lưu ngoại lệ, lập lại phiếu khi phiếu lịch bị hủy và tính kỳ sau khi phiếu ghi sổ. Nâng bản sao từ migration `019` lên `020` giữ số dòng sổ kho và qua kiểm tra toàn vẹn.
 
-### Các phần tiếp theo
+### Truy xuất, giữ hàng và đề nghị mua NVL
 
-- Thu hồi lô cần truy xuất đến lô thành phẩm và khách nhận. Giữ hàng và đề nghị mua nguyên liệu cần chốt quy tắc ưu tiên và dữ liệu nhu cầu trước khi đưa vào vận hành.
+- **Phạm vi thu hồi lô.** Tìm theo mã hàng và số lô. Truy theo phát sinh lô NVL đã xuất cho lệnh sản xuất và lô thành phẩm đã nhập của lệnh, kể cả chuỗi qua nhiều lệnh. Hiển thị tồn từng ô, phiếu giao, khách nhận, số đã trả và số còn ngoài kho trong phạm vi được cấp quyền. Thành phẩm cùng lệnh là phạm vi cần xác minh khi doanh nghiệp chưa ghi dữ liệu theo mẻ. Đây là màn xác định phạm vi ảnh hưởng.
+- **Giữ hàng.** Người được cấp quyền chọn kho, ô và lô còn khả dụng, số lượng đơn vị chính, đơn bán hoặc lệnh sản xuất đã duyệt và ngày hết hạn. Giới hạn theo tồn và nhu cầu còn lại. Xuất đúng nhu cầu và đúng vị trí làm giảm số giữ. Nhả giữ theo hạn, trạng thái nhu cầu hoặc thao tác có lý do. Kiểm tra phần tồn đã giữ tại lưu, gửi duyệt và ghi sổ. Trường hợp cần điều chỉnh tồn vật lý có xung đột phải xử lý lượt giữ liên quan trước.
+- **Đề nghị mua NVL.** Tổng hợp nhu cầu còn lại từ LSX đã duyệt theo kho và ngày hạch toán của lệnh trong kỳ được chọn. Trừ tồn hiện có đủ điều kiện sử dụng và phần mua đã duyệt có đích về kho, ngày dự kiến nằm trong kỳ. Lập lại số thiếu tại lúc tạo đơn mua nháp. Đơn tạo từ kế hoạch lưu liên kết kho và phải nhập về kho đó. Đơn mua chưa có thông tin phân bổ kho không được tính là nguồn về kho.
+- Quyết định bản đầu là người có quyền chủ động lập lượt giữ. Đơn bán và LSX áp dụng cùng một nguyên tắc tồn đã giữ trước dành cho nhu cầu hợp lệ. Cần nghiệm thu với dữ liệu mẻ, ưu tiên giao hàng và ngày cần NVL thực tế trước khi dùng chính thức.
+- Bản thử cục bộ cổng 4195 có ba màn [Phạm vi thu hồi lô](http://127.0.0.1:4195/warehouse/recall), [Giữ hàng](http://127.0.0.1:4195/warehouse/reservations) và [Đề nghị mua NVL](http://127.0.0.1:4195/warehouse/material-needs). Tra `PP-TRACE / LO-MAU` để thấy lô thành phẩm `TP-MAU`, 3 đơn vị đã giao, 1 trả lại và 2 còn ngoài kho. Chọn kho `HH` để thấy 3 đơn vị đang giữ cho `DBH-MAU` và đề nghị mua thêm 8 đơn vị `PP-GD9`. Khởi động lại từ thư mục dự án bằng `node node_modules/.gd8-preview/serve-gd9-decisions.mjs`.
+- Đã mở ba màn trong Chrome và kiểm thử API. Build đạt, 148/148 ca kiểm thử đạt. Nâng bản sao từ `020` lên `021` giữ nguyên sổ, tồn, lô, kiểm kê, việc kho, lịch kiểm kê và hồ sơ QC, đồng thời qua kiểm tra toàn vẹn SQLite.
 
 ## GĐ8 – Sơ đồ kho, POG và kiểm kê hai vòng (27/11/2026, Codex, nhánh `gd8-so-do-pog-kiem-ke`)
 

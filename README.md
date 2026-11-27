@@ -220,6 +220,8 @@ Trong **Kho → Giao việc kho**, thủ kho giao việc theo ca có thể gắn
 
 Trong **Kho → Kiểm kê luân phiên**, chọn kho, khu, ngày đầu và chu kỳ. Mở phiếu nháp hai vòng khi đến hạn, rồi chụp tồn và phân công như phiếu kiểm kê thường. Người tạo lịch cần quyền xem danh mục kho. Người mở phiếu cần quyền chạy lịch và quyền xem, thêm Kiểm kê.
 
+**Kho → Phạm vi thu hồi lô** tra theo mã hàng và số lô để xem lô thành phẩm cần xác minh, tồn theo ô và phiếu giao, trả. **Kho → Giữ hàng** dành lượng tồn tại một ô/lô cho đơn bán hoặc LSX đã duyệt. **Kho → Đề nghị mua NVL** đối chiếu nhu cầu LSX với tồn dùng được và lượng mua chờ về đúng kho. Người có quyền mua có thể báo giá dự kiến và lập đơn nháp từ lượng thiếu.
+
 ## Phạm vi GĐ7 – Dashboard, Biểu đồ kho và Tra cứu chứng từ
 
 - **Dashboard** hiển thị biểu đồ giá trị nhập – xuất – tồn 12 tháng và ngày chốt của tháng cuối biểu đồ. Tab **Kho → Biểu đồ** hiển thị cùng biểu đồ, 5 chỉ số vận hành và bộ chọn kho theo quyền.

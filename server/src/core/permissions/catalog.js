@@ -55,6 +55,9 @@ export const FUNCTIONS = [
   { code: 'WH_CHART', module: 'warehouse', name: 'Biểu đồ kho', actions: ['view'] },
   { code: 'WH_TASK', module: 'warehouse', name: 'Giao việc kho', actions: ['view', 'create', 'update', 'cancel'] },
   { code: 'CYCLE_COUNT', module: 'warehouse', name: 'Lịch kiểm kê luân phiên', actions: ['view', 'create', 'run', 'cancel'] },
+  { code: 'LOT_RECALL', module: 'warehouse', name: 'Phạm vi thu hồi lô', actions: ['view'] },
+  { code: 'STOCK_RESERVATION', module: 'warehouse', name: 'Giữ hàng theo nhu cầu', actions: ['view', 'create', 'cancel'] },
+  { code: 'MATERIAL_PLAN', module: 'warehouse', name: 'Đề nghị mua nguyên liệu', actions: ['view', 'create'] },
 
   {
     code: 'OPENING_BALANCE',

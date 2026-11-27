@@ -19,13 +19,13 @@ const activeTask = (row) => ['assigned', 'in_progress'].includes(row.status);
 const displayDate = (value) => dayjs(value).format('DD/MM/YYYY');
 const post = (route, body) => apiFetch(route, { method: 'POST', body });
 
-function useWarehouses(enabled) {
+export function useWarehouses(enabled) {
   const query = useQuery({ queryKey: ['warehouses-mine'], queryFn: () => catalogApi.warehouses({ mine: true }), enabled });
   return (query.data ?? []).filter((warehouse) => warehouse.status === 'active')
     .map((warehouse) => ({ label: `${warehouse.code} – ${warehouse.name}`, value: warehouse.id }));
 }
 
-function useActions(key) {
+export function useActions(key) {
   const client = useQueryClient();
   const { message } = App.useApp();
   const [busy, setBusy] = useState(false);

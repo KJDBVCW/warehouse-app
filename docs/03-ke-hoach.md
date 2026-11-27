@@ -26,7 +26,7 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 | 6D | Vẽ sơ đồ kho chỉ bằng Excel, bỏ QR và báo cáo Tồn theo vị trí (kèm 2 điểm nhỏ GĐ6B) | Làm theo `docs/yeu-cau/gd6d-ve-excel-bo-qr-ton-theo-vi-tri.md` | ✅ Đạt [nghiệm thu kỹ thuật](review/gd6d-lan1.md) trên nhánh GĐ6D |
 | 7 | Dashboard, tab Biểu đồ kho, tra cứu chứng từ, dữ liệu giả lập đầy đủ, kiểm thử tổng thể, kiểm tra tablet | Chạy một tháng nghiệp vụ giả lập từ đầu đến khóa sổ | Đạt [nghiệm thu kỹ thuật](review/gd7-lan1.md), đã triển khai cục bộ trên Windows, còn xác nhận trên tablet thật trước khi dùng qua mạng nội bộ |
 | 8 | Sơ đồ kho từ mặt bằng, chuẩn hóa mã vị trí và POG, kiểm kê hai vòng và biên bản xử lý chênh lệch | Chạy trọn một đợt ở khu thí điểm. Biển, sơ đồ, phiếu đếm và sổ sau xử lý đối chiếu được | Đã chạy trọn đợt trên khu mẫu HH-TD/A và kiểm thử bổ sung kệ, tầng, ô sàn, hàng theo lô. Còn nghiệm thu tại khu thực địa. Xem [kết quả đợt mẫu](04-tien-do.md) và [yêu cầu GĐ8](yeu-cau/gd8-so-do-pog-kiem-ke.md) |
-| 9 | Chuyển đổi số vận hành kho. Kiểm tra chất lượng lô, giao việc theo ca, kiểm kê luân phiên, thu hồi lô, giữ hàng và đề nghị mua NVL | Mỗi nghiệp vụ có kiểm thử riêng, tra được chứng từ gốc và phân quyền theo kho | Đã làm QC đầu vào, giao việc theo ca và kiểm kê luân phiên theo khu. Tiếp theo là truy xuất phục vụ thu hồi lô, giữ hàng và đề nghị mua NVL |
+| 9 | Chuyển đổi số vận hành kho. Kiểm tra chất lượng lô, giao việc theo ca, kiểm kê luân phiên, truy xuất phục vụ thu hồi, giữ hàng và đề nghị mua NVL | Mỗi nghiệp vụ có kiểm thử riêng, tra được chứng từ gốc và phân quyền theo kho | Đã lập trình đủ sáu hạng mục và nghiệm thu kỹ thuật trên dữ liệu mẫu. Còn thí điểm theo quy trình và dữ liệu doanh nghiệp |
 
 ## Dữ liệu giả lập
 

@@ -33,7 +33,7 @@ export const MODULES = [
     path: '/warehouse',
     label: 'Kho',
     icon: <HomeOutlined />,
-    functions: ['INV_RECEIPT', 'INV_ISSUE', 'INV_TRANSFER', 'INV_ASSEMBLY', 'PRODUCTION_ORDER', 'STOCKTAKE', 'COSTING', 'WH_CHART', 'WH_TASK', 'CYCLE_COUNT'],
+    functions: ['INV_RECEIPT', 'INV_ISSUE', 'INV_TRANSFER', 'INV_ASSEMBLY', 'PRODUCTION_ORDER', 'STOCKTAKE', 'COSTING', 'WH_CHART', 'WH_TASK', 'CYCLE_COUNT', 'LOT_RECALL', 'STOCK_RESERVATION', 'MATERIAL_PLAN'],
   },
   {
     key: 'opening-balance',
@@ -68,5 +68,8 @@ export const WAREHOUSE_TABS = [
   { key: 'stocktake', label: 'Kiểm kê', phase: 'GĐ4', fn: 'STOCKTAKE' },
   { key: 'tasks', label: 'Giao việc kho', fn: 'WH_TASK' },
   { key: 'cycle-count', label: 'Kiểm kê luân phiên', fn: 'CYCLE_COUNT' },
+  { key: 'recall', label: 'Phạm vi thu hồi lô', fn: 'LOT_RECALL' },
+  { key: 'reservations', label: 'Giữ hàng', fn: 'STOCK_RESERVATION' },
+  { key: 'material-needs', label: 'Đề nghị mua NVL', fn: 'MATERIAL_PLAN' },
   { key: 'costing', label: 'Tính giá xuất kho', fn: 'COSTING' },
 ];
