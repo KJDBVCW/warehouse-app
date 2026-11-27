@@ -39,6 +39,7 @@ import {
   PaperClipOutlined,
   PlusOutlined,
   PrinterOutlined,
+  QrcodeOutlined,
   RollbackOutlined,
   SendOutlined,
   StopOutlined,
@@ -61,6 +62,7 @@ import {
 } from '../../api/inventory.js';
 import { fmtQty } from '../../components/catalog.jsx';
 import PogBinSelect from '../../components/PogBinSelect.jsx';
+import QrScannerModal from '../../components/QrScannerModal.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
 import { DocumentReferencesBar } from '../../components/ReferenceLinks.jsx';
@@ -154,6 +156,7 @@ export default function InventoryDocModal({
   const [approveComment, setApproveComment] = useState('');
   const [reasonModal, setReasonModal] = useState({ open: false, action: null, title: '', desc: '', text: '' });
   const [suggestState, setSuggestState] = useState({ key: null, loading: false, mode: null, data: null });
+  const [qrPickOpen, setQrPickOpen] = useState(false);
 
   // GĐ4: Hộp thoại bước nhận chuyển kho (CK)
   const [receiveModal, setReceiveModal] = useState({ open: false, receivedDate: dayjs(), note: '', rows: [] });
@@ -484,6 +487,52 @@ export default function InventoryDocModal({
       newLotNo: '',
       unitCost: defaultCost,
     });
+  };
+
+  const onQrPickResolved = async (res) => {
+    const whId = form.getFieldValue('warehouseId');
+    if (res.type === 'item' && res.detail?.itemId) {
+      const empty = lines.find((l) => !l.itemId);
+      if (empty) {
+        await onSelectItem(empty._key, res.detail.itemId);
+      } else {
+        const created = blankLine({ lineRole: effectiveType === 'LR' ? 'component' : null });
+        setLines((prev) => [...prev, created]);
+        setTimeout(() => onSelectItem(created._key, res.detail.itemId), 0);
+      }
+      message.success(`Đã điền mặt hàng ${res.detail.itemCode} từ mã QR.`);
+      return;
+    }
+    if (res.type === 'lot' && res.detail?.itemId) {
+      const detail = await ensureItemMeta(res.detail.itemId);
+      const baseUnitId = detail?.baseUnitId ?? res.detail.baseUnitId ?? null;
+      const patch = {
+        itemId: res.detail.itemId,
+        unitId: baseUnitId,
+        lotId: res.detail.lotId,
+        createNewLot: false,
+      };
+      const empty = lines.find((l) => !l.itemId);
+      if (empty) {
+        updateLine(empty._key, patch);
+      } else {
+        setLines((prev) => [...prev, blankLine({ ...patch, lineRole: effectiveType === 'LR' ? 'component' : null })]);
+      }
+      message.success(`Đã điền mặt hàng ${res.detail.itemCode} / lô ${res.detail.lotNo} từ mã QR.`);
+      return;
+    }
+    if (res.type === 'bin' && res.detail?.binId) {
+      if (whId && res.detail.warehouseId !== whId) {
+        message.error(`Ô ${res.detail.binCode} thuộc kho ${res.detail.warehouseCode}, không khớp kho đang chọn trên phiếu.`);
+        return;
+      }
+      const target = [...lines].reverse().find((l) => !l.binId) ?? lines[lines.length - 1];
+      if (!target) return;
+      updateLine(target._key, { binId: res.detail.binId });
+      message.success(`Đã điền ô ${res.detail.binCode} từ mã QR (vẫn kiểm tra POG/bảo quản khi lưu & ghi sổ).`);
+      return;
+    }
+    message.info(`Mã QR thuộc loại "${res.title}" — chỉ hỗ trợ điền nhanh Mặt hàng (ITM:), Lô (LOT:) hoặc Ô vị trí (LOC:).`);
   };
 
   const onApplyAssemblyBom = async () => {
@@ -1904,6 +1953,9 @@ export default function InventoryDocModal({
 
                     {editing && (
                       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8, gap: 12 }}>
+                        <Button icon={<QrcodeOutlined />} onClick={() => setQrPickOpen(true)}>
+                          Quét QR điền dòng
+                        </Button>
                         <Button
                           icon={<PlusOutlined />}
                           onClick={() => setLines((prev) => [...prev, blankLine({ lineRole: effectiveType === 'LR' ? 'component' : null })])}
@@ -2172,6 +2224,17 @@ export default function InventoryDocModal({
           onChanged={() => notifyAndRefresh(doc)}
         />
       )}
+
+      <QrScannerModal
+        open={qrPickOpen}
+        onClose={() => setQrPickOpen(false)}
+        mode="pick"
+        contextType={effectiveType === 'NK' || effectiveType === 'DK' ? 'putaway' : effectiveType === 'CK' ? 'relocate' : 'picking'}
+        contextId={doc?.id ?? null}
+        title="Quét QR điền nhanh dòng phiếu kho"
+        hint="Quét mã Mặt hàng (ITM:), Lô hàng (LOT:) hoặc Ô vị trí (LOC:) bằng Webcam hoặc tệp ảnh QR. Các ràng buộc POG, sức chứa và bảo quản vẫn được kiểm tra chặt khi lưu/ghi sổ."
+        onResolved={onQrPickResolved}
+      />
     </>
   );
 }

@@ -23,6 +23,7 @@ export const AUDIT_ACTION_LABELS = {
   FACTORY_EXCEL_REJECTED: 'Sơ đồ mặt bằng Excel bị từ chối',
   FACTORY_EXCEL_APPLY: 'Áp dụng sơ đồ mặt bằng từ Excel',
   REPORT_LOCATION_EXPORT: 'Xuất báo cáo tồn theo vị trí',
+  QR_GENERATE: 'Tạo ảnh / in tem QR',
 };
 
 const label = (a) => AUDIT_ACTION_LABELS[a] ?? a;

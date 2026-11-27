@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Avatar, Badge, Button, Dropdown, Layout, Menu, Space, Typography } from 'antd';
-import { CheckSquareOutlined, HomeOutlined, KeyOutlined, LogoutOutlined, UserOutlined } from '@ant-design/icons';
+import { CheckSquareOutlined, HomeOutlined, KeyOutlined, LogoutOutlined, QrcodeOutlined, UserOutlined } from '@ant-design/icons';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useCan } from '../auth/usePermission.js';
 import { inventoryApi } from '../api/inventory.js';
 import { MODULES } from '../modules/registry.jsx';
+import QrScannerModal from '../components/QrScannerModal.jsx';
 import ChangePasswordModal from './ChangePasswordModal.jsx';
 
 const { Sider, Header, Content } = Layout;
@@ -18,6 +19,7 @@ export default function MainLayout() {
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
 
   const pendingQ = useQuery({
     queryKey: ['pending-approvals'],
@@ -61,6 +63,9 @@ export default function MainLayout() {
       <Layout>
         <Header className="app-header">
           <div style={{ flex: 1 }} />
+          <Button icon={<QrcodeOutlined />} onClick={() => setQrOpen(true)}>
+            Quét QR
+          </Button>
           <Badge count={pendingCount} size="small" offset={[-4, 4]}>
             <Button
               type={location.pathname === '/approvals' ? 'primary' : 'default'}
@@ -87,6 +92,7 @@ export default function MainLayout() {
         </Content>
       </Layout>
       <ChangePasswordModal open={pwOpen} onClose={() => setPwOpen(false)} />
+      <QrScannerModal open={qrOpen} onClose={() => setQrOpen(false)} />
     </Layout>
   );
 }
