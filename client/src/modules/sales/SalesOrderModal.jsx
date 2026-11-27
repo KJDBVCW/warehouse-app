@@ -1,3 +1,4 @@
+import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -168,10 +169,6 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order?.id, order?.version, open]);
 
-  const itemOptions = useMemo(
-    () => (itemsQ.data ?? []).map((i) => ({ value: i.id, label: `${i.code} – ${i.name}` })),
-    [itemsQ.data],
-  );
   const customerOptions = useMemo(
     () => (customersQ.data ?? []).map((p) => ({ value: p.id, label: `${p.code} – ${p.name}` })),
     [customersQ.data],
@@ -191,8 +188,7 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
 
   const updateLine = (key, patch) => setLines((prev) => prev.map((l) => (l._key === key ? { ...l, ...patch } : l)));
 
-  const onSelectItem = async (key, itemId) => {
-    const basic = (itemsQ.data ?? []).find((x) => x.id === itemId);
+  const onSelectItem = async (key, itemId, basic) => {
     const detail = await ensureItemMeta(itemId);
     updateLine(key, {
       itemId,
@@ -388,14 +384,11 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
       width: 240,
       render: (_, r) =>
         editing ? (
-          <Select
-            showSearch
-            optionFilterProp="label"
+          <CatalogItemSelect status="active"
             placeholder="Chọn mặt hàng"
             style={{ width: '100%' }}
             value={r.itemId}
-            options={itemOptions}
-            onChange={(v) => onSelectItem(r._key, v)}
+            onChange={(v, option) => onSelectItem(r._key, v, option.item)}
           />
         ) : (
           <span>

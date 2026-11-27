@@ -1,3 +1,4 @@
+import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -93,11 +94,6 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
   const warehousesQ = useQuery({
     queryKey: ['warehouses-mine'],
     queryFn: () => catalogApi.warehouses({ mine: true }),
-    enabled: open,
-  });
-  const itemsQ = useQuery({
-    queryKey: ['items-select'],
-    queryFn: () => catalogApi.items({ status: 'active', pageSize: 200 }).then((r) => r.data),
     enabled: open,
   });
 
@@ -455,11 +451,8 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
                         </Col>
                         <Col span={8}>
                           <Form.Item name="itemId" label="Thành phẩm (có định mức SX hiệu lực)" rules={[{ required: true, message: 'Chọn thành phẩm.' }]}>
-                            <Select
-                              showSearch
-                              optionFilterProp="label"
+                            <CatalogItemSelect status="active"
                               placeholder="Chọn thành phẩm"
-                              options={(itemsQ.data ?? []).map((i) => ({ value: i.id, label: `${i.code} – ${i.name}` }))}
                             />
                           </Form.Item>
                         </Col>

@@ -1,3 +1,4 @@
+import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -153,10 +154,6 @@ export default function StockByLocationTab() {
     queryKey: ['item-groups-all'],
     queryFn: catalogApi.groups,
   });
-  const itemsQ = useQuery({
-    queryKey: ['items-select-all'],
-    queryFn: () => catalogApi.items({ pageSize: 500 }).then((r) => r.data),
-  });
 
   const reportQ = useQuery({
     queryKey: ['report-stock-by-location', submitted],
@@ -218,10 +215,6 @@ export default function StockByLocationTab() {
   const binOptions = useMemo(
     () => (binsQ.data ?? []).map((b) => ({ value: b.id, label: `${b.code} (Khu ${b.zoneCode})` })),
     [binsQ.data],
-  );
-  const itemOptions = useMemo(
-    () => (itemsQ.data ?? []).map((i) => ({ value: i.id, label: `${i.code} – ${i.name}` })),
-    [itemsQ.data],
   );
 
   // 13 cột theo yêu cầu GĐ6D Phần 3.4
@@ -390,15 +383,12 @@ export default function StockByLocationTab() {
           onChange={setGroupId}
           options={(groupsQ.data ?? []).map((g) => ({ value: g.id, label: `${g.code} – ${g.name}` }))}
         />
-        <Select
+        <CatalogItemSelect
           allowClear
-          showSearch
-          optionFilterProp="label"
           placeholder="Mặt hàng"
           style={{ width: 210 }}
           value={itemId}
           onChange={setItemId}
-          options={itemOptions}
         />
         <Input
           allowClear

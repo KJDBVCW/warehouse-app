@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
+import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
@@ -21,7 +22,6 @@ import {
 } from 'antd';
 import { CalculatorOutlined, EyeOutlined, HistoryOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { catalogApi } from '../../api/catalog.js';
 import { costingApi, fmtMoney } from '../../api/inventory.js';
 import { fmtQty } from '../../components/catalog.jsx';
 import { useCan } from '../../auth/usePermission.js';
@@ -51,10 +51,6 @@ export default function CostingTab() {
   const [detailRunId, setDetailRunId] = useState(null);
   const [page, setPage] = useState(1);
 
-  const itemsQ = useQuery({
-    queryKey: ['items-select-all'],
-    queryFn: () => catalogApi.items({ pageSize: 200 }).then((r) => r.data),
-  });
   const lastRunQ = useQuery({
     queryKey: ['costing-last'],
     queryFn: costingApi.last,
@@ -69,10 +65,6 @@ export default function CostingTab() {
     enabled: !!detailRunId,
   });
 
-  const itemOptions = useMemo(
-    () => (itemsQ.data ?? []).map((i) => ({ value: i.id, label: `${i.code} – ${i.name}` })),
-    [itemsQ.data],
-  );
 
   const onRunCosting = async () => {
     let vals;
@@ -191,12 +183,9 @@ export default function CostingTab() {
                   label="Danh sách vật tư *"
                   rules={[{ required: true, message: 'Chọn ít nhất một vật tư.' }]}
                 >
-                  <Select
+                  <CatalogItemSelect
                     mode="multiple"
-                    showSearch
-                    optionFilterProp="label"
                     placeholder="Chọn các vật tư cần tính giá"
-                    options={itemOptions}
                   />
                 </Form.Item>
               )}

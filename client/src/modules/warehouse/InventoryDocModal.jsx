@@ -1,3 +1,4 @@
+import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -425,10 +426,6 @@ export default function InventoryDocModal({
     () => (destBinsQ.data ?? []).map((b) => ({ value: b.id, label: `${b.code} (khu ${b.zoneCode})` })),
     [destBinsQ.data],
   );
-  const itemOptions = useMemo(
-    () => (itemsQ.data ?? []).map((i) => ({ value: i.id, label: `${i.code} – ${i.name}` })),
-    [itemsQ.data],
-  );
 
   const isLineOutboundUi = (line) => {
     if (effectiveType === 'XK' || effectiveType === 'CK') return true;
@@ -463,8 +460,7 @@ export default function InventoryDocModal({
     setLines((prev) => prev.map((l) => (l._key === key ? { ...l, ...patch } : l)));
   };
 
-  const onSelectItem = async (key, itemId) => {
-    const basic = (itemsQ.data ?? []).find((x) => x.id === itemId);
+  const onSelectItem = async (key, itemId, basic) => {
     const detail = await ensureItemMeta(itemId);
     const baseUnitId = detail?.baseUnitId ?? basic?.baseUnitId ?? null;
     const plannedCost = detail?.plannedCost ?? basic?.plannedCost ?? null;
@@ -1021,14 +1017,11 @@ export default function InventoryDocModal({
       width: 210,
       render: (_, r) =>
         editing ? (
-          <Select
-            showSearch
-            optionFilterProp="label"
+          <CatalogItemSelect status="active"
             placeholder="Chọn mặt hàng"
             style={{ width: '100%' }}
             value={r.itemId}
-            options={itemOptions}
-            onChange={(v) => onSelectItem(r._key, v)}
+            onChange={(v, option) => onSelectItem(r._key, v, option.item)}
           />
         ) : (
           <span>
@@ -1879,13 +1872,10 @@ export default function InventoryDocModal({
                       <div style={{ background: '#f5f9ff', border: '1px solid #d6e4ff', borderRadius: 6, padding: '8px 12px', marginBottom: 10 }}>
                         <Space wrap>
                           <Typography.Text strong>Gợi ý từ định mức lắp ráp:</Typography.Text>
-                          <Select
-                            showSearch
-                            optionFilterProp="label"
+                          <CatalogItemSelect status="active"
                             placeholder="Chọn thành phẩm bộ"
                             style={{ width: 260 }}
                             value={bomPicker.itemId}
-                            options={itemOptions}
                             onChange={(v) => setBomPicker((p) => ({ ...p, itemId: v }))}
                           />
                           <InputNumber

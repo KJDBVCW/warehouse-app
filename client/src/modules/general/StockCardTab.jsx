@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, App, Button, Card, Col, DatePicker, Row, Select, Space, Statistic, Table, Tag } from 'antd';
@@ -26,10 +27,6 @@ export default function StockCardTab() {
   const warehousesQ = useQuery({
     queryKey: ['warehouses-mine'],
     queryFn: () => catalogApi.warehouses({ mine: true }),
-  });
-  const itemsQ = useQuery({
-    queryKey: ['items-select-all'],
-    queryFn: () => catalogApi.items({ pageSize: 200 }).then((r) => r.data),
   });
   const binsQ = useQuery({
     queryKey: ['bins-wh-card', warehouseId],
@@ -79,10 +76,6 @@ export default function StockCardTab() {
     if (route) navigate(`${route}?open=${r.documentId}`);
   };
 
-  const itemOptions = useMemo(
-    () => (itemsQ.data ?? []).map((i) => ({ value: i.id, label: `${i.code} – ${i.name}` })),
-    [itemsQ.data],
-  );
 
   const canExportExcel = can('REPORT', 'export') || can('STOCK_CARD', 'export');
   const canExportPdf = can('REPORT', 'print') || can('REPORT', 'export') || can('STOCK_CARD', 'print') || can('STOCK_CARD', 'export');
@@ -120,9 +113,7 @@ export default function StockCardTab() {
           }}
           options={(warehousesQ.data ?? []).map((w) => ({ value: w.id, label: `${w.code} – ${w.name}` }))}
         />
-        <Select
-          showSearch
-          optionFilterProp="label"
+        <CatalogItemSelect
           placeholder="Chọn vật tư *"
           style={{ width: 260 }}
           value={itemId}
@@ -130,7 +121,6 @@ export default function StockCardTab() {
             setItemId(v);
             setLotId(undefined);
           }}
-          options={itemOptions}
         />
         <DatePicker.RangePicker format="DD/MM/YYYY" allowClear={false} value={range} onChange={setRange} />
         <Select

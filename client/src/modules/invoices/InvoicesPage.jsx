@@ -200,6 +200,8 @@ export default function InvoicesPage() {
                   return invoiceApi.list({ ...rest, dateFrom: from, dateTo: to });
                 }}
                 fetchDetail={(row) => invoiceApi.get(row.id)}
+                columns={columns}
+                detailColumns={detailColumns}
                 detailAmountKey="lineTotal"
                 summaryAmountColKey="grandTotal"
                 statusOptions={Object.entries(INVOICE_STATUS).map(([value, m]) => ({ value, label: m.label }))}

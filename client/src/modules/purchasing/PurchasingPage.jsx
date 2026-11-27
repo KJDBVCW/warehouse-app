@@ -240,6 +240,8 @@ export default function PurchasingPage() {
             return purchaseOrderApi.list({ ...rest, supplierId: partnerId });
           }}
           fetchDetail={(row) => purchaseOrderApi.get(row.id)}
+          columns={dmhColumns}
+          detailColumns={dmhDetailColumns}
           detailAmountKey="lineAmount"
           summaryAmountColKey="grandTotal"
           statusOptions={['draft', 'pending_l1', 'pending_l2', 'approved', 'cancelled'].map((v) => ({

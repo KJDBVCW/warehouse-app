@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -66,10 +67,6 @@ function InventorySummaryTab() {
     queryKey: ['item-groups-all'],
     queryFn: catalogApi.groups,
   });
-  const itemsQ = useQuery({
-    queryKey: ['items-select-all'],
-    queryFn: () => catalogApi.items({ pageSize: 200 }).then((r) => r.data),
-  });
 
   const summaryQ = useQuery({
     queryKey: ['report-nxt', submitted],
@@ -102,10 +99,6 @@ function InventorySummaryTab() {
   };
 
   const data = summaryQ.data;
-  const itemOptions = useMemo(
-    () => (itemsQ.data ?? []).map((i) => ({ value: i.id, label: `${i.code} – ${i.name}` })),
-    [itemsQ.data],
-  );
 
   const columns = [
     ...(data?.groupByWarehouse ? [{ title: 'Kho', dataIndex: 'warehouseCode', width: 95 }] : []),
@@ -193,15 +186,12 @@ function InventorySummaryTab() {
           onChange={setGroupId}
           options={(groupsQ.data ?? []).map((g) => ({ value: g.id, label: `${g.code} – ${g.name}` }))}
         />
-        <Select
+        <CatalogItemSelect
           allowClear
-          showSearch
-          optionFilterProp="label"
           placeholder="Mặt hàng"
           style={{ width: 220 }}
           value={itemId}
           onChange={setItemId}
-          options={itemOptions}
         />
         <Checkbox checked={groupByWarehouse} onChange={(e) => setGroupByWarehouse(e.target.checked)}>
           Tách theo kho

@@ -240,6 +240,8 @@ export default function SalesPage() {
             return salesOrderApi.list({ ...rest, customerId: partnerId });
           }}
           fetchDetail={(row) => salesOrderApi.get(row.id)}
+          columns={dbhColumns}
+          detailColumns={dbhDetailColumns}
           detailAmountKey="lineAmount"
           summaryAmountColKey="grandTotal"
           statusOptions={['draft', 'pending_l1', 'pending_l2', 'approved', 'cancelled'].map((v) => ({
