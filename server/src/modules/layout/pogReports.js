@@ -24,6 +24,20 @@ const FONT_BOLD = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf');
 const db = () => getDb();
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
+function replenishmentSources(warehouseId, binId, itemId, neededMilli) {
+  let remaining = neededMilli;
+  const suggestedSources = [];
+  if (remaining > 0) {
+    for (const source of findReplenishmentSources(warehouseId, binId, itemId)) {
+      const taken = Math.min(remaining, toMilli(source.qty));
+      suggestedSources.push({ ...source, suggestedQty: fromMilli(taken) });
+      remaining -= taken;
+      if (!remaining) break;
+    }
+  }
+  return { suggestedSources, suggestedShortageQty: fromMilli(remaining) };
+}
+
 // =========================================================================
 // G2: Sửa POG trực tiếp trên màn hình chi tiết ô
 // =========================================================================
@@ -155,16 +169,8 @@ export function listReplenishmentTasks(filters = {}, actor) {
     .all(...params);
 
   return rows.map((r) => {
-    let remaining = r.status === 'open' ? r.needed_packs * r.pack_qty_milli : 0;
-    const suggestedSources = [];
-    if (remaining > 0) {
-      for (const source of findReplenishmentSources(r.warehouse_id, r.bin_id, r.item_id)) {
-        const taken = Math.min(remaining, toMilli(source.qty));
-        suggestedSources.push({ ...source, suggestedQty: fromMilli(taken) });
-        remaining -= taken;
-        if (!remaining) break;
-      }
-    }
+    const sourcePlan = replenishmentSources(r.warehouse_id, r.bin_id, r.item_id, r.status === 'open' ? r.needed_packs * r.pack_qty_milli : 0);
+    const { suggestedSources } = sourcePlan;
     const liveSrc = suggestedSources[0];
     const packQty = fromMilli(r.pack_qty_milli);
     return {
@@ -190,8 +196,7 @@ export function listReplenishmentTasks(filters = {}, actor) {
       maxPacks: r.max_packs,
       neededPacks: r.needed_packs,
       neededQty: packQty ? Number((r.needed_packs * packQty).toFixed(3)) : null,
-      suggestedSources,
-      suggestedShortageQty: fromMilli(remaining),
+      ...sourcePlan,
       suggestedSourceBinId: liveSrc?.binId ?? r.suggested_source_bin_id ?? null,
       suggestedSourceBinCode: liveSrc?.binCode ?? r.suggested_source_bin_code ?? null,
       suggestedLotId: liveSrc?.lotId ?? r.suggested_lot_id ?? null,
@@ -414,13 +419,14 @@ export function buildPogComplianceReport(filters = {}, actor) {
     .prepare(
       `SELECT sb.warehouse_id, sb.bin_id, sb.item_id, SUM(sb.qty_milli) AS qty_milli,
               w.code AS wh_code, w.name AS wh_name,
-              b.code AS bin_code,
+              b.code AS bin_code, z.code AS zone_code,
               i.code AS item_code, i.name AS item_name, i.pack_qty_milli, u.code AS unit_code,
               (SELECT MIN(sl.posting_date) FROM stock_ledger sl
                WHERE sl.warehouse_id = sb.warehouse_id AND sl.item_id = sb.item_id AND sl.qty_in_milli > 0) AS first_in_date
        FROM stock_balances sb
        JOIN warehouses w ON w.id = sb.warehouse_id
        JOIN bins b ON b.id = sb.bin_id
+       JOIN zones z ON z.id = b.zone_id
        JOIN items i ON i.id = sb.item_id
        JOIN units u ON u.id = i.base_unit_id
        WHERE w.type = 'new_items' AND sb.qty_milli > 0 ${whCond}
@@ -436,6 +442,7 @@ export function buildPogComplianceReport(filters = {}, actor) {
       warehouseId: r.warehouse_id,
       warehouseCode: r.wh_code,
       warehouseName: r.wh_name,
+      zoneCode: r.zone_code,
       binId: r.bin_id,
       binCode: r.bin_code,
       itemId: r.item_id,
@@ -461,6 +468,33 @@ export function buildPogComplianceReport(filters = {}, actor) {
     },
     newItemsWaiting,
   };
+}
+
+export function buildPogWorklist(filters, actor) {
+  const report = buildPogComplianceReport(filters, actor);
+  const itemInfo = db().prepare(`SELECT i.default_warehouse_id, i.base_unit_id, i.pack_qty_milli, u.code AS unit_code
+    FROM items i JOIN units u ON u.id = i.base_unit_id WHERE i.id = ?`);
+  const configs = new Map();
+  const config = (id) => {
+    if (!configs.has(id)) configs.set(id, itemInfo.get(id));
+    return configs.get(id);
+  };
+  const allowed = allowedWarehouseIds(actor);
+  const defaultWarehouse = db().prepare("SELECT id, code FROM warehouses WHERE id = ? AND status = 'active' AND type IN ('raw','finished','goods')");
+  const below = report.belowMinBins.map((row) => {
+    const item = config(row.itemId);
+    const neededMilli = row.neededPacks * (item.pack_qty_milli ?? 0);
+    return { ...row, kind: 'replenish', severity: (row.minPacks - row.currentPacks) / row.minPacks,
+      neededQty: neededMilli ? fromMilli(neededMilli) : null, packQty: fromMilli(item.pack_qty_milli), unitCode: item.unit_code, baseUnitId: item.base_unit_id,
+      ...replenishmentSources(row.warehouseId, row.binId, row.itemId, neededMilli) };
+  }).sort((a, b) => b.severity - a.severity || b.neededPacks - a.neededPacks);
+  const waiting = report.newItemsWaiting.map((row) => {
+    const candidate = config(row.itemId).default_warehouse_id;
+    const targetWarehouse = candidate && (allowed === null || allowed.includes(candidate)) ? defaultWarehouse.get(candidate) : null;
+    return { ...row, kind: 'waiting', targetWarehouse: targetWarehouse ?? null };
+  }).sort((a, b) => b.daysWaiting - a.daysWaiting);
+  const wrong = report.wrongPogStocks.map((row) => ({ ...row, kind: 'wrong' }));
+  return { generatedAt: report.generatedAt ?? new Date().toISOString(), rows: [...wrong, ...below, ...waiting] };
 }
 
 export async function buildPogComplianceExcel(report) {

@@ -25,7 +25,7 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 | 6C | Chuẩn hóa danh sách, phân trang, tìm kiếm, cột tham chiếu 2 chiều, một chứng từ nhiều góc nhìn và nâng cấp form | Toàn bộ 11 màn hình danh sách chuẩn hóa theo `docs/yeu-cau/gd6c-danh-sach-va-tham-chieu.md` | ✅ Xong |
 | 6D | Vẽ sơ đồ kho chỉ bằng Excel, bỏ QR và báo cáo Tồn theo vị trí (kèm 2 điểm nhỏ GĐ6B) | Làm theo `docs/yeu-cau/gd6d-ve-excel-bo-qr-ton-theo-vi-tri.md` | ✅ Đạt [nghiệm thu kỹ thuật](review/gd6d-lan1.md) trên nhánh GĐ6D |
 | 7 | Dashboard, tab Biểu đồ kho, tra cứu chứng từ, dữ liệu giả lập đầy đủ, kiểm thử tổng thể, kiểm tra tablet | Chạy một tháng nghiệp vụ giả lập từ đầu đến khóa sổ | Đạt [nghiệm thu kỹ thuật](review/gd7-lan1.md), đã triển khai cục bộ trên Windows, còn xác nhận trên tablet thật trước khi dùng qua mạng nội bộ |
-| 8 | Sơ đồ kho từ mặt bằng, chuẩn hóa mã vị trí và POG, kiểm kê hai vòng và biên bản xử lý chênh lệch | Chạy trọn một đợt ở khu thí điểm. Biển, sơ đồ, phiếu đếm và sổ sau xử lý đối chiếu được | Bản thử có kiểm kê hai vòng, biên bản và phê duyệt ghi sổ. Còn chuẩn hóa danh sách việc POG và nghiệm thu tại khu thí điểm. Xem [yêu cầu GĐ8](yeu-cau/gd8-so-do-pog-kiem-ke.md) |
+| 8 | Sơ đồ kho từ mặt bằng, chuẩn hóa mã vị trí và POG, kiểm kê hai vòng và biên bản xử lý chênh lệch | Chạy trọn một đợt ở khu thí điểm. Biển, sơ đồ, phiếu đếm và sổ sau xử lý đối chiếu được | Đã kiểm thử kỹ thuật trên dữ liệu mẫu. Chủ dự án chọn tiếp tục dùng mẫu khi chưa chọn khu thực địa. Xem [yêu cầu GĐ8](yeu-cau/gd8-so-do-pog-kiem-ke.md) |
 
 ## Dữ liệu giả lập
 

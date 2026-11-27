@@ -4,8 +4,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { App, Button, Card, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import { CloseCircleOutlined, FileExcelOutlined, FilePdfOutlined, ReloadOutlined, SwapOutlined } from '@ant-design/icons';
 import { layoutApi } from '../../api/layout.js';
+import { catalogApi } from '../../api/catalog.js';
 import { useCan } from '../../auth/usePermission.js';
-import { fmtQty, useWarehouses } from '../../components/catalog.jsx';
+import { fmtQty } from '../../components/catalog.jsx';
+import PogWorklist from './PogWorklist.jsx';
 
 const TASK_STATUS = {
   open: { label: 'Đang mở', color: 'orange' },
@@ -18,9 +20,10 @@ export default function PogOpsTab() {
   const { message } = App.useApp();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const warehouses = useWarehouses();
+  const warehouses = useQuery({ queryKey: ['warehouses-mine'], queryFn: () => catalogApi.warehouses({ mine: true }) });
 
   const [warehouseId, setWarehouseId] = useState(undefined);
+  const [activeTab, setActiveTab] = useState('worklist');
   const [taskStatus, setTaskStatus] = useState('open');
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancelReason, setCancelReason] = useState('');
@@ -29,10 +32,12 @@ export default function PogOpsTab() {
   const tasksQ = useQuery({
     queryKey: ['replenishment-tasks', warehouseId, taskStatus],
     queryFn: () => layoutApi.replenishmentTasks({ warehouseId, status: taskStatus }),
+    enabled: activeTab === 'replenishment',
   });
   const reportQ = useQuery({
     queryKey: ['pog-compliance', warehouseId],
     queryFn: () => layoutApi.pogCompliance({ warehouseId }),
+    enabled: !['worklist', 'replenishment'].includes(activeTab),
   });
 
   const whOptions = (warehouses.data ?? []).map((w) => ({ value: w.id, label: `${w.code} – ${w.name}` }));
@@ -47,6 +52,7 @@ export default function PogOpsTab() {
       setCancelTarget(null);
       setCancelReason('');
       queryClient.invalidateQueries({ queryKey: ['replenishment-tasks'] });
+      queryClient.invalidateQueries({ queryKey: ['pog-worklist'] });
       queryClient.invalidateQueries({ queryKey: ['layout-overview'] });
     } catch (err) {
       message.error(err.message);
@@ -59,7 +65,7 @@ export default function PogOpsTab() {
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
       <Card
         size="small"
-        title="Bổ sung hàng & Báo cáo tuân thủ POG (Phần G)"
+        title="Bổ sung hàng và tuân thủ POG"
         extra={
           <Space wrap>
             <Select
@@ -88,8 +94,9 @@ export default function PogOpsTab() {
               size="small"
               icon={<ReloadOutlined />}
               onClick={() => {
-                tasksQ.refetch();
-                reportQ.refetch();
+                for (const key of ['pog-worklist', 'replenishment-tasks', 'pog-compliance', 'pog-worklist-targets']) {
+                  void queryClient.invalidateQueries({ queryKey: [key] });
+                }
               }}
             >
               Làm mới
@@ -97,8 +104,9 @@ export default function PogOpsTab() {
           </Space>
         }
       >
-        <Tabs
+        <Tabs activeKey={activeTab} onChange={setActiveTab} destroyOnHidden
           items={[
+            { key: 'worklist', label: 'Việc cần xử lý', children: <PogWorklist warehouseId={warehouseId} /> },
             {
               key: 'replenishment',
               label: `Việc bổ sung hàng (${(tasksQ.data ?? []).length})`,

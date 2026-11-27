@@ -148,6 +148,7 @@ export function getBinsForItem({ warehouseId, itemId, mode = 'inbound' }, user) 
       rackId: b.rack_id ?? null,
       rackCode: b.rack_code ?? null,
       hasPog: !!pog,
+      storageEligible: condOk,
       priority: pog?.priority ?? 999,
       currentPacks,
       maxPacks,

@@ -156,6 +156,11 @@ router.post('/layout/replenishment-tasks/:id/cancel', requirePermission('CAT_WAR
   res.json({ data: pog.cancelReplenishmentTask(idOf(req), reason, req.user, req.ip) });
 });
 
+router.get('/layout/pog-worklist', requirePermission('CAT_WAREHOUSE', 'view'), (req, res) => {
+  const { warehouseId } = s.pogComplianceQuerySchema.parse(req.query);
+  res.json({ data: pog.buildPogWorklist({ warehouseId }, req.user) });
+});
+
 // G6 & G4: Báo cáo tuân thủ POG & danh sách Hàng chờ xếp POG (JSON / Excel / PDF)
 router.get(
   '/layout/pog-compliance',

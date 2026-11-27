@@ -100,6 +100,7 @@ export const layoutApi = {
 
   // G5: Việc bổ sung hàng
   replenishmentTasks: (params) => apiFetch(`/layout/replenishment-tasks${qs(params)}`),
+  pogWorklist: (params) => apiFetch(`/layout/pog-worklist${qs(params)}`),
   cancelReplenishmentTask: (id, reason) =>
     apiFetch(`/layout/replenishment-tasks/${id}/cancel`, { method: 'POST', body: { reason } }),
 

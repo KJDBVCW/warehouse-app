@@ -72,6 +72,24 @@ it('GĐ8B gợi ý đủ các ô nguồn hiện có và báo lượng còn thi�
   expect(data[0]).toMatchObject({ neededQty: 10, suggestedShortageQty: 3, suggestedSources: [
     { binId: ids[1], suggestedQty: 4 }, { binId: ids[2], suggestedQty: 3 },
   ] });
+  db.prepare('UPDATE warehouses SET length_cm = 1000, width_cm = 1000 WHERE id = ?').run(warehouse);
+  db.prepare('INSERT INTO item_bin_assignments (item_id, bin_id, priority, max_packs, min_packs) VALUES (?, ?, 1, 2, 1)').run(item, ids[0]);
+  db.prepare('UPDATE items SET default_warehouse_id = ? WHERE id = ?').run(otherWarehouse, item);
+  const staging = (await admin.post('/api/warehouses').send({ code: 'MOI', name: 'Kho hàng mới', type: 'new_items' }).expect(201)).body.data.id;
+  const zone = (await admin.post('/api/zones').send({ warehouseId: staging, code: 'A', name: 'Khu chờ', type: 'storage' }).expect(201)).body.data.id;
+  const bin = (await admin.post('/api/bins').send({ zoneId: zone, code: 'CHO-01' }).expect(201)).body.data.id;
+  stock.run(staging, bin, item, 2000);
+  db.prepare("INSERT INTO user_warehouses (user_id, warehouse_id) SELECT id, ? FROM users WHERE username = 'reviewer'").run(staging);
+  const path = '/api/layout/pog-worklist';
+  const adminWork = (await admin.get(path).expect(200)).body.data.rows;
+  expect(adminWork.map((row) => row.kind)).toEqual(['wrong', 'wrong', 'replenish', 'waiting']);
+  expect(adminWork[2]).toMatchObject({ binId: ids[0], suggestedShortageQty: 3, packQty: 5 });
+  expect(adminWork[3].targetWarehouse).toMatchObject({ id: otherWarehouse, code: 'NVL' });
+  const scoped = (await reader.get(path).expect(200)).body.data.rows;
+  expect(scoped[3].targetWarehouse).toBeNull();
+  expect((await reader.get(path).query({ warehouseId: staging }).expect(200)).body.data.rows.map((row) => row.kind)).toEqual(['waiting']);
+  await reader.get(path).query({ warehouseId: otherWarehouse }).expect(403);
+  expect(db.prepare('SELECT COUNT(*) FROM stock_ledger').pluck().get()).toBe(0);
 });
 
 it('GĐ8C đếm mù hai vòng, lưu phiếu ký, đối chiếu và tìm hàng mà chưa ghi sổ', async () => {
