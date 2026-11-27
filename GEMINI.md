@@ -2,6 +2,12 @@
 
 File này dành cho Gemini (và các trợ lý AI khác – xem `AGENTS.md`, cùng nội dung). Đọc hết trước khi sửa code.
 
+## Ưu tiên hiện tại – Triển khai ca thí điểm kho nguyên vật liệu
+
+- Dành lượt triển khai tiếp theo cho **một ca ở một khu nguyên vật liệu thật**, từ phiếu nhập lô hạt nhựa, QC, chuyển vào ô, kiểm kê hai vòng đến đối chiếu sổ. Tạm hoãn mở rộng AI, QR và các tính năng mới. Dùng chức năng đã có, chỉ sửa lỗi tái hiện được gây gián đoạn ca.
+- Làm theo [kịch bản triển khai và mẫu thu số liệu](docs/yeu-cau/thi-diem-kho-nvl.md). Trên Windows, dùng bản chạy thí điểm riêng. Chỉ dùng dữ liệu doanh nghiệp, mở truy cập mạng nội bộ hoặc ghi sổ thật sau khi chủ dự án và doanh nghiệp chốt phạm vi, tài khoản và mốc đối chiếu.
+- Khi chưa chốt khu, diễn tập với dữ liệu mẫu và ghi đúng nguồn kết quả. Ca thực địa chỉ hoàn tất khi có số đo, hồ sơ từ chứng từ đến sổ kho và xác nhận của thủ kho. Báo cáo giá trị ứng dụng theo phạm vi đã đo.
+
 ## 1. Dự án
 
 Ứng dụng web **quản lý tập trung và điều hành kho** cho doanh nghiệp sản xuất nhựa (giả lập). Giao diện và tài liệu bằng **tiếng Việt**.
@@ -12,7 +18,7 @@ File này dành cho Gemini (và các trợ lý AI khác – xem `AGENTS.md`, cù
 - Nhật ký tiến độ và quyết định từng giai đoạn: `docs/04-tien-do.md` (**bắt buộc cập nhật**, xem mục 6)
 - Cách chạy: `README.md`
 
-**Trạng thái:** đã xong GĐ0, GĐ1, GĐ2 (41 kiểm thử đạt). **Việc tiếp theo: GĐ3 – Lõi kho** (mục 5).
+**Trạng thái:** đã rà soát ổn định sau GĐ10. Việc tiếp theo là chuẩn bị và nghiệm thu ca thí điểm kho nguyên vật liệu. Xem `docs/04-tien-do.md` để biết kết quả và phần còn chờ.
 
 ## 2. Nguyên tắc làm việc (bắt buộc)
 

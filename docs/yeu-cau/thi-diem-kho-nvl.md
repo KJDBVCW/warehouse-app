@@ -1,0 +1,50 @@
+# Triển khai ca thí điểm kho nguyên vật liệu
+
+## Phạm vi và kết quả cần giao
+
+Chạy một ca tại một khu nguyên vật liệu, theo một lô hạt nhựa mới từ phiếu nhập mua, kiểm tra chất lượng (QC), cất hàng vào ô đến kiểm kê hai vòng và đối chiếu sổ kho. Chọn trước các ô thực tế cần đếm để mọi nhóm làm cùng phạm vi. Nếu phần xác minh hoặc phê duyệt kéo dài sang ca sau, lưu mốc bàn giao và thời điểm hoàn tất riêng.
+
+Hồ sơ bàn giao gồm mã chứng từ liên kết, phiếu đếm hai vòng có chữ ký, bảng chênh lệch, đối chiếu tồn và sổ kho, thời gian đo, nhận xét có xác nhận của thủ kho. Nếu có chênh lệch thực chưa xử lý, ghi rõ trạng thái, người phụ trách và hạn xử lý. Khi mọi dòng khớp, ghi nhận chênh lệch bằng 0 và chốt hồ sơ.
+
+## Chuẩn bị trên Windows
+
+1. **Diễn tập.** Mở [bản chạy thí điểm mẫu](http://127.0.0.1:4199) trên máy Windows. Bản mẫu dùng thư mục dữ liệu riêng. Để mở lại từ thư mục `gd8-workspace` của máy này, chạy `node node_modules/.gd8-preview/serve-pilot-nvl.mjs`. Có thể mở [hồ sơ QC](http://127.0.0.1:4199/catalog/incoming-quality), [sơ đồ](http://127.0.0.1:4199/catalog/layout), [kiểm kê](http://127.0.0.1:4199/warehouse/stocktake) và [tồn theo vị trí](http://127.0.0.1:4199/reports?tab=by-location).
+2. **Chốt khu thật và ca.** Ghi mã kho, khu, danh sách ô và sơ đồ hoặc ảnh mặt bằng. Đi một lượt với thủ kho để đối chiếu biển dán với mã trên hệ thống. Chọn vật tư theo lô, đơn vị cơ sở và quy đổi cân/bao/kiện nếu dùng. Chốt ô nhận hoặc chờ QC, ô cất, quy tắc POG và sức chứa.
+3. **Chốt vai trò.** Chỉ định người lập/ghi sổ nhập, QC độc lập với người lập và người ghi sổ, thủ kho, nhóm đếm từng vòng, hội đồng, kế toán kiểm tra và người phê duyệt. Gán quyền chức năng và quyền kho theo vai trò. Thử đăng nhập, thao tác đúng quyền và xem dữ liệu từ tài khoản được phân công trước khi bắt đầu.
+4. **Chuẩn bị dữ liệu được duyệt.** Dùng bản triển khai riêng trên Windows, trỏ `DB_PATH` và `UPLOAD_DIR` vào bộ dữ liệu được doanh nghiệp cho phép. Kiểm tra khôi phục cả CSDL và tệp từ gói sao lưu đầy đủ, rồi đối chiếu tồn đầu ca. Chốt trước ca sẽ chạy song song để đối chiếu hay được phép hạch toán chính thức. Khi chạy song song, hệ thống nghiệp vụ hiện hành là sổ đối chiếu và mỗi chứng từ chỉ ghi một lần trên sổ chính thức.
+5. **Chốt mốc kiểm đếm.** Chụp tồn theo kho, ô, mã hàng và lô tại mốc cắt. Hoàn tất chuyển vị trí trước khi mở kiểm kê để hai vòng dùng cùng mốc tồn. Điều phối với thủ kho về phát sinh trong phạm vi đang kiểm và ghi rõ mọi ngoại lệ. Nếu cần tablet hoặc máy khác, thử truy cập trên đúng thiết bị và mạng được phép trước ca.
+
+Bản diễn tập có kho mẫu `K-NVL`, khu `Z1`, lô `QC-A` đạt, `QC-B` không đạt và `QC-C` chờ QC. [Đơn mua mẫu DMH2026-00004](http://127.0.0.1:4199/purchasing?open=4) dùng để tra cứu hồ sơ. [Phiếu KK2026-00001](http://127.0.0.1:4199/warehouse/stocktake?open=1) đã lập nháp hai vòng cho khu mẫu. Chỉ chụp tồn khi bắt đầu diễn tập.
+
+## Kịch bản chạy ca
+
+| Bước | Người thực hiện | Thao tác và minh chứng |
+| --- | --- | --- |
+| 1. Nhập lô | Nhân viên nhập và người có quyền ghi sổ | Từ đơn mua đã duyệt, tạo phiếu nhập mua. Đối chiếu mã lô nhà cung cấp, mã lô nội bộ mới, số kg thực nhận và vị trí nhận. Ghi số đơn mua, phiếu nhập, mốc giờ và hồ sơ QC được tạo. |
+| 2. Kiểm tra QC | Nhân viên QC | Đối chiếu lô đang chờ QC, kiểm theo tiêu chí doanh nghiệp, nhập mã biên bản hoặc chứng nhận chất lượng và lưu kết luận. Lô đạt mới tiếp tục cất vào ô sử dụng. Lô không đạt tiếp tục cách ly, ghi hướng xử lý và kết thúc nhánh ca đó. |
+| 3. Cất hàng | Thủ kho và người được giao | Xác nhận ô đích theo sơ đồ, POG và sức chứa. Khi đưa hàng từ ô nhận sang ô đích, lập và ghi sổ chứng từ **Chuyển vị trí trong kho**. Đối chiếu kho, ô, mã hàng, lô và kg trên chứng từ với hàng thực tế. |
+| 4. Kiểm kê hai vòng | Hai nhóm kiểm và hội đồng | Mở phiếu hai vòng theo phạm vi đã chốt. In hoặc dùng phiếu đếm mù, ghi mã ô, mã hàng, lô, số đếm, họ tên, kho làm việc và chữ ký. Hội đồng xác minh từng vòng. Ưu tiên nhóm khác cho vòng hai. Ghi riêng dòng chưa đếm và dòng đã đếm bằng 0. |
+| 5. Xác minh và xử lý | Hội đồng, kế toán và người phê duyệt | Xuất bảng so sánh hai vòng. Giao kiểm lại từng dòng lệch, lưu kết quả tìm hàng và giải trình. Xác định sai vị trí, thiếu/thừa thực hoặc còn chờ. Với chênh lệch cần điều chỉnh, lập biên bản để kế toán kiểm tra và người có thẩm quyền duyệt trước khi ghi sổ. |
+| 6. Đối chiếu và ký xác nhận | Thủ kho và người ghi nhận | Đối chiếu tồn theo ô/lô với thẻ kho và chứng từ tại cùng mốc. Chọn lô để đo lần truy xuất từ mã lô đến phiếu nhập, QC, vị trí và lượng tồn. Lưu mã hồ sơ và nhận xét của thủ kho. Các phát sinh chờ xử lý tiếp tục nằm trong danh sách ngoại lệ. |
+
+## Mẫu ghi số liệu tại ca
+
+**Phiếu ca** — Ngày/ca ___ · Kho/khu ___ · Ô kiểm ___ · Vật tư/lô ___ · Quy đổi về kg ___ · Mốc cắt tồn ___ · Số người và vai trò ___ · Sổ đối chiếu ___ · Người ghi ___
+
+| Chỉ số | Quy trình cũ nếu có | Hệ thống | Phạm vi và bằng chứng |
+| --- | --- | --- | --- |
+| Số phút kiểm đếm vòng 1 và vòng 2 | ___ | ___ | Ghi giờ bắt đầu và kết thúc từng vòng, số người, số ô/lô. |
+| Số phút đối chiếu | ___ | ___ | Từ khi nhận đủ dữ liệu đếm đến lúc có danh sách chênh lệch. Ghi riêng thời gian chờ xác minh hoặc duyệt. |
+| Dòng lệch trên tổng đã kiểm | ___ / ___ | ___ / ___ | Một dòng theo kho, ô, mã hàng và lô. Ghi hai mốc trước và sau xác minh. Số ô khác nhau nếu thống kê thì báo riêng. |
+| Kg thừa / kg thiếu / số dòng chờ giải trình | ___ | ___ | Dùng số xác nhận cuối trừ tồn sổ tại mốc cắt. Cộng riêng thừa và thiếu, giữ danh sách dòng đang chờ. |
+| Số phút truy xuất một lô | ___ | ___ | Từ lúc nhận mã lô đến khi tìm đủ phiếu nhập, QC, ô và tồn. Dùng cùng danh mục bằng chứng ở hai cách. |
+
+**Dòng đối chiếu** — Kho ___ · Ô ___ · Mã hàng ___ · Lô ___ · Tồn sổ ___ kg · Vòng 1 ___ kg · Vòng 2 ___ kg · Số xác minh cuối ___ kg · Lệch có dấu ___ kg · Nguyên nhân/trạng thái ___ · Mã biên bản/chứng từ ___
+
+**Xác nhận ca** — Mã đơn mua ___ · Phiếu nhập ___ · Hồ sơ QC ___ · Phiếu chuyển vị trí ___ · Phiếu kiểm kê ___ · Báo cáo đối chiếu ___ · Ngoại lệ và hạn xử lý ___ · Nhận xét của thủ kho ___ · Người xác nhận/ngày ___
+
+## Đưa kết quả vào khóa luận
+
+- Báo số tuyệt đối trước. Tỷ lệ dòng lệch bằng số dòng đã xác nhận lệch chia số dòng đã đếm và xác nhận. Báo số dòng chưa xác nhận riêng. Ô hoặc lô có nhiều dòng cần phân nhóm rõ để tránh đếm trùng khi đổi thước đo.
+- Nếu có số quy trình cũ đo trên phạm vi, đầu việc và nhân lực tương đương, tính mức giảm thời gian bằng `(phút cũ − phút hệ thống) / phút cũ × 100%` khi thời gian cũ lớn hơn 0. Nếu hai cách dùng số người khác nhau, báo thêm phút-người hoặc mô tả chênh lệch nhân lực. Nếu chỉ có một ca chạy hệ thống, báo số phút thực tế và phạm vi quan sát.
+- Dùng một chuỗi chứng từ xuyên suốt trong báo cáo và buổi bảo vệ. Dẫn chiếu bảng số liệu đã xác nhận. Ẩn thông tin doanh nghiệp, giá và dữ liệu cá nhân khi đưa ra ngoài nếu chưa được phép công bố. Tách số chạy trên dữ liệu mẫu khỏi số đo thực địa.

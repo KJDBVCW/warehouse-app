@@ -228,6 +228,8 @@ Trong **Quản trị hệ thống → Sao lưu và doanh nghiệp**, chọn **T�
 
 Phục hồi từ mục **Bản sao SQLite** kiểm tra dữ liệu và tạo bản trước khi phục hồi. Dùng **Sao lưu đầy đủ và phục hồi thử** để kiểm tra cùng tệp đính kèm. Xem [kết quả rà soát ổn định](docs/04-tien-do.md).
 
+Ca thí điểm tại khu nguyên vật liệu dùng [kịch bản triển khai và phiếu ghi số liệu](docs/yeu-cau/thi-diem-kho-nvl.md).
+
 ## Phạm vi GĐ7 – Dashboard, Biểu đồ kho và Tra cứu chứng từ
 
 - **Dashboard** hiển thị biểu đồ giá trị nhập – xuất – tồn 12 tháng và ngày chốt của tháng cuối biểu đồ. Tab **Kho → Biểu đồ** hiển thị cùng biểu đồ, 5 chỉ số vận hành và bộ chọn kho theo quyền.

@@ -17,6 +17,12 @@ Mẫu:
 
 ---
 
+## Chuẩn bị ca thí điểm kho nguyên vật liệu (27/11/2026, Codex)
+
+- Cập nhật ưu tiên trong `GEMINI.md` và lập [kịch bản triển khai, mẫu đo và xác nhận ca](yeu-cau/thi-diem-kho-nvl.md). Phạm vi một khu, một lô, từ nhập mua và QC đến đối chiếu sổ sau kiểm kê hai vòng.
+- [Bản diễn tập Windows cổng 4199](http://127.0.0.1:4199) dùng bản sao CSDL và tệp riêng. Chrome mở được 41 màn hình hoặc tab. Xác nhận có ba trạng thái QC ở kho mẫu `K-NVL` và lập được phiếu kiểm kê hai vòng nháp `KK2026-00001` cho khu `Z1`.
+- Chờ doanh nghiệp chốt khu, ca và người phụ trách để chạy thực địa. Các ô số đo dành cho ca thật đang để trống.
+
 ## Rà soát ổn định sau GĐ10 (27/11/2026, Codex)
 
 - Đăng nhập từ liên kết chứng từ quay lại đúng màn hình và mở đúng chứng từ. Yêu cầu dữ liệu, nhập tệp và tải tệp cùng xử lý khi phiên hết hạn. Khi dịch vụ xác thực tạm gián đoạn, người dùng có thể thử kết nối lại trên màn hình hiện tại.
