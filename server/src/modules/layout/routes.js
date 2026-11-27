@@ -9,6 +9,7 @@ import * as exp from './export.js';
 import * as excel from './excelLayout.js';
 import * as factoryExcel from './factoryExcel.js';
 import * as pog from './pogReports.js';
+import { getWarehouseMap, getWarehouseMapImage, maxMapImageBytes, publishWarehouseMap } from './warehouseMap.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -16,6 +17,7 @@ router.use(requireAuth);
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 const idOf = (req) => z.coerce.number().int().positive().parse(req.params.id);
 const importIdOf = (req) => z.coerce.number().int().positive().parse(req.params.importId);
+const mapUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: maxMapImageBytes, files: 1, fields: 1 } });
 
 // GĐ6D Phần 1: Sơ đồ tổng quan khuôn viên nhà máy – chỉ xem và cập nhật qua tệp Excel 1 m/ô (bỏ kéo thả PUT /layout/factory)
 router.get('/layout/overview', requirePermission('CAT_WAREHOUSE', 'view'), (req, res) => {
@@ -61,6 +63,21 @@ router.get('/layout/factory/excel-uploads/:importId/download', requirePermission
 router.get('/layout/warehouses/:id', requirePermission('CAT_WAREHOUSE', 'view'), (req, res) => {
   const filters = s.floorPlanQuerySchema.parse(req.query);
   res.json({ data: svc.getWarehouseFloorPlan(idOf(req), filters, req.user) });
+});
+
+router.get('/layout/warehouses/:id/map', requirePermission('CAT_WAREHOUSE', 'view'), (req, res) => {
+  res.json({ data: getWarehouseMap(idOf(req), req.user) });
+});
+
+router.get('/layout/warehouses/:id/map/:version/image', requirePermission('CAT_WAREHOUSE', 'view'), (req, res) => {
+  const version = z.coerce.number().int().positive().parse(req.params.version);
+  const image = getWarehouseMapImage(idOf(req), version, req.user);
+  res.set({ 'Content-Type': image.mime_type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
+  res.send(image.content);
+});
+
+router.post('/layout/warehouses/:id/map', requirePermission('CAT_WAREHOUSE', 'update'), mapUpload.single('file'), (req, res) => {
+  res.status(201).json({ data: publishWarehouseMap(idOf(req), req.body?.map, req.file, req.user, req.ip) });
 });
 
 // A0.4 & A3 & G2: Chi tiết ô & cập nhật POG trực tiếp trên ô

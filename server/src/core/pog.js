@@ -432,6 +432,10 @@ export function assertNewItemsTransferDestinationHasPog(destWarehouse, lines) {
 
 /** Tìm ô nguồn gợi ý (FEFO) để bổ sung cho `(warehouseId, destBinId, itemId)`: ưu tiên ô ưu tiên thấp hơn / khu dự trữ. */
 export function findReplenishmentSource(warehouseId, destBinId, itemId) {
+  return findReplenishmentSources(warehouseId, destBinId, itemId, 1)[0] ?? null;
+}
+
+export function findReplenishmentSources(warehouseId, destBinId, itemId, limit = -1) {
   const destPriority =
     db()
       .prepare('SELECT priority FROM item_bin_assignments WHERE bin_id = ? AND item_id = ?')
@@ -439,7 +443,7 @@ export function findReplenishmentSource(warehouseId, destBinId, itemId) {
       .get(destBinId, itemId) ?? 1;
 
   const td = todayStr();
-  const row = db()
+  const rows = db()
     .prepare(
       `SELECT sb.bin_id, sb.lot_id, sb.qty_milli,
               b.code AS bin_code, z.code AS zone_code,
@@ -462,22 +466,15 @@ export function findReplenishmentSource(warehouseId, destBinId, itemId) {
          CASE WHEN lt.exp_date IS NULL THEN 1 ELSE 0 END ASC,
          lt.exp_date ASC,
          COALESCE(first_in_date, '9999-12-31') ASC,
-         b.code ASC
-       LIMIT 1`,
+         b.code ASC, sb.lot_id ASC
+       LIMIT ?`,
     )
-    .get(warehouseId, itemId, destBinId, td, destPriority);
+    .all(warehouseId, itemId, destBinId, td, destPriority, limit);
 
-  return row
-    ? {
-        binId: row.bin_id,
-        binCode: row.bin_code,
-        zoneCode: row.zone_code,
-        lotId: row.lot_id ?? null,
-        lotNo: row.lot_no ?? null,
-        expDate: row.exp_date ?? null,
-        qty: fromMilli(row.qty_milli),
-      }
-    : null;
+  return rows.map((row) => ({
+    binId: row.bin_id, binCode: row.bin_code, zoneCode: row.zone_code,
+    lotId: row.lot_id ?? null, lotNo: row.lot_no ?? null, expDate: row.exp_date ?? null, qty: fromMilli(row.qty_milli),
+  }));
 }
 
 /**

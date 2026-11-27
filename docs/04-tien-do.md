@@ -21,7 +21,11 @@ Mẫu:
 
 - Đã lập [yêu cầu, thứ tự triển khai và tiêu chí nghiệm thu](yeu-cau/gd8-so-do-pog-kiem-ke.md). GĐ8 dựa trên bản GĐ7 đang chạy cục bộ. Hạng mục đầu tiên là xử lý lỗi giao diện và bộ chọn mặt hàng tìm được khi rà soát GĐ7.
 - Đề xuất thí điểm ở một khu. Dùng PNG hoặc JPEG mặt bằng làm nền, gắn mã vị trí hiện hữu trên web, tách kết quả từng vòng đếm khỏi phê duyệt xử lý chênh lệch. Cần chốt kho, khu, mặt bằng thực tế và danh sách người tham gia trước khi kiểm thử tại kho.
-- Trạng thái hiện tại là lập kế hoạch. Nghiệm thu từng bước theo yêu cầu GĐ8, kiểm thử toàn bộ và chạy build trước khi triển khai.
+- Đã sửa cấu hình bảng Mua hàng, Bán hàng và Hóa đơn. Dùng bộ chọn mặt hàng tìm và phân trang trên máy chủ ở các form và báo cáo liên quan. Cây kho có kiểm tra phạm vi kho.
+- Có **Hàng hóa và kho → Sơ đồ kho → chọn kho → Sơ đồ nền**. Tải PNG hoặc JPEG tối đa 4 MB, gắn vùng với mã hiện hữu, đặt cửa, lối thoát và mũi tên, xem trước rồi xác nhận có lý do. Migration `016` lưu ảnh và phiên bản riêng, chặn xác nhận khi bản nền đã đổi. Bản in lấy phiên bản đã xác nhận. Bản nháp tồn tại trong cửa sổ đang chỉnh. Thao tác sơ đồ chỉ cập nhật vị trí hiển thị.
+- POG hiển thị các ô nguồn đủ điều kiện, lượng đề xuất theo từng ô và lượng còn thiếu. Khi thêm hàng phát hiện trong kiểm kê, chọn ô thực tế thuộc phạm vi thay vì dùng bộ lọc dành cho cất hàng POG.
+- Chạy `npm test -w server -- --maxWorkers=3 --minWorkers=1`, đạt 140/140. Build đạt. Đã dùng Chrome với dữ liệu mẫu 500 mã để mở ba phân hệ đã sửa, chọn mã ngoài trang đầu, tải ảnh, gắn khu, xác nhận phiên bản, mở báo cáo khu và kiểm tra cửa sổ in ở khổ tablet 768 × 1.024. Sao lưu và phục hồi SQLite trên bản sao giữ được ảnh nền, phiên bản sơ đồ, số dư và sổ kho.
+- Còn đối chiếu mặt bằng và nhãn tại khu thật, hoàn thiện danh sách việc POG, kiểm kê hai vòng và biên bản xử lý chênh lệch. Bản thử chạy riêng với dữ liệu mẫu.
 
 ## GĐ7 – Dashboard, Biểu đồ kho, Tra cứu chứng từ và dữ liệu mẫu (26/11/2026, Codex, nhánh `gd7-dashboard-tra-cuu`)
 

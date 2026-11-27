@@ -76,6 +76,10 @@ export const layoutApi = {
 
   // A0.2–A0.4, H3, H4: Mặt bằng kho, mặt đứng kệ, chi tiết ô & POG trực tiếp trên ô
   floorPlan: (warehouseId, params) => apiFetch(`/layout/warehouses/${warehouseId}${qs(params)}`),
+  warehouseMap: (warehouseId) => apiFetch(`/layout/warehouses/${warehouseId}/map`),
+  warehouseMapImage: (warehouseId, version) => `/api/layout/warehouses/${warehouseId}/map/${version}/image`,
+  publishWarehouseMap: (warehouseId, map, file) =>
+    uploadMultipart(`/layout/warehouses/${warehouseId}/map`, file, { map: JSON.stringify(map) }),
   binDetail: (binId) => apiFetch(`/layout/bins/${binId}`),
   updateBinPog: (binId, items) => apiFetch(`/layout/bins/${binId}/pog`, { method: 'PUT', body: { items } }),
 

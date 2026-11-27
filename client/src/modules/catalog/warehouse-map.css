@@ -1,0 +1,25 @@
+.warehouse-map-editor { display: flex; width: 100%; }
+.warehouse-map-paper { background: #fff; border: 1px solid #8d9ca2; border-radius: 8px; color: #16323d; overflow: hidden; }
+.warehouse-map-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; padding: 12px 16px; background: #204a54; color: #fff; }
+.warehouse-map-canvas { position: relative; isolation: isolate; }
+.warehouse-map-canvas img { display: block; width: 100%; height: auto; }
+.warehouse-map-mark { position: absolute; padding: 0 2px; border: 1px solid #fff; border-radius: 4px; text-shadow: 0 1px 2px #19343d; color: #fff; font: 600 clamp(9px, 1.5vw, 15px)/1.1 system-ui; overflow: hidden; cursor: pointer; }
+.warehouse-map-mark[aria-current="true"], .warehouse-map-mark:focus-visible { outline: 3px solid #24363f; z-index: 1; }
+.warehouse-map-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 10px 16px; }
+.warehouse-map-legend span { display: inline-flex; gap: 5px; align-items: center; }
+.warehouse-map-legend i { width: 12px; height: 12px; border-radius: 2px; }
+.warehouse-map-paper [data-kind="zone"] { background: #187962cf; }
+.warehouse-map-paper [data-kind="rack"] { background: #3554a2ed; }
+.warehouse-map-paper [data-kind="bin"] { background: #673f88ed; }
+.warehouse-map-paper [data-kind="aisle"] { background: #644e35ed; }
+.warehouse-map-paper [data-kind="door"] { background: #516775ed; }
+.warehouse-map-paper [data-kind="exit"] { background: #a72535ed; }
+.warehouse-map-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.warehouse-map-fields .ant-form-item { margin-bottom: 0; }
+.warehouse-map-fields .ant-input-number { width: 100%; }
+.warehouse-map-upload { display: grid; gap: 6px; }
+
+@media print {
+  .warehouse-map-paper { break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .warehouse-map-canvas img { max-height: 155mm; object-fit: fill; }
+}

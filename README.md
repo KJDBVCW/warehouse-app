@@ -200,6 +200,8 @@ Menu **Hàng hóa và kho**:
 
 Thí điểm sơ đồ nền trên web gắn mã vị trí hiện có, chuẩn hóa POG và kiểm kê hai vòng có chữ ký. Kết quả đếm được lưu theo vòng. Chênh lệch được xác minh, lập biên bản và xử lý sau phê duyệt. Xem [phạm vi và tiêu chí nghiệm thu GĐ8](docs/yeu-cau/gd8-so-do-pog-kiem-ke.md).
 
+Trên bản thử GĐ8, vào **Hàng hóa và kho → Sơ đồ kho**, chọn kho rồi mở **Sơ đồ nền**. Chọn ảnh PNG hoặc JPEG, gắn vị trí, xem trước và xác nhận. Dùng **In sơ đồ** để mở bản in có số phiên bản. POG đã hiển thị lượng gợi ý theo từng ô nguồn. Quy trình kiểm kê hai vòng và biên bản đang thuộc phạm vi triển khai tiếp của GĐ8.
+
 ## Phạm vi GĐ7 – Dashboard, Biểu đồ kho và Tra cứu chứng từ
 
 - **Dashboard** hiển thị biểu đồ giá trị nhập – xuất – tồn 12 tháng và ngày chốt của tháng cuối biểu đồ. Tab **Kho → Biểu đồ** hiển thị cùng biểu đồ, 5 chỉ số vận hành và bộ chọn kho theo quyền.

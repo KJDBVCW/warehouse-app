@@ -5,13 +5,13 @@ import PDFDocument from 'pdfkit';
 import { getDb } from '../../db/connection.js';
 import { notFound, ruleViolation } from '../../core/errors/index.js';
 import { writeAudit } from '../../core/audit.js';
-import { fromMilli } from '../../core/qty.js';
+import { fromMilli, toMilli } from '../../core/qty.js';
 import { allowedWarehouseIds, assertWarehouseAccess } from '../../core/warehouseScope.js';
 import {
   PACK_TYPES,
   calcPackCount,
   calcSuggestedMaxPacks,
-  findReplenishmentSource,
+  findReplenishmentSources,
   isBinInPogScope,
 } from '../../core/pog.js';
 import { assertBinMeetsItemStorage } from '../../core/storageConditions.js';
@@ -155,8 +155,17 @@ export function listReplenishmentTasks(filters = {}, actor) {
     .all(...params);
 
   return rows.map((r) => {
-    // Với việc đang mở, tính gợi ý nguồn mới nhất theo FEFO nếu nguồn cũ hết hàng
-    const liveSrc = r.status === 'open' ? findReplenishmentSource(r.warehouse_id, r.bin_id, r.item_id) : null;
+    let remaining = r.status === 'open' ? r.needed_packs * r.pack_qty_milli : 0;
+    const suggestedSources = [];
+    if (remaining > 0) {
+      for (const source of findReplenishmentSources(r.warehouse_id, r.bin_id, r.item_id)) {
+        const taken = Math.min(remaining, toMilli(source.qty));
+        suggestedSources.push({ ...source, suggestedQty: fromMilli(taken) });
+        remaining -= taken;
+        if (!remaining) break;
+      }
+    }
+    const liveSrc = suggestedSources[0];
     const packQty = fromMilli(r.pack_qty_milli);
     return {
       id: r.id,
@@ -181,6 +190,8 @@ export function listReplenishmentTasks(filters = {}, actor) {
       maxPacks: r.max_packs,
       neededPacks: r.needed_packs,
       neededQty: packQty ? Number((r.needed_packs * packQty).toFixed(3)) : null,
+      suggestedSources,
+      suggestedShortageQty: fromMilli(remaining),
       suggestedSourceBinId: liveSrc?.binId ?? r.suggested_source_bin_id ?? null,
       suggestedSourceBinCode: liveSrc?.binCode ?? r.suggested_source_bin_code ?? null,
       suggestedLotId: liveSrc?.lotId ?? r.suggested_lot_id ?? null,

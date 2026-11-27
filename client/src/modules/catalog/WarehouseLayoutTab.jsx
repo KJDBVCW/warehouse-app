@@ -1,3 +1,5 @@
+import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
+import WarehouseMapView from './WarehouseMapView.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -618,8 +620,8 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
   const [genOpen, setGenOpen] = useState(false);
   const [excelOpen, setExcelOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
 
-  const itemsQ = useQuery({ queryKey: ['items-lookup-layout'], queryFn: () => catalogApi.items({ page: 1, pageSize: 500 }) });
   const fpQ = useQuery({
     queryKey: ['layout-floor', warehouseId, itemId, expiredOnly, wrongConditionOnly],
     queryFn: () =>
@@ -676,6 +678,7 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
         }
         extra={
           <Space wrap>
+            {wh && <Button size="small" icon={<CompassOutlined />} onClick={() => setMapOpen(true)}>Sơ đồ nền</Button>}
             {canViewReport && wh && (
               <Button
                 size="small"
@@ -708,15 +711,12 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
       >
         {/* Bộ lọc A3 & Phần E + lối tắt Danh sách hàng theo từng khu */}
         <Space wrap style={{ marginBottom: 12 }}>
-          <Select
+          <CatalogItemSelect
             allowClear
-            showSearch
-            optionFilterProp="label"
             placeholder="Lọc / tô sáng theo mặt hàng"
             style={{ width: 260 }}
             value={itemId}
             onChange={setItemId}
-            options={(itemsQ.data?.data ?? []).map((it) => ({ value: it.id, label: `${it.code} – ${it.name}` }))}
           />
           <Checkbox checked={expiredOnly} onChange={(e) => setExpiredOnly(e.target.checked)}>
             Chỉ tô ô có lô hết hạn
@@ -937,11 +937,17 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
         />
       )}
 
+      {mapOpen && wh && <WarehouseMapView warehouse={wh} floor={fp} canEdit={can('CAT_WAREHOUSE', 'update')}
+        onClose={() => setMapOpen(false)} onLocation={(mark) => {
+          if (mark.kind === 'rack') { setMapOpen(false); onSelectRack(mark.locationId); }
+          if (mark.kind === 'bin') { setMapOpen(false); onSelectBin(mark.locationId); }
+          if (mark.kind === 'zone' && canViewReport) navigate(`/reports?tab=by-location&warehouseIds=${wh.id}&zoneId=${mark.locationId}`);
+        }} />}
+
       {/* Cấp 4: Chi tiết ô + Sửa POG trực tiếp */}
       {selectedBinId && (
         <BinDetailDrawerLevel4
           binId={selectedBinId}
-          itemsList={itemsQ.data?.data ?? []}
           canEdit={can('CAT_WAREHOUSE', 'update')}
           canPrintLabel={can('CAT_WAREHOUSE', 'print')}
           canViewReport={canViewReport}
@@ -955,7 +961,6 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
         <GenerateExcelModalA4
           warehouse={wh}
           zones={fp?.zones ?? []}
-          itemsList={itemsQ.data?.data ?? []}
           onClose={() => setGenOpen(false)}
         />
       )}
@@ -1423,7 +1428,7 @@ function RackPlanogramLevel3({
 // Cấp 4 – Chi tiết ô + Sửa POG trực tiếp trên ô (G2)
 // =========================================================================
 
-function BinDetailDrawerLevel4({ binId, itemsList, canEdit, canPrintLabel, canViewReport, onClose, onChanged }) {
+function BinDetailDrawerLevel4({ binId, canEdit, canPrintLabel, canViewReport, onClose, onChanged }) {
   const { message } = App.useApp();
   const navigate = useNavigate();
   const binQ = useQuery({ queryKey: ['layout-bin', binId], queryFn: () => layoutApi.binDetail(binId) });
@@ -1553,13 +1558,10 @@ function BinDetailDrawerLevel4({ binId, itemsList, canEdit, canPrintLabel, canVi
                 title: 'Mặt hàng',
                 key: 'it',
                 render: (_, r, i) => (
-                  <Select
-                    showSearch
-                    optionFilterProp="label"
+                  <CatalogItemSelect
                     style={{ width: 220 }}
                     disabled={!canEdit}
                     value={r.itemId}
-                    options={itemsList.map((x) => ({ value: x.id, label: `${x.code} – ${x.name}` }))}
                     onChange={(v) => setPogRows((rows) => rows.map((x, j) => (j === i ? { ...x, itemId: v } : x)))}
                   />
                 ),
@@ -1619,7 +1621,7 @@ function BinDetailDrawerLevel4({ binId, itemsList, canEdit, canPrintLabel, canVi
 // A4 mới: Tự sinh sơ đồ → CHỈ xem trước & tải tệp Excel đúng mẫu Phần C
 // =========================================================================
 
-function GenerateExcelModalA4({ warehouse, zones, itemsList, onClose }) {
+function GenerateExcelModalA4({ warehouse, zones, onClose }) {
   const { message } = App.useApp();
   const [form] = Form.useForm();
   const [preview, setPreview] = useState(null);
@@ -1705,7 +1707,7 @@ function GenerateExcelModalA4({ warehouse, zones, itemsList, onClose }) {
           <Col span={6}><Form.Item name="binHeightCm" label="Cao ô (cm)" rules={[{ required: true, message: 'Bắt buộc.' }]}><InputNumber min={20} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
           <Col span={12}>
             <Form.Item name="pogItemIds" label="Gợi ý POG sẵn vào sheet POG (tùy chọn)">
-              <Select mode="multiple" allowClear optionFilterProp="label" options={itemsList.map((i) => ({ value: i.id, label: `${i.code} – ${i.name}` }))} />
+              <CatalogItemSelect mode="multiple" allowClear />
             </Form.Item>
           </Col>
         </Row>

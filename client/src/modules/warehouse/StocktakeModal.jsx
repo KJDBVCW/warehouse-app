@@ -1,3 +1,4 @@
+import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -36,7 +37,6 @@ import { catalogApi } from '../../api/catalog.js';
 import { layoutApi } from '../../api/layout.js';
 import { AUDIT_ACTION_LABELS, STOCKTAKE_SCOPES, fmtMoney, inventoryApi, stocktakeApi } from '../../api/inventory.js';
 import { fmtQty } from '../../components/catalog.jsx';
-import PogBinSelect from '../../components/PogBinSelect.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
 import { DocumentReferencesBar } from '../../components/ReferenceLinks.jsx';
@@ -111,11 +111,6 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
     queryKey: ['bins-wh', selectedWhId],
     queryFn: () => catalogApi.bins({ warehouseId: selectedWhId, status: 'active' }),
     enabled: open && !!selectedWhId,
-  });
-  const itemsQ = useQuery({
-    queryKey: ['items-select'],
-    queryFn: () => catalogApi.items({ status: 'active', pageSize: 200 }).then((r) => r.data),
-    enabled: open && addRowModal.open,
   });
 
   useEffect(() => {
@@ -270,7 +265,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
       return;
     }
     const bin = (binsQ.data ?? []).find((b) => b.id === addRowModal.binId);
-    const item = (itemsQ.data ?? []).find((i) => i.id === addRowModal.itemId);
+    const item = addRowModal.item;
     const lot = addRowLots.find((l) => l.id === addRowModal.lotId);
     const key = `${addRowModal.binId}|${addRowModal.itemId}|${addRowModal.lotId ?? 0}`;
     if (rows.some((r) => r._key === key)) {
@@ -759,25 +754,23 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
         onOk={onAddExtraRow}
       >
         <Space direction="vertical" style={{ width: '100%' }} size={10}>
-          <Select
-            showSearch
-            optionFilterProp="label"
+          <CatalogItemSelect status="active"
             placeholder="Chọn mặt hàng *"
             style={{ width: '100%' }}
             value={addRowModal.itemId}
-            options={(itemsQ.data ?? []).map((i) => ({ value: i.id, label: `${i.code} – ${i.name}` }))}
-            onChange={async (v) => {
-              setAddRowModal((p) => ({ ...p, itemId: v, binId: null, lotId: null }));
+            onChange={async (v, option) => {
+              setAddRowModal((p) => ({ ...p, itemId: v, item: option.item, binId: null, lotId: null }));
               const lots = await inventoryApi.lotsForItem(v).catch(() => []);
               setAddRowLots(lots);
             }}
           />
-          <PogBinSelect
-            warehouseId={st?.warehouseId}
-            itemId={addRowModal.itemId}
-            mode="stocktake"
-            placeholder="Chọn ô vị trí *"
+          <Select showSearch optionFilterProp="label"
+            placeholder="Chọn ô thực tế tìm thấy hàng *"
             style={{ width: '100%' }}
+            disabled={!addRowModal.itemId}
+            options={(binsQ.data ?? []).filter((bin) => (
+              (st?.scopeType !== 'zone' || bin.zoneId === st.scopeId) && (st?.scopeType !== 'bin' || bin.id === st.scopeId)
+            )).map((bin) => ({ value: bin.id, label: `${bin.zoneCode} · ${bin.code}` }))}
             value={addRowModal.binId}
             fallbackBins={binsQ.data ?? []}
             onChange={(v) => setAddRowModal((p) => ({ ...p, binId: v }))}

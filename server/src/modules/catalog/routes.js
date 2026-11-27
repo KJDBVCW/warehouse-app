@@ -45,7 +45,11 @@ router.get('/warehouses', (req, res) => {
   res.json({ data: wh.listWarehouses(filters, filters.mine ? allowedWarehouseIds(req.user) : null) });
 });
 router.get('/warehouses/:id', (req, res) => res.json({ data: wh.getWarehouse(idOf(req)) }));
-router.get('/warehouses/:id/tree', requirePermission('CAT_WAREHOUSE', 'view'), (req, res) => res.json({ data: wh.warehouseTree(idOf(req)) }));
+router.get('/warehouses/:id/tree', requirePermission('CAT_WAREHOUSE', 'view'), (req, res) => {
+  const warehouseId = idOf(req);
+  assertWarehouseAccess(req.user, warehouseId);
+  res.json({ data: wh.warehouseTree(warehouseId) });
+});
 router.post('/warehouses', requirePermission('CAT_WAREHOUSE', 'create'), (req, res) =>
   res.status(201).json({ data: wh.createWarehouse(s.warehouseSchema.parse(req.body), req.user, req.ip) }),
 );

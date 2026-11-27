@@ -154,9 +154,17 @@ export default function PogOpsTab() {
                       {
                         title: 'Gợi ý ô nguồn (FEFO)',
                         key: 'src',
-                        width: 190,
-                        render: (_, r) =>
-                          r.suggestedSourceBinCode ? (
+                        width: 250,
+                        render: (_, r) => r.status === 'open' ? (
+                          <Space direction="vertical" size={2}>
+                            {r.suggestedSources?.map((source) => <span key={`${source.binId}:${source.lotId}`}>
+                              <Tag color="cyan">{source.binCode}</Tag>
+                              {fmtQty(source.suggestedQty)} {r.baseUnitCode}{source.lotNo && ` · Lô ${source.lotNo}`}
+                            </span>)}
+                            {!r.suggestedSources?.length && <Typography.Text type="secondary">Không có ô nguồn</Typography.Text>}
+                            {r.suggestedShortageQty > 0 && <Typography.Text type="warning">Còn thiếu {fmtQty(r.suggestedShortageQty)} {r.baseUnitCode}</Typography.Text>}
+                          </Space>
+                        ) : r.suggestedSourceBinCode ? (
                             <span>
                               <Tag color="cyan">{r.suggestedSourceBinCode}</Tag>
                               {r.suggestedLotNo ? <Typography.Text type="secondary"> Lô {r.suggestedLotNo}</Typography.Text> : null}
