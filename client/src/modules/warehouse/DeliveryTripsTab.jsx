@@ -156,36 +156,10 @@ export default function DeliveryTripsTab() {
   };
 
   return (
-    <Space direction="vertical" size={14} style={{ width: '100%' }}>
-      <Card
-        size="small"
-        title={
-          <Space wrap>
-            <CarOutlined />
-            <span>Điều phối vận chuyển & Theo dõi giao nhận theo chuyến</span>
-            <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>
-              ({summary.totalTrips} chuyến · đã giao {summary.deliveredCount} · đúng hạn {summary.onTimeRate}%)
-            </Typography.Text>
-          </Space>
-        }
-        extra={
-          <Space wrap>
-            <Button
-              size="small"
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => setCreateModal((p) => ({ ...p, open: true, warehouseId: warehouseId ?? whList[0]?.id, inventoryDocIds: [] }))}
-            >
-              Tạo chuyến giao hàng
-            </Button>
-            <Button size="small" icon={<FileExcelOutlined />} loading={exporting} onClick={onExport}>
-              Xuất báo cáo giao nhận
-            </Button>
-            <Button size="small" icon={<ReloadOutlined />} onClick={() => reportQ.refetch()} />
-          </Space>
-        }
-      >
-        <Space wrap style={{ marginBottom: 12 }}>
+    <>
+      <Card title="Giao nhận hàng">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+        <Space wrap>
           <Select allowClear placeholder="Tất cả kho" style={{ width: 200 }} options={whOptions} value={warehouseId} onChange={setWarehouseId} />
           <Select
             allowClear
@@ -195,7 +169,24 @@ export default function DeliveryTripsTab() {
             onChange={setStatusFilter}
             options={Object.entries(TRIP_STATUS_META).map(([value, { label }]) => ({ value, label }))}
           />
+          <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
+            {summary.totalTrips} chuyến · đã giao {summary.deliveredCount} · đúng hạn {summary.onTimeRate}%
+          </Typography.Text>
         </Space>
+        <Space wrap>
+          <Button icon={<ReloadOutlined />} onClick={() => reportQ.refetch()} title="Làm mới" />
+          <Button icon={<FileExcelOutlined />} loading={exporting} onClick={onExport}>
+            Xuất Excel
+          </Button>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => setCreateModal((p) => ({ ...p, open: true, warehouseId: warehouseId ?? whList[0]?.id, inventoryDocIds: [] }))}
+          >
+            Thêm chuyến giao
+          </Button>
+        </Space>
+      </div>
 
         <Table
           rowKey="id"
@@ -389,6 +380,6 @@ export default function DeliveryTripsTab() {
       <Modal open={!!cancelTarget} title={`Hủy chuyến giao hàng ${cancelTarget?.docNo ?? ''}`} onCancel={() => setCancelTarget(null)} onOk={onCancelTrip} confirmLoading={busy} okText="Xác nhận hủy" okButtonProps={{ danger: true }}>
         <Input.TextArea rows={3} placeholder="Nhập lý do hủy chuyến (bắt buộc)..." value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
       </Modal>
-    </Space>
+    </>
   );
 }

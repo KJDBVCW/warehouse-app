@@ -305,25 +305,17 @@ export default function WarehouseControlTab() {
   const defaultWhId = warehouseId ?? whList[0]?.id;
 
   return (
-    <Space direction="vertical" size={14} style={{ width: '100%' }}>
-      <Card
-        size="small"
-        title={
-          <Space>
-            <SafetyCertificateOutlined />
-            <span>Kiểm soát chất lượng kho, An toàn PCCC & Bàn giao ca</span>
-          </Space>
-        }
-        extra={
-          <Space wrap>
-            <Select allowClear placeholder="Tất cả kho" style={{ width: 200 }} options={whOptions} value={warehouseId} onChange={setWarehouseId} />
-            <Button size="small" icon={<FileExcelOutlined />} loading={exporting} onClick={onExportControl}>
-              Xuất Báo cáo kiểm soát kho
-            </Button>
-            <Button size="small" icon={<ReloadOutlined />} onClick={refreshAll} />
-          </Space>
-        }
-      >
+    <>
+      <Card title="Kiểm soát & Bàn giao">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+        <Select allowClear placeholder="Tất cả kho" style={{ width: 210 }} options={whOptions} value={warehouseId} onChange={setWarehouseId} />
+        <Space wrap>
+          <Button icon={<ReloadOutlined />} onClick={refreshAll} title="Làm mới" />
+          <Button icon={<FileExcelOutlined />} loading={exporting} onClick={onExportControl}>
+            Xuất Excel kiểm soát kho
+          </Button>
+        </Space>
+      </div>
         <Tabs
           items={[
             {
@@ -703,6 +695,6 @@ export default function WarehouseControlTab() {
           }}
         />
       )}
-    </Space>
+    </>
   );
 }

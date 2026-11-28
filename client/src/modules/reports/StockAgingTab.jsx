@@ -79,32 +79,13 @@ export default function StockAgingTab() {
   };
 
   return (
-    <Card
-      size="small"
-      title={
+    <Card title="Tuổi tồn & Chậm luân chuyển">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
         <Space wrap>
-          <span>Báo cáo Tuổi tồn kho & Hàng chậm luân chuyển (FIFO / FEFO)</span>
-          {s.slowMovingCount > 0 && <Tag color="orange">Chậm luân chuyển: {s.slowMovingCount}</Tag>}
-          {s.over90Count > 0 && <Tag color="red">&gt; 90 ngày: {s.over90Count}</Tag>}
-          {s.expiringOrExpiredCount > 0 && <Tag color="volcano">Sắp/đã hết hạn: {s.expiringOrExpiredCount}</Tag>}
-        </Space>
-      }
-      extra={
-        <Space wrap>
-          {can('REPORT', 'export') && (
-            <Button size="small" type="primary" icon={<FileExcelOutlined />} loading={exporting} onClick={onExport}>
-              Xuất Excel đề xuất xuất trước
-            </Button>
-          )}
-          <Button size="small" icon={<ReloadOutlined />} onClick={() => agingQ.refetch()} loading={agingQ.isFetching} />
-        </Space>
-      }
-    >
-        <Space wrap style={{ marginBottom: 12 }}>
           <Select
             allowClear
             placeholder="Tất cả kho"
-            style={{ width: 210 }}
+            style={{ width: 200 }}
             value={warehouseId}
             onChange={setWarehouseId}
             options={(warehousesQ.data ?? []).map((w) => ({ value: w.id, label: `${w.code} – ${w.name}` }))}
@@ -118,16 +99,16 @@ export default function StockAgingTab() {
           <InputNumber
             min={1}
             max={3650}
-            addonBefore="Chậm luân chuyển ≥"
+            addonBefore="Chậm ≥"
             addonAfter="ngày"
-            style={{ width: 230 }}
+            style={{ width: 175 }}
             value={slowDays}
             onChange={(v) => setSlowDays(v || 60)}
           />
           <Select
             allowClear
             placeholder="Nhóm tuổi tồn"
-            style={{ width: 145 }}
+            style={{ width: 140 }}
             value={bucket}
             onChange={setBucket}
             options={[
@@ -141,14 +122,23 @@ export default function StockAgingTab() {
             allowClear
             prefix={<SearchOutlined />}
             placeholder="Mã/tên hàng, số lô..."
-            style={{ width: 200 }}
+            style={{ width: 190 }}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
           <Checkbox checked={slowOnly} onChange={(e) => setSlowOnly(e.target.checked)}>
-            Chỉ hiện hàng cần ưu tiên xuất
+            Chỉ hiện cần ưu tiên xuất
           </Checkbox>
         </Space>
+        <Space wrap>
+          <Button icon={<ReloadOutlined />} onClick={() => agingQ.refetch()} loading={agingQ.isFetching} title="Làm mới" />
+          {can('REPORT', 'export') && (
+            <Button type="primary" icon={<FileExcelOutlined />} loading={exporting} onClick={onExport}>
+              Xuất Excel
+            </Button>
+          )}
+        </Space>
+      </div>
 
         <Table
           rowKey="key"

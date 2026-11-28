@@ -11,7 +11,6 @@ import {
   Select,
   Space,
   Table,
-  Tabs,
   Tag,
 } from 'antd';
 import { FileExcelOutlined, FilePdfOutlined, PrinterOutlined, SearchOutlined } from '@ant-design/icons';
@@ -23,6 +22,7 @@ import { useCan } from '../../auth/usePermission.js';
 import StockCardTab from '../general/StockCardTab.jsx';
 import StockByLocationTab from './StockByLocationTab.jsx';
 import StockAgingTab from './StockAgingTab.jsx';
+import ScrollableModuleTabs from '../../components/ScrollableModuleTabs.jsx';
 
 /** MH30 – Phân hệ Báo cáo: Nhập – Xuất – Tồn, Tồn theo vị trí, Tuổi tồn & Chậm luân chuyển, Thẻ kho S12-DN, In phiếu 01-VT / 02-VT. */
 export default function ReportsPage() {
@@ -30,10 +30,9 @@ export default function ReportsPage() {
   const activeTab = searchParams.get('tab') || 'nxt';
 
   return (
-    <Tabs
+    <ScrollableModuleTabs
       activeKey={activeTab}
       onChange={(k) => setSearchParams({ tab: k })}
-      destroyInactiveTabPane
       items={[
         { key: 'nxt', label: 'Báo cáo Nhập – Xuất – Tồn', children: <InventorySummaryTab /> },
         { key: 'by-location', label: 'Tồn theo vị trí', children: <StockByLocationTab /> },

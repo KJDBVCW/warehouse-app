@@ -1,6 +1,6 @@
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
-import { Tabs } from 'antd';
 import { useCan } from '../../auth/usePermission.js';
+import ScrollableModuleTabs from '../../components/ScrollableModuleTabs.jsx';
 import WarehousesTab from './WarehousesTab.jsx';
 import WarehouseLayoutTab from './WarehouseLayoutTab.jsx';
 import PogOpsTab from './PogOpsTab.jsx';
@@ -32,10 +32,9 @@ export default function CatalogPage() {
   if (!current) return <Navigate to={`/catalog/${tabs[0]?.key ?? 'items'}`} replace />;
 
   return (
-    <Tabs
+    <ScrollableModuleTabs
       activeKey={current.key}
       onChange={(k) => navigate(`/catalog/${k}`)}
-      destroyInactiveTabPane
       items={tabs.map(({ key, label, Comp }) => ({ key, label, children: <Comp /> }))}
     />
   );
