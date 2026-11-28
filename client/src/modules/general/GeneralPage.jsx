@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Card, DatePicker, Input, Modal, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, DatePicker, Input, Modal, Space, Table, Tag, Typography } from 'antd';
 import { LockOutlined, UnlockOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { adminApi } from '../../api/admin.js';
 import { useCan } from '../../auth/usePermission.js';
 import PhasePlaceholder from '../../components/PhasePlaceholder.jsx';
+import ScrollableModuleTabs from '../../components/ScrollableModuleTabs.jsx';
 import StockCardTab from './StockCardTab.jsx';
 
 const TABS = [
@@ -23,10 +24,9 @@ export default function GeneralPage() {
   const current = tabs.find((t) => t.key === tab);
   if (!current) return <Navigate to={`/general/${tabs[0].key}`} replace />;
   return (
-    <Tabs
+    <ScrollableModuleTabs
       activeKey={current.key}
       onChange={(k) => navigate(`/general/${k}`)}
-      destroyInactiveTabPane
       items={tabs.map((t) => ({ key: t.key, label: t.label, children: t.render() }))}
     />
   );

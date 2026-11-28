@@ -71,7 +71,6 @@ export default function ItemsTab() {
     <Row gutter={16}>
       <Col xs={24} lg={6}>
         <Card
-          size="small"
           title="Nhóm vật tư"
           extra={
             <Space size={4}>
@@ -92,12 +91,11 @@ export default function ItemsTab() {
       </Col>
       <Col xs={24} lg={18}>
         <Card
-          size="small"
           title={selectedGroup ? `Vật tư hàng hóa – nhóm ${selectedGroup.name}` : 'Vật tư hàng hóa'}
           extra={
             <Space wrap>
-              {can('CAT_ITEM', 'create') && <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Thêm</Button>}
-              {can('CAT_ITEM', 'import') && <Button size="small" icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>Nhập từ Excel</Button>}
+              {can('CAT_ITEM', 'create') && <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Thêm</Button>}
+              {can('CAT_ITEM', 'import') && <Button icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>Nhập từ Excel</Button>}
             </Space>
           }
         >

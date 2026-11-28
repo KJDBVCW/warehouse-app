@@ -95,7 +95,7 @@ export default function UsersTab() {
       </Space>
       <Table
         rowKey="id"
-        size="middle"
+        size="small"
         loading={users.isLoading}
         columns={columns}
         dataSource={users.data?.data ?? []}

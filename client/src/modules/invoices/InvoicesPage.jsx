@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Card, Divider, Input, Modal, Table, Tabs, Tag, Typography } from 'antd';
+import { App, Button, Card, Divider, Input, Modal, Table, Tag, Typography } from 'antd';
 import { EditOutlined, EyeOutlined, HistoryOutlined, LinkOutlined, ReloadOutlined, StopOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import {
@@ -15,6 +15,7 @@ import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
 import DocumentListShell from '../../components/DocumentListShell.jsx';
 import ReferenceLinks from '../../components/ReferenceLinks.jsx';
+import ScrollableModuleTabs from '../../components/ScrollableModuleTabs.jsx';
 import InventoryDocModal from '../warehouse/InventoryDocModal.jsx';
 import InvoiceModal, { InvoiceStatusTag, PaymentStatusTag, ReconciliationTag } from './InvoiceModal.jsx';
 
@@ -182,8 +183,8 @@ export default function InvoicesPage() {
   };
 
   return (
-    <Card title="Hóa đơn & đối chiếu">
-      <Tabs
+    <>
+      <ScrollableModuleTabs
         activeKey={tab}
         onChange={setTab}
         items={[
@@ -191,59 +192,62 @@ export default function InvoicesPage() {
             key: 'list',
             label: 'Danh sách hóa đơn',
             children: (
-              <DocumentListShell
-                screenKey="HD"
-                title="Hóa đơn"
-                queryKeyBase="invoices"
-                fetchList={(params) => {
-                  const { from, to, ...rest } = params;
-                  return invoiceApi.list({ ...rest, dateFrom: from, dateTo: to });
-                }}
-                fetchDetail={(row) => invoiceApi.get(row.id)}
-                detailAmountKey="lineTotal"
-                summaryAmountColKey="grandTotal"
-                statusOptions={Object.entries(INVOICE_STATUS).map(([value, m]) => ({ value, label: m.label }))}
-                showWarehouseFilter={false}
-                partnerFilterRole="all"
-                extraFilterDefs={[
-                  {
-                    key: 'direction',
-                    label: 'Chiều hóa đơn',
-                    options: [
-                      { value: 'purchase', label: 'Mua vào' },
-                      { value: 'sales', label: 'Bán ra' },
-                    ],
-                  },
-                  {
-                    key: 'reconciliationStatus',
-                    label: 'Đối chiếu',
-                    options: Object.entries(RECONCILIATION_STATUS).map(([value, m]) => ({ value, label: m.label })),
-                  },
-                ]}
-                canCreate={can('INVOICE', 'create')}
-                createLabel="Thêm"
-                onCreateDefault={() => openInvoice(null, { direction: 'purchase' })}
-                createMenuItems={[
-                  { key: 'purchase', label: 'Hóa đơn mua vào', onClick: () => openInvoice(null, { direction: 'purchase' }) },
-                  { key: 'sales', label: 'Hóa đơn bán ra', onClick: () => openInvoice(null, { direction: 'sales' }) },
-                ]}
-                onOpenRow={(row) => openInvoice(row.id)}
-                buildRowMenuItems={buildRowMenu}
-                reloadToken={reloadToken}
-              />
+              <Card title="Danh sách hóa đơn">
+                <DocumentListShell
+                  screenKey="HD"
+                  title="Hóa đơn"
+                  queryKeyBase="invoices"
+                  fetchList={(params) => {
+                    const { from, to, ...rest } = params;
+                    return invoiceApi.list({ ...rest, dateFrom: from, dateTo: to });
+                  }}
+                  fetchDetail={(row) => invoiceApi.get(row.id)}
+                  detailAmountKey="lineTotal"
+                  summaryAmountColKey="grandTotal"
+                  statusOptions={Object.entries(INVOICE_STATUS).map(([value, m]) => ({ value, label: m.label }))}
+                  showWarehouseFilter={false}
+                  partnerFilterRole="all"
+                  extraFilterDefs={[
+                    {
+                      key: 'direction',
+                      label: 'Chiều hóa đơn',
+                      options: [
+                        { value: 'purchase', label: 'Mua vào' },
+                        { value: 'sales', label: 'Bán ra' },
+                      ],
+                    },
+                    {
+                      key: 'reconciliationStatus',
+                      label: 'Đối chiếu',
+                      options: Object.entries(RECONCILIATION_STATUS).map(([value, m]) => ({ value, label: m.label })),
+                    },
+                  ]}
+                  canCreate={can('INVOICE', 'create')}
+                  createLabel="Thêm"
+                  onCreateDefault={() => openInvoice(null, { direction: 'purchase' })}
+                  createMenuItems={[
+                    { key: 'purchase', label: 'Hóa đơn mua vào', onClick: () => openInvoice(null, { direction: 'purchase' }) },
+                    { key: 'sales', label: 'Hóa đơn bán ra', onClick: () => openInvoice(null, { direction: 'sales' }) },
+                  ]}
+                  onOpenRow={(row) => openInvoice(row.id)}
+                  buildRowMenuItems={buildRowMenu}
+                  reloadToken={reloadToken}
+                />
+              </Card>
             ),
           },
           {
             key: 'unmatched',
             label: 'Chưa đối chiếu',
             children: (
-              <>
-                <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+              <Card
+                title="Chứng từ & hóa đơn chưa đối chiếu"
+                extra={
                   <Button icon={<ReloadOutlined />} onClick={() => unmatchedQ.refetch()} loading={unmatchedQ.isFetching}>
                     Làm mới
                   </Button>
-                </div>
-
+                }
+              >
                 <Divider orientation="left" style={{ marginTop: 0 }}>
                   Phiếu kho đã ghi sổ chưa gắn hóa đơn ({unmatchedQ.data?.uninvoicedDocuments?.length ?? 0})
                 </Divider>
@@ -337,7 +341,7 @@ export default function InvoicesPage() {
                     },
                   ]}
                 />
-              </>
+              </Card>
             ),
           },
         ]}
@@ -378,6 +382,6 @@ export default function InvoicesPage() {
           placeholder="Nhập lý do hủy..."
         />
       </Modal>
-    </Card>
+    </>
   );
 }

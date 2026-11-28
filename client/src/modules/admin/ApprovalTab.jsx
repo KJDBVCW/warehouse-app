@@ -79,6 +79,7 @@ export default function ApprovalTab() {
       />
       <Table
         rowKey="docType"
+        size="small"
         loading={configs.isLoading}
         pagination={false}
         dataSource={draft}

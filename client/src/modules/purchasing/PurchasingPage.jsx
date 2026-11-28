@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { App, Card, Input, Modal, Tabs, Typography } from 'antd';
+import { App, Card, Input, Modal, Typography } from 'antd';
 import { CheckOutlined, CloseOutlined, EditOutlined, HistoryOutlined, SendOutlined, StopOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { DOC_STATUS, RECEIPT_STATUS, fmtMoney, purchaseOrderApi } from '../../api/inventory.js';
@@ -10,6 +10,7 @@ import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
 import DocumentListShell from '../../components/DocumentListShell.jsx';
 import ReferenceLinks from '../../components/ReferenceLinks.jsx';
+import ScrollableModuleTabs from '../../components/ScrollableModuleTabs.jsx';
 import { DocStatusTag } from '../warehouse/InventoryDocModal.jsx';
 import InventoryDocTab from '../warehouse/InventoryDocTab.jsx';
 import PurchaseOrderModal, { ReceiptStatusTag } from './PurchaseOrderModal.jsx';
@@ -27,6 +28,7 @@ export default function PurchasingPage() {
   const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
+  const [activeTab, setActiveTab] = useState('po');
   const [modalOpen, setModalOpen] = useState(false);
   const [openId, setOpenId] = useState(null);
   const [reloadToken, setReloadToken] = useState(0);
@@ -231,37 +233,39 @@ export default function PurchasingPage() {
       key: 'po',
       label: 'Đơn mua hàng',
       children: (
-        <DocumentListShell
-          screenKey="DMH"
-          title="Đơn mua hàng"
-          queryKeyBase="purchase-orders"
-          fetchList={(params) => {
-            const { partnerId, ...rest } = params;
-            return purchaseOrderApi.list({ ...rest, supplierId: partnerId });
-          }}
-          fetchDetail={(row) => purchaseOrderApi.get(row.id)}
-          detailAmountKey="lineAmount"
-          summaryAmountColKey="grandTotal"
-          statusOptions={['draft', 'pending_l1', 'pending_l2', 'approved', 'cancelled'].map((v) => ({
-            value: v,
-            label: DOC_STATUS[v].label,
-          }))}
-          showWarehouseFilter={false}
-          partnerFilterRole="supplier"
-          extraFilterDefs={[
-            {
-              key: 'receiptStatus',
-              label: 'Tình trạng nhập',
-              options: Object.entries(RECEIPT_STATUS).map(([value, v]) => ({ value, label: v.label })),
-            },
-          ]}
-          canCreate={can('PURCHASE_ORDER', 'create')}
-          createLabel="Thêm"
-          onCreateDefault={() => openPo(null)}
-          onOpenRow={(row) => openPo(row.id)}
-          buildRowMenuItems={buildDmhMenu}
-          reloadToken={reloadToken}
-        />
+        <Card title="Đơn mua hàng">
+          <DocumentListShell
+            screenKey="DMH"
+            title="Đơn mua hàng"
+            queryKeyBase="purchase-orders"
+            fetchList={(params) => {
+              const { partnerId, ...rest } = params;
+              return purchaseOrderApi.list({ ...rest, supplierId: partnerId });
+            }}
+            fetchDetail={(row) => purchaseOrderApi.get(row.id)}
+            detailAmountKey="lineAmount"
+            summaryAmountColKey="grandTotal"
+            statusOptions={['draft', 'pending_l1', 'pending_l2', 'approved', 'cancelled'].map((v) => ({
+              value: v,
+              label: DOC_STATUS[v].label,
+            }))}
+            showWarehouseFilter={false}
+            partnerFilterRole="supplier"
+            extraFilterDefs={[
+              {
+                key: 'receiptStatus',
+                label: 'Tình trạng nhập',
+                options: Object.entries(RECEIPT_STATUS).map(([value, v]) => ({ value, label: v.label })),
+              },
+            ]}
+            canCreate={can('PURCHASE_ORDER', 'create')}
+            createLabel="Thêm"
+            onCreateDefault={() => openPo(null)}
+            onOpenRow={(row) => openPo(row.id)}
+            buildRowMenuItems={buildDmhMenu}
+            reloadToken={reloadToken}
+          />
+        </Card>
       ),
     },
   ];
@@ -278,7 +282,6 @@ export default function PurchasingPage() {
           title="Chứng từ nhập mua hàng"
           fixedReason="purchase"
           viewContext="purchasing"
-          hideCard
         />
       ),
     });
@@ -296,15 +299,14 @@ export default function PurchasingPage() {
           title="Chứng từ trả lại hàng mua"
           fixedReason="supplier_return"
           viewContext="purchasing"
-          hideCard
         />
       ),
     });
   }
 
   return (
-    <Card title="Mua hàng">
-      <Tabs items={tabItems} destroyInactiveTabPane />
+    <>
+      <ScrollableModuleTabs activeKey={activeTab} onChange={setActiveTab} items={tabItems} />
 
       <PurchaseOrderModal orderId={openId} open={modalOpen} onClose={() => setModalOpen(false)} onChanged={triggerReload} />
 
@@ -325,6 +327,6 @@ export default function PurchasingPage() {
           placeholder="Nhập lý do..."
         />
       </Modal>
-    </Card>
+    </>
   );
 }

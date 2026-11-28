@@ -1,6 +1,6 @@
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
-import { Tabs } from 'antd';
 import { useCan } from '../../auth/usePermission.js';
+import ScrollableModuleTabs from '../../components/ScrollableModuleTabs.jsx';
 import UsersTab from './UsersTab.jsx';
 import RolesTab from './RolesTab.jsx';
 import ApprovalTab from './ApprovalTab.jsx';
@@ -24,10 +24,9 @@ export default function AdminPage() {
   if (!current) return <Navigate to={`/admin/${tabs[0].key}`} replace />;
 
   return (
-    <Tabs
+    <ScrollableModuleTabs
       activeKey={current.key}
       onChange={(key) => navigate(`/admin/${key}`)}
-      destroyInactiveTabPane
       items={tabs.map(({ key, label, Comp }) => ({ key, label, children: <Comp /> }))}
     />
   );

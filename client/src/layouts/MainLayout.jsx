@@ -28,7 +28,8 @@ export default function MainLayout() {
   });
   const pendingCount = pendingQ.data?.length ?? 0;
 
-  const selected = MODULES.find((m) => location.pathname.startsWith(m.path))?.key;
+  const activeMod = MODULES.find((m) => location.pathname.startsWith(m.path));
+  const selected = activeMod?.key;
 
   const userMenu = {
     items: [
@@ -62,7 +63,25 @@ export default function MainLayout() {
       </Sider>
       <Layout>
         <Header className="app-header">
-          <div style={{ flex: 1 }} />
+          <Space size={8} style={{ flex: 1, minWidth: 0 }}>
+            {activeMod ? (
+              <>
+                <span style={{ color: '#2a8c9c', fontSize: 16, display: 'inline-flex', alignItems: 'center' }}>
+                  {activeMod.icon}
+                </span>
+                <Typography.Text strong style={{ fontSize: 15, color: '#1f2d30' }} ellipsis>
+                  {activeMod.label}
+                </Typography.Text>
+              </>
+            ) : location.pathname === '/approvals' ? (
+              <>
+                <CheckSquareOutlined style={{ color: '#2a8c9c', fontSize: 16 }} />
+                <Typography.Text strong style={{ fontSize: 15, color: '#1f2d30' }}>
+                  Chờ duyệt của tôi
+                </Typography.Text>
+              </>
+            ) : null}
+          </Space>
           <Button icon={<QrcodeOutlined />} onClick={() => setQrOpen(true)}>
             Quét QR
           </Button>

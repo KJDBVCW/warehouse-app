@@ -134,3 +134,42 @@ body {
   border-bottom-color: #2a8c9c;
   background: #eef7f8;
 }
+
+/* Đồng bộ chuẩn khung Card, tiêu đề màn hình và thanh công cụ trên toàn bộ hệ thống */
+.app-content .ant-card {
+  border-color: #e4ecee;
+  border-radius: 8px;
+}
+
+.app-content .ant-card > .ant-card-head {
+  min-height: 52px;
+  border-bottom-color: #edf3f4;
+  padding: 0 20px;
+}
+
+.app-content .ant-card > .ant-card-head .ant-card-head-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1f2d30;
+  padding: 12px 0;
+}
+
+.app-content .ant-card-small > .ant-card-head {
+  min-height: 44px;
+  padding: 0 14px;
+}
+
+.app-content .ant-card-small > .ant-card-head .ant-card-head-title {
+  font-size: 14px;
+  font-weight: 600;
+  padding: 10px 0;
+}
+
+.module-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}

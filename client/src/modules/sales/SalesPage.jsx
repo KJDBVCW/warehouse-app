@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { App, Card, Input, Modal, Tabs, Typography } from 'antd';
+import { App, Card, Input, Modal, Typography } from 'antd';
 import { CheckOutlined, CloseOutlined, EditOutlined, HistoryOutlined, SendOutlined, StopOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { DELIVERY_STATUS, DOC_STATUS, fmtMoney, salesOrderApi } from '../../api/inventory.js';
@@ -10,6 +10,7 @@ import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
 import DocumentListShell from '../../components/DocumentListShell.jsx';
 import ReferenceLinks from '../../components/ReferenceLinks.jsx';
+import ScrollableModuleTabs from '../../components/ScrollableModuleTabs.jsx';
 import { DocStatusTag } from '../warehouse/InventoryDocModal.jsx';
 import InventoryDocTab from '../warehouse/InventoryDocTab.jsx';
 import SalesOrderModal, { DeliveryStatusTag } from './SalesOrderModal.jsx';
@@ -27,6 +28,7 @@ export default function SalesPage() {
   const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
+  const [activeTab, setActiveTab] = useState('so');
   const [modalOpen, setModalOpen] = useState(false);
   const [openId, setOpenId] = useState(null);
   const [reloadToken, setReloadToken] = useState(0);
@@ -231,37 +233,39 @@ export default function SalesPage() {
       key: 'so',
       label: 'Đơn bán hàng',
       children: (
-        <DocumentListShell
-          screenKey="DBH"
-          title="Đơn bán hàng"
-          queryKeyBase="sales-orders"
-          fetchList={(params) => {
-            const { partnerId, ...rest } = params;
-            return salesOrderApi.list({ ...rest, customerId: partnerId });
-          }}
-          fetchDetail={(row) => salesOrderApi.get(row.id)}
-          detailAmountKey="lineAmount"
-          summaryAmountColKey="grandTotal"
-          statusOptions={['draft', 'pending_l1', 'pending_l2', 'approved', 'cancelled'].map((v) => ({
-            value: v,
-            label: DOC_STATUS[v].label,
-          }))}
-          showWarehouseFilter={false}
-          partnerFilterRole="customer"
-          extraFilterDefs={[
-            {
-              key: 'deliveryStatus',
-              label: 'Tình trạng giao',
-              options: Object.entries(DELIVERY_STATUS).map(([value, v]) => ({ value, label: v.label })),
-            },
-          ]}
-          canCreate={can('SALES_ORDER', 'create')}
-          createLabel="Thêm"
-          onCreateDefault={() => openSo(null)}
-          onOpenRow={(row) => openSo(row.id)}
-          buildRowMenuItems={buildDbhMenu}
-          reloadToken={reloadToken}
-        />
+        <Card title="Đơn bán hàng">
+          <DocumentListShell
+            screenKey="DBH"
+            title="Đơn bán hàng"
+            queryKeyBase="sales-orders"
+            fetchList={(params) => {
+              const { partnerId, ...rest } = params;
+              return salesOrderApi.list({ ...rest, customerId: partnerId });
+            }}
+            fetchDetail={(row) => salesOrderApi.get(row.id)}
+            detailAmountKey="lineAmount"
+            summaryAmountColKey="grandTotal"
+            statusOptions={['draft', 'pending_l1', 'pending_l2', 'approved', 'cancelled'].map((v) => ({
+              value: v,
+              label: DOC_STATUS[v].label,
+            }))}
+            showWarehouseFilter={false}
+            partnerFilterRole="customer"
+            extraFilterDefs={[
+              {
+                key: 'deliveryStatus',
+                label: 'Tình trạng giao',
+                options: Object.entries(DELIVERY_STATUS).map(([value, v]) => ({ value, label: v.label })),
+              },
+            ]}
+            canCreate={can('SALES_ORDER', 'create')}
+            createLabel="Thêm"
+            onCreateDefault={() => openSo(null)}
+            onOpenRow={(row) => openSo(row.id)}
+            buildRowMenuItems={buildDbhMenu}
+            reloadToken={reloadToken}
+          />
+        </Card>
       ),
     },
   ];
@@ -278,7 +282,6 @@ export default function SalesPage() {
           title="Chứng từ xuất bán hàng"
           fixedReason="sales"
           viewContext="sales"
-          hideCard
         />
       ),
     });
@@ -296,15 +299,14 @@ export default function SalesPage() {
           title="Chứng từ hàng bán trả lại"
           fixedReason="sales_return"
           viewContext="sales"
-          hideCard
         />
       ),
     });
   }
 
   return (
-    <Card title="Bán hàng">
-      <Tabs items={tabItems} destroyInactiveTabPane />
+    <>
+      <ScrollableModuleTabs activeKey={activeTab} onChange={setActiveTab} items={tabItems} />
 
       <SalesOrderModal orderId={openId} open={modalOpen} onClose={() => setModalOpen(false)} onChanged={triggerReload} />
 
@@ -325,6 +327,6 @@ export default function SalesPage() {
           placeholder="Nhập lý do..."
         />
       </Modal>
-    </Card>
+    </>
   );
 }

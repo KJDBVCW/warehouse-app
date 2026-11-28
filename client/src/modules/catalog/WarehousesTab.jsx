@@ -102,9 +102,8 @@ export default function WarehousesTab() {
     <Row gutter={16}>
       <Col xs={24} lg={7}>
         <Card
-          size="small"
-          title="Kho"
-          extra={can('CAT_WAREHOUSE', 'create') && <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => setEditWh({})}>Thêm kho</Button>}
+          title="Danh sách kho"
+          extra={can('CAT_WAREHOUSE', 'create') && <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditWh({})}>Thêm kho</Button>}
         >
           <List
             loading={warehouses.isLoading}
@@ -140,7 +139,6 @@ export default function WarehousesTab() {
           </Card>
         ) : (
           <Card
-            size="small"
             title={
               <Space>
                 <span>{wh.code} – {wh.name}</span>

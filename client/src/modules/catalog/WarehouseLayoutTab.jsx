@@ -141,24 +141,20 @@ function FactorySitePlanLevel1({ canUpload, canViewReport, onSelectWarehouse }) 
 
   return (
     <Card
-      size="small"
-      style={{ background: '#fff' }}
       title="Sơ đồ tổng quan khuôn viên nhà máy"
       extra={
         <Space wrap>
           {canViewReport && (
-            <Button size="small" icon={<UnorderedListOutlined />} onClick={() => navigate('/reports?tab=by-location')}>
+            <Button icon={<UnorderedListOutlined />} onClick={() => navigate('/reports?tab=by-location')}>
               Danh sách hàng
             </Button>
           )}
           {canUpload && (
-            <Button type="primary" size="small" icon={<FileExcelOutlined />} onClick={() => setFactoryExcelOpen(true)}>
-              Vẽ khuôn viên Excel & Tải lên (1 m/ô)
+            <Button type="primary" icon={<FileExcelOutlined />} onClick={() => setFactoryExcelOpen(true)}>
+              Vẽ khuôn viên Excel & Tải lên
             </Button>
           )}
-          <Button size="small" icon={<ReloadOutlined />} onClick={() => overview.refetch()} loading={overview.isFetching}>
-            Làm mới
-          </Button>
+          <Button icon={<ReloadOutlined />} onClick={() => overview.refetch()} loading={overview.isFetching} title="Làm mới" />
         </Space>
       }
     >
@@ -692,29 +688,21 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
 
   return (
     <Space direction="vertical" size={14} style={{ width: '100%' }}>
-      <Card
-        size="small"
-        style={{ background: '#fff' }}
-        title={
+      <Card title={wh ? `Sơ đồ kho: ${wh.code} – ${wh.name}` : 'Sơ đồ kho'}>
+        <div className="module-toolbar">
           <Space wrap>
-            <Button size="small" icon={<ArrowLeftOutlined />} onClick={onBack}>
+            <Button icon={<ArrowLeftOutlined />} onClick={onBack}>
               Tổng quan nhà máy
             </Button>
-            <Tag color={wh?.displayColor}>{wh?.typeLabel}</Tag>
-            <strong>
-              {wh?.code} – {wh?.name}
-            </strong>
+            {wh?.typeLabel && <Tag color={wh?.displayColor}>{wh.typeLabel}</Tag>}
             {wh?.lengthCm >= 100 && wh?.widthCm >= 100 && (
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                ({cmToM(wh?.lengthCm)} × {cmToM(wh?.widthCm)})
+              <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
+                Kích thước: {cmToM(wh?.lengthCm)} × {cmToM(wh?.widthCm)}
               </Typography.Text>
             )}
           </Space>
-        }
-        extra={
           <Space wrap>
             <Segmented
-              size="small"
               value={viewMode}
               onChange={setViewMode}
               options={[
@@ -724,7 +712,6 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
             />
             {canViewReport && wh && (
               <Button
-                size="small"
                 icon={<UnorderedListOutlined />}
                 onClick={() => navigate(`/reports?tab=by-location&warehouseIds=${wh.id}`)}
               >
@@ -733,21 +720,20 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
             )}
             {setupMenuItems.length > 0 && (
               <Dropdown menu={{ items: setupMenuItems }} trigger={['click']}>
-                <Button size="small" icon={<SettingOutlined />}>
+                <Button icon={<SettingOutlined />}>
                   Thiết lập & In
                 </Button>
               </Dropdown>
             )}
             {viewMode === 'floorplan' && hasValidFloorPlan && (
               <>
-                <Button size="small" icon={<ZoomOutOutlined />} onClick={() => setZoom((z) => Math.max(0.6, Number((z - 0.2).toFixed(1))))} />
-                <Button size="small" icon={<ZoomInOutlined />} onClick={() => setZoom((z) => Math.min(2.2, Number((z + 0.2).toFixed(1))))} />
+                <Button icon={<ZoomOutOutlined />} onClick={() => setZoom((z) => Math.max(0.6, Number((z - 0.2).toFixed(1))))} />
+                <Button icon={<ZoomInOutlined />} onClick={() => setZoom((z) => Math.min(2.2, Number((z + 0.2).toFixed(1))))} />
               </>
             )}
-            <Button size="small" icon={<ReloadOutlined />} onClick={refresh} loading={fpQ.isFetching} />
+            <Button icon={<ReloadOutlined />} onClick={refresh} loading={fpQ.isFetching} title="Làm mới" />
           </Space>
-        }
-      >
+        </div>
         {viewMode === 'flow' ? (
           <WarehouseOpsFlowView
             fp={fp}
