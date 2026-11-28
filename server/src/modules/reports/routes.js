@@ -10,6 +10,7 @@ import * as svc from './service.js';
 import * as exp from './export.js';
 import * as locSvc from './stockByLocation.js';
 import * as locExp from './stockByLocationExport.js';
+import * as agingSvc from './stockAging.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -254,5 +255,48 @@ router.get('/reports/stock-by-location/sources', (req, res) => {
     .parse(req.query);
   res.json({ data: locSvc.getStockLocationSources(q, req.user) });
 });
+
+// ---------- Báo cáo Tuổi tồn kho & Hàng chậm luân chuyển (Tuần 5) ----------
+
+const stockAgingQuery = z.object({
+  warehouseId: optId,
+  itemId: optId,
+  asOfDate: isoDate.optional(),
+  slowDays: z.coerce.number().int().min(1).max(3650).optional().default(60),
+  expiringWithinDays: z.coerce.number().int().min(1).max(3650).optional().default(30),
+  slowOnly: optBool,
+  bucket: z.enum(['0-30', '31-60', '61-90', '>90']).optional(),
+  q: z.string().trim().max(100).optional(),
+  format: z.enum(['json', 'xlsx']).optional().default('json'),
+});
+
+router.get(
+  '/reports/stock-aging',
+  asyncHandler(async (req, res) => {
+    const q = stockAgingQuery.parse(req.query);
+    if (q.format === 'xlsx') {
+      if (!hasPermission(req.user, 'REPORT', 'export')) {
+        throw forbidden('Bạn không có quyền xuất Excel báo cáo.');
+      }
+      const report = agingSvc.getStockAgingReport(q, req.user);
+      const buf = await agingSvc.buildStockAgingExcel(report);
+      writeAudit({
+        userId: req.user.id,
+        action: 'REPORT_AGING_EXPORT',
+        entity: 'reports',
+        entityId: 0,
+        after: { format: 'xlsx', asOfDate: report.asOfDate, slowDays: report.slowDays, rowCount: report.rows.length },
+        ip: req.ip,
+      });
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="Tuoi-ton-kho-${report.asOfDate}.xlsx"`);
+      return res.send(buf);
+    }
+    if (!hasPermission(req.user, 'REPORT', 'view')) {
+      throw forbidden('Bạn không có quyền xem báo cáo tuổi tồn kho.');
+    }
+    return res.json({ data: agingSvc.getStockAgingReport(q, req.user) });
+  }),
+);
 
 export default router;

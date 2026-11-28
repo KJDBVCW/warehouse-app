@@ -19,6 +19,7 @@ import reportsRoutes from './modules/reports/routes.js';
 import layoutRoutes from './modules/layout/routes.js';
 import documentsRoutes from './modules/documents/routes.js';
 import qrRoutes from './modules/qr/routes.js';
+import operationsRoutes from './modules/operations/routes.js';
 
 export function createApp() {
   const app = express();
@@ -51,6 +52,8 @@ export function createApp() {
   app.use('/api', documentsRoutes);
   // GĐ10: Quét mã QR qua Webcam laptop và tệp ảnh QR, sinh ảnh/tem QR khổ lớn & nhật ký quét
   app.use('/api', qrRoutes);
+  // GĐ10 mở rộng vận hành: Kiểm soát nhiệt độ/độ ẩm, an toàn PCCC, hàng hư hỏng, bàn giao ca & điều phối giao nhận
+  app.use('/api', operationsRoutes);
 
   app.use('/api', apiNotFound);
 

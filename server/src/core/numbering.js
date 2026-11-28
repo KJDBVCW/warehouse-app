@@ -1,8 +1,8 @@
 import { getDb } from '../db/connection.js';
 import { badRequest } from './errors/index.js';
 
-/** Tiền tố số chứng từ (BR06). */
-export const DOC_PREFIXES = ['NK', 'XK', 'CK', 'LR', 'KK', 'DK', 'LSX', 'DMH', 'DBH'];
+/** Tiền tố số chứng từ (BR06) + phiếu vận hành GĐ10 (HH: hàng hư hỏng, BG: bàn giao ca, CG: chuyến giao hàng). */
+export const DOC_PREFIXES = ['NK', 'XK', 'CK', 'LR', 'KK', 'DK', 'LSX', 'DMH', 'DBH', 'HH', 'BG', 'CG'];
 
 /**
  * Cấp số chứng từ tiếp theo, dạng NK2026-00001: tiền tố + năm của ngày chứng từ + số thứ tự 5 chữ số.
