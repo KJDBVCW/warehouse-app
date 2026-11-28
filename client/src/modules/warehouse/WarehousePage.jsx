@@ -1,6 +1,6 @@
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
-import { Tabs } from 'antd';
 import PhasePlaceholder from '../../components/PhasePlaceholder.jsx';
+import ScrollableModuleTabs from '../../components/ScrollableModuleTabs.jsx';
 import { WAREHOUSE_TABS } from '../registry.jsx';
 import { useCan } from '../../auth/usePermission.js';
 import ProcessTab from './ProcessTab.jsx';
@@ -12,12 +12,15 @@ import CostingTab from './CostingTab.jsx';
 import { WarehouseTasksTab, CycleCountTab } from './WarehouseOperations.jsx';
 import { RecallTab, ReservationsTab, MaterialNeedsTab } from './StockDecisions.jsx';
 import { WarehouseChartTab } from '../dashboard/DashboardPage.jsx';
+import DeliveryTripsTab from './DeliveryTripsTab.jsx';
+import WarehouseControlTab from './WarehouseControlTab.jsx';
 
 const TAB_RENDERERS = {
   process: () => <ProcessTab />,
   chart: () => <WarehouseChartTab />,
   receipts: () => <InventoryDocTab docType="NK" />,
   issues: () => <InventoryDocTab docType="XK" />,
+  delivery: () => <DeliveryTripsTab />,
   transfers: () => <TransfersTab />,
   production: () => <ProductionOrdersTab />,
   assembly: () => <InventoryDocTab docType="LR" />,
@@ -27,6 +30,7 @@ const TAB_RENDERERS = {
   recall: () => <RecallTab />,
   reservations: () => <ReservationsTab />,
   'material-needs': () => <MaterialNeedsTab />,
+  control: () => <WarehouseControlTab />,
   costing: () => <CostingTab />,
 };
 
@@ -40,10 +44,9 @@ export default function WarehousePage() {
   if (!current) return <Navigate to={`/warehouse/${tabs[0].key}`} replace />;
 
   return (
-    <Tabs
+    <ScrollableModuleTabs
       activeKey={current.key}
       onChange={(key) => navigate(`/warehouse/${key}`)}
-      destroyInactiveTabPane
       items={tabs.map((t) => ({
         key: t.key,
         label: t.label,

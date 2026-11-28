@@ -13,10 +13,12 @@ import {
   Descriptions,
   Divider,
   Drawer,
+  Dropdown,
   Form,
   InputNumber,
   Modal,
   Row,
+  Segmented,
   Select,
   Space,
   Table,
@@ -42,6 +44,7 @@ import {
   PrinterOutlined,
   ReloadOutlined,
   RightOutlined,
+  SettingOutlined,
   UnorderedListOutlined,
   UploadOutlined,
   ZoomInOutlined,
@@ -55,6 +58,7 @@ import {
 import { catalogApi } from '../../api/catalog.js';
 import { useCan } from '../../auth/usePermission.js';
 import { fmtQty } from '../../components/catalog.jsx';
+import WarehouseOpsFlowView from './WarehouseOpsFlowView.jsx';
 
 const cmToM = (cm) => (cm ? `${(cm / 100).toFixed(cm % 100 === 0 ? 0 : 1)}m` : '—');
 
@@ -612,6 +616,8 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
+  const [viewMode, setViewMode] = useState('flow'); // 'flow' (mặc định trực quan) | 'floorplan' (mặt bằng Excel)
+  const [pogEditorBinId, setPogEditorBinId] = useState(null);
   const [itemId, setItemId] = useState(undefined);
   const [expiredOnly, setExpiredOnly] = useState(false);
   const [wrongConditionOnly, setWrongConditionOnly] = useState(false);
@@ -646,6 +652,35 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
     queryClient.invalidateQueries({ queryKey: ['layout-bin'] });
   };
 
+  const hasValidFloorPlan = !!(
+    wh?.lengthCm &&
+    wh?.widthCm &&
+    wh.lengthCm >= 100 &&
+    wh.widthCm >= 100 &&
+    ((fp?.zones ?? []).some((z) => z.xCm != null && (z.lengthCm ?? 0) > 0) || (fp?.racks ?? []).length > 0)
+  );
+
+  const setupMenuItems = [
+    can('CAT_WAREHOUSE', 'update') && {
+      key: 'excel',
+      icon: <FileExcelOutlined />,
+      label: 'Vẽ & tải sơ đồ kho bằng Excel (50 cm/ô)',
+      onClick: () => setExcelOpen(true),
+    },
+    can('CAT_WAREHOUSE', 'update') && {
+      key: 'gen',
+      icon: <AppstoreAddOutlined />,
+      label: 'Tự sinh sơ đồ mẫu ra Excel',
+      onClick: () => setGenOpen(true),
+    },
+    can('STOCKTAKE', 'view') && {
+      key: 'sheet',
+      icon: <PrinterOutlined />,
+      label: 'In danh sách kiểm kê theo đường đi',
+      onClick: () => setSheetOpen(true),
+    },
+  ].filter(Boolean);
+
   const whLen = wh?.lengthCm || 2000;
   const whWid = wh?.widthCm || 1200;
   const PAD = 38;
@@ -671,14 +706,25 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
             <strong>
               {wh?.code} – {wh?.name}
             </strong>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              ({cmToM(wh?.lengthCm)} × {cmToM(wh?.widthCm)})
-            </Typography.Text>
+            {wh?.lengthCm >= 100 && wh?.widthCm >= 100 && (
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                ({cmToM(wh?.lengthCm)} × {cmToM(wh?.widthCm)})
+              </Typography.Text>
+            )}
           </Space>
         }
         extra={
           <Space wrap>
             {wh && <Button size="small" icon={<CompassOutlined />} onClick={() => setMapOpen(true)}>Sơ đồ nền</Button>}
+            <Segmented
+              size="small"
+              value={viewMode}
+              onChange={setViewMode}
+              options={[
+                { value: 'flow', label: 'Luồng kho & Tác vụ' },
+                { value: 'floorplan', label: 'Mặt bằng tỷ lệ (Excel)' },
+              ]}
+            />
             {canViewReport && wh && (
               <Button
                 size="small"
@@ -688,27 +734,54 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
                 Danh sách hàng
               </Button>
             )}
-            {can('CAT_WAREHOUSE', 'update') && (
+            {setupMenuItems.length > 0 && (
+              <Dropdown menu={{ items: setupMenuItems }} trigger={['click']}>
+                <Button size="small" icon={<SettingOutlined />}>
+                  Thiết lập & In
+                </Button>
+              </Dropdown>
+            )}
+            {viewMode === 'floorplan' && hasValidFloorPlan && (
               <>
-                <Button size="small" icon={<AppstoreAddOutlined />} onClick={() => setGenOpen(true)}>
-                  Tự sinh ra Excel (A4)
-                </Button>
-                <Button size="small" type="primary" icon={<FileExcelOutlined />} onClick={() => setExcelOpen(true)}>
-                  Vẽ Excel & Tải lên (50 cm/ô)
-                </Button>
+                <Button size="small" icon={<ZoomOutOutlined />} onClick={() => setZoom((z) => Math.max(0.6, Number((z - 0.2).toFixed(1))))} />
+                <Button size="small" icon={<ZoomInOutlined />} onClick={() => setZoom((z) => Math.min(2.2, Number((z + 0.2).toFixed(1))))} />
               </>
             )}
-            {can('STOCKTAKE', 'view') && (
-              <Button size="small" icon={<PrinterOutlined />} onClick={() => setSheetOpen(true)}>
-                DS kiểm kê (A5)
-              </Button>
-            )}
-            <Button size="small" icon={<ZoomOutOutlined />} onClick={() => setZoom((z) => Math.max(0.6, Number((z - 0.2).toFixed(1))))} />
-            <Button size="small" icon={<ZoomInOutlined />} onClick={() => setZoom((z) => Math.min(2.2, Number((z + 0.2).toFixed(1))))} />
             <Button size="small" icon={<ReloadOutlined />} onClick={refresh} loading={fpQ.isFetching} />
           </Space>
         }
       >
+        {viewMode === 'flow' ? (
+          <WarehouseOpsFlowView
+            fp={fp}
+            selectedBinId={selectedBinId}
+            selectedRackId={selectedRackId}
+            onSelectBin={onSelectBin}
+            onSelectRack={onSelectRack}
+            onOpenPogEditor={(bid) => setPogEditorBinId(bid)}
+            onChanged={refresh}
+          />
+        ) : !hasValidFloorPlan ? (
+          <Alert
+            type="info"
+            showIcon
+            message="Kho này chưa có bản vẽ mặt bằng tỷ lệ Excel (50 cm/ô)"
+            description="Để xem bản vẽ kích thước mét thật, hãy tải mẫu Excel sơ đồ kho lên ở mục Thiết lập & In. Trong lúc chưa vẽ Excel, chế độ 'Luồng kho & Tác vụ' vẫn hiển thị đầy đủ Khu, Kệ, Ô và tồn kho."
+            action={
+              <Space>
+                <Button size="small" type="primary" onClick={() => setViewMode('flow')}>
+                  Về Luồng kho & Tác vụ
+                </Button>
+                {can('CAT_WAREHOUSE', 'update') && (
+                  <Button size="small" icon={<FileExcelOutlined />} onClick={() => setExcelOpen(true)}>
+                    Vẽ & tải sơ đồ Excel
+                  </Button>
+                )}
+              </Space>
+            }
+          />
+        ) : (
+          <>
         {/* Bộ lọc A3 & Phần E + lối tắt Danh sách hàng theo từng khu */}
         <Space wrap style={{ marginBottom: 12 }}>
           <CatalogItemSelect
@@ -914,6 +987,8 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
             <Typography.Text style={{ fontSize: 12 }}>Cảnh báo (hết hạn / sai ĐK / khóa / chờ KT / cần bổ sung)</Typography.Text>
           </Space>
         </div>
+          </>
+        )}
       </Card>
 
       {/* Cấp 3: Mặt đứng kệ Planogram (kèm chỉ báo "còn ngăn bên phải" & nút Thu gọn) */}
@@ -922,7 +997,10 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
           rack={selectedRack}
           itemLegend={fp?.itemLegend ?? []}
           canViewReport={canViewReport}
-          onSelectBin={onSelectBin}
+          onSelectBin={(bid) => {
+            onSelectBin(bid);
+            if (viewMode === 'floorplan') setPogEditorBinId(bid);
+          }}
           onOpenRackItems={() =>
             navigate(`/reports?tab=by-location&warehouseIds=${selectedRack.warehouseId}&zoneId=${selectedRack.zoneId}&rackId=${selectedRack.id}`)
           }
@@ -940,18 +1018,25 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
       {mapOpen && wh && <WarehouseMapView warehouse={wh} floor={fp} canEdit={can('CAT_WAREHOUSE', 'update')}
         onClose={() => setMapOpen(false)} onLocation={(mark) => {
           if (mark.kind === 'rack') { setMapOpen(false); onSelectRack(mark.locationId); }
-          if (mark.kind === 'bin') { setMapOpen(false); onSelectBin(mark.locationId); }
+          if (mark.kind === 'bin') {
+            setMapOpen(false);
+            onSelectBin(mark.locationId);
+            setPogEditorBinId(mark.locationId);
+          }
           if (mark.kind === 'zone' && canViewReport) navigate(`/reports?tab=by-location&warehouseIds=${wh.id}&zoneId=${mark.locationId}`);
         }} />}
 
-      {/* Cấp 4: Chi tiết ô + Sửa POG trực tiếp */}
-      {selectedBinId && (
+      {/* Cấp 4: Drawer chỉnh sửa POG trực tiếp trên ô */}
+      {(pogEditorBinId || (viewMode === 'floorplan' && selectedBinId)) && (
         <BinDetailDrawerLevel4
-          binId={selectedBinId}
+          binId={pogEditorBinId || selectedBinId}
           canEdit={can('CAT_WAREHOUSE', 'update')}
           canPrintLabel={can('CAT_WAREHOUSE', 'print')}
           canViewReport={canViewReport}
-          onClose={() => onSelectBin(null)}
+          onClose={() => {
+            setPogEditorBinId(null);
+            if (viewMode === 'floorplan') onSelectBin(null);
+          }}
           onChanged={refresh}
         />
       )}

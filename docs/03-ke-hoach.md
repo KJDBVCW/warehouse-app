@@ -4,7 +4,7 @@ Chốt ngày 24/11/2026 (K1–K3 theo đề xuất, K4: code trên GitHub `KJDBV
 
 ## Thư viện
 
-React, Vite, Express, better-sqlite3 (12.x – có bản dựng sẵn cho Node 24 Windows), Ant Design, React Router, TanStack Query, Day.js, Zod, bcryptjs, jsonwebtoken, cookie-parser, ExcelJS, PDFKit + font DejaVu (`dejavu-fonts-ttf`), multer, Vitest + supertest. Dự kiến: Recharts (GĐ7). *(Đã gỡ `qrcode` và `html5-qrcode` ở GĐ6D theo quyết định bỏ QR.)*
+React, Vite, Express, better-sqlite3 (12.x – có bản dựng sẵn cho Node 24 Windows), Ant Design, React Router, TanStack Query, Day.js, Zod, bcryptjs, jsonwebtoken, cookie-parser, ExcelJS, PDFKit + font DejaVu (`dejavu-fonts-ttf`), multer, Vitest + supertest, `qrcode` và `html5-qrcode` *(bổ sung lại theo phê duyệt chủ dự án cho GĐ10 – quét QR qua Webcam laptop và tệp ảnh QR)*. Dự kiến: Recharts (GĐ7).
 
 Không thêm thư viện ngoài danh sách khi chưa hỏi chủ dự án.
 
@@ -28,6 +28,7 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 | 8 | Sơ đồ kho từ mặt bằng, chuẩn hóa mã vị trí và POG, kiểm kê hai vòng và biên bản xử lý chênh lệch | Chạy trọn một đợt ở khu thí điểm. Biển, sơ đồ, phiếu đếm và sổ sau xử lý đối chiếu được | Đã chạy trọn đợt trên khu mẫu HH-TD/A và kiểm thử bổ sung kệ, tầng, ô sàn, hàng theo lô. Còn nghiệm thu tại khu thực địa. Xem [kết quả đợt mẫu](04-tien-do.md) và [yêu cầu GĐ8](yeu-cau/gd8-so-do-pog-kiem-ke.md) |
 | 9 | Chuyển đổi số vận hành kho. Kiểm tra chất lượng lô, giao việc theo ca, kiểm kê luân phiên, truy xuất phục vụ thu hồi, giữ hàng và đề nghị mua NVL | Mỗi nghiệp vụ có kiểm thử riêng, tra được chứng từ gốc và phân quyền theo kho | Đã lập trình đủ sáu hạng mục và nghiệm thu kỹ thuật trên dữ liệu mẫu. Còn thí điểm theo quy trình và dữ liệu doanh nghiệp |
 | 10 | Chuẩn bị vận hành. Sao lưu hồ sơ, phục hồi thử và chuẩn bị nghiệm thu tại kho | Mở ứng dụng từ bản phục hồi riêng, tải được tệp đính kèm và đối chiếu được sổ kho, tồn và hồ sơ | Sao lưu đầy đủ và phục hồi thử đạt trên hai bộ dữ liệu mẫu. Rà soát ổn định đạt 152 ca tự động và mở được 41 màn hình hoặc tab trên Chrome. Chờ nghiệm thu thực địa |
+| 10 QR | Quét mã QR qua Webcam laptop và tệp ảnh QR (không cần điện thoại), sinh ảnh PNG / PDF tem khổ lớn ≥ 6×6 cm và ghi nhật ký `qr_scan_logs` | Quét được bằng Webcam laptop + tệp ảnh `.png`/`.jpg`, kiểm tra chặt quyền kho (`BR17`) và không nới lỏng POG | ✅ Xong |
 
 ## Dữ liệu giả lập
 

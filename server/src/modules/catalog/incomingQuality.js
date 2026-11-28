@@ -2,6 +2,7 @@ import { getDb } from '../../db/connection.js';
 import { forbidden, notFound, ruleViolation } from '../../core/errors/index.js';
 import { allowedWarehouseIds, assertWarehouseAccess } from '../../core/warehouseScope.js';
 import { writeAudit } from '../../core/audit.js';
+import { assertNoDamageHold } from '../operations/damageHold.js';
 
 const select = `SELECT q.lot_id AS lotId, q.status, q.criteria, q.result_note AS resultNote,
   q.evidence_ref AS evidenceRef, q.inspected_at AS inspectedAt, u.full_name AS inspector,
@@ -55,6 +56,7 @@ export function recordIncomingCheck(id, { status, criteria, resultNote, evidence
     if (status === 'passed' && before.expDate && before.expDate < today) {
       throw ruleViolation('QC_LOT_EXPIRED', 'Lô đã hết hạn, không thể mở cho sử dụng.');
     }
+    if (status === 'passed') assertNoDamageHold(id);
     db().prepare(`UPDATE incoming_quality_checks SET status = ?, criteria = ?, result_note = ?, evidence_ref = ?,
       inspected_by = ?, inspected_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE lot_id = ?`)
       .run(status, criteria, resultNote, evidenceRef || null, actor.id, id);

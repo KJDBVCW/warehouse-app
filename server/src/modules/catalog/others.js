@@ -1,5 +1,6 @@
 import { notFound, ruleViolation } from '../../core/errors/index.js';
 import { fromMilli, toMilli } from '../../core/qty.js';
+import { assertNoDamageHold } from '../operations/damageHold.js';
 import { NOW, tx, db, assertUniqueCode, mustGet, mustBeActiveRef, setStatus, audit, searchWhere } from './common.js';
 
 // ---------- Khách hàng, nhà cung cấp ----------
@@ -252,6 +253,7 @@ export function setLotStatus(id, status, actor, ip) {
     if (db().prepare("SELECT 1 FROM incoming_quality_checks WHERE lot_id = ? AND status IN ('pending', 'failed')").get(id)) {
       throw ruleViolation('QC_LOT_HELD', 'Lô chờ kiểm hoặc không đạt được quản lý theo hồ sơ kiểm tra chất lượng.');
     }
+    if (status === 'available') assertNoDamageHold(id);
     db().prepare(`UPDATE lots SET status = ?, updated_at = ${NOW}, updated_by = ? WHERE id = ?`).run(status, actor.id, id);
     const after = getLot(id);
     audit(actor, ip, 'LOT_STATUS_UPDATE', 'lots', id, { status: before.status }, { status });

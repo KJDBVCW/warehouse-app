@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import PDFDocument from 'pdfkit';
 import ExcelJS from 'exceljs';
+import QRCode from 'qrcode';
 
 const require = createRequire(import.meta.url);
 const FONT_REG = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf');
@@ -168,8 +169,31 @@ async function renderVoucherToDoc(doc, data) {
       align: 'center',
     });
 
-  // Tiêu đề & Nợ / Có (để trống theo SRS / GEMINI.md)
+  // Tiêu đề & Nợ / Có (để trống theo SRS / GEMINI.md) + mã QR DOC:<số phiếu> góc trái (GĐ10 Nhóm 2)
   let y = Math.max(leftEndY, doc.y) + 10;
+
+  let qrBottomY = y;
+  if (data.docNo) {
+    try {
+      const qrPng = await QRCode.toBuffer(`DOC:${data.docNo}`, {
+        type: 'png',
+        errorCorrectionLevel: 'M',
+        width: 160,
+        margin: 1,
+      });
+      const qrSize = 46;
+      doc.image(qrPng, left, y - 2, { width: qrSize, height: qrSize });
+      doc.font('regular').fontSize(6.5).fillColor('#444').text(`DOC:${data.docNo}`, left - 4, y + qrSize - 1, {
+        width: qrSize + 8,
+        align: 'center',
+        lineBreak: false,
+      });
+      doc.fillColor('#000');
+      qrBottomY = y + qrSize + 9;
+    } catch {
+      // Không làm hỏng bản in nếu lỗi sinh QR phụ
+    }
+  }
 
   doc.font('bold').fontSize(15).text(data.title, left, y, { width: usableW, align: 'center' });
   const titleY = doc.y;
@@ -180,7 +204,7 @@ async function renderVoucherToDoc(doc, data) {
   doc.font('regular').fontSize(8.5).text('Nợ: ................................', left + usableW - 140, titleY + 2, { width: 140 });
   doc.font('regular').fontSize(8.5).text('Có: ................................', left + usableW - 140, titleY + 15, { width: 140 });
 
-  y = Math.max(doc.y, titleY + 34) + 6;
+  y = Math.max(doc.y, titleY + 34, qrBottomY) + 6;
 
   if (data.isProvisionalCost) {
     doc

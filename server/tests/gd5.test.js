@@ -1156,6 +1156,16 @@ it('GĐ9 QC giữ riêng từng lô nhập mua, tách quyền và chỉ mở lô
   expect(blocked.body.error.code).toBe('BR-L2_LOT_NOT_AVAILABLE');
   const ledgerRows = db.prepare('SELECT COUNT(*) FROM stock_ledger').pluck();
   const before = ledgerRows.get();
+  const damageInput = { warehouseId: ids.wh1, binId: ids.bin1, itemId: item.id, lotId: good.lotId,
+    damagedQty: 1, severity: 'major', defectType: 'Bao rách', quarantineLot: true };
+  const wrongLocation = await admin.post('/api/ops/damage-reports')
+    .send({ ...damageInput, warehouseId: ids.wh2, binId: ids.bin2 }).expect(422);
+  expect(wrongLocation.body.error.code).toBe('LOT_NOT_AT_DAMAGE_LOCATION');
+  const damage = (await admin.post('/api/ops/damage-reports').send(damageInput).expect(201)).body.data;
+  const held = await qc.post(`/api/incoming-quality/${good.lotId}/result`).send(result('passed')).expect(422);
+  expect(held.body.error.code).toBe('LOT_DAMAGE_HELD');
+  await admin.post(`/api/ops/damage-reports/${damage.id}/resolve`)
+    .send({ resolutionNote: 'Đã xác minh và xử lý bao rách' }).expect(200);
   await qc.post(`/api/incoming-quality/${good.lotId}/result`).send(result('passed')).expect(200);
   await qc.post(`/api/incoming-quality/${good.lotId}/result`).send(result('failed')).expect(422);
   await qc.post(`/api/incoming-quality/${bad.lotId}/result`).send(result('failed')).expect(200);

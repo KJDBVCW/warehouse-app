@@ -81,3 +81,70 @@ body {
 /* Trang Quy trình: hiệu ứng khi rê chuột vào nghiệp vụ được phép bấm */
 .process-node[aria-disabled='false']:hover .process-tile { background: #eaf3de !important; }
 .process-shortcut[aria-disabled='false']:hover { background: #f6f9f2; }
+
+/* Thanh điều hướng tab ngang có mũi tên trái/phải và thanh cuộn ngang mượt */
+.module-tab-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: #ffffff;
+  border: 1px solid #e4ecee;
+  border-radius: 8px;
+  padding: 4px 6px 0 6px;
+  margin-bottom: 14px;
+}
+
+.module-tab-bar__arrow {
+  flex-shrink: 0;
+  margin-bottom: 4px;
+  color: #595959;
+}
+
+.module-tab-bar__track {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #c5d6da transparent;
+  padding-bottom: 4px;
+}
+
+.module-tab-bar__track::-webkit-scrollbar {
+  height: 5px;
+}
+
+.module-tab-bar__track::-webkit-scrollbar-thumb {
+  background: #c5d6da;
+  border-radius: 99px;
+}
+
+.module-tab-bar__item {
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 400;
+  color: #434343;
+  cursor: pointer;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+  font-family: inherit;
+}
+
+.module-tab-bar__item:hover {
+  color: #2a8c9c;
+  background: #f4fafb;
+}
+
+.module-tab-bar__item.is-active {
+  color: #2a8c9c;
+  font-weight: 600;
+  border-bottom-color: #2a8c9c;
+  background: #eef7f8;
+}

@@ -17,6 +17,12 @@ Mẫu:
 
 ---
 
+## Tích hợp các nhánh GĐ6D–GĐ10 (28/11/2026, Codex)
+
+- Ghép Dashboard, sơ đồ nền, POG, kiểm kê hai vòng, QC, vận hành và sao lưu với QR Webcam/tệp ảnh, tuổi tồn, kiểm soát kho, bàn giao ca và giao nhận. Giữ hai router vận hành theo nhóm chức năng và giữ lịch sử của các nhánh.
+- Đồng bộ lockfile theo các phụ thuộc QR. Giữ nguyên tên đầy đủ của hai bộ migration `016` và `017` vì SQLite quản lý theo tên tệp và hai bộ thay đổi các đối tượng khác nhau. Kiểm tra nâng cấp từ cả hai lịch sử migration, chạy lại không áp dụng trùng và kiểm tra khóa ngoại đạt. Sao chép bản ca mẫu trước khi chạy thử ứng dụng mới trên cổng 4201.
+- Dùng tìm kiếm mặt hàng theo máy chủ cho sơ đồ và phiếu hàng hư hỏng. POG lấy đủ các trang theo giới hạn API. Lô có phiếu hàng hư hỏng đang giữ chỉ mở sau khi xử lý phiếu. Báo hư hỏng theo lô kiểm tra tồn tại đúng kho và ô khai báo.
+
 ## Chốt bảng nghiệm thu ca thí điểm (27/11/2026, Codex)
 
 - Dùng [bảng đánh giá 10 tiêu chí](yeu-cau/thi-diem-kho-nvl.md#bảng-đánh-giá-ca-thí-điểm) gồm tính thực tế, số liệu báo cáo và chuẩn nghiệp vụ. Mỗi dòng có chỗ ghi mã minh chứng và điểm. Chờ kết quả ca thật để điền.
@@ -188,6 +194,49 @@ Ngày 27/11/2026, chạy phiếu `KK2026-00012` trên bản sao độc lập c�
 1. Khởi động với `DB_PATH=data/demo.sqlite`. Vào Dashboard, chọn một tháng đã khóa và đối chiếu ba số trên biểu đồ với báo cáo NXT cùng tháng. Chọn một kho tại Kho → Biểu đồ để xác nhận thay đổi phạm vi.
 2. Vào Tổng hợp → Tra cứu chứng từ, tìm `DEMO/`, lọc loại Hóa đơn và mở một kết quả. Tải Excel và đối chiếu số dòng theo bộ lọc. Với `demo-staffgoods`, kiểm tra danh sách chỉ chứa chứng từ của kho hàng hóa hoặc chuyển đến kho này.
 3. Ở độ rộng 768 px và 1.024 px, kiểm tra thanh điều hướng, chọn kho/tháng, bấm một cột biểu đồ, cuộn bảng kết quả, mở chứng từ và xem báo cáo Tồn theo vị trí. Các bước này đã chạy đạt trong Chromium giả lập thao tác chạm.
+## GĐ10 – Quét mã QR qua Webcam laptop và tệp ảnh QR (27/11/2026, Gemini, nhánh `gd10-quet-qr-webcam-anh`)
+
+### Đã làm
+- **Migration mới `016_gd10_qr_webcam_image.sql`** (giữ nguyên `001_`–`015_`):
+  - Tái sử dụng bảng `qr_scan_logs` (đã giữ lại từ GĐ6D) và bổ sung cột `source` (`webcam` | `image` | `usb` | `manual`, mặc định `'manual'`) cùng các chỉ mục tra cứu theo người quét và nguồn quét; giữ nguyên dữ liệu lịch sử cũ.
+- **API giải mã, sinh ảnh/tem QR khổ lớn & nhật ký (`server/src/modules/qr/schema.js`, `service.js`, `routes.js`):**
+  - `GET /api/qr/resolve/:code`: giải mã đủ 5 định dạng ngắn gọn tối ưu cho Webcam laptop (`LOC:<kho>/<ô>`, `RCK:<kho>/<kệ>`, `ITM:<mã hàng>`, `LOT:<mã hàng>/<lô>`, `DOC:<số chứng từ>` hỗ trợ `NK/XK/CK/LR/DK/DMH/DBH/LSX/KK`) và mã trần không prefix; kiểm tra chặt quyền chức năng & quyền kho (`BR17` – trả `403`, không rò rỉ dữ liệu ngoài quyền); lọc tồn kho trả về theo phạm vi kho được cấp; ghi đầy đủ mọi lượt quét (`confirmed`, `warning`, `error`) vào `qr_scan_logs` kèm `source` và `ip`.
+  - `POST /api/qr/generate-png`: sinh ảnh PNG QR sắc nét (420×420 px, mức sửa lỗi `M`/`Q`) cho đối tượng trong phạm vi quyền để tải về kiểm thử trực tiếp trên máy tính; ghi nhật ký `QR_GENERATE` trong `audit_logs`.
+  - `POST /api/qr/generate-sheet`: sinh tờ PDF A4 (2 × 3 tem/trang, mỗi hình QR kích thước **6 × 6 cm** > 5 × 5 cm tối thiểu) font DejaVu tiếng Việt giúp Webcam laptop dễ lấy nét.
+  - `GET /api/qr/logs` & `GET /api/qr/targets`: tra cứu lịch sử quét (ADMIN/`SYS_AUDIT:view` xem tất cả, tài khoản thường chỉ xem lượt quét của chính mình) và danh sách đối tượng trong phạm vi quyền để tạo nhanh ảnh QR mẫu.
+- **Giao diện quét QR 2 chế độ & tạo ảnh QR mẫu trên máy tính/laptop:**
+  - `client/src/components/QrScannerModal.jsx`: dùng chung toàn ứng dụng với **Chế độ 1 (Chính) – Quét bằng Webcam laptop** (chọn thiết bị camera, tự tắt và giải phóng luồng camera sạch ngay khi quét xong / chuyển tab / đóng hộp thoại), **Chế độ 2 (Dự phòng) – Quét từ tệp ảnh QR** (`.png`, `.jpg`, `.jpeg`, `.webp` giải mã thật bằng `Html5Qrcode.scanFile`), và ô nhập chung hỗ trợ **máy quét QR USB cầm tay** hoặc nhập tay.
+  - `client/src/modules/catalog/QrToolsTab.jsx` (**Hàng hóa và kho → Quét & Tạo mã QR**): mở nhanh hộp thoại quét, xem trước & tải ảnh PNG mẫu, in tờ PDF tem QR 6×6 cm và xem bảng lịch sử quét `qr_scan_logs` theo nguồn/kết quả.
+  - Gắn nút **Quét QR** trên thanh đầu trang (`MainLayout.jsx`), nút **Quét QR điền dòng** khi lập/sửa phiếu kho (`InventoryDocModal.jsx`), nút **Quét QR chọn ô nhận** trong hộp thoại Nhận chuyển kho (`CK receive`), và nút **Quét QR đếm nhanh** trong Kiểm kê (`StocktakeModal.jsx` – quét `LOC:` lọc ô đang đếm, quét `ITM:`/`LOT:` nhảy thẳng tới ô nhập SL thực tế hoặc mở sẵn thêm dòng phát hiện ngoài sổ). Không nới lỏng bất kỳ kiểm tra POG (`BR-PG1`, `BR-PG2`), bảo quản (`BR-ST1`), lô hết hạn (`BR-L2`) hay duyệt 2 cấp nào.
+  - **Nhóm 2 – QR mở nhanh chứng từ giấy (`DOC:`):** mẫu PDF **01-VT** và **02-VT** (`server/src/modules/reports/export.js`) nhúng mã QR `DOC:<số phiếu>` ở góc trên trái để quét mở thẳng chứng từ trên phần mềm.
+  - **Thiết kế lại Sơ đồ kho trực quan (`WarehouseOpsFlowView.jsx`, `WarehouseLayoutTab.jsx`):** chế độ mặc định **Luồng kho & Tác vụ** (4 thẻ KPI, 3 làn `Đầu vào → Lưu trữ Kệ Tầng×Ngăn → Đầu ra/Cảnh báo`, 4 chế độ tác vụ WMS: *Tổng quan / Putaway / FEFO / Soát rủi ro*, bảng Chi tiết Ô & thao tác Nhập/Xuất/Chuyển/Tải QR trực tiếp bên phải) và nối thẳng từ Quét QR (`?warehouseId=...&binId=...`) tự cuộn & mở đúng ô; giữ nguyên chế độ **Mặt bằng tỷ lệ (Excel)**.
+  - **Chuẩn hóa giao diện Quy hoạch vị trí (POG) (`PogOpsTab.jsx`), QR (`QrToolsTab.jsx`) & Phiếu kho (`InventoryDocModal.jsx`):** gỡ nút "Thêm dòng" bị trùng, đổi nhãn mức sửa lỗi QR dễ hiểu (*M – Quét nhanh 15%*, *Q – Dán kệ bền 25%*), chuẩn hóa Trung tâm POG 4 bước có Ma trận Hàng ↔ Ô + modal gán POG tự tính gợi ý sức chứa + nút 1 bấm lập phiếu chuyển bổ sung / xử lý sai ô.
+  - **Mở rộng vận hành kho thực tế (Gói 1 + Gói 2 – Migration `017_gd10_ops_aging_safety_delivery_handover.sql`, `server/src/modules/operations/`, `server/src/modules/reports/stockAging.js`):**
+    - **Tuần 5 – Báo cáo Tuổi tồn kho & Hàng chậm luân chuyển (`Báo cáo → Tuổi tồn & Chậm luân chuyển`, `/api/reports/stock-aging`):** dựng từ `stock_ledger` theo FIFO (`firstInDate`) & FEFO (`expDate`), phân nhóm `0–30 / 31–60 / 61–90 / >90` ngày, nhận diện hàng chậm luân chuyển theo ngưỡng ngày chưa xuất, đề xuất ưu tiên xuất và xuất Excel (`REPORT_AGING_EXPORT`).
+    - **Tuần 6 – Điều phối vận chuyển & Giao nhận hàng (`Kho → Giao nhận hàng`, `/api/ops/delivery-trips`):** tạo chuyến giao hàng (`CG2026-00001`) gom nhiều phiếu `XK` đã ghi sổ (chặn phiếu nháp `BR-DL1`, sai kho `BR-DL2`, xếp trùng `BR-DL3`), cập nhật tiến độ (`planned → loading → in_transit → delivered | issue` bắt buộc mô tả phát sinh), báo cáo kết quả giao nhận theo chuyến JSON/Excel (`OPS_DELIVERY_EXPORT`).
+    - **Tuần 7 – Kiểm soát chất lượng kho & An toàn (`Kho → Kiểm soát & Bàn giao`, `/api/ops/env-checks`, `/safety-checks`, `/damage-reports`, `/control-summary`):** sổ đo nhiệt độ & độ ẩm theo khu tự cảnh báo vượt ngưỡng thiết kế; checklist an toàn kho & PCCC (4 tiêu chí, bắt buộc ghi nhận phát hiện khi không đạt); phiếu báo cáo hàng hư hỏng (`HH2026-00001`) hỗ trợ tự cách ly lô (`quarantine`), mở nhanh chuyển sang Kho xử lý/Kho hủy, và xuất Báo cáo kiểm soát kho Excel.
+    - **Tuần 8 – Bàn giao ca kho vận (`/api/ops/handovers`):** lập phiếu bàn giao (`BG2026-00001`) tự động chụp ảnh tồn việc cuối ca (phiếu chờ duyệt, CK đang vận chuyển, việc POG mở, hàng lỗi, cảnh báo nhiệt độ, chuyến giao đang chạy), chặn người giao tự xác nhận (`BR-HG1_NO_SELF_CONFIRM`) và lưu vết đầy đủ.
+- **Thư viện:** bổ sung lại `html5-qrcode` (client) và `qrcode` (server) theo phê duyệt của chủ dự án và cập nhật [03-ke-hoach.md](03-ke-hoach.md).
+
+### Chưa làm / để giai đoạn sau
+- Không tách bản mobile riêng (theo quyết định chốt chỉ chạy & kiểm thử trên máy tính/laptop); không đụng tới nhánh `gd6d-excel-ton-vi-tri`, `main` hay thư mục thí điểm `gd8-workspace`.
+
+### Quyết định tự đưa ra – cần xác nhận
+- Tái sử dụng hệ thống quyền hiện có (quyền `view` của từng đối tượng + quyền kho `BR17` cho giải mã và tải ảnh/tem QR) thay vì tạo lại mã chức năng `CAT_QR`.
+- Tờ in tem PDF khổ lớn chọn bố cục **2 × 3 tem/trang A4 (hình QR 6 × 6 cm)** để webcam laptop thông thường lấy nét tốt nhất.
+
+### Câu hỏi cho chủ dự án
+- Không có câu hỏi mới; cần kiểm thử thực tế với Webcam laptop tại máy người dùng để xác nhận tốc độ lấy nét với tem 6 × 6 cm.
+
+### Cách kiểm tra thủ công
+1. Chạy ứng dụng (`npm run dev` hoặc `npm start`) tại `http://localhost:5173` / `http://localhost:3001`, vào **Hàng hóa và kho → Quét & Tạo mã QR**.
+2. Chọn 1 Ô vị trí / Mặt hàng / Lô / Chứng từ → bấm **Tải ảnh PNG mẫu** (hoặc **In tờ PDF khổ lớn 6×6 cm**).
+3. Bấm nút **Quét QR** trên thanh đầu trang → thử **Tab "Quét từ tệp ảnh QR"** kéo thả file `.png` vừa tải để thấy giải mã thật và mở đúng đối tượng; thử **Tab "Quét bằng Webcam"** đưa tờ in QR vào khung hình và xác nhận đèn camera tự tắt ngay sau khi nhận mã hoặc bấm Đóng.
+4. Mở **Kho → Nhập kho → Thêm mới**, bấm **Quét QR điền dòng** quét `ITM:` / `LOC:` → kiểm tra ô không thuộc POG vẫn bị chặn `BR-PG2` khi lưu.
+5. Kiểm tra bảng **Lịch sử quét mã QR** hiển thị đúng nguồn (`Webcam` / `Tệp ảnh` / `Máy quét USB` / `Nhập tay`), thời điểm và kết quả; thử bằng tài khoản giới hạn kho để xác nhận mã kho khác bị chặn `403`.
+
+### Kiểm thử tự động
+- **143/143 ca đạt** (12/12 file test: `server/tests/gd10.test.js` gồm 5 bộ ca kiểm thử giải mã đủ 5 loại `LOC/RCK/ITM/LOT/DOC` & mã trần + ghi `qr_scan_logs` đủ 4 nguồn, chặn chặt quyền kho `403`, sinh ảnh PNG & PDF 6×6 cm, 01-VT có QR `DOC:`, không nới lỏng `BR-PG2`, nâng cấp `015_` → `016_`; `server/tests/gd10_ops.test.js` gồm 5 bộ ca mới kiểm thử Tuổi tồn kho & Hàng chậm luân chuyển, Nhiệt độ/Độ ẩm & Checklist PCCC & Hàng hư hỏng tự cách ly lô, Bàn giao ca chặn tự xác nhận `BR-HG1`, Điều phối chuyến giao hàng & báo cáo Excel, và nâng cấp `016_` → `017_`; cùng 133 ca GĐ0–GĐ6D). `npm run build` đạt; `server/data/` giữ nguyên không bị thay đổi.
 
 ---
 

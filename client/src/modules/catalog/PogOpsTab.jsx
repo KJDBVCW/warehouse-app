@@ -1,13 +1,43 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Card, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
-import { CloseCircleOutlined, FileExcelOutlined, FilePdfOutlined, ReloadOutlined, SwapOutlined } from '@ant-design/icons';
-import { layoutApi } from '../../api/layout.js';
+import {
+  Alert,
+  App,
+  Button,
+  Card,
+  Col,
+  Input,
+  InputNumber,
+  Modal,
+  Progress,
+  Row,
+  Select,
+  Space,
+  Steps,
+  Table,
+  Tabs,
+  Tag,
+  Typography,
+} from 'antd';
+import {
+  AppstoreOutlined,
+  CheckCircleOutlined,
+  CloseCircleOutlined,
+  CompassOutlined,
+  FileExcelOutlined,
+  FilePdfOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+  SwapOutlined,
+  WarningOutlined,
+} from '@ant-design/icons';
+import { PACK_TYPE_LABELS, layoutApi } from '../../api/layout.js';
 import { catalogApi } from '../../api/catalog.js';
 import { useCan } from '../../auth/usePermission.js';
-import { fmtQty } from '../../components/catalog.jsx';
+import { fmtQty, useWarehouses } from '../../components/catalog.jsx';
 import PogWorklist from './PogWorklist.jsx';
+import InventoryDocModal from '../warehouse/InventoryDocModal.jsx';
 
 const TASK_STATUS = {
   open: { label: 'Đang mở', color: 'orange' },
@@ -15,34 +45,221 @@ const TASK_STATUS = {
   cancelled: { label: 'Đã hủy', color: 'default' },
 };
 
+/** Công thức gợi ý sức chứa theo kiện (khớp server core/pog.js): thử 2 hướng xoay ngang, lấy số lớn hơn. */
+function estimateSuggestedMaxPacks(bin, item) {
+  if (!bin || !item) return null;
+  const bw = Number(bin.widthCm || 0);
+  const bd = Number(bin.depthCm || 0);
+  const bh = Number(bin.heightCm || 0);
+  const pl = Number(item.packLengthCm || 0);
+  const pw = Number(item.packWidthCm || 0);
+  const ph = Number(item.packHeightCm || 0);
+  if (!bw || !bd || !bh || !pl || !pw || !ph) return null;
+  const maxLayers = item.packMaxStack ? Math.min(Math.floor(bh / ph), Number(item.packMaxStack)) : Math.floor(bh / ph);
+  if (maxLayers <= 0) return 0;
+  const o1 = Math.floor(bw / pl) * Math.floor(bd / pw) * maxLayers;
+  const o2 = Math.floor(bw / pw) * Math.floor(bd / pl) * maxLayers;
+  return Math.max(o1, o2);
+}
+
+function hasItemPackaging(item) {
+  return !!(item?.packType && Number(item?.packQty) > 0);
+}
+
 export default function PogOpsTab() {
   const { can } = useCan();
   const { message } = App.useApp();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const queryClient = useQueryClient();
-  const warehouses = useQuery({ queryKey: ['warehouses-mine'], queryFn: () => catalogApi.warehouses({ mine: true }) });
+  const warehouses = useWarehouses();
 
+  const [activeTab, setActiveTab] = useState(() => ['matrix', 'replenishment', 'new-items', 'compliance'].includes(params.get('tab')) ? params.get('tab') : 'worklist');
   const [warehouseId, setWarehouseId] = useState(() => Number(params.get('warehouseId')) || undefined);
-  const [activeTab, setActiveTab] = useState(() => params.get('tab') === 'replenishment' ? 'replenishment' : 'worklist');
   const [taskStatus, setTaskStatus] = useState('open');
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
 
+  // Modal lập nhanh phiếu chuyển bổ sung / xử lý hàng sai ô
+  const [relocateModal, setRelocateModal] = useState({ open: false, initialValues: null });
+
+  // Modal gán quy hoạch POG nhanh ngay tại Trung tâm POG
+  const [assignModal, setAssignModal] = useState({
+    open: false,
+    warehouseId: undefined,
+    binId: undefined,
+    itemId: undefined,
+    priority: 1,
+    maxPacks: null,
+    minPacks: null,
+  });
+  const [assignBusy, setAssignBusy] = useState(false);
+
+  const whList = warehouses.data ?? [];
+  const whOptions = whList.map((w) => ({ value: w.id, label: `${w.code} – ${w.name}` }));
+  const matrixWarehouseId = warehouseId ?? whList[0]?.id;
+
   const tasksQ = useQuery({
     queryKey: ['replenishment-tasks', warehouseId, taskStatus],
     queryFn: () => layoutApi.replenishmentTasks({ warehouseId, status: taskStatus }),
-    enabled: activeTab === 'replenishment',
   });
   const reportQ = useQuery({
     queryKey: ['pog-compliance', warehouseId],
     queryFn: () => layoutApi.pogCompliance({ warehouseId }),
-    enabled: !['worklist', 'replenishment'].includes(activeTab),
+  });
+  const itemsQ = useQuery({
+    queryKey: ['pog-items-lookup'],
+    queryFn: async () => {
+      const items = [];
+      let result;
+      do {
+        result = await catalogApi.items({ status: 'active', page: (result?.page ?? 0) + 1, pageSize: 200 });
+        items.push(...result.data);
+      } while (result.page * result.pageSize < result.total);
+      return items;
+    },
+  });
+  const floorQ = useQuery({
+    queryKey: ['pog-matrix-floor', matrixWarehouseId],
+    queryFn: () => layoutApi.floorPlan(matrixWarehouseId),
+    enabled: !!matrixWarehouseId,
+  });
+  const assignFloorQ = useQuery({
+    queryKey: ['pog-assign-floor', assignModal.warehouseId],
+    queryFn: () => layoutApi.floorPlan(assignModal.warehouseId),
+    enabled: assignModal.open && !!assignModal.warehouseId,
   });
 
-  const whOptions = (warehouses.data ?? []).map((w) => ({ value: w.id, label: `${w.code} – ${w.name}` }));
   const report = reportQ.data;
+  const allItems = itemsQ.data ?? [];
+  const itemsWithPackCount = useMemo(() => allItems.filter(hasItemPackaging).length, [allItems]);
+  const itemsMissingPackCount = allItems.length - itemsWithPackCount;
+
+  // Dựng bảng Ma trận Quy hoạch Hàng ↔ Ô từ dữ liệu mặt bằng kho
+  const matrixRows = useMemo(() => {
+    const bins = floorQ.data?.bins ?? [];
+    const out = [];
+    for (const b of bins) {
+      for (const p of b.pogItems ?? []) {
+        const stockMatch = (b.stocks ?? []).filter((s) => s.itemId === p.itemId);
+        const qty = stockMatch.reduce((s, r) => s + Number(r.qty || 0), 0);
+        const baseUnitCode = stockMatch[0]?.baseUnitCode ?? '';
+        out.push({
+          key: `${b.id}-${p.itemId}`,
+          warehouseId: b.warehouseId,
+          warehouseCode: b.warehouseCode,
+          zoneCode: b.zoneCode,
+          rackCode: b.rackCode,
+          binId: b.id,
+          binCode: b.code,
+          binDim: b.widthCm && b.depthCm && b.heightCm ? `${b.widthCm}×${b.depthCm}×${b.heightCm} cm` : '—',
+          itemId: p.itemId,
+          itemCode: p.itemCode,
+          itemName: p.itemName,
+          priority: p.priority,
+          minPacks: p.minPacks,
+          maxPacks: p.maxPacks,
+          currentPacks: b.currentPacks ?? 0,
+          qty,
+          baseUnitCode,
+          fillPct: p.maxPacks ? Math.min(100, Math.round(((b.currentPacks ?? 0) / p.maxPacks) * 100)) : 0,
+          hasWrongPog: (b.stocks ?? []).some((s) => !(b.pogItems ?? []).some((x) => x.itemId === s.itemId)),
+        });
+      }
+    }
+    return out;
+  }, [floorQ.data]);
+
+  const binsWithPogCount = useMemo(() => new Set(matrixRows.map((r) => r.binId)).size, [matrixRows]);
+  const totalBinsInMatrixWh = (floorQ.data?.bins ?? []).length;
+
+  // Tính KPI sức khỏe POG
+  const kpi = useMemo(() => {
+    const openTasks = (tasksQ.data ?? []).filter((t) => t.status === 'open').length;
+    const wrongCount = report?.wrongPogStocks?.length ?? 0;
+    const waitingCount = report?.newItemsWaiting?.length ?? 0;
+    const byWh = report?.fillRates?.byWarehouse ?? [];
+    const curPacks = byWh.reduce((s, r) => s + Number(r.currentPacks || 0), 0);
+    const maxPacks = byWh.reduce((s, r) => s + Number(r.maxPacks || 0), 0);
+    const fillPct = maxPacks > 0 ? Math.round((curPacks / maxPacks) * 100) : 0;
+    return { openTasks, wrongCount, waitingCount, fillPct, curPacks, maxPacks };
+  }, [tasksQ.data, report]);
+
+  // Gợi ý sức chứa theo công thức trong Modal Gán POG
+  const assignBins = assignFloorQ.data?.bins ?? [];
+  const selectedAssignBin = assignBins.find((b) => b.id === assignModal.binId) ?? null;
+  const selectedAssignItem = allItems.find((it) => it.id === assignModal.itemId) ?? null;
+  const suggestedMax = useMemo(
+    () => estimateSuggestedMaxPacks(selectedAssignBin, selectedAssignItem),
+    [selectedAssignBin, selectedAssignItem],
+  );
+
+  useEffect(() => {
+    if (!assignModal.open) return;
+    if (suggestedMax != null && suggestedMax > 0) {
+      setAssignModal((p) => ({
+        ...p,
+        maxPacks: p.maxPacks ?? suggestedMax,
+        minPacks: p.minPacks ?? Math.max(1, Math.floor(suggestedMax * 0.2)),
+      }));
+    }
+  }, [assignModal.open, suggestedMax]);
+
+  const refreshAll = () => {
+    tasksQ.refetch();
+    reportQ.refetch();
+    floorQ.refetch();
+    queryClient.invalidateQueries({ queryKey: ['layout-floor'] });
+    queryClient.invalidateQueries({ queryKey: ['layout-overview'] });
+    queryClient.invalidateQueries({ queryKey: ['pog-worklist'] });
+    queryClient.invalidateQueries({ queryKey: ['pog-worklist-targets'] });
+  };
+
+  const openAssignModal = ({ whId = matrixWarehouseId, binId = undefined, itemId = undefined } = {}) => {
+    setAssignModal({
+      open: true,
+      warehouseId: whId,
+      binId,
+      itemId,
+      priority: 1,
+      maxPacks: null,
+      minPacks: null,
+    });
+  };
+
+  const saveAssignPog = async () => {
+    if (!assignModal.binId || !assignModal.itemId) {
+      message.warning('Vui lòng chọn cả Ô vị trí và Mặt hàng.');
+      return;
+    }
+    setAssignBusy(true);
+    try {
+      const detail = await layoutApi.binDetail(assignModal.binId);
+      const existing = (detail?.pogItems ?? [])
+        .filter((p) => p.itemId !== assignModal.itemId)
+        .map((p) => ({
+          itemId: p.itemId,
+          priority: p.priority ?? 1,
+          maxPacks: p.rawMaxPacks ?? p.maxPacks ?? null,
+          minPacks: p.minPacks ?? null,
+        }));
+      existing.push({
+        itemId: assignModal.itemId,
+        priority: assignModal.priority ?? 1,
+        maxPacks: assignModal.maxPacks ?? null,
+        minPacks: assignModal.minPacks ?? null,
+      });
+      await layoutApi.updateBinPog(assignModal.binId, existing);
+      message.success(`Đã lưu quy hoạch POG cho ô ${selectedAssignBin?.code ?? ''}.`);
+      setAssignModal((p) => ({ ...p, open: false }));
+      refreshAll();
+    } catch (err) {
+      message.error(err?.message || 'Không lưu được quy hoạch POG.');
+    } finally {
+      setAssignBusy(false);
+    }
+  };
 
   const doCancel = async () => {
     if (!cancelReason.trim()) return message.warning('Bắt buộc nhập lý do hủy.');
@@ -52,9 +269,7 @@ export default function PogOpsTab() {
       message.success('Đã hủy việc bổ sung hàng.');
       setCancelTarget(null);
       setCancelReason('');
-      queryClient.invalidateQueries({ queryKey: ['replenishment-tasks'] });
-      queryClient.invalidateQueries({ queryKey: ['pog-worklist'] });
-      queryClient.invalidateQueries({ queryKey: ['layout-overview'] });
+      refreshAll();
     } catch (err) {
       message.error(err.message);
     } finally {
@@ -62,55 +277,232 @@ export default function PogOpsTab() {
     }
   };
 
+  const openReplenishTransfer = (task) => {
+    setRelocateModal({
+      open: true,
+      initialValues: {
+        warehouseId: task.warehouseId,
+        reason: 'relocate',
+        note: `Bổ sung POG cho ô ${task.binCode} (${task.itemCode})`,
+        lines: [
+          {
+            itemId: task.itemId,
+            binId: task.suggestedSourceBinId ?? null,
+            destBinId: task.binId,
+            lotId: task.suggestedLotId ?? null,
+            qty: task.neededQty || 1,
+          },
+        ],
+      },
+    });
+  };
+
+  const openFixWrongPogTransfer = (row) => {
+    setRelocateModal({
+      open: true,
+      initialValues: {
+        warehouseId: row.warehouseId,
+        reason: 'relocate',
+        note: `Chuyển hàng ${row.itemCode} từ ô sai quy hoạch ${row.binCode} về đúng ô POG`,
+        lines: [
+          {
+            itemId: row.itemId,
+            binId: row.binId,
+            qty: row.qty || 1,
+          },
+        ],
+      },
+    });
+  };
+
   return (
-    <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      <Card
-        size="small"
-        title="Bổ sung hàng và tuân thủ POG"
-        extra={
+    <Space direction="vertical" size={14} style={{ width: '100%' }}>
+      {/* Khối giải thích dễ hiểu + Thanh quy trình 4 bước vòng đời POG */}
+      <Card size="small" style={{ background: '#fcfdff', borderColor: '#d6e4ff' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+          <div>
+            <Typography.Title level={5} style={{ margin: 0 }}>
+              Trung tâm Quy hoạch vị trí cố định (POG)
+            </Typography.Title>
+            <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
+              Quy định trước <b>mặt hàng nào cất ở ô nào</b>, chứa <b>tối đa bao nhiêu kiện</b> theo kích thước thực và <b>tự động cảnh báo bổ sung</b> khi xuống dưới mức tối thiểu.
+            </Typography.Text>
+          </div>
           <Space wrap>
             <Select
               allowClear
-              placeholder="Lọc theo kho"
-              style={{ width: 220 }}
+              placeholder="Tất cả kho"
+              style={{ width: 210 }}
               options={whOptions}
               value={warehouseId}
               onChange={setWarehouseId}
             />
+            {can('CAT_WAREHOUSE', 'update') && (
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => openAssignModal()}>
+                Gán quy hoạch Hàng ↔ Ô
+              </Button>
+            )}
             <Button
               size="small"
               icon={<FileExcelOutlined />}
               onClick={() => layoutApi.pogComplianceExport({ warehouseId }, 'xlsx').catch((e) => message.error(e.message))}
             >
-              Xuất Excel POG
+              Excel
             </Button>
             <Button
               size="small"
               icon={<FilePdfOutlined />}
               onClick={() => layoutApi.pogComplianceExport({ warehouseId }, 'pdf').catch((e) => message.error(e.message))}
             >
-              Xuất PDF POG
+              PDF
             </Button>
-            <Button
-              size="small"
-              icon={<ReloadOutlined />}
-              onClick={() => {
-                for (const key of ['pog-worklist', 'replenishment-tasks', 'pog-compliance', 'pog-worklist-targets']) {
-                  void queryClient.invalidateQueries({ queryKey: [key] });
-                }
-              }}
-            >
-              Làm mới
-            </Button>
+            <Button size="small" icon={<ReloadOutlined />} onClick={refreshAll} />
           </Space>
-        }
-      >
-        <Tabs activeKey={activeTab} onChange={setActiveTab} destroyOnHidden
+        </div>
+
+        <Steps
+          size="small"
+          current={matrixRows.length > 0 ? (kpi.openTasks > 0 || kpi.wrongCount > 0 ? 3 : 2) : itemsWithPackCount > 0 ? 1 : 0}
+          items={[
+            {
+              title: '1. Chuẩn hóa kiện hàng',
+              description: `${itemsWithPackCount}/${allItems.length} mã đã có quy cách`,
+            },
+            {
+              title: '2. Gán Hàng vào Ô (POG)',
+              description: `${binsWithPogCount}/${totalBinsInMatrixWh} ô kho chọn đã gán`,
+            },
+            {
+              title: '3. Tự kiểm soát Nhập/Xuất',
+              description: 'Tự lọc ô đúng POG & chặn quá tải',
+            },
+            {
+              title: '4. Bổ sung & Xử lý lệch',
+              description: `${kpi.openTasks} việc bổ sung · ${kpi.wrongCount} sai ô`,
+            },
+          ]}
+        />
+      </Card>
+
+      <Card size="small">
+        <Tabs
+          activeKey={activeTab}
+          onChange={setActiveTab}
           items={[
             { key: 'worklist', label: 'Việc cần xử lý', children: <PogWorklist warehouseId={warehouseId} /> },
             {
+              key: 'matrix',
+              label: (
+                <span>
+                  <AppstoreOutlined /> 1. Thiết lập Quy hoạch ({matrixRows.length})
+                </span>
+              ),
+              children: (
+                <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                  {itemsMissingPackCount > 0 && (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      message={`Có ${itemsMissingPackCount} mặt hàng chưa khai báo quy cách đóng gói (loại kiện, SL/kiện, kích thước)`}
+                      description="Để phần mềm tự tính sức chứa tối đa (kiện) và áp quy hoạch POG chính xác, hãy khai báo quy cách đóng gói cho mặt hàng trước khi gán vào ô."
+                      action={
+                        <Button size="small" onClick={() => navigate('/catalog/items')}>
+                          Mở Vật tư hàng hóa
+                        </Button>
+                      }
+                    />
+                  )}
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                    <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
+                      Đang xem ma trận quy hoạch của kho:{' '}
+                      <b>{floorQ.data?.warehouse ? `${floorQ.data.warehouse.code} – ${floorQ.data.warehouse.name}` : 'Chưa có kho'}</b>
+                    </Typography.Text>
+                    <Space>
+                      {matrixWarehouseId && (
+                        <Button
+                          size="small"
+                          icon={<CompassOutlined />}
+                          onClick={() => navigate(`/catalog/layout?warehouseId=${matrixWarehouseId}`)}
+                        >
+                          Mở Sơ đồ kho
+                        </Button>
+                      )}
+                      {can('CAT_WAREHOUSE', 'update') && (
+                        <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => openAssignModal()}>
+                          Gán mặt hàng vào ô
+                        </Button>
+                      )}
+                    </Space>
+                  </div>
+
+                  <Table
+                    rowKey="key"
+                    size="small"
+                    loading={floorQ.isLoading}
+                    dataSource={matrixRows}
+                    locale={{
+                      emptyText: 'Kho này chưa có ô nào được gán quy hoạch POG. Bấm "Gán mặt hàng vào ô" ở trên để bắt đầu!',
+                    }}
+                    columns={[
+                      { title: 'Khu / Kệ', key: 'loc', width: 130, render: (_, r) => `Khu ${r.zoneCode}${r.rackCode ? ` · Kệ ${r.rackCode}` : ''}` },
+                      {
+                        title: 'Ô quy hoạch',
+                        dataIndex: 'binCode',
+                        width: 130,
+                        render: (v, r) => (
+                          <Button
+                            type="link"
+                            size="small"
+                            style={{ padding: 0 }}
+                            onClick={() => navigate(`/catalog/layout?warehouseId=${r.warehouseId}&binId=${r.binId}`)}
+                          >
+                            {v}
+                          </Button>
+                        ),
+                      },
+                      { title: 'Kích thước ô', dataIndex: 'binDim', width: 125 },
+                      { title: 'Mặt hàng được gán', key: 'item', render: (_, r) => `${r.itemCode} – ${r.itemName}` },
+                      { title: 'Ưu tiên', dataIndex: 'priority', width: 75, align: 'center' },
+                      {
+                        title: 'Mức tồn (Hiện / Tối thiểu / Tối đa)',
+                        key: 'cap',
+                        width: 220,
+                        render: (_, r) => (
+                          <div>
+                            <div style={{ fontSize: 12 }}>
+                              <b>{r.currentPacks}</b> / min {r.minPacks ?? '—'} / max {r.maxPacks ?? '—'} kiện
+                            </div>
+                            <Progress percent={r.fillPct} size="small" showInfo={false} style={{ margin: 0 }} />
+                          </div>
+                        ),
+                      },
+                      {
+                        title: 'Thao tác',
+                        key: 'act',
+                        width: 100,
+                        render: (_, r) =>
+                          can('CAT_WAREHOUSE', 'update') ? (
+                            <Button
+                              size="small"
+                              onClick={() => openAssignModal({ whId: r.warehouseId, binId: r.binId, itemId: r.itemId })}
+                            >
+                              Chỉnh
+                            </Button>
+                          ) : null,
+                      },
+                    ]}
+                  />
+                </Space>
+              ),
+            },
+            {
               key: 'replenishment',
-              label: `Việc bổ sung hàng (${(tasksQ.data ?? []).length})`,
+              label: (
+                <span>
+                  <SwapOutlined /> 2. Việc cần bổ sung ({(tasksQ.data ?? []).length})
+                </span>
+              ),
               children: (
                 <>
                   <Space style={{ marginBottom: 12 }}>
@@ -133,6 +525,9 @@ export default function PogOpsTab() {
                     loading={tasksQ.isLoading}
                     dataSource={tasksQ.data ?? []}
                     scroll={{ x: 1100 }}
+                    locale={{
+                      emptyText: 'Không có ô nào dưới mức tối thiểu cần bổ sung. Khi xuất hàng làm ô POG tụt dưới mức tối thiểu, việc sẽ tự động xuất hiện tại đây.',
+                    }}
                     columns={[
                       { title: 'Kho', dataIndex: 'warehouseCode', width: 90 },
                       { title: 'Ô cần bổ sung', key: 'bin', width: 140, render: (_, r) => <Tag color="blue">{r.binCode}</Tag> },
@@ -163,17 +558,9 @@ export default function PogOpsTab() {
                       {
                         title: 'Gợi ý ô nguồn (FEFO)',
                         key: 'src',
-                        width: 250,
-                        render: (_, r) => r.status === 'open' ? (
-                          <Space direction="vertical" size={2}>
-                            {r.suggestedSources?.map((source) => <span key={`${source.binId}:${source.lotId}`}>
-                              <Tag color="cyan">{source.binCode}</Tag>
-                              {fmtQty(source.suggestedQty)} {r.baseUnitCode}{source.lotNo && ` · Lô ${source.lotNo}`}
-                            </span>)}
-                            {!r.suggestedSources?.length && <Typography.Text type="secondary">Không có ô nguồn</Typography.Text>}
-                            {r.suggestedShortageQty > 0 && <Typography.Text type="warning">Còn thiếu {fmtQty(r.suggestedShortageQty)} {r.baseUnitCode}</Typography.Text>}
-                          </Space>
-                        ) : r.suggestedSourceBinCode ? (
+                        width: 190,
+                        render: (_, r) =>
+                          r.suggestedSourceBinCode ? (
                             <span>
                               <Tag color="cyan">{r.suggestedSourceBinCode}</Tag>
                               {r.suggestedLotNo ? <Typography.Text type="secondary"> Lô {r.suggestedLotNo}</Typography.Text> : null}
@@ -191,22 +578,20 @@ export default function PogOpsTab() {
                       {
                         title: 'Thao tác',
                         key: 'act',
-                        width: 180,
+                        width: 210,
                         render: (_, r) =>
                           r.status === 'open' ? (
-                            <Space size={4} wrap>
-                              <Button
-                                size="small"
-                                type="primary"
-                                icon={<SwapOutlined />}
-                                onClick={() => navigate('/warehouse/transfers')}
-                              >
-                                Lập phiếu chuyển vị trí
-                              </Button>
-                              {can('WH_TASK', 'view') && can('WH_TASK', 'create') && <Button size="small"
-                                onClick={() => navigate(`/warehouse/tasks?${new URLSearchParams({
+                            <Space size={4}>
+                              {can('INV_TRANSFER', 'create') && (
+                                <Button size="small" type="primary" icon={<SwapOutlined />} onClick={() => openReplenishTransfer(r)}>
+                                  Chuyển bổ sung
+                                </Button>
+                              )}
+                              {can('WH_TASK', 'view') && can('WH_TASK', 'create') && (
+                                <Button size="small" onClick={() => navigate('/warehouse/tasks?' + new URLSearchParams({
                                   warehouseId: r.warehouseId, replenishmentId: r.id, bin: r.binCode,
-                                })}`)}>Giao việc</Button>}
+                                }))}>Giao việc</Button>
+                              )}
                               {can('CAT_WAREHOUSE', 'update') && (
                                 <Button
                                   size="small"
@@ -231,127 +616,242 @@ export default function PogOpsTab() {
               ),
             },
             {
-              key: 'wrong-pog',
-              label: `Sai ô POG (${report?.wrongPogStocks?.length ?? 0})`,
-              children: (
-                <Table
-                  rowKey={(r) => `${r.binId}-${r.itemId}`}
-                  size="small"
-                  loading={reportQ.isLoading}
-                  dataSource={report?.wrongPogStocks ?? []}
-                  columns={[
-                    { title: 'Kho', dataIndex: 'warehouseCode', width: 90 },
-                    { title: 'Khu', dataIndex: 'zoneCode', width: 80 },
-                    { title: 'Ô hiện tại', dataIndex: 'binCode', width: 140 },
-                    { title: 'Mã hàng', dataIndex: 'itemCode', width: 140 },
-                    { title: 'Tên hàng', dataIndex: 'itemName' },
-                    { title: 'Số lượng', key: 'q', width: 130, render: (_, r) => `${fmtQty(r.qty)} ${r.unitCode}` },
-                    { title: 'Số kiện', dataIndex: 'packs', width: 100, render: (v) => (v != null ? `${v} kiện` : '—') },
-                  ]}
-                />
-              ),
-            },
-            {
-              key: 'empty-pog',
-              label: `Ô POG trống (${report?.emptyPogBins?.length ?? 0})`,
-              children: (
-                <Table
-                  rowKey={(r) => `${r.binId}-${r.itemId}`}
-                  size="small"
-                  loading={reportQ.isLoading}
-                  dataSource={report?.emptyPogBins ?? []}
-                  columns={[
-                    { title: 'Kho', dataIndex: 'warehouseCode', width: 90 },
-                    { title: 'Khu', dataIndex: 'zoneCode', width: 80 },
-                    { title: 'Ô POG', dataIndex: 'binCode', width: 140 },
-                    { title: 'Mã hàng', dataIndex: 'itemCode', width: 140 },
-                    { title: 'Tên hàng', dataIndex: 'itemName' },
-                    { title: 'Ưu tiên', dataIndex: 'priority', width: 90 },
-                    { title: 'Tối đa / Tối thiểu', key: 'lim', width: 150, render: (_, r) => `${r.maxPacks ?? '—'} / ${r.minPacks ?? '—'} kiện` },
-                  ]}
-                />
-              ),
-            },
-            {
-              key: 'below-min',
-              label: `Dưới mức tối thiểu (${report?.belowMinBins?.length ?? 0})`,
-              children: (
-                <Table
-                  rowKey={(r) => `${r.binId}-${r.itemId}`}
-                  size="small"
-                  loading={reportQ.isLoading}
-                  dataSource={report?.belowMinBins ?? []}
-                  columns={[
-                    { title: 'Kho', dataIndex: 'warehouseCode', width: 90 },
-                    { title: 'Ô', dataIndex: 'binCode', width: 140 },
-                    { title: 'Mã hàng', dataIndex: 'itemCode', width: 140 },
-                    { title: 'Tên hàng', dataIndex: 'itemName' },
-                    { title: 'Đang có', dataIndex: 'currentPacks', width: 100, render: (v) => `${v} kiện` },
-                    { title: 'Tối thiểu', dataIndex: 'minPacks', width: 100, render: (v) => `${v} kiện` },
-                    { title: 'Cần thêm', dataIndex: 'neededPacks', width: 110, render: (v) => <Tag color="volcano">+{v} kiện</Tag> },
-                  ]}
-                />
-              ),
-            },
-            {
-              key: 'fill-rates',
-              label: 'Tỷ lệ lấp đầy (kiện)',
-              children: (
-                <Space direction="vertical" size={12} style={{ width: '100%' }}>
-                  <Typography.Text strong>Theo kho</Typography.Text>
-                  <Table
-                    rowKey="warehouseId"
-                    size="small"
-                    pagination={false}
-                    dataSource={report?.fillRates?.byWarehouse ?? []}
-                    columns={[
-                      { title: 'Kho', key: 'w', render: (_, r) => `${r.warehouseCode} – ${r.warehouseName}` },
-                      { title: 'Đang có (kiện)', dataIndex: 'currentPacks', width: 140 },
-                      { title: 'Sức chứa POG (kiện)', dataIndex: 'maxPacks', width: 160 },
-                      { title: 'Tỷ lệ lấp đầy', dataIndex: 'fillPct', width: 120, render: (v) => <Tag color={v >= 80 ? 'orange' : 'blue'}>{v}%</Tag> },
-                    ]}
-                  />
-                  <Typography.Text strong>Theo kệ</Typography.Text>
-                  <Table
-                    rowKey="rackId"
-                    size="small"
-                    dataSource={report?.fillRates?.byRack ?? []}
-                    columns={[
-                      { title: 'Kho', dataIndex: 'warehouseCode', width: 90 },
-                      { title: 'Khu', dataIndex: 'zoneCode', width: 80 },
-                      { title: 'Kệ', dataIndex: 'rackCode', width: 120 },
-                      { title: 'Đang có (kiện)', dataIndex: 'currentPacks', width: 140 },
-                      { title: 'Sức chứa (kiện)', dataIndex: 'maxPacks', width: 140 },
-                      { title: 'Tỷ lệ', dataIndex: 'fillPct', width: 100, render: (v) => `${v}%` },
-                    ]}
-                  />
-                </Space>
-              ),
-            },
-            {
               key: 'new-items',
-              label: `Hàng chờ xếp POG (${report?.newItemsWaiting?.length ?? 0})`,
+              label: `3. Hàng chờ xếp POG (${report?.newItemsWaiting?.length ?? 0})`,
               children: (
                 <Table
                   rowKey={(r) => `${r.binId}-${r.itemId}`}
                   size="small"
                   loading={reportQ.isLoading}
                   dataSource={report?.newItemsWaiting ?? []}
+                  locale={{ emptyText: 'Không có hàng nằm chờ ở Kho hàng mới.' }}
                   columns={[
                     { title: 'Kho hàng mới', key: 'w', width: 170, render: (_, r) => `${r.warehouseCode} – ${r.warehouseName}` },
                     { title: 'Ô', dataIndex: 'binCode', width: 120 },
-                    { title: 'Mã hàng', dataIndex: 'itemCode', width: 140 },
+                    { title: 'Mã hàng', dataIndex: 'itemCode', width: 130 },
                     { title: 'Tên hàng', dataIndex: 'itemName' },
                     { title: 'SL tồn', key: 'q', width: 130, render: (_, r) => `${fmtQty(r.qty)} ${r.unitCode}` },
-                    { title: 'Ngày nhập đầu', dataIndex: 'firstInDate', width: 130 },
-                    { title: 'Số ngày nằm chờ', dataIndex: 'daysWaiting', width: 140, render: (v) => <Tag>{v} ngày</Tag> },
+                    { title: 'Ngày nhập đầu', dataIndex: 'firstInDate', width: 120 },
+                    { title: 'Số ngày chờ', dataIndex: 'daysWaiting', width: 110, render: (v) => <Tag color={v >= 7 ? 'red' : 'default'}>{v} ngày</Tag> },
+                    {
+                      title: 'Thao tác',
+                      key: 'act',
+                      width: 140,
+                      render: (_, r) =>
+                        can('CAT_WAREHOUSE', 'update') ? (
+                          <Button size="small" type="primary" onClick={() => openAssignModal({ itemId: r.itemId })}>
+                            Gán ô POG
+                          </Button>
+                        ) : null,
+                    },
                   ]}
                 />
+              ),
+            },
+            {
+              key: 'compliance',
+              label: (
+                <span>
+                  {kpi.wrongCount > 0 ? <WarningOutlined style={{ color: '#cf1322' }} /> : <CheckCircleOutlined style={{ color: '#389e0d' }} />}{' '}
+                  4. Giám sát Tuân thủ & Hiệu suất
+                </span>
+              ),
+              children: (
+                <Space direction="vertical" size={16} style={{ width: '100%' }}>
+                  <div>
+                    <Typography.Text strong style={{ display: 'block', marginBottom: 6 }}>
+                      Hàng đang để sai ô quy hoạch ({report?.wrongPogStocks?.length ?? 0})
+                    </Typography.Text>
+                    <Table
+                      rowKey={(r) => `${r.binId}-${r.itemId}`}
+                      size="small"
+                      loading={reportQ.isLoading}
+                      dataSource={report?.wrongPogStocks ?? []}
+                      locale={{ emptyText: 'Tuyệt vời! Không có mặt hàng nào để sai ô POG.' }}
+                      columns={[
+                        { title: 'Kho', dataIndex: 'warehouseCode', width: 90 },
+                        { title: 'Khu', dataIndex: 'zoneCode', width: 80 },
+                        { title: 'Ô hiện tại', dataIndex: 'binCode', width: 130 },
+                        { title: 'Mặt hàng', key: 'it', render: (_, r) => `${r.itemCode} – ${r.itemName}` },
+                        { title: 'Số lượng', key: 'q', width: 130, render: (_, r) => `${fmtQty(r.qty)} ${r.unitCode}` },
+                        { title: 'Số kiện', dataIndex: 'packs', width: 95, render: (v) => (v != null ? `${v} kiện` : '—') },
+                        {
+                          title: 'Xử lý',
+                          key: 'act',
+                          width: 150,
+                          render: (_, r) =>
+                            can('INV_TRANSFER', 'create') ? (
+                              <Button size="small" type="primary" icon={<SwapOutlined />} onClick={() => openFixWrongPogTransfer(r)}>
+                                Chuyển về đúng ô
+                              </Button>
+                            ) : null,
+                        },
+                      ]}
+                    />
+                  </div>
+
+                  <Row gutter={[14, 14]}>
+                    <Col xs={24} lg={12}>
+                      <Typography.Text strong style={{ display: 'block', marginBottom: 6 }}>
+                        Ô POG đang trống ({report?.emptyPogBins?.length ?? 0})
+                      </Typography.Text>
+                      <Table
+                        rowKey={(r) => `${r.binId}-${r.itemId}`}
+                        size="small"
+                        pagination={{ pageSize: 6 }}
+                        dataSource={report?.emptyPogBins ?? []}
+                        columns={[
+                          { title: 'Ô POG', dataIndex: 'binCode', width: 120 },
+                          { title: 'Mặt hàng', key: 'it', render: (_, r) => `${r.itemCode} – ${r.itemName}` },
+                          { title: 'Min / Max', key: 'lim', width: 110, render: (_, r) => `${r.minPacks ?? '—'} / ${r.maxPacks ?? '—'}` },
+                        ]}
+                      />
+                    </Col>
+                    <Col xs={24} lg={12}>
+                      <Typography.Text strong style={{ display: 'block', marginBottom: 6 }}>
+                        Tỷ lệ lấp đầy sức chứa kiện theo kho
+                      </Typography.Text>
+                      <Table
+                        rowKey="warehouseId"
+                        size="small"
+                        pagination={false}
+                        dataSource={report?.fillRates?.byWarehouse ?? []}
+                        columns={[
+                          { title: 'Kho', key: 'w', render: (_, r) => `${r.warehouseCode} – ${r.warehouseName}` },
+                          { title: 'Đang có / Tối đa', key: 'p', width: 130, render: (_, r) => `${r.currentPacks} / ${r.maxPacks}` },
+                          { title: 'Tỷ lệ', dataIndex: 'fillPct', width: 90, render: (v) => <Tag color={v >= 80 ? 'orange' : 'blue'}>{v}%</Tag> },
+                        ]}
+                      />
+                    </Col>
+                  </Row>
+                </Space>
               ),
             },
           ]}
         />
       </Card>
+
+      {/* Modal Gán quy hoạch POG nhanh ngay tại Trung tâm POG */}
+      <Modal
+        open={assignModal.open}
+        title="Gán quy hoạch vị trí cố định (Hàng ↔ Ô)"
+        onCancel={() => setAssignModal((p) => ({ ...p, open: false }))}
+        onOk={saveAssignPog}
+        confirmLoading={assignBusy}
+        okText="Lưu quy hoạch POG"
+        cancelText="Đóng"
+        width={580}
+      >
+        <Space direction="vertical" size={12} style={{ width: '100%' }}>
+          <div>
+            <Typography.Text strong>1. Chọn Kho</Typography.Text>
+            <Select
+              style={{ width: '100%', marginTop: 4 }}
+              placeholder="Chọn kho lưu trữ"
+              options={whOptions}
+              value={assignModal.warehouseId}
+              onChange={(v) => setAssignModal((p) => ({ ...p, warehouseId: v, binId: undefined, maxPacks: null, minPacks: null }))}
+            />
+          </div>
+
+          <div>
+            <Typography.Text strong>2. Chọn Ô vị trí</Typography.Text>
+            <Select
+              showSearch
+              optionFilterProp="label"
+              loading={assignFloorQ.isLoading}
+              style={{ width: '100%', marginTop: 4 }}
+              placeholder="Chọn ô trên kệ hoặc ô sàn"
+              value={assignModal.binId}
+              onChange={(v) => setAssignModal((p) => ({ ...p, binId: v, maxPacks: null, minPacks: null }))}
+              options={assignBins.map((b) => ({
+                value: b.id,
+                label: `${b.code} (Khu ${b.zoneCode}${b.rackCode ? ` · Kệ ${b.rackCode}` : ''}${b.widthCm ? ` · ${b.widthCm}×${b.depthCm}×${b.heightCm} cm` : ''})`,
+              }))}
+            />
+          </div>
+
+          <div>
+            <Typography.Text strong>3. Chọn Mặt hàng quy hoạch cho ô này</Typography.Text>
+            <Select
+              showSearch
+              optionFilterProp="label"
+              style={{ width: '100%', marginTop: 4 }}
+              placeholder="Chọn mặt hàng đã có quy cách đóng gói"
+              value={assignModal.itemId}
+              onChange={(v) => setAssignModal((p) => ({ ...p, itemId: v, maxPacks: null, minPacks: null }))}
+              options={allItems.map((it) => ({
+                value: it.id,
+                label: `${it.code} – ${it.name}${hasItemPackaging(it) ? ` (${PACK_TYPE_LABELS[it.packType] ?? it.packType} ${it.packQty} ${it.baseUnitCode})` : ' [chưa có quy cách kiện]'}`,
+              }))}
+            />
+          </div>
+
+          {selectedAssignItem && !hasItemPackaging(selectedAssignItem) && (
+            <Alert
+              type="error"
+              showIcon
+              message="Mặt hàng này chưa khai báo quy cách đóng gói (BR-PG0)"
+              description="Hãy vào tab Vật tư hàng hóa → Sửa mặt hàng này để nhập loại kiện, số lượng mỗi kiện và kích thước (Dài × Rộng × Cao) trước khi gán POG."
+              action={
+                <Button size="small" onClick={() => navigate('/catalog/items')}>
+                  Khai báo ngay
+                </Button>
+              }
+            />
+          )}
+
+          {selectedAssignBin && selectedAssignItem && hasItemPackaging(selectedAssignItem) && (
+            <Alert
+              type="info"
+              showIcon
+              message={
+                suggestedMax != null
+                  ? `Gợi ý sức chứa tối đa theo kích thước thực: ${suggestedMax} kiện`
+                  : 'Ô hoặc kiện chưa đủ kích thước 3 chiều — bạn có thể nhập tay sức chứa tối đa (kiện).'
+              }
+              description={
+                suggestedMax != null
+                  ? `Ô ${selectedAssignBin.widthCm}×${selectedAssignBin.depthCm}×${selectedAssignBin.heightCm} cm · Kiện ${selectedAssignItem.packLengthCm}×${selectedAssignItem.packWidthCm}×${selectedAssignItem.packHeightCm} cm (tối đa ${selectedAssignItem.packMaxStack || 'không giới hạn'} lớp). Sửa tay không vượt quá ${suggestedMax} kiện.`
+                  : undefined
+              }
+            />
+          )}
+
+          <Row gutter={12}>
+            <Col span={8}>
+              <Typography.Text strong>Ưu tiên</Typography.Text>
+              <InputNumber
+                min={1}
+                style={{ width: '100%', marginTop: 4 }}
+                value={assignModal.priority}
+                onChange={(v) => setAssignModal((p) => ({ ...p, priority: v || 1 }))}
+              />
+            </Col>
+            <Col span={8}>
+              <Typography.Text strong>Tối đa (kiện)</Typography.Text>
+              <InputNumber
+                min={1}
+                max={suggestedMax ?? undefined}
+                style={{ width: '100%', marginTop: 4 }}
+                value={assignModal.maxPacks}
+                onChange={(v) => setAssignModal((p) => ({ ...p, maxPacks: v }))}
+                placeholder={suggestedMax != null ? `≤ ${suggestedMax}` : 'Tùy chọn'}
+              />
+            </Col>
+            <Col span={8}>
+              <Typography.Text strong>Tối thiểu cảnh báo</Typography.Text>
+              <InputNumber
+                min={0}
+                style={{ width: '100%', marginTop: 4 }}
+                value={assignModal.minPacks}
+                onChange={(v) => setAssignModal((p) => ({ ...p, minPacks: v }))}
+                placeholder="Dưới mức này báo châm hàng"
+              />
+            </Col>
+          </Row>
+        </Space>
+      </Modal>
 
       <Modal
         open={!!cancelTarget}
@@ -365,6 +865,20 @@ export default function PogOpsTab() {
         <Typography.Paragraph>Nhập lý do hủy việc bổ sung hàng (bắt buộc để lưu vết):</Typography.Paragraph>
         <Input.TextArea rows={3} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="VD: Đổi POG sang ô khác..." />
       </Modal>
+
+      {relocateModal.open && (
+        <InventoryDocModal
+          docType="CK"
+          docId={null}
+          initialValues={relocateModal.initialValues}
+          open={relocateModal.open}
+          onClose={() => setRelocateModal({ open: false, initialValues: null })}
+          onChanged={() => {
+            setRelocateModal({ open: false, initialValues: null });
+            refreshAll();
+          }}
+        />
+      )}
     </Space>
   );
 }
