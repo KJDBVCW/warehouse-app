@@ -62,9 +62,11 @@ export const WAREHOUSE_TABS = [
   { key: 'chart', label: 'Biểu đồ', phase: 'GĐ7', fn: 'WH_CHART' },
   { key: 'receipts', label: 'Nhập kho', phase: 'GĐ3', fn: 'INV_RECEIPT' },
   { key: 'issues', label: 'Xuất kho', phase: 'GĐ3', fn: 'INV_ISSUE' },
+  { key: 'delivery', label: 'Giao nhận hàng', phase: 'GĐ10', fn: 'INV_ISSUE' },
   { key: 'transfers', label: 'Chuyển kho', phase: 'GĐ4', fn: 'INV_TRANSFER' },
   { key: 'production', label: 'Lệnh sản xuất', phase: 'GĐ4', fn: 'PRODUCTION_ORDER' },
   { key: 'assembly', label: 'Lắp ráp, tháo dỡ', phase: 'GĐ4', fn: 'INV_ASSEMBLY' },
   { key: 'stocktake', label: 'Kiểm kê', phase: 'GĐ4', fn: 'STOCKTAKE' },
+  { key: 'control', label: 'Kiểm soát & Bàn giao', phase: 'GĐ10', fn: 'CAT_WAREHOUSE' },
   { key: 'costing', label: 'Tính giá xuất kho', fn: 'COSTING' },
 ];

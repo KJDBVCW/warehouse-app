@@ -9,15 +9,19 @@ import TransfersTab from './TransfersTab.jsx';
 import ProductionOrdersTab from './ProductionOrdersTab.jsx';
 import StocktakesTab from './StocktakesTab.jsx';
 import CostingTab from './CostingTab.jsx';
+import DeliveryTripsTab from './DeliveryTripsTab.jsx';
+import WarehouseControlTab from './WarehouseControlTab.jsx';
 
 const TAB_RENDERERS = {
   process: () => <ProcessTab />,
   receipts: () => <InventoryDocTab docType="NK" />,
   issues: () => <InventoryDocTab docType="XK" />,
+  delivery: () => <DeliveryTripsTab />,
   transfers: () => <TransfersTab />,
   production: () => <ProductionOrdersTab />,
   assembly: () => <InventoryDocTab docType="LR" />,
   stocktake: () => <StocktakesTab />,
+  control: () => <WarehouseControlTab />,
   costing: () => <CostingTab />,
 };
 

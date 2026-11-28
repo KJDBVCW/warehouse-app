@@ -23,7 +23,21 @@ export const AUDIT_ACTION_LABELS = {
   FACTORY_EXCEL_REJECTED: 'Sơ đồ mặt bằng Excel bị từ chối',
   FACTORY_EXCEL_APPLY: 'Áp dụng sơ đồ mặt bằng từ Excel',
   REPORT_LOCATION_EXPORT: 'Xuất báo cáo tồn theo vị trí',
+  REPORT_AGING_EXPORT: 'Xuất báo cáo tuổi tồn kho',
   QR_GENERATE: 'Tạo ảnh / in tem QR',
+  OPS_ENV_CHECK_CREATE: 'Ghi đo nhiệt độ / độ ẩm khu kho',
+  OPS_SAFETY_CHECK_CREATE: 'Kiểm tra an toàn kho & PCCC',
+  OPS_DAMAGE_CREATE: 'Báo cáo hàng hư hỏng / hàng lỗi',
+  OPS_DAMAGE_RESOLVE: 'Xử lý phiếu hàng hư hỏng',
+  OPS_DAMAGE_CANCEL: 'Hủy phiếu hàng hư hỏng',
+  OPS_CONTROL_EXPORT: 'Xuất báo cáo kiểm soát kho',
+  OPS_HANDOVER_CREATE: 'Lập phiếu bàn giao ca',
+  OPS_HANDOVER_CONFIRM: 'Xác nhận nhận bàn giao ca',
+  OPS_HANDOVER_CANCEL: 'Hủy phiếu bàn giao ca',
+  OPS_DELIVERY_CREATE: 'Tạo chuyến giao hàng',
+  OPS_DELIVERY_STATUS: 'Cập nhật tiến độ giao hàng',
+  OPS_DELIVERY_CANCEL: 'Hủy chuyến giao hàng',
+  OPS_DELIVERY_EXPORT: 'Xuất báo cáo giao nhận hàng',
 };
 
 const label = (a) => AUDIT_ACTION_LABELS[a] ?? a;

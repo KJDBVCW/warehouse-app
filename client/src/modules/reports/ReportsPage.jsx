@@ -22,8 +22,9 @@ import { fmtQty } from '../../components/catalog.jsx';
 import { useCan } from '../../auth/usePermission.js';
 import StockCardTab from '../general/StockCardTab.jsx';
 import StockByLocationTab from './StockByLocationTab.jsx';
+import StockAgingTab from './StockAgingTab.jsx';
 
-/** MH30 – Phân hệ Báo cáo: Nhập – Xuất – Tồn, Tồn theo vị trí, Thẻ kho S12-DN, In phiếu 01-VT / 02-VT. */
+/** MH30 – Phân hệ Báo cáo: Nhập – Xuất – Tồn, Tồn theo vị trí, Tuổi tồn & Chậm luân chuyển, Thẻ kho S12-DN, In phiếu 01-VT / 02-VT. */
 export default function ReportsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') || 'nxt';
@@ -36,6 +37,7 @@ export default function ReportsPage() {
       items={[
         { key: 'nxt', label: 'Báo cáo Nhập – Xuất – Tồn', children: <InventorySummaryTab /> },
         { key: 'by-location', label: 'Tồn theo vị trí', children: <StockByLocationTab /> },
+        { key: 'aging', label: 'Tuổi tồn & Chậm luân chuyển', children: <StockAgingTab /> },
         { key: 's12', label: 'Thẻ kho (S12-DN)', children: <StockCardTab /> },
         { key: 'vouchers', label: 'In phiếu 01-VT / 02-VT', children: <VoucherPrintTab /> },
       ]}
