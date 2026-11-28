@@ -638,51 +638,13 @@ export default function WarehouseOpsFlowView({
   }
 
   return (
-    <Space direction="vertical" size={12} style={{ width: '100%' }}>
-      {/* Dải 4 thẻ KPI nghiệp vụ bấm lọc nhanh được ngay */}
-      <Row gutter={[10, 10]}>
-        {[
-          { key: 'all', label: 'Tổng số ô', value: `${kpi.total} ô`, sub: `${zones.length} khu · ${racks.length} kệ`, color: '#1677ff', bg: '#f0f5ff' },
-          { key: 'in_use', label: 'Đang chứa hàng', value: `${kpi.inUse} ô (${kpi.usagePct}%)`, sub: 'Bấm để chỉ xem ô có hàng', color: '#0958d9', bg: '#e6f4ff' },
-          { key: 'empty', label: 'Ô còn trống', value: `${kpi.empty} ô`, sub: 'Sẵn sàng tiếp nhận hàng mới', color: '#389e0d', bg: '#f6ffed' },
-          { key: 'alerts', label: 'Cảnh báo cần xử lý', value: `${kpi.alerts} ô`, sub: 'Hết hạn · sai ĐK · sai POG · khóa', color: kpi.alerts > 0 ? '#cf1322' : '#595959', bg: kpi.alerts > 0 ? '#fff2f0' : '#fafafa' },
-        ].map((card) => {
-          const active = quickFilter === card.key;
-          return (
-            <Col xs={12} md={6} key={card.key}>
-              <div
-                onClick={() => setQuickFilter(card.key)}
-                role="button"
-                tabIndex={0}
-                style={{
-                  background: card.bg,
-                  border: active ? `2px solid ${card.color}` : '1px solid #f0f0f0',
-                  borderRadius: 10,
-                  padding: '10px 14px',
-                  cursor: 'pointer',
-                }}
-              >
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {card.label}
-                </Typography.Text>
-                <div style={{ fontSize: 20, fontWeight: 700, color: card.color, lineHeight: 1.3 }}>{card.value}</div>
-                <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                  {card.sub}
-                </Typography.Text>
-              </div>
-            </Col>
-          );
-        })}
-      </Row>
-
-      {/* Phương án 2: Thanh chọn Chế độ Tác vụ WMS ("Bạn đang muốn làm gì?") */}
-      <Card size="small" bodyStyle={{ padding: '10px 14px' }}>
+    <Space direction="vertical" size={10} style={{ width: '100%' }}>
+      {/* Thanh chọn Chế độ Tác vụ WMS + Lọc nhanh gọn 1 thanh, đẩy Sơ đồ kho lên ngay đầu màn hình */}
+      <Card size="small" bodyStyle={{ padding: '8px 12px' }}>
         <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}>
-          <Space wrap>
-            <Typography.Text strong style={{ fontSize: 12.5 }}>
-              Chế độ làm việc:
-            </Typography.Text>
+          <Space wrap size={8}>
             <Segmented
+              size="small"
               options={TASK_MODES}
               value={taskMode}
               onChange={(val) => {
@@ -690,12 +652,31 @@ export default function WarehouseOpsFlowView({
                 if (val === 'alerts') setQuickFilter('all');
               }}
             />
+            <Divider type="vertical" style={{ margin: 0 }} />
+            <Space size={4} wrap>
+              {[
+                { key: 'all', label: `Tất cả (${kpi.total})`, color: undefined },
+                { key: 'in_use', label: `Có hàng (${kpi.inUse})`, color: 'blue' },
+                { key: 'empty', label: `Trống (${kpi.empty})`, color: 'green' },
+                { key: 'alerts', label: `Cảnh báo (${kpi.alerts})`, color: kpi.alerts > 0 ? 'red' : undefined },
+              ].map((f) => (
+                <Tag
+                  key={f.key}
+                  color={quickFilter === f.key ? f.color || 'processing' : 'default'}
+                  style={{ cursor: 'pointer', margin: 0, fontWeight: quickFilter === f.key ? 600 : 400 }}
+                  onClick={() => setQuickFilter(f.key)}
+                >
+                  {f.label}
+                </Tag>
+              ))}
+            </Space>
           </Space>
           <Input
+            size="small"
             allowClear
             prefix={<SearchOutlined />}
             placeholder="Tìm mã ô, mặt hàng, số lô..."
-            style={{ width: 230 }}
+            style={{ width: 220 }}
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
           />

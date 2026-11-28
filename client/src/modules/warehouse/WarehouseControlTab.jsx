@@ -306,23 +306,6 @@ export default function WarehouseControlTab() {
 
   return (
     <Space direction="vertical" size={14} style={{ width: '100%' }}>
-      <Row gutter={[10, 10]}>
-        {[
-          { label: 'Cảnh báo nhiệt độ / độ ẩm', value: `${summary?.envAlerts ?? 0} / ${summary?.envTotal ?? 0}`, sub: 'Lượt đo vượt ngưỡng khu', color: (summary?.envAlerts ?? 0) > 0 ? '#cf1322' : '#389e0d', bg: (summary?.envAlerts ?? 0) > 0 ? '#fff2f0' : '#f6ffed' },
-          { label: 'Tỷ lệ đạt An toàn & PCCC', value: `${summary?.safetyPassRate ?? 100}%`, sub: `${summary?.safetyPass ?? 0} đạt · ${summary?.safetyFail ?? 0} chưa đạt`, color: (summary?.safetyFail ?? 0) > 0 ? '#d46b08' : '#389e0d', bg: '#f0f5ff' },
-          { label: 'Hàng hư hỏng đang chờ xử lý', value: `${summary?.openDamages ?? 0} phiếu`, sub: `Đã xử lý: ${summary?.resolvedDamages ?? 0}`, color: (summary?.openDamages ?? 0) > 0 ? '#cf1322' : '#595959', bg: (summary?.openDamages ?? 0) > 0 ? '#fff2f0' : '#fafafa' },
-          { label: 'Bàn giao ca chờ nhận', value: `${(handoversQ.data ?? []).filter((h) => h.status === 'pending').length} phiếu`, sub: `Tổng ${(handoversQ.data ?? []).length} biên bản ca`, color: '#1677ff', bg: '#e6f4ff' },
-        ].map((c) => (
-          <Col xs={12} md={6} key={c.label}>
-            <div style={{ background: c.bg, border: '1px solid #f0f0f0', borderRadius: 10, padding: '10px 14px' }}>
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>{c.label}</Typography.Text>
-              <div style={{ fontSize: 20, fontWeight: 700, color: c.color }}>{c.value}</div>
-              <Typography.Text type="secondary" style={{ fontSize: 11 }}>{c.sub}</Typography.Text>
-            </div>
-          </Col>
-        ))}
-      </Row>
-
       <Card
         size="small"
         title={

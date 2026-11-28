@@ -157,29 +157,15 @@ export default function DeliveryTripsTab() {
 
   return (
     <Space direction="vertical" size={14} style={{ width: '100%' }}>
-      <Row gutter={[10, 10]}>
-        {[
-          { label: 'Tổng chuyến giao hàng', value: summary.totalTrips, sub: `Gồm ${summary.totalDocs} phiếu xuất kho`, color: '#1677ff', bg: '#f0f5ff' },
-          { label: 'Đang chuẩn bị / Đang giao', value: summary.inProgressCount, sub: 'Đang theo dõi tiến độ', color: '#0958d9', bg: '#e6f4ff' },
-          { label: 'Đã giao đủ · Đúng hạn', value: `${summary.deliveredCount} (${summary.onTimeRate}%)`, sub: 'Tỷ lệ giao đúng hẹn', color: '#389e0d', bg: '#f6ffed' },
-          { label: 'Chuyến có phát sinh', value: summary.issueCount, sub: 'Cần phối hợp xử lý sự cố', color: summary.issueCount > 0 ? '#cf1322' : '#595959', bg: summary.issueCount > 0 ? '#fff2f0' : '#fafafa' },
-        ].map((c) => (
-          <Col xs={12} md={6} key={c.label}>
-            <div style={{ background: c.bg, border: '1px solid #f0f0f0', borderRadius: 10, padding: '10px 14px' }}>
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>{c.label}</Typography.Text>
-              <div style={{ fontSize: 20, fontWeight: 700, color: c.color }}>{c.value}</div>
-              <Typography.Text type="secondary" style={{ fontSize: 11 }}>{c.sub}</Typography.Text>
-            </div>
-          </Col>
-        ))}
-      </Row>
-
       <Card
         size="small"
         title={
-          <Space>
+          <Space wrap>
             <CarOutlined />
             <span>Điều phối vận chuyển & Theo dõi giao nhận theo chuyến</span>
+            <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>
+              ({summary.totalTrips} chuyến · đã giao {summary.deliveredCount} · đúng hạn {summary.onTimeRate}%)
+            </Typography.Text>
           </Space>
         }
         extra={

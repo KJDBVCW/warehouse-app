@@ -79,47 +79,27 @@ export default function StockAgingTab() {
   };
 
   return (
-    <Space direction="vertical" size={14} style={{ width: '100%' }}>
-      <Row gutter={[10, 10]}>
-        {[
-          { label: 'Tổng dòng tồn (FIFO/FEFO)', value: s.totalRows, sub: `Ngày chốt ${data?.asOfDate ?? '—'}`, color: '#1677ff', bg: '#f0f5ff', onClick: () => { setBucket(undefined); setSlowOnly(false); } },
-          { label: `Chậm luân chuyển (≥ ${slowDays} ngày chưa xuất)`, value: s.slowMovingCount, sub: 'Bấm để lọc đề xuất xuất trước', color: s.slowMovingCount > 0 ? '#d46b08' : '#389e0d', bg: s.slowMovingCount > 0 ? '#fff7e6' : '#f6ffed', onClick: () => setSlowOnly(true) },
-          { label: 'Nằm kho > 90 ngày', value: s.over90Count, sub: 'Tồn lâu theo FIFO', color: s.over90Count > 0 ? '#cf1322' : '#595959', bg: s.over90Count > 0 ? '#fff2f0' : '#fafafa', onClick: () => setBucket('>90') },
-          { label: 'Sắp hết hạn / Đã hết hạn', value: s.expiringOrExpiredCount, sub: 'Ưu tiên xuất gấp FEFO', color: s.expiringOrExpiredCount > 0 ? '#cf1322' : '#389e0d', bg: s.expiringOrExpiredCount > 0 ? '#fff2f0' : '#f6ffed', onClick: () => setSlowOnly(true) },
-        ].map((card) => (
-          <Col xs={12} md={6} key={card.label}>
-            <div
-              onClick={card.onClick}
-              role="button"
-              tabIndex={0}
-              style={{ background: card.bg, border: '1px solid #f0f0f0', borderRadius: 10, padding: '10px 14px', cursor: 'pointer' }}
-            >
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {card.label}
-              </Typography.Text>
-              <div style={{ fontSize: 22, fontWeight: 700, color: card.color }}>{card.value}</div>
-              <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                {card.sub}
-              </Typography.Text>
-            </div>
-          </Col>
-        ))}
-      </Row>
-
-      <Card
-        size="small"
-        title="Báo cáo Tuổi tồn kho & Hàng chậm luân chuyển (FIFO / FEFO)"
-        extra={
-          <Space wrap>
-            {can('REPORT', 'export') && (
-              <Button size="small" type="primary" icon={<FileExcelOutlined />} loading={exporting} onClick={onExport}>
-                Xuất Excel đề xuất xuất trước
-              </Button>
-            )}
-            <Button size="small" icon={<ReloadOutlined />} onClick={() => agingQ.refetch()} loading={agingQ.isFetching} />
-          </Space>
-        }
-      >
+    <Card
+      size="small"
+      title={
+        <Space wrap>
+          <span>Báo cáo Tuổi tồn kho & Hàng chậm luân chuyển (FIFO / FEFO)</span>
+          {s.slowMovingCount > 0 && <Tag color="orange">Chậm luân chuyển: {s.slowMovingCount}</Tag>}
+          {s.over90Count > 0 && <Tag color="red">&gt; 90 ngày: {s.over90Count}</Tag>}
+          {s.expiringOrExpiredCount > 0 && <Tag color="volcano">Sắp/đã hết hạn: {s.expiringOrExpiredCount}</Tag>}
+        </Space>
+      }
+      extra={
+        <Space wrap>
+          {can('REPORT', 'export') && (
+            <Button size="small" type="primary" icon={<FileExcelOutlined />} loading={exporting} onClick={onExport}>
+              Xuất Excel đề xuất xuất trước
+            </Button>
+          )}
+          <Button size="small" icon={<ReloadOutlined />} onClick={() => agingQ.refetch()} loading={agingQ.isFetching} />
+        </Space>
+      }
+    >
         <Space wrap style={{ marginBottom: 12 }}>
           <Select
             allowClear
@@ -214,6 +194,5 @@ export default function StockAgingTab() {
           ]}
         />
       </Card>
-    </Space>
   );
 }

@@ -372,67 +372,6 @@ export default function PogOpsTab() {
         />
       </Card>
 
-      {/* 4 thẻ KPI nghiệp vụ bấm chuyển thẳng sang tab tương ứng */}
-      <Row gutter={[10, 10]}>
-        {[
-          {
-            key: 'matrix',
-            label: 'Ô đã gán quy hoạch (kho đang xem)',
-            value: `${binsWithPogCount} / ${totalBinsInMatrixWh} ô`,
-            sub: `${matrixRows.length} cặp Hàng ↔ Ô`,
-            color: '#1677ff',
-            bg: '#f0f5ff',
-          },
-          {
-            key: 'replenishment',
-            label: 'Việc cần bổ sung hàng',
-            value: `${kpi.openTasks} việc`,
-            sub: 'Ô dưới mức tối thiểu, cần châm thêm',
-            color: kpi.openTasks > 0 ? '#d46b08' : '#389e0d',
-            bg: kpi.openTasks > 0 ? '#fff7e6' : '#f6ffed',
-          },
-          {
-            key: 'compliance',
-            label: 'Hàng để sai ô quy định',
-            value: `${kpi.wrongCount} dòng`,
-            sub: `Tỷ lệ lấp đầy kiện: ${kpi.fillPct}% (${kpi.curPacks}/${kpi.maxPacks})`,
-            color: kpi.wrongCount > 0 ? '#cf1322' : '#389e0d',
-            bg: kpi.wrongCount > 0 ? '#fff2f0' : '#f6ffed',
-          },
-          {
-            key: 'new-items',
-            label: 'Hàng chờ xếp POG',
-            value: `${kpi.waitingCount} dòng`,
-            sub: 'Đang nằm Kho hàng mới chờ gán kệ',
-            color: kpi.waitingCount > 0 ? '#c41d7f' : '#595959',
-            bg: kpi.waitingCount > 0 ? '#fff0f6' : '#fafafa',
-          },
-        ].map((card) => (
-          <Col xs={12} md={6} key={card.key}>
-            <div
-              onClick={() => setActiveTab(card.key)}
-              role="button"
-              tabIndex={0}
-              style={{
-                background: card.bg,
-                border: activeTab === card.key ? `2px solid ${card.color}` : '1px solid #f0f0f0',
-                borderRadius: 10,
-                padding: '10px 14px',
-                cursor: 'pointer',
-              }}
-            >
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {card.label}
-              </Typography.Text>
-              <div style={{ fontSize: 20, fontWeight: 700, color: card.color, lineHeight: 1.3 }}>{card.value}</div>
-              <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                {card.sub}
-              </Typography.Text>
-            </div>
-          </Col>
-        ))}
-      </Row>
-
       <Card size="small">
         <Tabs
           activeKey={activeTab}
