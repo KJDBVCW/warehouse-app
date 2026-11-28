@@ -3,10 +3,11 @@ import { z } from 'zod';
 import ExcelJS from 'exceljs';
 import { getDb } from '../../db/connection.js';
 import { requireAuth } from '../../middlewares/auth.js';
-import { asyncHandler } from '../../middlewares/permission.js';
+import { asyncHandler, requirePermission } from '../../middlewares/permission.js';
 import { forbidden, ruleViolation } from '../../core/errors/index.js';
 import { isAdmin } from '../../core/permissions/index.js';
 import { writeAudit } from '../../core/audit.js';
+import { parsePaging } from '../../core/paging.js';
 import { getVoucherPrintData } from '../reports/service.js';
 import { buildBatchVouchersPdf } from '../reports/export.js';
 import { listDocuments } from '../inventory/service.js';
@@ -17,6 +18,7 @@ import { listInvoices } from '../invoices/service.js';
 import { listProductionOrders } from '../production/service.js';
 import { listStocktakes } from '../stocktake/service.js';
 import { getDocumentReferences } from './references.js';
+import { searchAllDocuments } from './search.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -71,6 +73,27 @@ const exportExcelSchema = z.object({
       }),
     )
     .optional(),
+});
+
+// 0. Tra cứu chứng từ toàn hệ thống (DOC_SEARCH)
+router.get('/documents/search', requirePermission('DOC_SEARCH', 'view'), (req, res) => {
+  const paging = parsePaging(req.query);
+  const types = req.query.types ? String(req.query.types).split(',').filter(Boolean) : [];
+  const result = searchAllDocuments(
+    {
+      q: req.query.q,
+      types,
+      status: req.query.status,
+      warehouseId: req.query.warehouseId,
+      partnerId: req.query.partnerId,
+      createdBy: req.query.createdBy,
+      from: req.query.from,
+      to: req.query.to,
+    },
+    paging,
+    req.user,
+  );
+  res.json({ data: result.rows, page: result.page, pageSize: result.pageSize, total: result.total });
 });
 
 // 1. Tham chiếu 2 chiều của chứng từ

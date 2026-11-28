@@ -15,3 +15,23 @@ export const changePasswordSchema = z
     path: ['newPassword'],
     message: 'Mật khẩu mới phải khác mật khẩu hiện tại.',
   });
+
+export const updateProfileSchema = z.object({
+  fullName: z.string().trim().min(1, 'Nhập họ và tên.').max(120).optional(),
+  email: z
+    .string()
+    .trim()
+    .email('Email không đúng định dạng.')
+    .max(150)
+    .optional()
+    .or(z.literal(''))
+    .transform((v) => (v === '' ? null : v)),
+  phone: z
+    .string()
+    .trim()
+    .max(30)
+    .optional()
+    .or(z.literal(''))
+    .transform((v) => (v === '' ? null : v)),
+  language: z.enum(['vi', 'en']).optional(),
+});

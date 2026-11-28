@@ -1,7 +1,25 @@
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { App, Button, Card, Divider, Input, Modal, Table, Tag, Typography } from 'antd';
-import { EditOutlined, EyeOutlined, HistoryOutlined, LinkOutlined, ReloadOutlined, StopOutlined } from '@ant-design/icons';
+import {
+  AppstoreOutlined,
+  BarChartOutlined,
+  EditOutlined,
+  ExportOutlined,
+  EyeOutlined,
+  FileDoneOutlined,
+  FileSearchOutlined,
+  FileTextOutlined,
+  HistoryOutlined,
+  ImportOutlined,
+  LinkOutlined,
+  LockOutlined,
+  ReloadOutlined,
+  StopOutlined,
+  TeamOutlined,
+  WarningOutlined,
+} from '@ant-design/icons';
 import dayjs from 'dayjs';
 import {
   DOC_CONFIG,
@@ -14,6 +32,7 @@ import { fmtQty } from '../../components/catalog.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
 import DocumentListShell from '../../components/DocumentListShell.jsx';
+import ProcessDiagram from '../../components/ProcessDiagram.jsx';
 import ReferenceLinks from '../../components/ReferenceLinks.jsx';
 import ScrollableModuleTabs from '../../components/ScrollableModuleTabs.jsx';
 import InventoryDocModal from '../warehouse/InventoryDocModal.jsx';
@@ -25,8 +44,9 @@ export default function InvoicesPage() {
   const { user } = useAuth();
   const { can } = useCan();
   const qc = useQueryClient();
+  const navigate = useNavigate();
 
-  const [tab, setTab] = useState('list');
+  const [tab, setTab] = useState('process');
   const [modalOpen, setModalOpen] = useState(false);
   const [openId, setOpenId] = useState(null);
   const [initialInvoice, setInitialInvoice] = useState(null);
@@ -182,12 +202,50 @@ export default function InvoicesPage() {
     return items;
   };
 
+  const processNodes = [
+    { key: 'nk', label: 'Phiếu nhập kho', Icon: ImportOutlined, x: 150, y: 92, tick: 'up', allowed: can('INV_RECEIPT', 'view'), actionHint: 'Xem phiếu nhập kho đã ghi sổ' },
+    { key: 'hd-in', label: 'Hóa đơn mua vào', Icon: FileTextOutlined, x: 390, y: 92, tick: 'up', allowed: can('INVOICE', 'create'), actionHint: 'Lập hóa đơn mua vào' },
+    { key: 'reconcile', label: 'Đối chiếu chứng từ', Icon: FileDoneOutlined, x: 640, y: 92, tick: 'up', allowed: can('INVOICE', 'view'), actionHint: 'Mở Danh sách hóa đơn để đối chiếu' },
+    { key: 'xk', label: 'Phiếu xuất kho', Icon: ExportOutlined, x: 150, y: 278, tick: 'down', allowed: can('INV_ISSUE', 'view'), actionHint: 'Xem phiếu xuất kho đã ghi sổ' },
+    { key: 'hd-out', label: 'Hóa đơn bán ra', Icon: FileTextOutlined, x: 390, y: 278, tick: 'down', allowed: can('INVOICE', 'create'), actionHint: 'Lập hóa đơn bán ra' },
+    { key: 'unmatched', label: 'Chưa đối chiếu / Lệch', Icon: WarningOutlined, x: 640, y: 278, tick: 'down', allowed: can('INVOICE', 'view'), actionHint: 'Rà soát phiếu kho chưa gắn hóa đơn & hóa đơn lệch' },
+  ];
+
+  const processShortcuts = [
+    { key: 'partners', label: 'Đối tác (KH/NCC)', Icon: TeamOutlined, to: '/catalog/partners', allowed: can('CAT_PARTNER', 'view') },
+    { key: 'items', label: 'Hàng hóa, vật tư', Icon: AppstoreOutlined, to: '/catalog/items', allowed: can('CAT_ITEM', 'view') },
+    { key: 'search', label: 'Tra cứu chứng từ', Icon: FileSearchOutlined, to: '/general/documents', allowed: can('DOC_SEARCH', 'view') },
+    { key: 'nxt', label: 'Báo cáo NXT', Icon: BarChartOutlined, to: '/reports?tab=nxt', allowed: can('REPORT', 'view') },
+    { key: 'periods', label: 'Kỳ và khóa sổ', Icon: LockOutlined, to: '/general/periods', allowed: can('PERIOD_LOCK', 'view') },
+  ];
+
+  const onSelectProcessNode = (node) => {
+    if (node.key === 'nk') navigate('/warehouse/receipts');
+    else if (node.key === 'xk') navigate('/warehouse/issues');
+    else if (node.key === 'hd-in') openInvoice(null, { direction: 'purchase' });
+    else if (node.key === 'hd-out') openInvoice(null, { direction: 'sales' });
+    else if (node.key === 'reconcile') setTab('list');
+    else if (node.key === 'unmatched') setTab('unmatched');
+  };
+
   return (
     <>
       <ScrollableModuleTabs
         activeKey={tab}
         onChange={setTab}
         items={[
+          {
+            key: 'process',
+            label: 'Quy trình',
+            children: (
+              <ProcessDiagram
+                title="NGHIỆP VỤ HÓA ĐƠN & ĐỐI CHIẾU"
+                nodes={processNodes}
+                shortcuts={processShortcuts}
+                onSelectNode={onSelectProcessNode}
+              />
+            ),
+          },
           {
             key: 'list',
             label: 'Danh sách hóa đơn',

@@ -1,14 +1,36 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { App, Card, Input, Modal, Typography } from 'antd';
-import { CheckOutlined, CloseOutlined, EditOutlined, HistoryOutlined, SendOutlined, StopOutlined } from '@ant-design/icons';
+import {
+  AppstoreOutlined,
+  BarChartOutlined,
+  BarcodeOutlined,
+  CarOutlined,
+  CheckOutlined,
+  CloseOutlined,
+  DollarOutlined,
+  EditOutlined,
+  ExportOutlined,
+  FileProtectOutlined,
+  FileTextOutlined,
+  HistoryOutlined,
+  HourglassOutlined,
+  PercentageOutlined,
+  ProfileOutlined,
+  RollbackOutlined,
+  SendOutlined,
+  ShopOutlined,
+  StopOutlined,
+  TeamOutlined,
+} from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { DELIVERY_STATUS, DOC_STATUS, fmtMoney, salesOrderApi } from '../../api/inventory.js';
 import { fmtQty } from '../../components/catalog.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
 import DocumentListShell from '../../components/DocumentListShell.jsx';
+import ProcessDiagram from '../../components/ProcessDiagram.jsx';
 import ReferenceLinks from '../../components/ReferenceLinks.jsx';
 import ScrollableModuleTabs from '../../components/ScrollableModuleTabs.jsx';
 import { DocStatusTag } from '../warehouse/InventoryDocModal.jsx';
@@ -26,9 +48,10 @@ export default function SalesPage() {
   const { user } = useAuth();
   const { can } = useCan();
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState('so');
+  const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'process');
   const [modalOpen, setModalOpen] = useState(false);
   const [openId, setOpenId] = useState(null);
   const [reloadToken, setReloadToken] = useState(0);
@@ -228,7 +251,52 @@ export default function SalesPage() {
     return items;
   };
 
+  const canIssues = can('SALES_ORDER', 'view') && can('INV_ISSUE', 'view');
+  const canReturns = can('SALES_ORDER', 'view') && can('INV_RECEIPT', 'view');
+
+  const processNodes = [
+    { key: 'quote', label: 'Báo giá', Icon: ProfileOutlined, x: 115, y: 74, disabled: true, tooltip: 'Chưa thuộc phạm vi hiện tại (mở rộng sau)' },
+    { key: 'dbh', label: 'Đơn đặt hàng', Icon: ShopOutlined, x: 115, y: 185, allowed: can('SALES_ORDER', 'view'), actionHint: 'Mở danh sách Đơn bán hàng' },
+    { key: 'contract', label: 'Hợp đồng bán hàng', Icon: FileProtectOutlined, x: 115, y: 296, disabled: true, tooltip: 'Chưa thuộc phạm vi hiện tại (mở rộng sau)' },
+    { key: 'issue', label: 'Xuất kho bán hàng', Icon: ExportOutlined, x: 350, y: 92, tick: 'up', allowed: canIssues, actionHint: 'Mở tab Xuất bán hàng' },
+    { key: 'return', label: 'Trả lại hàng bán', Icon: RollbackOutlined, x: 560, y: 92, tick: 'up', allowed: canReturns, actionHint: 'Mở tab Hàng bán trả lại' },
+    { key: 'delivery', label: 'Giao nhận & vận chuyển', Icon: CarOutlined, x: 760, y: 92, tick: 'up', allowed: can('INV_ISSUE', 'view'), actionHint: 'Mở theo dõi Giao nhận hàng theo chuyến' },
+    { key: 'inv-out', label: 'Xuất hóa đơn', Icon: FileTextOutlined, x: 350, y: 278, tick: 'down', allowed: can('INVOICE', 'view'), actionHint: 'Mở phân hệ Hóa đơn bán ra' },
+    { key: 'discount', label: 'Giảm giá hàng bán', Icon: PercentageOutlined, x: 560, y: 278, tick: 'down', disabled: true, tooltip: 'Ngoài phạm vi kế toán theo SRS' },
+    { key: 'collect', label: 'Thu tiền theo hóa đơn', Icon: DollarOutlined, x: 760, y: 278, tick: 'down', disabled: true, tooltip: 'Ngoài phạm vi kế toán tiền theo SRS' },
+  ];
+
+  const processShortcuts = [
+    { key: 'kh', label: 'Khách hàng', Icon: TeamOutlined, to: '/catalog/partners', allowed: can('CAT_PARTNER', 'view') },
+    { key: 'items', label: 'Hàng hóa, thành phẩm', Icon: AppstoreOutlined, to: '/catalog/items', allowed: can('CAT_ITEM', 'view') },
+    { key: 'lots', label: 'Lô hàng & FEFO', Icon: BarcodeOutlined, to: '/catalog/lots', allowed: can('CAT_LOT', 'view') },
+    { key: 'aging', label: 'Tuổi tồn', Icon: HourglassOutlined, to: '/reports?tab=aging', allowed: can('REPORT', 'view') },
+    { key: 'nxt', label: 'Báo cáo NXT', Icon: BarChartOutlined, to: '/reports?tab=nxt', allowed: can('REPORT', 'view') },
+  ];
+
+  const onSelectProcessNode = (node) => {
+    if (node.key === 'dbh') setActiveTab('so');
+    else if (node.key === 'issue') setActiveTab('sales-issues');
+    else if (node.key === 'return') setActiveTab('sales-returns');
+    else if (node.key === 'delivery') navigate('/warehouse/delivery');
+    else if (node.key === 'inv-out') navigate('/invoices');
+  };
+
   const tabItems = [
+    {
+      key: 'process',
+      label: 'Quy trình',
+      children: (
+        <ProcessDiagram
+          title="NGHIỆP VỤ BÁN HÀNG"
+          nodes={processNodes}
+          shortcuts={processShortcuts}
+          axisStartX={225}
+          leftBracket={{ x1: 185, x2: 225, topY: 74, bottomY: 296 }}
+          onSelectNode={onSelectProcessNode}
+        />
+      ),
+    },
     {
       key: 'so',
       label: 'Đơn bán hàng',

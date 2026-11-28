@@ -5,6 +5,7 @@ import { useCan } from './auth/usePermission.js';
 import LoginPage from './pages/LoginPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 import MainLayout from './layouts/MainLayout.jsx';
+import DashboardPage from './modules/dashboard/DashboardPage.jsx';
 import WarehousePage from './modules/warehouse/WarehousePage.jsx';
 import AdminPage from './modules/admin/AdminPage.jsx';
 import GeneralPage from './modules/general/GeneralPage.jsx';
@@ -53,6 +54,7 @@ function Home() {
 }
 
 const PAGES = {
+  dashboard: { path: '/dashboard', element: <DashboardPage /> },
   warehouse: { path: '/warehouse/:tab?', element: <WarehousePage /> },
   purchasing: { path: '/purchasing', element: <PurchasingPage /> },
   sales: { path: '/sales', element: <SalesPage /> },

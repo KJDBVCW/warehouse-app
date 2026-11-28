@@ -1,5 +1,7 @@
 import { getDb } from '../../db/connection.js';
 
+const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
+
 function rolesOf(userId) {
   return getDb()
     .prepare(
@@ -9,9 +11,31 @@ function rolesOf(userId) {
     .all(userId);
 }
 
+function getCompanyName() {
+  try {
+    const row = getDb().prepare('SELECT name FROM company_info WHERE id = 1').get();
+    return row?.name || 'Doanh nghiệp sản xuất nhựa';
+  } catch {
+    return 'Doanh nghiệp sản xuất nhựa';
+  }
+}
+
 function toUser(row) {
   if (!row) return null;
-  return { id: row.id, username: row.username, fullName: row.full_name, status: row.status, roles: rolesOf(row.id) };
+  return {
+    id: row.id,
+    username: row.username,
+    fullName: row.full_name,
+    email: row.email ?? null,
+    phone: row.phone ?? null,
+    language: row.language || 'vi',
+    lastLoginAt: row.last_login_at ?? null,
+    passwordChangedAt: row.password_changed_at ?? null,
+    sessionVersion: row.session_version ?? 1,
+    companyName: getCompanyName(),
+    status: row.status,
+    roles: rolesOf(row.id),
+  };
 }
 
 export function findUserForLogin(username) {
@@ -26,10 +50,49 @@ export function getPasswordHash(id) {
   return getDb().prepare('SELECT password_hash FROM users WHERE id = ?').pluck().get(id);
 }
 
+export function updateLastLogin(id) {
+  getDb().prepare(`UPDATE users SET last_login_at = ${NOW} WHERE id = ?`).run(id);
+}
+
 export function updatePassword(id, hash) {
   getDb()
-    .prepare("UPDATE users SET password_hash = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), updated_by = ? WHERE id = ?")
+    .prepare(`UPDATE users SET password_hash = ?, password_changed_at = ${NOW}, updated_at = ${NOW}, updated_by = ? WHERE id = ?`)
     .run(hash, id, id);
+}
+
+export function updateProfile(id, { fullName, email, phone, language }) {
+  getDb()
+    .prepare(
+      `UPDATE users
+       SET full_name = COALESCE(?, full_name),
+           email = ?,
+           phone = ?,
+           language = COALESCE(?, language),
+           updated_at = ${NOW},
+           updated_by = ?
+       WHERE id = ?`,
+    )
+    .run(fullName ?? null, email ?? null, phone ?? null, language ?? null, id, id);
+  return findActiveUserById(id);
+}
+
+export function bumpSessionVersion(id) {
+  getDb()
+    .prepare(`UPDATE users SET session_version = COALESCE(session_version, 1) + 1, updated_at = ${NOW}, updated_by = ? WHERE id = ?`)
+    .run(id, id);
+  return findActiveUserById(id);
+}
+
+export function listRecentSecurityLogs(userId, limit = 12) {
+  return getDb()
+    .prepare(
+      `SELECT id, action, ip, occurred_at AS createdAt
+       FROM audit_logs
+       WHERE user_id = ? AND action IN ('LOGIN', 'LOGIN_FAILED', 'LOGOUT', 'CHANGE_PASSWORD', 'LOGOUT_ALL_SESSIONS', 'PROFILE_UPDATE')
+       ORDER BY id DESC
+       LIMIT ?`,
+    )
+    .all(userId, limit);
 }
 
 export { toUser };

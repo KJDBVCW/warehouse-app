@@ -22,6 +22,9 @@ export function AuthProvider({ children }) {
   const value = {
     user: meQuery.data ?? null,
     loading: meQuery.isLoading,
+    setUser(nextUser) {
+      queryClient.setQueryData(['me'], nextUser);
+    },
     async login(username, password) {
       const user = await authApi.login(username, password);
       queryClient.setQueryData(['me'], user);
@@ -31,9 +34,6 @@ export function AuthProvider({ children }) {
       try {
         await authApi.logout();
       } finally {
-        // Đặt người dùng = null TRƯỚC, rồi mới xóa các dữ liệu khác.
-        // (queryClient.clear() xóa luôn truy vấn 'me' đang được theo dõi, khiến giao diện
-        //  không nhận được trạng thái đã đăng xuất cho tới khi tải lại trang.)
         queryClient.setQueryData(['me'], null);
         queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
       }

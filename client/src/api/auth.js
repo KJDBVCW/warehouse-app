@@ -6,4 +6,7 @@ export const authApi = {
   logout: () => apiFetch('/auth/logout', { method: 'POST' }),
   changePassword: (currentPassword, newPassword) =>
     apiFetch('/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } }),
+  updateProfile: (body) => apiFetch('/auth/profile', { method: 'PUT', body }),
+  securityInfo: () => apiFetch('/auth/security'),
+  logoutAll: () => apiFetch('/auth/logout-all', { method: 'POST' }),
 };
