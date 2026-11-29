@@ -1,3 +1,4 @@
+import { attachDocumentLineTable } from '../documents/lineTables.js';
 import { saveDocumentWithFields } from '../documents/extraFields.js';
 import { Router } from 'express';
 import multer from 'multer';
@@ -33,7 +34,7 @@ router.get('/invoices', (req, res) => {
 });
 
 router.get('/invoices/:id', (req, res) => {
-  res.json({ data: svc.getInvoice(idOf(req), req.user) });
+  res.json({ data: attachDocumentLineTable(svc.getInvoice(idOf(req), req.user), 'HD') });
 });
 
 router.get('/invoices/:id/linkable-documents', (req, res) => {

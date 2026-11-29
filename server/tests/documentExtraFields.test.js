@@ -72,3 +72,38 @@ it('lưu trường cùng phiếu, xuất đúng kiểu, duy trì lịch sử khi
   expect(await read(admin)).toEqual({ [created.id]: { [date.id]: day } });
   expect(db.prepare("SELECT count(*) FROM audit_logs WHERE action = 'DOCUMENT_EXTRA_VALUES_UPDATE'").pluck().get()).toBe(2);
 });
+
+it('thêm và đổi tên cột trong bảng phiếu nhập, giữ giá trị đúng dòng sau khi đổi thứ tự', async () => {
+  const add = async (route, body) => (await admin.post('/api/' + route).send(body).expect(201)).body.data;
+  const zone = await add('zones', { warehouseId: warehouse.id, code: 'Z1', name: 'Khu mẫu', type: 'storage' });
+  const bin = await add('bins', { zoneId: zone.id, code: 'O1' });
+  const unit = await add('units', { code: 'KG', name: 'Kilôgam' });
+  const first = await add('items', { code: 'PP-1', name: 'Hạt nhựa 1', itemType: 'raw', baseUnitId: unit.id });
+  const second = await add('items', { code: 'PP-2', name: 'Hạt nhựa 2', itemType: 'raw', baseUnitId: unit.id });
+  const lines = [first, second].map((item) => ({ itemId: item.id, binId: bin.id, unitId: unit.id, qty: 1, unitCost: 1 }));
+  const payload = { docType: 'NK', docDate: day, warehouseId: warehouse.id, reason: 'other', note: 'Phiếu nhập thử', lines };
+  const key = 'c0011223344556677';
+  const columns = [{ key, title: 'Màu hạt' }];
+  const table = { columns, rows: [{ [key]: 'Đỏ' }, { [key]: 'Xanh' }] };
+
+  const before = db.prepare('SELECT count(*) FROM inventory_documents').pluck().get();
+  await admin.post('/api/inventory-documents').send({ ...payload, lineTable: { columns, rows: [] } }).expect(422);
+  expect(db.prepare('SELECT count(*) FROM inventory_documents').pluck().get()).toBe(before);
+  const created = await add('inventory-documents', { ...payload, lineTable: table });
+  const url = '/api/inventory-documents/' + created.id;
+  expect(created.lineTable).toEqual(table);
+  await outsider.get(url).expect(403);
+
+  const reversed = [...lines].reverse();
+  const rejected = await admin.put(url).send({ ...payload, lines: reversed, version: created.version }).expect(422);
+  expect(rejected.body.error.code).toBe('LINE_TABLE_RELOAD');
+  const renamed = { columns: [{ key, title: 'Màu thực nhận' }], rows: [...table.rows].reverse() };
+  await admin.put(url).send({ ...payload, lines: reversed, version: created.version, lineTable: renamed }).expect(200);
+  const result = (await admin.get(url).expect(200)).body.data;
+  expect(result.lines.map((line) => line.itemId)).toEqual([second.id, first.id]);
+  expect(result.lineTable).toEqual(renamed);
+
+  await admin.put(url).send({ ...payload, lines: reversed, version: result.version, lineTable: { columns: [], rows: [{}, {}] } }).expect(200);
+  expect((await admin.get(url).expect(200)).body.data.lineTable).toBeUndefined();
+  expect(db.prepare("SELECT count(*) FROM audit_logs WHERE action = 'DOCUMENT_LINE_TABLE_UPDATE'").pluck().get()).toBe(3);
+});

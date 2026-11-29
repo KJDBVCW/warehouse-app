@@ -1,3 +1,4 @@
+import { attachDocumentLineTable } from '../documents/lineTables.js';
 import { saveDocumentWithFields } from '../documents/extraFields.js';
 import { Router } from 'express';
 import multer from 'multer';
@@ -28,7 +29,7 @@ router.get('/purchase-orders', (req, res) => {
 });
 
 router.get('/purchase-orders/:id', (req, res) => {
-  res.json({ data: svc.getPurchaseOrder(idOf(req), req.user) });
+  res.json({ data: attachDocumentLineTable(svc.getPurchaseOrder(idOf(req), req.user), 'DMH') });
 });
 
 router.get('/purchase-orders/:id/remaining', (req, res) => {

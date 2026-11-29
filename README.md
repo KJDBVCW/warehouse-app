@@ -232,6 +232,8 @@ Ca thí điểm tại khu nguyên vật liệu dùng [kịch bản triển khai 
 
 ## GĐ11 – Gợi ý nhập và trường chứng từ tùy chỉnh
 
+Trong bảng vật tư của phiếu kho, đơn mua, đơn bán và hóa đơn, bấm **Thêm cột** cạnh **Thêm dòng** để đặt tên cột và nhập giá trị riêng cho từng dòng. Dùng các nút ở đầu cột để đổi tên hoặc xóa cột. Thay đổi được lưu khi lưu phiếu và hiện lại trong bảng chi tiết của phiếu.
+
 Ô nhập hiển thị gợi ý theo nội dung, đơn vị hoặc định dạng ngày. Tại danh sách chứng từ, quản trị viên mở **Cài đặt cột hiển thị → Thêm trường chứng từ**, rồi nhập tên, chọn kiểu **Văn bản**, **Số** hoặc **Ngày** và ghi cách điền. Trường xuất hiện tại **Thông tin bổ sung** của phiếu, thành cột của danh sách và có thể xuất cùng danh sách Excel.
 
 Trường bổ sung lưu ở cấp chứng từ. Ví dụ, phiếu nhập có thể có **Biển số xe** trong khi phiếu kiểm kê có **Ngày đối chiếu**. Người dùng lưu cùng phiếu theo quyền sửa và trạng thái hiện hành. Trường ngừng sử dụng giữ giá trị đã lưu trên hồ sơ cũ.

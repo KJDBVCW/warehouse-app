@@ -27,6 +27,7 @@ export const AUDIT_ACTION_LABELS = {
   QR_GENERATE: 'Tạo ảnh / in tem QR',
   DOCUMENT_EXTRA_FIELD_CONFIG: 'Cấu hình trường chứng từ',
   DOCUMENT_EXTRA_VALUES_UPDATE: 'Cập nhật thông tin bổ sung chứng từ',
+  DOCUMENT_LINE_TABLE_UPDATE: 'Cập nhật cột bổ sung trong bảng dòng hàng',
   OPS_ENV_CHECK_CREATE: 'Ghi đo nhiệt độ / độ ẩm khu kho',
   OPS_SAFETY_CHECK_CREATE: 'Kiểm tra an toàn kho & PCCC',
   OPS_DAMAGE_CREATE: 'Báo cáo hàng hư hỏng / hàng lỗi',

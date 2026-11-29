@@ -1,4 +1,5 @@
 import { DocumentExtraFields, useDocumentExtraFields } from '../../components/DocumentExtraFields.jsx';
+import { AddDocumentLineColumn, renderDocumentLineColumns, useDocumentLineColumns } from '../../components/DocumentLineColumns.jsx';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -105,6 +106,7 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
     enabled: open && !!activeId,
   });
   const order = activeId ? orderQ.data : null;
+  const lineTable = useDocumentLineColumns(order, open);
 
   const historyQ = useQuery({
     queryKey: ['sales-order-history', activeId, order?.version],
@@ -238,7 +240,7 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
     };
     setBusy(true);
     try {
-      const withFields = { ...payload, extraFields: documentFields.payload };
+      const withFields = { ...payload, extraFields: documentFields.payload, lineTable: lineTable.payload(lines) };
       const saved = activeId ? await salesOrderApi.update(activeId, withFields) : await salesOrderApi.create(withFields);
       documentFields.saved();
       message.success(activeId ? `Đã cập nhật ${saved.docNo}.` : `Đã tạo đơn bán hàng ${saved.docNo}.`);
@@ -463,6 +465,7 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
           `${r.taxRate}%`
         ),
     },
+    ...renderDocumentLineColumns(lineTable, editing),
     {
       title: 'Tiền hàng',
       width: 115,
@@ -674,10 +677,11 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
                     )}
 
                     {editing && (
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 8 }}>
                         <Button icon={<PlusOutlined />} onClick={() => setLines((p) => [...p, blankLine()])}>
                           Thêm dòng
                         </Button>
+                        <AddDocumentLineColumn controller={lineTable} />
                       </div>
                     )}
 
@@ -687,6 +691,7 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
                       pagination={false}
                       dataSource={lines}
                       columns={lineColumns}
+                      scroll={lineTable.table.columns.length ? { x: 'max-content' } : undefined}
                       summary={() => (
                         <Table.Summary.Row>
                           <Table.Summary.Cell index={0} colSpan={lineColumns.length - (editing ? 3 : 2)}>

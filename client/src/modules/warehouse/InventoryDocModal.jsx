@@ -1,4 +1,5 @@
 import { DocumentExtraFields, useDocumentExtraFields } from '../../components/DocumentExtraFields.jsx';
+import { AddDocumentLineColumn, renderDocumentLineColumns, useDocumentLineColumns } from '../../components/DocumentLineColumns.jsx';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -220,6 +221,7 @@ export default function InventoryDocModal({
     enabled: open && !!activeId,
   });
   const doc = activeId ? docQuery.data : null;
+  const lineTable = useDocumentLineColumns(doc, open);
   const loadedDocId = doc?.id;
 
   useEffect(() => {
@@ -845,7 +847,7 @@ export default function InventoryDocModal({
     }
     setBusy(true);
     try {
-      const withFields = { ...payload, extraFields: documentFields.payload };
+      const withFields = { ...payload, extraFields: documentFields.payload, lineTable: lineTable.payload(lines) };
       const saved = activeId ? await inventoryApi.update(activeId, withFields) : await inventoryApi.create(withFields);
       documentFields.saved();
       message.success(activeId ? `Đã cập nhật ${saved.docNo}.` : `Đã tạo ${saved.docNo}.`);
@@ -1398,6 +1400,7 @@ export default function InventoryDocModal({
           fmtMoney(r.unitCost)
         ),
     },
+    ...renderDocumentLineColumns(lineTable, editing),
     {
       title: 'Thành tiền',
       width: 110,
@@ -1986,7 +1989,7 @@ export default function InventoryDocModal({
                           ? { current: linePage, pageSize: 20, onChange: setLinePage, showSizeChanger: false, size: 'small' }
                           : false
                       }
-                      scroll={{ x: 1100 }}
+                      scroll={{ x: lineTable.table.columns.length ? 'max-content' : 1100 }}
                       dataSource={lines}
                       columns={lineColumns}
                       summary={() => (
@@ -2024,6 +2027,7 @@ export default function InventoryDocModal({
                           >
                             Thêm dòng
                           </Button>
+                          <AddDocumentLineColumn controller={lineTable} />
                           <Button
                             size="small"
                             danger

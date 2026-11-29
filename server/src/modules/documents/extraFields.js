@@ -7,6 +7,7 @@ import { hasPermission, isAdmin } from '../../core/permissions/index.js';
 import { assertPeriodOpen } from '../../core/periods.js';
 import { assertWarehouseAccess } from '../../core/warehouseScope.js';
 import { canViewByType, loadRawRecord, normalizeType } from './references.js';
+import { lineTableSnapshot, readDocumentLineTable, updateDocumentLineTable } from './lineTables.js';
 
 const viewTypes = {
   PURCHASE_NK: 'NK', PURCHASE_RETURN_XK: 'XK', SALES_XK: 'XK', SALES_RETURN_NK: 'NK',
@@ -105,11 +106,16 @@ function writeValues(type, id, raw, actor, ip) {
 
 export function saveDocumentWithFields(req, type, save) {
   const data = req.body?.extraFields;
-  if (data === undefined) return save();
+  const lineTable = req.body?.lineTable;
+  const inputType = type ?? req.body?.docType;
+  const previous = readDocumentLineTable(inputType, Number(req.params.id));
+  if (data === undefined && lineTable === undefined && !previous) return save();
   return db().transaction(() => {
+    const oldLines = previous && lineTable === undefined ? lineTableSnapshot(inputType, Number(req.params.id)) : null;
     const record = save();
-    writeValues(type ?? record.docType, record.id, data, req.user, req.ip);
-    return record;
+    const docType = type ?? record.docType;
+    if (data !== undefined) writeValues(docType, record.id, data, req.user, req.ip);
+    return updateDocumentLineTable(docType, record, previous, oldLines, lineTable, req.user, req.ip);
   })();
 }
 

@@ -257,6 +257,15 @@ export default function DocumentListShell({
     if (!detailQ.data) return [];
     return extractDetailLines(detailQ.data) ?? [];
   }, [detailQ.data, extractDetailLines]);
+  const displayedDetailColumns = useMemo(() => {
+    const table = detailQ.data?.lineTable;
+    if (!table?.columns.length) return detailColumns;
+    const rowIndex = new Map((detailQ.data.lines ?? []).map((line, index) => [line.id, index]));
+    return [...(detailColumns ?? []), ...table.columns.map(({ key, title }) => ({
+      key: `line-extra-${key}`, title, width: 160, ellipsis: true,
+      render: (_, line, index) => table.rows[rowIndex.get(line.id) ?? index]?.[key] || '—',
+    }))];
+  }, [detailColumns, detailQ.data]);
 
   // Xử lý kéo thanh chia đôi
   useEffect(() => {
@@ -702,13 +711,13 @@ export default function DocumentListShell({
   const renderDetailSummary = () => {
     if (typeof detailSummaryRender === 'function') return detailSummaryRender(detailLines, detailQ.data);
     if (!detailLines.length || !detailAmountKey) return null;
-    const amountColIdx = (detailColumns ?? []).findIndex((c) => c.key === detailAmountKey || c.dataIndex === detailAmountKey);
+    const amountColIdx = (displayedDetailColumns ?? []).findIndex((c) => c.key === detailAmountKey || c.dataIndex === detailAmountKey);
     if (amountColIdx < 0) return null;
     const sumAmount = detailLines.reduce((s, r) => s + Number(r[detailAmountKey] ?? 0), 0);
     return (
       <Table.Summary fixed="bottom">
         <Table.Summary.Row style={{ background: '#fafafa', fontWeight: 600 }}>
-          {detailColumns.map((col, i) => {
+          {displayedDetailColumns.map((col, i) => {
             if (i === 0) {
               return (
                 <Table.Summary.Cell key={col.key} index={i}>
@@ -990,7 +999,7 @@ export default function DocumentListShell({
                 size="small"
                 bordered
                 dataSource={detailLines}
-                columns={detailColumns}
+                columns={displayedDetailColumns}
                 pagination={false}
                 scroll={{ x: 'max-content', y: Math.max(110, detailHeight - 72) }}
                 summary={renderDetailSummary}

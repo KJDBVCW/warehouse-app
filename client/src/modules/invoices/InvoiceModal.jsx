@@ -1,4 +1,5 @@
 import { DocumentExtraFields, useDocumentExtraFields } from '../../components/DocumentExtraFields.jsx';
+import { AddDocumentLineColumn, renderDocumentLineColumns, useDocumentLineColumns } from '../../components/DocumentLineColumns.jsx';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -112,6 +113,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
     enabled: open && !!activeId,
   });
   const inv = activeId ? invQ.data : null;
+  const lineTable = useDocumentLineColumns(inv, open);
 
   const linkableQ = useQuery({
     queryKey: ['invoice-linkable', activeId, inv?.version],
@@ -257,7 +259,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
     };
     setBusy(true);
     try {
-      const withFields = { ...payload, extraFields: documentFields.payload };
+      const withFields = { ...payload, extraFields: documentFields.payload, lineTable: lineTable.payload(lines) };
       const saved = activeId ? await invoiceApi.update(activeId, withFields) : await invoiceApi.create(withFields);
       documentFields.saved();
       message.success(activeId ? `Đã cập nhật hóa đơn ${saved.serialNo}/${saved.invoiceNo}.` : `Đã tạo hóa đơn ${saved.serialNo}/${saved.invoiceNo}.`);
@@ -424,6 +426,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
           `${r.taxRate}%`
         ),
     },
+    ...renderDocumentLineColumns(lineTable, editing),
     {
       title: 'Tiền hàng (tự tính)',
       width: 125,
@@ -600,10 +603,11 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
                     )}
 
                     {editing && (
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 8 }}>
                         <Button icon={<PlusOutlined />} onClick={() => setLines((p) => [...p, blankLine()])}>
                           Thêm dòng
                         </Button>
+                        <AddDocumentLineColumn controller={lineTable} />
                       </div>
                     )}
 
@@ -613,6 +617,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
                       pagination={false}
                       dataSource={lines}
                       columns={lineColumns}
+                      scroll={lineTable.table.columns.length ? { x: 'max-content' } : undefined}
                       summary={() => (
                         <Table.Summary.Row>
                           <Table.Summary.Cell index={0} colSpan={lineColumns.length - (editing ? 3 : 2)}>

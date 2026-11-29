@@ -19,9 +19,11 @@ Mẫu:
 
 ## GĐ11 – Gợi ý nhập và trường chứng từ tùy chỉnh (29/11/2026, Codex)
 
+- Bổ sung **Thêm cột** cạnh **Thêm dòng** trong bảng vật tư của phiếu kho, đơn mua, đơn bán và hóa đơn. Đặt tên, đổi tên, xóa và nhập giá trị theo từng dòng trên phiếu đang sửa. Cột và nội dung lưu cùng phiếu, hiện lại ở phần chi tiết, có nhật ký và giữ quy tắc khóa/sửa gốc của phiếu.
+- Đã thử trên Chrome với phiếu nhập hai dòng. Thêm cột “Màu hạt”, điền “Đỏ” và “Xanh”, đổi tên “Màu thực nhận”, lưu và mở lại khớp cả hai dòng.
 - Bổ sung gợi ý trong 273 ô nhập và điều khiển trên các phân hệ, gồm đăng nhập, danh mục, chứng từ, kiểm kê, báo cáo và quản trị. Gợi ý có sẵn trên các ô chuyên biệt tiếp tục được dùng.
 - Quản trị viên tạo trường văn bản, số hoặc ngày cho từng loại chứng từ, đặt gợi ý riêng và ngừng hoặc dùng lại trường. Dữ liệu cấp phiếu lưu cùng giao dịch cập nhật chứng từ và ghi nhật ký. Biên bản chênh lệch tự sinh có nút lưu thông tin bổ sung theo quyền và tình trạng xử lý.
-- Trường đang dùng hiện trên danh sách, có thể ẩn hoặc sắp xếp bằng cấu hình cột hiện có và xuất cùng Excel. Giá trị của trường đã ngừng vẫn xem được trên chứng từ cũ. Báo cáo nghiệp vụ và bảng dòng hàng dùng các trường nghiệp vụ đã định nghĩa.
+- Trường ở đầu phiếu đang dùng hiện trên danh sách, có thể ẩn hoặc sắp xếp bằng cấu hình cột hiện có và xuất cùng Excel. Giá trị của trường đã ngừng vẫn xem được trên chứng từ cũ.
 - Kiểm tra trên Chrome tạo cột ở đơn mua, nhập giá trị theo gợi ý, lưu, mở lại và thấy cùng giá trị trên danh sách. Kiểm thử tự động bao gồm quyền cấu hình và đọc, lọc theo loại phiếu, xuất Excel, ngừng trường và hủy giao dịch khi nhập ngày sai.
 
 ## Tích hợp các nhánh GĐ6D–GĐ10 (28/11/2026, Codex)
