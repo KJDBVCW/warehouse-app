@@ -49,7 +49,7 @@ function NoteModal({ title, requiredNote = true, busy, onClose, onSave }) {
   return <Modal open title={title} footer={null} onCancel={onClose}>
     <Form layout="vertical" onFinish={({ note }) => onSave(note)}>
       <Form.Item name="note" label={requiredNote ? 'Lý do hoặc nội dung ngoại lệ' : 'Kết quả thực hiện'}
-        rules={requiredNote ? [{ required: true, whitespace: true }] : []}><Input.TextArea maxLength={1000} /></Form.Item>
+        rules={requiredNote ? [{ required: true, whitespace: true }] : []}><Input.TextArea placeholder="Nhập diễn giải" maxLength={1000} /></Form.Item>
       <Button type="primary" htmlType="submit" loading={busy}>Lưu</Button>
     </Form>
   </Modal>;
@@ -114,13 +114,13 @@ export function WarehouseTasksTab() {
         ...values, dueDate: dueDate.format('YYYY-MM-DD'), documentNo: documentNo?.trim() || undefined,
         replenishmentId: fromPog ? Number(params.get('replenishmentId')) : undefined,
       }), closeAssign)}>
-        <Form.Item name="warehouseId" label="Kho" rules={required}><Select options={warehouses} disabled={fromPog} /></Form.Item>
-        <Form.Item name="title" label="Công việc" rules={required}><Input maxLength={160} /></Form.Item>
-        <Form.Item name="username" label="Tên đăng nhập người nhận" rules={required}><Input maxLength={80} /></Form.Item>
-        <Form.Item name="shiftName" label="Ca làm việc" rules={required}><Input maxLength={80} /></Form.Item>
-        <Form.Item name="dueDate" label="Hạn hoàn thành" rules={required}><DatePicker format="DD/MM/YYYY" /></Form.Item>
-        {!fromPog && <Form.Item name="documentNo" label="Số chứng từ liên quan"><Input maxLength={80} /></Form.Item>}
-        <Form.Item name="instructions" label="Hướng dẫn thực hiện" rules={required}><Input.TextArea maxLength={1000} /></Form.Item>
+        <Form.Item name="warehouseId" label="Kho" rules={required}><Select placeholder="Chọn kho" options={warehouses} disabled={fromPog} /></Form.Item>
+        <Form.Item name="title" label="Công việc" rules={required}><Input placeholder="Nhập công việc" maxLength={160} /></Form.Item>
+        <Form.Item name="username" label="Tên đăng nhập người nhận" rules={required}><Input placeholder="Nhập tên đăng nhập người nhận" maxLength={80} /></Form.Item>
+        <Form.Item name="shiftName" label="Ca làm việc" rules={required}><Input placeholder="Nhập ca làm việc" maxLength={80} /></Form.Item>
+        <Form.Item name="dueDate" label="Hạn hoàn thành" rules={required}><DatePicker placeholder="Chọn hạn hoàn thành (dd/mm/yyyy)" format="DD/MM/YYYY" /></Form.Item>
+        {!fromPog && <Form.Item name="documentNo" label="Số chứng từ liên quan"><Input placeholder="Nhập số chứng từ liên quan" maxLength={80} /></Form.Item>}
+        <Form.Item name="instructions" label="Hướng dẫn thực hiện" rules={required}><Input.TextArea placeholder="Nhập hướng dẫn thực hiện" maxLength={1000} /></Form.Item>
         <Button type="primary" htmlType="submit" loading={busy}>Lưu phân công</Button>
       </Form>
     </Modal>}
@@ -139,15 +139,15 @@ function PlanForm({ busy, onSave }) {
   return <Form form={form} layout="vertical" initialValues={{ firstDate: dayjs() }} onFinish={({ firstDate, ...values }) =>
     onSave({ ...values, firstDate: firstDate.format('YYYY-MM-DD') })}>
     <Form.Item name="warehouseId" label="Kho" rules={required}>
-      <Select options={warehouses} onChange={() => form.setFieldValue('zoneId', null)} />
+      <Select placeholder="Chọn kho" options={warehouses} onChange={() => form.setFieldValue('zoneId', null)} />
     </Form.Item>
     {zones.error && <Alert type="error" showIcon message={zones.error.message} />}
     <Form.Item name="zoneId" label="Khu kiểm kê" rules={required}>
-      <Select disabled={!warehouseId} loading={zones.isFetching} options={(zones.data?.zones ?? []).filter((zone) => zone.status === 'active')
+      <Select placeholder="Chọn khu kiểm kê" disabled={!warehouseId} loading={zones.isFetching} options={(zones.data?.zones ?? []).filter((zone) => zone.status === 'active')
         .map((zone) => ({ value: zone.id, label: `${zone.code} – ${zone.name}` }))} />
     </Form.Item>
-    <Form.Item name="firstDate" label="Ngày kiểm đầu tiên" rules={required}><DatePicker format="DD/MM/YYYY" /></Form.Item>
-    <Form.Item name="intervalDays" label="Số ngày giữa hai đợt" rules={required}><InputNumber min={1} max={365} precision={0} /></Form.Item>
+    <Form.Item name="firstDate" label="Ngày kiểm đầu tiên" rules={required}><DatePicker placeholder="Chọn ngày kiểm đầu tiên (dd/mm/yyyy)" format="DD/MM/YYYY" /></Form.Item>
+    <Form.Item name="intervalDays" label="Số ngày giữa hai đợt" rules={required}><InputNumber placeholder="Nhập số ngày giữa hai đợt" min={1} max={365} precision={0} /></Form.Item>
     <Button htmlType="submit" type="primary" loading={busy}>Lưu lịch</Button>
   </Form>;
 }

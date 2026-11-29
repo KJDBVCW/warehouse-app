@@ -791,10 +791,10 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
             value={itemId}
             onChange={setItemId}
           />
-          <Checkbox checked={expiredOnly} onChange={(e) => setExpiredOnly(e.target.checked)}>
+          <Checkbox title="Chọn chỉ tô ô có lô hết hạn" checked={expiredOnly} onChange={(e) => setExpiredOnly(e.target.checked)}>
             Chỉ tô ô có lô hết hạn
           </Checkbox>
-          <Checkbox checked={wrongConditionOnly} onChange={(e) => setWrongConditionOnly(e.target.checked)}>
+          <Checkbox title="Chọn hàng đang để sai ĐK bảo quản" checked={wrongConditionOnly} onChange={(e) => setWrongConditionOnly(e.target.checked)}>
             Hàng đang để sai ĐK bảo quản
           </Checkbox>
           {fp?.highlightedBinIds?.length > 0 && <Tag color="gold">Khớp {fp.highlightedBinIds.length} ô</Tag>}
@@ -1643,7 +1643,7 @@ function BinDetailDrawerLevel4({ binId, canEdit, canPrintLabel, canViewReport, o
                 title: 'Mặt hàng',
                 key: 'it',
                 render: (_, r, i) => (
-                  <CatalogItemSelect
+                  <CatalogItemSelect placeholder="Chọn mặt hàng"
                     style={{ width: 220 }}
                     disabled={!canEdit}
                     value={r.itemId}
@@ -1656,7 +1656,7 @@ function BinDetailDrawerLevel4({ binId, canEdit, canPrintLabel, canViewReport, o
                 key: 'p',
                 width: 75,
                 render: (_, r, i) => (
-                  <InputNumber min={1} max={99} size="small" style={{ width: '100%' }} disabled={!canEdit} value={r.priority}
+                  <InputNumber placeholder="Nhập ưu tiên" min={1} max={99} size="small" style={{ width: '100%' }} disabled={!canEdit} value={r.priority}
                     onChange={(v) => setPogRows((rows) => rows.map((x, j) => (j === i ? { ...x, priority: v } : x)))} />
                 ),
               },
@@ -1757,42 +1757,42 @@ function GenerateExcelModalA4({ warehouse, zones, onClose }) {
         <Row gutter={12}>
           <Col span={8}>
             <Form.Item name="zoneId" label="Khu" rules={[{ required: true, message: 'Chọn khu.' }]}>
-              <Select options={zones.map((z) => ({ value: z.id, label: `${z.code} – ${z.name}` }))} />
+              <Select placeholder="Chọn khu" options={zones.map((z) => ({ value: z.id, label: `${z.code} – ${z.name}` }))} />
             </Form.Item>
           </Col>
           <Col span={8}>
             <Form.Item name="warehouseLengthCm" label="Chiều dài kho (cm)" rules={[{ required: true, message: 'Nhập chiều dài kho.' }]}>
-              <InputNumber min={100} precision={0} style={{ width: '100%' }} />
+              <InputNumber placeholder="Nhập chiều dài kho (cm)" min={100} precision={0} style={{ width: '100%' }} />
             </Form.Item>
           </Col>
           <Col span={8}>
             <Form.Item name="warehouseWidthCm" label="Chiều rộng kho (cm)" rules={[{ required: true, message: 'Nhập chiều rộng kho.' }]}>
-              <InputNumber min={100} precision={0} style={{ width: '100%' }} />
+              <InputNumber placeholder="Nhập chiều rộng kho (cm)" min={100} precision={0} style={{ width: '100%' }} />
             </Form.Item>
           </Col>
         </Row>
         <Row gutter={12}>
-          <Col span={6}><Form.Item name="rackLengthCm" label="Dài kệ (cm)" rules={[{ required: true, message: 'Bắt buộc.' }]}><InputNumber min={50} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={6}><Form.Item name="rackDepthCm" label="Sâu kệ (cm)" rules={[{ required: true, message: 'Bắt buộc.' }]}><InputNumber min={50} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={6}><Form.Item name="rackHeightCm" label="Cao kệ (cm)" rules={[{ required: true, message: 'Bắt buộc.' }]}><InputNumber min={50} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={6}><Form.Item name="rackLengthCm" label="Dài kệ (cm)" rules={[{ required: true, message: 'Bắt buộc.' }]}><InputNumber placeholder="Nhập dài kệ (cm)" min={50} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={6}><Form.Item name="rackDepthCm" label="Sâu kệ (cm)" rules={[{ required: true, message: 'Bắt buộc.' }]}><InputNumber placeholder="Nhập sâu kệ (cm)" min={50} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={6}><Form.Item name="rackHeightCm" label="Cao kệ (cm)" rules={[{ required: true, message: 'Bắt buộc.' }]}><InputNumber placeholder="Nhập cao kệ (cm)" min={50} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
           <Col span={6}>
             <Form.Item name="orientation" label="Hướng kệ" rules={[{ required: true, message: 'Bắt buộc.' }]}>
-              <Select options={[{ value: 'horizontal', label: 'Ngang' }, { value: 'vertical', label: 'Dọc' }]} />
+              <Select placeholder="Chọn hướng kệ" options={[{ value: 'horizontal', label: 'Ngang' }, { value: 'vertical', label: 'Dọc' }]} />
             </Form.Item>
           </Col>
         </Row>
         <Row gutter={12}>
-          <Col span={6}><Form.Item name="levels" label="Số tầng" rules={[{ required: true, message: 'Bắt buộc.' }]}><InputNumber min={1} max={30} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={6}><Form.Item name="baysPerLevel" label="Số ngăn / tầng" rules={[{ required: true, message: 'Bắt buộc.' }]}><InputNumber min={1} max={100} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={6}><Form.Item name="aisleWidthCm" label="Rộng lối đi (cm)" rules={[{ required: true, message: 'Bắt buộc.' }]}><InputNumber min={50} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={6}><Form.Item name="binWidthCm" label="Rộng ô (cm)" rules={[{ required: true, message: 'Bắt buộc.' }]}><InputNumber min={20} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={6}><Form.Item name="levels" label="Số tầng" rules={[{ required: true, message: 'Bắt buộc.' }]}><InputNumber placeholder="Nhập số tầng" min={1} max={30} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={6}><Form.Item name="baysPerLevel" label="Số ngăn / tầng" rules={[{ required: true, message: 'Bắt buộc.' }]}><InputNumber placeholder="Nhập số ngăn / tầng" min={1} max={100} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={6}><Form.Item name="aisleWidthCm" label="Rộng lối đi (cm)" rules={[{ required: true, message: 'Bắt buộc.' }]}><InputNumber placeholder="Nhập rộng lối đi (cm)" min={50} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={6}><Form.Item name="binWidthCm" label="Rộng ô (cm)" rules={[{ required: true, message: 'Bắt buộc.' }]}><InputNumber placeholder="Nhập rộng ô (cm)" min={20} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
         </Row>
         <Row gutter={12}>
-          <Col span={6}><Form.Item name="binDepthCm" label="Sâu ô (cm)" rules={[{ required: true, message: 'Bắt buộc.' }]}><InputNumber min={20} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={6}><Form.Item name="binHeightCm" label="Cao ô (cm)" rules={[{ required: true, message: 'Bắt buộc.' }]}><InputNumber min={20} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={6}><Form.Item name="binDepthCm" label="Sâu ô (cm)" rules={[{ required: true, message: 'Bắt buộc.' }]}><InputNumber placeholder="Nhập sâu ô (cm)" min={20} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={6}><Form.Item name="binHeightCm" label="Cao ô (cm)" rules={[{ required: true, message: 'Bắt buộc.' }]}><InputNumber placeholder="Nhập cao ô (cm)" min={20} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
           <Col span={12}>
             <Form.Item name="pogItemIds" label="Gợi ý POG sẵn vào sheet POG (tùy chọn)">
-              <CatalogItemSelect mode="multiple" allowClear />
+              <CatalogItemSelect placeholder="Chọn gợi ý POG sẵn vào sheet POG (tùy chọn)" mode="multiple" allowClear />
             </Form.Item>
           </Col>
         </Row>
@@ -2035,7 +2035,7 @@ function StocktakeSheetModalA5({ warehouse, zones, racks, canIncludeBookQty, onC
         <Select allowClear placeholder="Tất cả kệ" style={{ width: '100%' }} value={rackId} onChange={setRackId}
           options={racks.filter((r) => !zoneId || r.zoneId === zoneId).map((r) => ({ value: r.id, label: `${r.code} (Khu ${r.zoneCode})` }))} />
         {canIncludeBookQty ? (
-          <Checkbox checked={includeBookQty} onChange={(e) => setIncludeBookQty(e.target.checked)}>
+          <Checkbox title="Chọn" checked={includeBookQty} onChange={(e) => setIncludeBookQty(e.target.checked)}>
             In kèm số lượng sổ sách (mặc định đếm mù – chỉ người có quyền Duyệt kiểm kê)
           </Checkbox>
         ) : (

@@ -121,7 +121,7 @@ function MapEditor({ warehouse, floor, map, onSaved, onCancel }) {
   return <Space direction="vertical" size="middle" className="warehouse-map-editor">
     {!preview && <>
       <label className="warehouse-map-upload">Ảnh nền PNG hoặc JPEG (tối đa 4 MB)
-        <input type="file" accept="image/png,image/jpeg" onChange={(event) => {
+        <input title="Chọn tệp" type="file" accept="image/png,image/jpeg" onChange={(event) => {
           const picked = event.target.files?.[0];
           if (!picked) return;
           if (!['image/png', 'image/jpeg'].includes(picked.type) || picked.size > 4 * 1024 * 1024) {
@@ -133,20 +133,20 @@ function MapEditor({ warehouse, floor, map, onSaved, onCancel }) {
       </label>
       <Form layout="vertical" className="warehouse-map-fields">
         <Form.Item label="Loại đánh dấu">
-          <Select value={mark.kind} options={Object.entries(LABELS).map(([value, label]) => ({ value, label }))}
+          <Select placeholder="Chọn loại đánh dấu" value={mark.kind} options={Object.entries(LABELS).map(([value, label]) => ({ value, label }))}
             onChange={(kind) => setMark({ ...mark, kind, locationId: null, label: '', direction: undefined })} />
         </Form.Item>
         {mark.kind === 'aisle' && <Form.Item label="Hướng lối đi">
-          <Select value={mark.direction ?? 'both'} options={Object.entries(ARROWS).map(([value, label]) => ({ value, label }))}
+          <Select placeholder="Chọn hướng lối đi" value={mark.direction ?? 'both'} options={Object.entries(ARROWS).map(([value, label]) => ({ value, label }))}
             onChange={(direction) => setMark({ ...mark, direction })} />
         </Form.Item>}
         <Form.Item label={canLink(mark.kind) ? 'Mã vị trí' : 'Tên trên sơ đồ'}>
-          {canLink(mark.kind) ? <Select aria-label="Mã vị trí" value={mark.locationId ?? undefined} options={options} showSearch optionFilterProp="label"
+          {canLink(mark.kind) ? <Select placeholder="Chọn mã vị trí" aria-label="Mã vị trí" value={mark.locationId ?? undefined} options={options} showSearch optionFilterProp="label"
             onChange={(locationId, option) => setMark({ ...mark, locationId, label: option.code })} />
-            : <Input value={mark.label} maxLength={80} onChange={(event) => setMark({ ...mark, label: event.target.value })} />}
+            : <Input placeholder="Ví dụ: Lối đi chính" value={mark.label} maxLength={80} onChange={(event) => setMark({ ...mark, label: event.target.value })} />}
         </Form.Item>
         {[['x', 'Ngang'], ['y', 'Dọc'], ['width', 'Rộng'], ['height', 'Cao']].map(([key, label]) => <Form.Item label={`${label} (%)`} key={key}>
-          <InputNumber aria-label={label} min={key === 'width' || key === 'height' ? 1 : 0} max={100} value={Number((mark[key] * 100).toFixed(2))}
+          <InputNumber placeholder={label + " (%)"} aria-label={label} min={key === 'width' || key === 'height' ? 1 : 0} max={100} value={Number((mark[key] * 100).toFixed(2))}
             onChange={(value) => { if (value !== null) setMark({ ...mark, [key]: value / 100 }); }} />
         </Form.Item>)}
       </Form>
@@ -162,7 +162,7 @@ function MapEditor({ warehouse, floor, map, onSaved, onCancel }) {
     <MapPaper warehouse={warehouse} image={image} marks={marks} selected={preview ? null : selected}
       onMark={preview ? undefined : editMark} onPlace={preview ? undefined : place} onImageError={() => setBroken(true)} />
     {preview && <label className="warehouse-map-upload">Lý do cập nhật
-      <Input.TextArea value={reason} maxLength={400} onChange={(event) => setReason(event.target.value)} />
+      <Input.TextArea placeholder="Nhập lý do" value={reason} maxLength={400} onChange={(event) => setReason(event.target.value)} />
     </label>}
     {publish.error && <Alert type="error" showIcon message={publish.error.message} />}
     <Space wrap>

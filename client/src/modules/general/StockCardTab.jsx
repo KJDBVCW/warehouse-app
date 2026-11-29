@@ -122,7 +122,7 @@ export default function StockCardTab() {
             setLotId(undefined);
           }}
         />
-        <DatePicker.RangePicker format="DD/MM/YYYY" allowClear={false} value={range} onChange={setRange} />
+        <DatePicker.RangePicker placeholder={["Từ ngày (dd/mm/yyyy)","Đến ngày (dd/mm/yyyy)"]} format="DD/MM/YYYY" allowClear={false} value={range} onChange={setRange} />
         <Select
           allowClear
           showSearch

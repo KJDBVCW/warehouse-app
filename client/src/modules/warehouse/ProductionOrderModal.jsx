@@ -1,3 +1,4 @@
+import { DocumentExtraFields, useDocumentExtraFields } from '../../components/DocumentExtraFields.jsx';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -48,6 +49,7 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
   const [form] = Form.useForm();
 
   const [activeId, setActiveId] = useState(orderId);
+  const documentFields = useDocumentExtraFields('LSX', activeId, open);
   const [editing, setEditing] = useState(!orderId);
   const [busy, setBusy] = useState(false);
   const [approveComment, setApproveComment] = useState('');
@@ -143,7 +145,9 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
     };
     setBusy(true);
     try {
-      const saved = activeId ? await productionApi.update(activeId, payload) : await productionApi.create(payload);
+      const withFields = { ...payload, extraFields: documentFields.payload };
+      const saved = activeId ? await productionApi.update(activeId, withFields) : await productionApi.create(withFields);
+      documentFields.saved();
       message.success(activeId ? `Đã cập nhật ${saved.docNo}.` : `Đã tạo lệnh sản xuất ${saved.docNo}.`);
       notifyAndRefresh(saved);
       return saved;
@@ -434,7 +438,7 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
                       <Row gutter={12}>
                         <Col span={4}>
                           <Form.Item name="docDate" label="Ngày lệnh" rules={[{ required: true }]}>
-                            <DatePicker
+                            <DatePicker placeholder="Chọn ngày lệnh (dd/mm/yyyy)"
                               format="DD/MM/YYYY"
                               style={{ width: '100%' }}
                               onChange={(d) => {
@@ -446,7 +450,7 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
                         </Col>
                         <Col span={4}>
                           <Form.Item name="postingDate" label="Ngày hạch toán" rules={[{ required: true }]}>
-                            <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
+                            <DatePicker placeholder="Chọn ngày hạch toán (dd/mm/yyyy)" format="DD/MM/YYYY" style={{ width: '100%' }} />
                           </Form.Item>
                         </Col>
                         <Col span={8}>
@@ -458,7 +462,7 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
                         </Col>
                         <Col span={4}>
                           <Form.Item name="plannedQty" label="SL kế hoạch" rules={[{ required: true, message: 'Nhập số lượng.' }]}>
-                            <InputNumber min={0.001} style={{ width: '100%' }} />
+                            <InputNumber placeholder="Nhập sL kế hoạch" min={0.001} style={{ width: '100%' }} />
                           </Form.Item>
                         </Col>
                         <Col span={4}>
@@ -470,7 +474,7 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
                       <Row gutter={12}>
                         <Col span={8}>
                           <Form.Item name="materialWarehouseId" label="Kho NVL" rules={[{ required: true, message: 'Chọn kho NVL.' }]}>
-                            <Select
+                            <Select placeholder="Chọn kho NVL"
                               showSearch
                               optionFilterProp="label"
                               options={activeWarehouses.map((w) => ({ value: w.id, label: `${w.code} – ${w.name}` }))}
@@ -479,7 +483,7 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
                         </Col>
                         <Col span={8}>
                           <Form.Item name="finishedWarehouseId" label="Kho thành phẩm" rules={[{ required: true, message: 'Chọn kho TP.' }]}>
-                            <Select
+                            <Select placeholder="Chọn kho thành phẩm"
                               showSearch
                               optionFilterProp="label"
                               options={activeWarehouses.map((w) => ({ value: w.id, label: `${w.code} – ${w.name}` }))}
@@ -494,6 +498,7 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
                       </Row>
                     </Form>
 
+                    <DocumentExtraFields fields={documentFields} disabled={!editing || !isDraft || !isCreator} />
                     {activeId && (
                       <div style={{ padding: '6px 10px', background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 6, marginBottom: 10 }}>
                         <DocumentReferencesBar docType="LSX" docId={activeId} />
@@ -671,7 +676,7 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
         onOk={onConfirmReason}
       >
         <Typography.Paragraph>{reasonModal.desc}</Typography.Paragraph>
-        <Input.TextArea rows={3} value={reasonModal.text} onChange={(e) => setReasonModal((p) => ({ ...p, text: e.target.value }))} />
+        <Input.TextArea placeholder="Nhập nội dung chi tiết" rows={3} value={reasonModal.text} onChange={(e) => setReasonModal((p) => ({ ...p, text: e.target.value }))} />
       </Modal>
     </>
   );

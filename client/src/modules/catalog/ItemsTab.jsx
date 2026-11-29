@@ -174,10 +174,10 @@ function GroupModal({ group, groups, onClose, onSaved, onToggle }) {
       }
     >
       <Form form={form} layout="vertical" requiredMark={false} initialValues={group}>
-        <Form.Item name="code" label="Mã nhóm" rules={[{ required: true, message: 'Nhập mã nhóm.' }]}><Input /></Form.Item>
-        <Form.Item name="name" label="Tên nhóm" rules={[{ required: true, message: 'Nhập tên nhóm.' }]}><Input /></Form.Item>
+        <Form.Item name="code" label="Mã nhóm" rules={[{ required: true, message: 'Nhập mã nhóm.' }]}><Input placeholder="Nhập mã nhóm" /></Form.Item>
+        <Form.Item name="name" label="Tên nhóm" rules={[{ required: true, message: 'Nhập tên nhóm.' }]}><Input placeholder="Nhập tên nhóm" /></Form.Item>
         <Form.Item name="parentId" label="Nhóm cha">
-          <Select allowClear options={activeOptions(groups.filter((g) => g.id !== group.id))} optionFilterProp="label" showSearch />
+          <Select placeholder="Chọn nhóm cha" allowClear options={activeOptions(groups.filter((g) => g.id !== group.id))} optionFilterProp="label" showSearch />
         </Form.Item>
       </Form>
     </Modal>
@@ -225,32 +225,32 @@ function ItemGeneralForm({ item, onSaved }) {
     <Form form={form} layout="vertical" requiredMark={false} disabled={!editable}
       initialValues={{ itemType: 'raw', lotTracked: false, costingByWarehouse: true, spec: '', color: '', ...item }}>
       <Row gutter={12}>
-        <Col span={8}><Form.Item name="code" label="Mã hàng" rules={[{ required: true, message: 'Nhập mã hàng.' }]}><Input /></Form.Item></Col>
-        <Col span={16}><Form.Item name="name" label="Tên hàng" rules={[{ required: true, message: 'Nhập tên hàng.' }]}><Input /></Form.Item></Col>
+        <Col span={8}><Form.Item name="code" label="Mã hàng" rules={[{ required: true, message: 'Nhập mã hàng.' }]}><Input placeholder="Nhập mã hàng" /></Form.Item></Col>
+        <Col span={16}><Form.Item name="name" label="Tên hàng" rules={[{ required: true, message: 'Nhập tên hàng.' }]}><Input placeholder="Nhập tên hàng" /></Form.Item></Col>
       </Row>
       <Row gutter={12}>
-        <Col span={8}><Form.Item name="itemType" label="Loại"><Select options={toOptions(LABELS.itemType)} /></Form.Item></Col>
-        <Col span={8}><Form.Item name="groupId" label="Nhóm"><Select allowClear showSearch optionFilterProp="label" options={activeOptions(groups.data)} /></Form.Item></Col>
+        <Col span={8}><Form.Item name="itemType" label="Loại"><Select placeholder="Chọn loại" options={toOptions(LABELS.itemType)} /></Form.Item></Col>
+        <Col span={8}><Form.Item name="groupId" label="Nhóm"><Select placeholder="Chọn nhóm" allowClear showSearch optionFilterProp="label" options={activeOptions(groups.data)} /></Form.Item></Col>
         <Col span={8}>
           <Form.Item name="baseUnitId" label="Đơn vị tính chính" rules={[{ required: true, message: 'Chọn đơn vị.' }]}
             extra={locked ? 'Đã có phát sinh, không đổi được (BR12).' : undefined}>
-            <Select showSearch optionFilterProp="label" disabled={locked} options={activeOptions(units.data)} />
+            <Select placeholder="Chọn đơn vị tính chính" showSearch optionFilterProp="label" disabled={locked} options={activeOptions(units.data)} />
           </Form.Item>
         </Col>
       </Row>
       <Row gutter={12}>
-        <Col span={8}><Form.Item name="defaultWarehouseId" label="Kho mặc định"><Select allowClear options={activeOptions(warehouses.data)} /></Form.Item></Col>
-        <Col span={8}><Form.Item name="minStock" label="Tồn tối thiểu"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-        <Col span={8}><Form.Item name="maxStock" label="Tồn tối đa"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col span={8}><Form.Item name="defaultWarehouseId" label="Kho mặc định"><Select placeholder="Chọn kho mặc định" allowClear options={activeOptions(warehouses.data)} /></Form.Item></Col>
+        <Col span={8}><Form.Item name="minStock" label="Tồn tối thiểu"><InputNumber placeholder="Nhập tồn tối thiểu" min={0} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col span={8}><Form.Item name="maxStock" label="Tồn tối đa"><InputNumber placeholder="Nhập tồn tối đa" min={0} style={{ width: '100%' }} /></Form.Item></Col>
       </Row>
       <Row gutter={12}>
         <Col span={8}>
           <Form.Item name="plannedCost" label="Giá kế hoạch (đ)" extra="Dùng làm giá nhập thành phẩm, phế liệu từ sản xuất.">
-            <InputNumber min={0} style={{ width: '100%' }} formatter={(v) => (v ? Number(v).toLocaleString('vi-VN') : v)} parser={(v) => v.replace(/\./g, '')} />
+            <InputNumber placeholder="Nhập giá kế hoạch (đ)" min={0} style={{ width: '100%' }} formatter={(v) => (v ? Number(v).toLocaleString('vi-VN') : v)} parser={(v) => v.replace(/\./g, '')} />
           </Form.Item>
         </Col>
-        <Col span={8}><Form.Item name="spec" label="Quy cách"><Input /></Form.Item></Col>
-        <Col span={8}><Form.Item name="color" label="Màu"><Input /></Form.Item></Col>
+        <Col span={8}><Form.Item name="spec" label="Quy cách"><Input placeholder="Nhập quy cách" /></Form.Item></Col>
+        <Col span={8}><Form.Item name="color" label="Màu"><Input placeholder="Nhập màu" /></Form.Item></Col>
       </Row>
       <Row gutter={12}>
         <Col span={12}>
@@ -316,11 +316,11 @@ function ItemGeneralForm({ item, onSaved }) {
         </Row>
       </Card>
       <Space size="large">
-        <Form.Item name="lotTracked" valuePropName="checked"><Checkbox disabled={locked}>Quản lý theo lô / hạn sử dụng</Checkbox></Form.Item>
+        <Form.Item name="lotTracked" valuePropName="checked"><Checkbox title="Chọn quản lý theo lô / hạn sử dụng" disabled={locked}>Quản lý theo lô / hạn sử dụng</Checkbox></Form.Item>
         <Form.Item name="incomingQuality" valuePropName="checked">
-          <Checkbox>Kiểm tra chất lượng khi nhập mua (yêu cầu quản lý theo lô)</Checkbox>
+          <Checkbox title="Chọn kiểm tra chất lượng khi nhập mua (yêu cầu quản lý theo lô)">Kiểm tra chất lượng khi nhập mua (yêu cầu quản lý theo lô)</Checkbox>
         </Form.Item>
-        <Form.Item name="costingByWarehouse" valuePropName="checked"><Checkbox>Tính giá theo kho</Checkbox></Form.Item>
+        <Form.Item name="costingByWarehouse" valuePropName="checked"><Checkbox title="Chọn tính giá theo kho">Tính giá theo kho</Checkbox></Form.Item>
       </Space>
       {editable && (
         <div>
@@ -366,8 +366,8 @@ function ItemUnitsEditor({ item, onSaved }) {
       <Typography.Paragraph>Đơn vị chính: <strong>{item.baseUnitCode}</strong>. Tồn kho luôn tính theo đơn vị chính (BR02).</Typography.Paragraph>
       <Table size="small" rowKey={(_, i) => i} pagination={false} dataSource={rows}
         columns={[
-          { title: 'Đơn vị phụ', key: 'u', render: (_, r, i) => <Select style={{ width: 200 }} disabled={!editable} value={r.unitId} options={options} onChange={(v) => set(i, { unitId: v })} /> },
-          { title: `1 đơn vị phụ = ? ${item.baseUnitCode}`, key: 'r', render: (_, r, i) => <InputNumber min={0} disabled={!editable} value={r.ratio} onChange={(v) => set(i, { ratio: v })} /> },
+          { title: 'Đơn vị phụ', key: 'u', render: (_, r, i) => <Select placeholder="Chọn đơn vị phụ" style={{ width: 200 }} disabled={!editable} value={r.unitId} options={options} onChange={(v) => set(i, { unitId: v })} /> },
+          { title: `1 đơn vị phụ = ? ${item.baseUnitCode}`, key: 'r', render: (_, r, i) => <InputNumber placeholder="Nhập hệ số quy đổi" min={0} disabled={!editable} value={r.ratio} onChange={(v) => set(i, { ratio: v })} /> },
           { title: '', key: 'd', width: 50, render: (_, r, i) => editable && <Button size="small" icon={<DeleteOutlined />} onClick={() => setRows((x) => x.filter((_, j) => j !== i))} /> },
         ]} />
       {editable && (
@@ -412,8 +412,8 @@ function ItemBinsEditor({ item, onSaved }) {
       </Typography.Paragraph>
       <Table size="small" rowKey={(_, i) => i} pagination={false} dataSource={rows}
         columns={[
-          { title: 'Ô (kho / khu / ô)', key: 'b', render: (_, r, i) => <Select showSearch optionFilterProp="label" style={{ width: 250 }} disabled={!editable} value={r.binId} options={options} onChange={(v) => set(i, { binId: v })} /> },
-          { title: 'Ưu tiên', key: 'p', width: 90, render: (_, r, i) => <InputNumber min={1} max={99} style={{ width: '100%' }} disabled={!editable} value={r.priority} onChange={(v) => set(i, { priority: v })} /> },
+          { title: 'Ô (kho / khu / ô)', key: 'b', render: (_, r, i) => <Select placeholder="Chọn ô (kho / khu / ô)" showSearch optionFilterProp="label" style={{ width: 250 }} disabled={!editable} value={r.binId} options={options} onChange={(v) => set(i, { binId: v })} /> },
+          { title: 'Ưu tiên', key: 'p', width: 90, render: (_, r, i) => <InputNumber placeholder="Nhập ưu tiên" min={1} max={99} style={{ width: '100%' }} disabled={!editable} value={r.priority} onChange={(v) => set(i, { priority: v })} /> },
           { title: 'Tối đa (kiện)', key: 'max', width: 110, render: (_, r, i) => <InputNumber min={1} precision={0} style={{ width: '100%' }} disabled={!editable} placeholder="Gợi ý" value={r.maxPacks} onChange={(v) => set(i, { maxPacks: v ?? null })} /> },
           { title: 'Tối thiểu', key: 'min', width: 100, render: (_, r, i) => <InputNumber min={0} precision={0} style={{ width: '100%' }} disabled={!editable} placeholder="0" value={r.minPacks} onChange={(v) => set(i, { minPacks: v ?? null })} /> },
           { title: '', key: 'd', width: 45, render: (_, r, i) => editable && <Button size="small" icon={<DeleteOutlined />} onClick={() => setRows((x) => x.filter((_, j) => j !== i))} /> },

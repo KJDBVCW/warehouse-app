@@ -170,25 +170,25 @@ function UserFormModal({ user, roleOptions, onClose, onSaved }) {
         }}
       >
         <Form.Item name="username" label="Tên đăng nhập" rules={[{ required: true, message: 'Nhập tên đăng nhập.' }]}>
-          <Input disabled={!isNew} autoComplete="off" />
+          <Input placeholder="Nhập tên đăng nhập" disabled={!isNew} autoComplete="off" />
         </Form.Item>
         <Form.Item name="fullName" label="Họ tên" rules={[{ required: true, message: 'Nhập họ tên.' }]}>
-          <Input />
+          <Input placeholder="Nhập họ tên" />
         </Form.Item>
         {isNew && (
           <Form.Item name="password" label="Mật khẩu ban đầu" rules={[{ required: true, message: 'Nhập mật khẩu.' }]}>
-            <Input.Password autoComplete="new-password" />
+            <Input.Password placeholder="Nhập mật khẩu ban đầu" autoComplete="new-password" />
           </Form.Item>
         )}
         <Form.Item name="roleCodes" label="Vai trò" extra="Một người có thể giữ nhiều vai trò. Để trống thì người dùng không có quyền gì.">
           <Select mode="multiple" options={roleOptions} placeholder="Chọn vai trò" />
         </Form.Item>
         <Form.Item name="warehouseIds" label="Kho được thao tác" extra="Quản trị hệ thống luôn thao tác được mọi kho. Người dùng khác chỉ lập, duyệt chứng từ ở các kho được chọn.">
-          <Select mode="multiple" allowClear optionFilterProp="label"
+          <Select placeholder="Chọn kho được thao tác" mode="multiple" allowClear optionFilterProp="label"
             options={(warehouses.data ?? []).filter((w) => w.status === 'active').map((w) => ({ value: w.id, label: `${w.code} – ${w.name}` }))} />
         </Form.Item>
         <Form.Item name="status" label="Trạng thái">
-          <Select
+          <Select placeholder="Chọn trạng thái"
             options={[
               { value: 'active', label: 'Hoạt động' },
               { value: 'locked', label: 'Khóa (không đăng nhập được)' },
@@ -223,7 +223,7 @@ function ResetPasswordModal({ user, onClose }) {
     <Modal open title={`Đặt lại mật khẩu: ${user.username}`} okText="Lưu" cancelText="Hủy" onOk={submit} onCancel={onClose} confirmLoading={saving}>
       <Form form={form} layout="vertical" requiredMark={false}>
         <Form.Item name="newPassword" label="Mật khẩu mới" rules={[{ required: true, message: 'Nhập mật khẩu mới.' }]}>
-          <Input.Password autoComplete="new-password" />
+          <Input.Password placeholder="Nhập mật khẩu mới" autoComplete="new-password" />
         </Form.Item>
       </Form>
     </Modal>

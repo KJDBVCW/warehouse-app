@@ -17,6 +17,13 @@ Mẫu:
 
 ---
 
+## GĐ11 – Gợi ý nhập và trường chứng từ tùy chỉnh (29/11/2026, Codex)
+
+- Bổ sung gợi ý trong 273 ô nhập và điều khiển trên các phân hệ, gồm đăng nhập, danh mục, chứng từ, kiểm kê, báo cáo và quản trị. Gợi ý có sẵn trên các ô chuyên biệt tiếp tục được dùng.
+- Quản trị viên tạo trường văn bản, số hoặc ngày cho từng loại chứng từ, đặt gợi ý riêng và ngừng hoặc dùng lại trường. Dữ liệu cấp phiếu lưu cùng giao dịch cập nhật chứng từ và ghi nhật ký. Biên bản chênh lệch tự sinh có nút lưu thông tin bổ sung theo quyền và tình trạng xử lý.
+- Trường đang dùng hiện trên danh sách, có thể ẩn hoặc sắp xếp bằng cấu hình cột hiện có và xuất cùng Excel. Giá trị của trường đã ngừng vẫn xem được trên chứng từ cũ. Báo cáo nghiệp vụ và bảng dòng hàng dùng các trường nghiệp vụ đã định nghĩa.
+- Kiểm tra trên Chrome tạo cột ở đơn mua, nhập giá trị theo gợi ý, lưu, mở lại và thấy cùng giá trị trên danh sách. Kiểm thử tự động bao gồm quyền cấu hình và đọc, lọc theo loại phiếu, xuất Excel, ngừng trường và hủy giao dịch khi nhập ngày sai.
+
 ## Tích hợp các nhánh GĐ6D–GĐ10 (28/11/2026, Codex)
 
 - Ghép Dashboard, sơ đồ nền, POG, kiểm kê hai vòng, QC, vận hành và sao lưu với QR Webcam/tệp ảnh, tuổi tồn, kiểm soát kho, bàn giao ca và giao nhận. Giữ hai router vận hành theo nhóm chức năng và giữ lịch sử của các nhánh.

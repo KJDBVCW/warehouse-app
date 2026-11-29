@@ -29,6 +29,7 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 | 9 | Chuyển đổi số vận hành kho. Kiểm tra chất lượng lô, giao việc theo ca, kiểm kê luân phiên, truy xuất phục vụ thu hồi, giữ hàng và đề nghị mua NVL | Mỗi nghiệp vụ có kiểm thử riêng, tra được chứng từ gốc và phân quyền theo kho | Đã lập trình đủ sáu hạng mục và nghiệm thu kỹ thuật trên dữ liệu mẫu. Còn thí điểm theo quy trình và dữ liệu doanh nghiệp |
 | 10 | Chuẩn bị vận hành. Sao lưu hồ sơ, phục hồi thử và chuẩn bị nghiệm thu tại kho | Mở ứng dụng từ bản phục hồi riêng, tải được tệp đính kèm và đối chiếu được sổ kho, tồn và hồ sơ | Sao lưu đầy đủ và phục hồi thử đạt trên hai bộ dữ liệu mẫu. Rà soát ổn định đạt 152 ca tự động và mở được 41 màn hình hoặc tab trên Chrome. Chờ nghiệm thu thực địa |
 | 10 QR | Quét mã QR qua Webcam laptop và tệp ảnh QR (không cần điện thoại), sinh ảnh PNG / PDF tem khổ lớn ≥ 6×6 cm và ghi nhật ký `qr_scan_logs` | Quét được bằng Webcam laptop + tệp ảnh `.png`/`.jpg`, kiểm tra chặt quyền kho (`BR17`) và không nới lỏng POG | ✅ Xong |
+| 11 | Gợi ý cách nhập trên biểu mẫu và cấu hình trường bổ sung theo loại chứng từ | Tạo trường qua giao diện, lưu cùng phiếu, mở lại thấy giá trị, xem ở cột danh sách và xuất Excel. | Đã triển khai và kiểm tra trên dữ liệu mẫu |
 
 ## Dữ liệu giả lập
 

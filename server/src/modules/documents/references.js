@@ -56,7 +56,7 @@ function canViewInvDoc(actor, row) {
   return canUseWarehouse(actor, row.warehouse_id);
 }
 
-function canViewByType(actor, type, raw) {
+export function canViewByType(actor, type, raw) {
   if (INV_FN[type]) return canViewInvDoc(actor, raw);
   if (type === 'DMH') {
     return (
@@ -131,7 +131,7 @@ function formatRefItem(type, raw, relation, relationLabel, actor) {
   };
 }
 
-function normalizeType(rawType) {
+export function normalizeType(rawType) {
   const t = String(rawType ?? '').trim().toUpperCase();
   if (t === 'TRANSFER_DISCREPANCY') return 'BBCL';
   if (!SUPPORTED_REF_TYPES.includes(t)) {
@@ -416,7 +416,7 @@ function collectReferencesForRecord(type, raw, actor) {
   return out;
 }
 
-function loadRawRecord(type, id) {
+export function loadRawRecord(type, id) {
   if (INV_FN[type]) {
     const row = db().prepare('SELECT * FROM inventory_documents WHERE id = ? AND doc_type = ?').get(id, type);
     return row ?? null;

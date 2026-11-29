@@ -166,7 +166,7 @@ function InventorySummaryTab() {
           placeholder="Chọn nhanh tháng"
           onChange={(m) => m && setRange([m.startOf('month'), m.endOf('month')])}
         />
-        <DatePicker.RangePicker format="DD/MM/YYYY" allowClear={false} value={range} onChange={setRange} />
+        <DatePicker.RangePicker placeholder={["Từ ngày (dd/mm/yyyy)","Đến ngày (dd/mm/yyyy)"]} format="DD/MM/YYYY" allowClear={false} value={range} onChange={setRange} />
         <Select
           allowClear
           showSearch
@@ -194,7 +194,7 @@ function InventorySummaryTab() {
           value={itemId}
           onChange={setItemId}
         />
-        <Checkbox checked={groupByWarehouse} onChange={(e) => setGroupByWarehouse(e.target.checked)}>
+        <Checkbox title="Chọn tách theo kho" checked={groupByWarehouse} onChange={(e) => setGroupByWarehouse(e.target.checked)}>
           Tách theo kho
         </Checkbox>
         <Button type="primary" icon={<SearchOutlined />} loading={summaryQ.isFetching} onClick={onRun}>
@@ -302,7 +302,7 @@ function VoucherPrintTab() {
   return (
     <Card title="In mẫu chứng từ kho 01-VT / 02-VT (phiếu đã ghi sổ)">
       <Space wrap style={{ marginBottom: 14 }}>
-        <Select
+        <Select placeholder="Chọn kho để in phiếu"
           style={{ width: 200 }}
           value={docType}
           onChange={(v) => {

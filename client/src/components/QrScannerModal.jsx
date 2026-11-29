@@ -356,7 +356,7 @@ export default function QrScannerModal({
               <div>
                 <Space wrap style={{ marginBottom: 10 }}>
                   {cameras.length > 1 && (
-                    <Select
+                    <Select placeholder="Chọn camera để quét QR"
                       style={{ minWidth: 240 }}
                       value={selectedCameraId}
                       options={cameras.map((c, idx) => ({ value: c.id, label: c.label || `Camera ${idx + 1}` }))}

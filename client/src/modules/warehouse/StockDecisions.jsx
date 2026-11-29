@@ -26,8 +26,8 @@ export function RecallTab() {
   const qty = (lotId, value) => `${fmtQty(value)} ${lots.get(lotId)?.unitCode ?? ''}`;
   return <Card title="Phạm vi ảnh hưởng khi thu hồi lô">
     <Form layout="inline" onFinish={setFilter} style={{ rowGap: 8, marginBottom: 12 }}>
-      <Form.Item name="itemCode" label="Mã hàng" rules={required}><Input maxLength={80} /></Form.Item>
-      <Form.Item name="lotNo" label="Số lô" rules={required}><Input maxLength={120} /></Form.Item>
+      <Form.Item name="itemCode" label="Mã hàng" rules={required}><Input placeholder="Nhập mã hàng" maxLength={80} /></Form.Item>
+      <Form.Item name="lotNo" label="Số lô" rules={required}><Input placeholder="Nhập số lô" maxLength={120} /></Form.Item>
       <Button type="primary" htmlType="submit" loading={query.isFetching}>Truy xuất</Button>
     </Form>
     {query.error && <Alert type="error" showIcon message={query.error.message} />}
@@ -69,10 +69,10 @@ function ReservationForm({ warehouseId, busy, onSave }) {
           value: row.id, label: `${row.itemCode} · ${row.binCode}${row.lotNo ? ` · ${row.lotNo}` : ''} · Tồn ${fmtQty(row.qtyMilli / 1000)} ${row.unitCode}`,
         }))} />
     </Form.Item>
-    <Form.Item name="sourceType" label="Nhu cầu" rules={required}><Select options={[{ value: 'DBH', label: 'Đơn bán hàng' }, { value: 'LSX', label: 'Lệnh sản xuất' }]} /></Form.Item>
-    <Form.Item name="sourceNo" label="Số chứng từ đã duyệt" rules={required}><Input maxLength={80} /></Form.Item>
-    <Form.Item name="qty" label="Số lượng giữ (đơn vị chính)" rules={required}><InputNumber min={0.001} precision={3} /></Form.Item>
-    <Form.Item name="expiresOn" label="Giữ đến hết ngày" rules={required}><DatePicker format="DD/MM/YYYY" /></Form.Item>
+    <Form.Item name="sourceType" label="Nhu cầu" rules={required}><Select placeholder="Chọn nhu cầu" options={[{ value: 'DBH', label: 'Đơn bán hàng' }, { value: 'LSX', label: 'Lệnh sản xuất' }]} /></Form.Item>
+    <Form.Item name="sourceNo" label="Số chứng từ đã duyệt" rules={required}><Input placeholder="Nhập số chứng từ đã duyệt" maxLength={80} /></Form.Item>
+    <Form.Item name="qty" label="Số lượng giữ (đơn vị chính)" rules={required}><InputNumber placeholder="Nhập số lượng giữ (đơn vị chính)" min={0.001} precision={3} /></Form.Item>
+    <Form.Item name="expiresOn" label="Giữ đến hết ngày" rules={required}><DatePicker placeholder="Chọn giữ đến hết ngày (dd/mm/yyyy)" format="DD/MM/YYYY" /></Form.Item>
     <Button type="primary" htmlType="submit" loading={busy}>Giữ hàng</Button>
   </Form>;
 }
@@ -108,7 +108,7 @@ export function ReservationsTab() {
     </Modal>}
     {release && <Modal open title="Giải phóng phần giữ" footer={null} onCancel={() => setRelease(null)}>
       <Form layout="vertical" onFinish={(body) => run(() => post(`/stock-reservations/${release.id}/release`, body), () => setRelease(null))}>
-        <Form.Item name="note" label="Lý do" rules={required}><Input.TextArea maxLength={1000} /></Form.Item>
+        <Form.Item name="note" label="Lý do" rules={required}><Input.TextArea placeholder="Nhập lý do" maxLength={1000} /></Form.Item>
         <Button type="primary" htmlType="submit" loading={busy}>Xác nhận</Button>
       </Form>
     </Modal>}
@@ -124,12 +124,12 @@ function MaterialDraftForm({ row, busy, onSave }) {
     <Typography.Paragraph>{row.itemCode} · Đề nghị {fmtQty(row.shortageQty)} {row.unitCode}</Typography.Paragraph>
     {suppliers.error && <Alert type="error" showIcon message={suppliers.error.message} />}
     <Form.Item name="supplierId" label="Nhà cung cấp" rules={required}>
-      <Select showSearch onSearch={setSearch} filterOption={false} loading={suppliers.isFetching}
+      <Select placeholder="Chọn nhà cung cấp" showSearch onSearch={setSearch} filterOption={false} loading={suppliers.isFetching}
         options={(suppliers.data?.data ?? []).map((supplier) => ({ value: supplier.id, label: `${supplier.code} – ${supplier.name}` }))} />
     </Form.Item>
-    <Form.Item name="expectedDate" label="Ngày dự kiến nhận" rules={required}><DatePicker format="DD/MM/YYYY" /></Form.Item>
-    <Form.Item name="unitPrice" label={`Đơn giá dự kiến / ${row.unitCode}`} rules={required}><InputNumber min={0.01} /></Form.Item>
-    <Form.Item name="taxRate" label="Thuế suất (%)" rules={required}><InputNumber min={0} max={100} /></Form.Item>
+    <Form.Item name="expectedDate" label="Ngày dự kiến nhận" rules={required}><DatePicker placeholder="Chọn ngày dự kiến nhận (dd/mm/yyyy)" format="DD/MM/YYYY" /></Form.Item>
+    <Form.Item name="unitPrice" label={`Đơn giá dự kiến / ${row.unitCode}`} rules={required}><InputNumber placeholder="Nhập đơn giá" min={0.01} /></Form.Item>
+    <Form.Item name="taxRate" label="Thuế suất (%)" rules={required}><InputNumber placeholder="Nhập thuế suất (%)" min={0} max={100} /></Form.Item>
     <Button type="primary" htmlType="submit" loading={busy}>Tạo đơn mua nháp</Button>
   </Form>;
 }
@@ -146,8 +146,8 @@ export function MaterialNeedsTab() {
   return <Card title="Đề nghị mua nguyên vật liệu">
     <Form layout="inline" initialValues={{ needBy: dayjs().add(14, 'day') }} style={{ rowGap: 8, marginBottom: 12 }}
       onFinish={({ needBy, warehouseId }) => setFilter({ warehouseId, needBy: iso(needBy) })}>
-      <Form.Item label="Kho NVL" name="warehouseId" rules={required}><Select options={warehouses} style={{ width: 210 }} /></Form.Item>
-      <Form.Item label="Nhu cầu đến" name="needBy" rules={required}><DatePicker format="DD/MM/YYYY" /></Form.Item>
+      <Form.Item label="Kho NVL" name="warehouseId" rules={required}><Select placeholder="Chọn kho NVL" options={warehouses} style={{ width: 210 }} /></Form.Item>
+      <Form.Item label="Nhu cầu đến" name="needBy" rules={required}><DatePicker placeholder="Chọn nhu cầu đến (dd/mm/yyyy)" format="DD/MM/YYYY" /></Form.Item>
       <Button type="primary" htmlType="submit" loading={query.isFetching}>Tính nhu cầu</Button>
     </Form>
     <Typography.Paragraph type="secondary">Nguồn mua dự kiến gồm đơn đã duyệt và được phân về kho trong kế hoạch NVL.</Typography.Paragraph>

@@ -230,6 +230,12 @@ Phục hồi từ mục **Bản sao SQLite** kiểm tra dữ liệu và tạo b�
 
 Ca thí điểm tại khu nguyên vật liệu dùng [kịch bản triển khai và phiếu ghi số liệu](docs/yeu-cau/thi-diem-kho-nvl.md).
 
+## GĐ11 – Gợi ý nhập và trường chứng từ tùy chỉnh
+
+Ô nhập hiển thị gợi ý theo nội dung, đơn vị hoặc định dạng ngày. Tại danh sách chứng từ, quản trị viên mở **Cài đặt cột hiển thị → Thêm trường chứng từ**, rồi nhập tên, chọn kiểu **Văn bản**, **Số** hoặc **Ngày** và ghi cách điền. Trường xuất hiện tại **Thông tin bổ sung** của phiếu, thành cột của danh sách và có thể xuất cùng danh sách Excel.
+
+Trường bổ sung lưu ở cấp chứng từ. Ví dụ, phiếu nhập có thể có **Biển số xe** trong khi phiếu kiểm kê có **Ngày đối chiếu**. Người dùng lưu cùng phiếu theo quyền sửa và trạng thái hiện hành. Trường ngừng sử dụng giữ giá trị đã lưu trên hồ sơ cũ.
+
 ## Phạm vi GĐ7 – Dashboard, Biểu đồ kho và Tra cứu chứng từ
 
 - **Dashboard** hiển thị biểu đồ giá trị nhập – xuất – tồn 12 tháng và ngày chốt của tháng cuối biểu đồ. Tab **Kho → Biểu đồ** hiển thị cùng biểu đồ, 5 chỉ số vận hành và bộ chọn kho theo quyền.

@@ -1,3 +1,4 @@
+import { saveDocumentWithFields } from '../documents/extraFields.js';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -35,12 +36,12 @@ router.get('/inventory-documents/:id/returnable', (req, res) => {
 
 router.post('/inventory-documents', (req, res) => {
   const input = s.createDocSchema.parse(req.body);
-  res.status(201).json({ data: svc.createDocument(input, req.user, req.ip) });
+  res.status(201).json({ data: saveDocumentWithFields(req, null, () => svc.createDocument(input, req.user, req.ip)) });
 });
 
 router.put('/inventory-documents/:id', (req, res) => {
   const input = s.updateDocSchema.parse(req.body);
-  res.json({ data: svc.updateDocument(idOf(req), input, req.user, req.ip) });
+  res.json({ data: saveDocumentWithFields(req, null, () => svc.updateDocument(idOf(req), input, req.user, req.ip)) });
 });
 
 router.post('/inventory-documents/:id/submit', (req, res) => {

@@ -1,3 +1,4 @@
+import { DocumentExtraFields, useDocumentExtraFields } from '../../components/DocumentExtraFields.jsx';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -84,6 +85,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
   const [form] = Form.useForm();
 
   const [activeId, setActiveId] = useState(invoiceId);
+  const documentFields = useDocumentExtraFields('HD', activeId, open);
   const [editing, setEditing] = useState(!invoiceId);
   const [lines, setLines] = useState([blankLine()]);
   const [itemDetails, setItemDetails] = useState({});
@@ -255,7 +257,9 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
     };
     setBusy(true);
     try {
-      const saved = activeId ? await invoiceApi.update(activeId, payload) : await invoiceApi.create(payload);
+      const withFields = { ...payload, extraFields: documentFields.payload };
+      const saved = activeId ? await invoiceApi.update(activeId, withFields) : await invoiceApi.create(withFields);
+      documentFields.saved();
       message.success(activeId ? `Đã cập nhật hóa đơn ${saved.serialNo}/${saved.invoiceNo}.` : `Đã tạo hóa đơn ${saved.serialNo}/${saved.invoiceNo}.`);
       notifyAndRefresh(saved);
       return saved;
@@ -376,7 +380,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
       width: 115,
       render: (_, r) =>
         editing ? (
-          <Select
+          <Select placeholder="Chọn đVT"
             style={{ width: '100%' }}
             value={r.unitId}
             options={unitOptionsFor(r.itemId)}
@@ -393,7 +397,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
       align: 'right',
       render: (_, r) =>
         editing ? (
-          <InputNumber min={0.001} style={{ width: '100%' }} value={r.qty} onChange={(v) => updateLine(r._key, { qty: v })} />
+          <InputNumber placeholder="Nhập số lượng" min={0.001} style={{ width: '100%' }} value={r.qty} onChange={(v) => updateLine(r._key, { qty: v })} />
         ) : (
           fmtQty(r.qty)
         ),
@@ -404,7 +408,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
       align: 'right',
       render: (_, r) =>
         editing ? (
-          <InputNumber min={0} style={{ width: '100%' }} value={r.unitPrice} onChange={(v) => updateLine(r._key, { unitPrice: v })} />
+          <InputNumber placeholder="Nhập đơn giá" min={0} style={{ width: '100%' }} value={r.unitPrice} onChange={(v) => updateLine(r._key, { unitPrice: v })} />
         ) : (
           fmtMoney(r.unitPrice)
         ),
@@ -415,7 +419,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
       align: 'right',
       render: (_, r) =>
         editing ? (
-          <InputNumber min={0} max={100} style={{ width: '100%' }} value={r.taxRate} onChange={(v) => updateLine(r._key, { taxRate: v })} />
+          <InputNumber placeholder="Nhập thuế suất (%)" min={0} max={100} style={{ width: '100%' }} value={r.taxRate} onChange={(v) => updateLine(r._key, { taxRate: v })} />
         ) : (
           `${r.taxRate}%`
         ),
@@ -519,7 +523,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
                       <Row gutter={12}>
                         <Col span={4}>
                           <Form.Item name="direction" label="Chiều *" rules={[{ required: true }]}>
-                            <Select
+                            <Select placeholder="Chọn chiều"
                               disabled={!editing || (inv?.linkedDocuments?.length ?? 0) > 0}
                               onChange={() => form.setFieldValue('partnerId', undefined)}
                               options={[
@@ -541,7 +545,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
                         </Col>
                         <Col span={4}>
                           <Form.Item name="invoiceDate" label="Ngày hóa đơn *" rules={[{ required: true }]}>
-                            <DatePicker
+                            <DatePicker placeholder="Chọn ngày hóa đơn (dd/mm/yyyy)"
                               format="DD/MM/YYYY"
                               style={{ width: '100%' }}
                               onChange={(d) => {
@@ -553,12 +557,12 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
                         </Col>
                         <Col span={4}>
                           <Form.Item name="postingDate" label="Ngày hạch toán *" rules={[{ required: true }]}>
-                            <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
+                            <DatePicker placeholder="Chọn ngày hạch toán (dd/mm/yyyy)" format="DD/MM/YYYY" style={{ width: '100%' }} />
                           </Form.Item>
                         </Col>
                         <Col span={4}>
                           <Form.Item name="paymentStatus" label="Thanh toán (tham khảo)">
-                            <Select
+                            <Select placeholder="Chọn thanh toán (tham khảo)"
                               options={Object.entries(PAYMENT_STATUS).map(([value, m]) => ({ value, label: m.label }))}
                             />
                           </Form.Item>
@@ -588,6 +592,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
                       </Row>
                     </Form>
 
+                    <DocumentExtraFields fields={documentFields} disabled={!editing || !isCreator} />
                     {activeId && (
                       <div style={{ padding: '6px 10px', background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 6, marginBottom: 10 }}>
                         <DocumentReferencesBar docType="HD" docId={activeId} />
@@ -842,7 +847,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
         onOk={onConfirmReason}
       >
         <Typography.Paragraph>{reasonModal.desc}</Typography.Paragraph>
-        <Input.TextArea rows={3} value={reasonModal.text} onChange={(e) => setReasonModal((p) => ({ ...p, text: e.target.value }))} />
+        <Input.TextArea placeholder="Nhập nội dung chi tiết" rows={3} value={reasonModal.text} onChange={(e) => setReasonModal((p) => ({ ...p, text: e.target.value }))} />
       </Modal>
     </>
   );

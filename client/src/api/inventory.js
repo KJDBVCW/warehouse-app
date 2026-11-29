@@ -205,6 +205,11 @@ async function postFile(path, body, { filename } = {}) {
 }
 
 export const documentApi = {
+  fieldDefinitions: (type) => apiFetch(`/document-fields/${type}`),
+  createField: (type, body) => apiFetch(`/document-fields/${type}`, { method: 'POST', body }),
+  activateField: (type, id, active) => apiFetch(`/document-fields/${type}/${id}`, { method: 'PUT', body: { active } }),
+  fieldValues: (type, ids) => apiFetch(`/document-field-values/${type}/query`, { method: 'POST', body: { ids } }),
+  saveDiscrepancyFields: (id, body) => apiFetch(`/discrepancy-field-values/${id}`, { method: 'PUT', body }),
   search: (params) => listFetch(`/documents/search${qs(params)}`),
   exportSearch: (params) => fetchFile(`/documents/search/export${qs(params)}`, { filename: 'tra-cuu-chung-tu.xlsx' }),
   references: (type, id) => apiFetch(`/documents/${type}/${id}/references`),

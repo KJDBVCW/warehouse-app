@@ -519,11 +519,11 @@ export default function WarehouseControlTab() {
           <Row gutter={10}>
             <Col span={12}>
               <Typography.Text strong>Kho *</Typography.Text>
-              <Select style={{ width: '100%', marginTop: 4 }} options={whOptions} value={envModal.warehouseId} onChange={(v) => setEnvModal((p) => ({ ...p, warehouseId: v, zoneId: undefined }))} />
+              <Select placeholder="Chọn kho" style={{ width: '100%', marginTop: 4 }} options={whOptions} value={envModal.warehouseId} onChange={(v) => setEnvModal((p) => ({ ...p, warehouseId: v, zoneId: undefined }))} />
             </Col>
             <Col span={12}>
               <Typography.Text strong>Khu *</Typography.Text>
-              <Select
+              <Select placeholder="Chọn khu"
                 style={{ width: '100%', marginTop: 4 }}
                 value={envModal.zoneId}
                 onChange={(v) => setEnvModal((p) => ({ ...p, zoneId: v }))}
@@ -534,21 +534,21 @@ export default function WarehouseControlTab() {
           <Row gutter={10}>
             <Col span={12}>
               <Typography.Text strong>Ngày kiểm tra</Typography.Text>
-              <DatePicker format="DD/MM/YYYY" style={{ width: '100%', marginTop: 4 }} value={envModal.checkDate} onChange={(d) => setEnvModal((p) => ({ ...p, checkDate: d || dayjs() }))} />
+              <DatePicker placeholder="Chọn ngày kiểm tra (dd/mm/yyyy)" format="DD/MM/YYYY" style={{ width: '100%', marginTop: 4 }} value={envModal.checkDate} onChange={(d) => setEnvModal((p) => ({ ...p, checkDate: d || dayjs() }))} />
             </Col>
             <Col span={12}>
               <Typography.Text strong>Ca</Typography.Text>
-              <Select style={{ width: '100%', marginTop: 4 }} options={SHIFT_OPTIONS} value={envModal.shift} onChange={(v) => setEnvModal((p) => ({ ...p, shift: v }))} />
+              <Select placeholder="Chọn ca" style={{ width: '100%', marginTop: 4 }} options={SHIFT_OPTIONS} value={envModal.shift} onChange={(v) => setEnvModal((p) => ({ ...p, shift: v }))} />
             </Col>
           </Row>
           <Row gutter={10}>
             <Col span={12}>
               <Typography.Text strong>Nhiệt độ đo được (°C)</Typography.Text>
-              <InputNumber style={{ width: '100%', marginTop: 4 }} value={envModal.temperature} onChange={(v) => setEnvModal((p) => ({ ...p, temperature: v }))} />
+              <InputNumber placeholder="Nhập nhiệt độ đo được (°C)" style={{ width: '100%', marginTop: 4 }} value={envModal.temperature} onChange={(v) => setEnvModal((p) => ({ ...p, temperature: v }))} />
             </Col>
             <Col span={12}>
               <Typography.Text strong>Độ ẩm đo được (%)</Typography.Text>
-              <InputNumber min={0} max={100} style={{ width: '100%', marginTop: 4 }} value={envModal.humidity} onChange={(v) => setEnvModal((p) => ({ ...p, humidity: v }))} />
+              <InputNumber placeholder="Nhập độ ẩm đo được (%)" min={0} max={100} style={{ width: '100%', marginTop: 4 }} value={envModal.humidity} onChange={(v) => setEnvModal((p) => ({ ...p, humidity: v }))} />
             </Col>
           </Row>
           <Input.TextArea rows={2} placeholder="Ghi chú (tùy chọn)" value={envModal.note} onChange={(e) => setEnvModal((p) => ({ ...p, note: e.target.value }))} />
@@ -561,23 +561,23 @@ export default function WarehouseControlTab() {
           <Row gutter={10}>
             <Col span={10}>
               <Typography.Text strong>Kho *</Typography.Text>
-              <Select style={{ width: '100%', marginTop: 4 }} options={whOptions} value={safetyModal.warehouseId} onChange={(v) => setSafetyModal((p) => ({ ...p, warehouseId: v }))} />
+              <Select placeholder="Chọn kho" style={{ width: '100%', marginTop: 4 }} options={whOptions} value={safetyModal.warehouseId} onChange={(v) => setSafetyModal((p) => ({ ...p, warehouseId: v }))} />
             </Col>
             <Col span={8}>
               <Typography.Text strong>Ngày</Typography.Text>
-              <DatePicker format="DD/MM/YYYY" style={{ width: '100%', marginTop: 4 }} value={safetyModal.checkDate} onChange={(d) => setSafetyModal((p) => ({ ...p, checkDate: d || dayjs() }))} />
+              <DatePicker placeholder="Chọn ngày (dd/mm/yyyy)" format="DD/MM/YYYY" style={{ width: '100%', marginTop: 4 }} value={safetyModal.checkDate} onChange={(d) => setSafetyModal((p) => ({ ...p, checkDate: d || dayjs() }))} />
             </Col>
             <Col span={6}>
               <Typography.Text strong>Ca</Typography.Text>
-              <Select style={{ width: '100%', marginTop: 4 }} options={SHIFT_OPTIONS} value={safetyModal.shift} onChange={(v) => setSafetyModal((p) => ({ ...p, shift: v }))} />
+              <Select placeholder="Chọn ca" style={{ width: '100%', marginTop: 4 }} options={SHIFT_OPTIONS} value={safetyModal.shift} onChange={(v) => setSafetyModal((p) => ({ ...p, shift: v }))} />
             </Col>
           </Row>
           <Card size="small" style={{ background: '#fafafa' }}>
             <Space direction="vertical" style={{ width: '100%' }} size={8}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>1. Lối đi xe nâng & cửa thoát hiểm thông thoáng</span><Switch checked={safetyModal.aisleClear} onChange={(v) => setSafetyModal((p) => ({ ...p, aisleClear: v }))} checkedChildren="Đạt" unCheckedChildren="Chưa" /></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>2. Bình chữa cháy, họng nước PCCC đầy đủ, còn hạn</span><Switch checked={safetyModal.fireSafetyOk} onChange={(v) => setSafetyModal((p) => ({ ...p, fireSafetyOk: v }))} checkedChildren="Đạt" unCheckedChildren="Chưa" /></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>3. Xếp chồng hàng đúng tải trọng & chiều cao an toàn</span><Switch checked={safetyModal.stackingOk} onChange={(v) => setSafetyModal((p) => ({ ...p, stackingOk: v }))} checkedChildren="Đạt" unCheckedChildren="Chưa" /></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>4. Vệ sinh kho 5S, không rò rỉ ẩm mốc / hạt nhựa rơi vãi</span><Switch checked={safetyModal.housekeepingOk} onChange={(v) => setSafetyModal((p) => ({ ...p, housekeepingOk: v }))} checkedChildren="Đạt" unCheckedChildren="Chưa" /></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>1. Lối đi xe nâng & cửa thoát hiểm thông thoáng</span><Switch title="Bật hoặc tắt 1. Lối đi xe nâng & cửa thoát hiểm thông thoáng" checked={safetyModal.aisleClear} onChange={(v) => setSafetyModal((p) => ({ ...p, aisleClear: v }))} checkedChildren="Đạt" unCheckedChildren="Chưa" /></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>2. Bình chữa cháy, họng nước PCCC đầy đủ, còn hạn</span><Switch title="Bật hoặc tắt 2. Bình chữa cháy, họng nước PCCC đầy đủ, còn hạn" checked={safetyModal.fireSafetyOk} onChange={(v) => setSafetyModal((p) => ({ ...p, fireSafetyOk: v }))} checkedChildren="Đạt" unCheckedChildren="Chưa" /></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>3. Xếp chồng hàng đúng tải trọng & chiều cao an toàn</span><Switch title="Bật hoặc tắt 3. Xếp chồng hàng đúng tải trọng & chiều cao an toàn" checked={safetyModal.stackingOk} onChange={(v) => setSafetyModal((p) => ({ ...p, stackingOk: v }))} checkedChildren="Đạt" unCheckedChildren="Chưa" /></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>4. Vệ sinh kho 5S, không rò rỉ ẩm mốc / hạt nhựa rơi vãi</span><Switch title="Bật hoặc tắt 4. Vệ sinh kho 5S, không rò rỉ ẩm mốc / hạt nhựa rơi vãi" checked={safetyModal.housekeepingOk} onChange={(v) => setSafetyModal((p) => ({ ...p, housekeepingOk: v }))} checkedChildren="Đạt" unCheckedChildren="Chưa" /></div>
             </Space>
           </Card>
           <Input.TextArea rows={2} placeholder="Mô tả vấn đề phát hiện (bắt buộc nếu có tiêu chí chưa đạt)" value={safetyModal.findings} onChange={(e) => setSafetyModal((p) => ({ ...p, findings: e.target.value }))} />
@@ -591,36 +591,36 @@ export default function WarehouseControlTab() {
           <Row gutter={10}>
             <Col span={12}>
               <Typography.Text strong>Kho *</Typography.Text>
-              <Select style={{ width: '100%', marginTop: 4 }} options={whOptions} value={damageModal.warehouseId} onChange={(v) => setDamageModal((p) => ({ ...p, warehouseId: v, binId: undefined }))} />
+              <Select placeholder="Chọn kho" style={{ width: '100%', marginTop: 4 }} options={whOptions} value={damageModal.warehouseId} onChange={(v) => setDamageModal((p) => ({ ...p, warehouseId: v, binId: undefined }))} />
             </Col>
             <Col span={12}>
               <Typography.Text strong>Ô vị trí</Typography.Text>
-              <Select allowClear showSearch optionFilterProp="label" style={{ width: '100%', marginTop: 4 }} value={damageModal.binId} onChange={(v) => setDamageModal((p) => ({ ...p, binId: v }))} options={(dmgBinsQ.data ?? []).map((b) => ({ value: b.id, label: `${b.code} (Khu ${b.zoneCode})` }))} />
+              <Select placeholder="Chọn ô vị trí" allowClear showSearch optionFilterProp="label" style={{ width: '100%', marginTop: 4 }} value={damageModal.binId} onChange={(v) => setDamageModal((p) => ({ ...p, binId: v }))} options={(dmgBinsQ.data ?? []).map((b) => ({ value: b.id, label: `${b.code} (Khu ${b.zoneCode})` }))} />
             </Col>
           </Row>
           <Row gutter={10}>
             <Col span={14}>
               <Typography.Text strong>Mặt hàng *</Typography.Text>
-              <CatalogItemSelect status="active" style={{ width: '100%', marginTop: 4 }}
+              <CatalogItemSelect placeholder="Chọn mặt hàng" status="active" style={{ width: '100%', marginTop: 4 }}
                 value={damageModal.itemId} onChange={(v) => setDamageModal((p) => ({ ...p, itemId: v, lotId: undefined }))} />
             </Col>
             <Col span={10}>
               <Typography.Text strong>Lô hàng</Typography.Text>
-              <Select allowClear style={{ width: '100%', marginTop: 4 }} value={damageModal.lotId} onChange={(v) => setDamageModal((p) => ({ ...p, lotId: v }))} options={damageLots.map((l) => ({ value: l.id, label: l.lotNo }))} />
+              <Select placeholder="Chọn lô hàng" allowClear style={{ width: '100%', marginTop: 4 }} value={damageModal.lotId} onChange={(v) => setDamageModal((p) => ({ ...p, lotId: v }))} options={damageLots.map((l) => ({ value: l.id, label: l.lotNo }))} />
             </Col>
           </Row>
           <Row gutter={10}>
             <Col span={10}>
               <Typography.Text strong>Số lượng hư hỏng *</Typography.Text>
-              <InputNumber min={0.001} style={{ width: '100%', marginTop: 4 }} value={damageModal.damagedQty} onChange={(v) => setDamageModal((p) => ({ ...p, damagedQty: v || 1 }))} />
+              <InputNumber placeholder="Nhập số lượng hư hỏng" min={0.001} style={{ width: '100%', marginTop: 4 }} value={damageModal.damagedQty} onChange={(v) => setDamageModal((p) => ({ ...p, damagedQty: v || 1 }))} />
             </Col>
             <Col span={14}>
               <Typography.Text strong>Mức độ phân loại</Typography.Text>
-              <Select style={{ width: '100%', marginTop: 4 }} value={damageModal.severity} onChange={(v) => setDamageModal((p) => ({ ...p, severity: v }))} options={Object.entries(SEVERITY_META).map(([value, { label }]) => ({ value, label }))} />
+              <Select placeholder="Chọn mức độ phân loại" style={{ width: '100%', marginTop: 4 }} value={damageModal.severity} onChange={(v) => setDamageModal((p) => ({ ...p, severity: v }))} options={Object.entries(SEVERITY_META).map(([value, { label }]) => ({ value, label }))} />
             </Col>
           </Row>
           <Input placeholder="Loại lỗi / tình trạng (VD: Rách bao, ẩm vón cục, biến dạng...) *" value={damageModal.defectType} onChange={(e) => setDamageModal((p) => ({ ...p, defectType: e.target.value }))} />
-          <Checkbox checked={damageModal.quarantineLot} disabled={!damageModal.lotId} onChange={(e) => setDamageModal((p) => ({ ...p, quarantineLot: e.target.checked }))}>
+          <Checkbox title="Chọn tự động chuyển lô này sang trạng thái để chặn xuất nhầm" checked={damageModal.quarantineLot} disabled={!damageModal.lotId} onChange={(e) => setDamageModal((p) => ({ ...p, quarantineLot: e.target.checked }))}>
             Tự động chuyển lô này sang trạng thái <b>Cách ly (quarantine)</b> để chặn xuất nhầm
           </Checkbox>
           <Input.TextArea rows={2} placeholder="Ghi chú thêm" value={damageModal.note} onChange={(e) => setDamageModal((p) => ({ ...p, note: e.target.value }))} />
@@ -638,19 +638,19 @@ export default function WarehouseControlTab() {
           <Row gutter={10}>
             <Col span={10}>
               <Typography.Text strong>Kho *</Typography.Text>
-              <Select style={{ width: '100%', marginTop: 4 }} options={whOptions} value={handoverModal.warehouseId} onChange={(v) => setHandoverModal((p) => ({ ...p, warehouseId: v }))} />
+              <Select placeholder="Chọn kho" style={{ width: '100%', marginTop: 4 }} options={whOptions} value={handoverModal.warehouseId} onChange={(v) => setHandoverModal((p) => ({ ...p, warehouseId: v }))} />
             </Col>
             <Col span={6}>
               <Typography.Text strong>Ngày</Typography.Text>
-              <DatePicker format="DD/MM/YYYY" style={{ width: '100%', marginTop: 4 }} value={handoverModal.handoverDate} onChange={(d) => setHandoverModal((p) => ({ ...p, handoverDate: d || dayjs() }))} />
+              <DatePicker placeholder="Chọn ngày (dd/mm/yyyy)" format="DD/MM/YYYY" style={{ width: '100%', marginTop: 4 }} value={handoverModal.handoverDate} onChange={(d) => setHandoverModal((p) => ({ ...p, handoverDate: d || dayjs() }))} />
             </Col>
             <Col span={4}>
               <Typography.Text strong>Từ ca</Typography.Text>
-              <Select style={{ width: '100%', marginTop: 4 }} options={SHIFT_OPTIONS} value={handoverModal.fromShift} onChange={(v) => setHandoverModal((p) => ({ ...p, fromShift: v }))} />
+              <Select placeholder="Chọn từ ca" style={{ width: '100%', marginTop: 4 }} options={SHIFT_OPTIONS} value={handoverModal.fromShift} onChange={(v) => setHandoverModal((p) => ({ ...p, fromShift: v }))} />
             </Col>
             <Col span={4}>
               <Typography.Text strong>Sang ca</Typography.Text>
-              <Select style={{ width: '100%', marginTop: 4 }} options={SHIFT_OPTIONS} value={handoverModal.toShift} onChange={(v) => setHandoverModal((p) => ({ ...p, toShift: v }))} />
+              <Select placeholder="Chọn sang ca" style={{ width: '100%', marginTop: 4 }} options={SHIFT_OPTIONS} value={handoverModal.toShift} onChange={(v) => setHandoverModal((p) => ({ ...p, toShift: v }))} />
             </Col>
           </Row>
           {handoverPreviewQ.data && (

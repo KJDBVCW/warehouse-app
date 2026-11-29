@@ -146,9 +146,9 @@ export default function CostingTab() {
               }}
             >
               <Form.Item label="Chọn thời gian tính giá">
-                <Radio.Group value={timeMode} onChange={(e) => setTimeMode(e.target.value)}>
-                  <Radio value="month">Chọn nhanh theo tháng</Radio>
-                  <Radio value="range">Từ ngày – Đến ngày (nhiều tháng)</Radio>
+                <Radio.Group title="Chọn chọn thời gian tính giá" value={timeMode} onChange={(e) => setTimeMode(e.target.value)}>
+                  <Radio title="Chọn chọn thời gian tính giá" value="month">Chọn nhanh theo tháng</Radio>
+                  <Radio title="Chọn chọn thời gian tính giá" value="range">Từ ngày – Đến ngày (nhiều tháng)</Radio>
                 </Radio.Group>
               </Form.Item>
 
@@ -158,7 +158,7 @@ export default function CostingTab() {
                   label="Tháng tính giá *"
                   rules={[{ required: true, message: 'Chọn tháng tính giá.' }]}
                 >
-                  <DatePicker picker="month" format="MM/YYYY" allowClear={false} style={{ width: 220 }} />
+                  <DatePicker placeholder="Chọn tháng tính giá (mm/yyyy)" picker="month" format="MM/YYYY" allowClear={false} style={{ width: 220 }} />
                 </Form.Item>
               ) : (
                 <Form.Item
@@ -166,14 +166,14 @@ export default function CostingTab() {
                   label="Khoảng thời gian *"
                   rules={[{ required: true, message: 'Chọn khoảng từ ngày đến ngày.' }]}
                 >
-                  <DatePicker.RangePicker format="DD/MM/YYYY" allowClear={false} style={{ width: 320 }} />
+                  <DatePicker.RangePicker placeholder={["Từ ngày (dd/mm/yyyy)","Đến ngày (dd/mm/yyyy)"]} format="DD/MM/YYYY" allowClear={false} style={{ width: 320 }} />
                 </Form.Item>
               )}
 
               <Form.Item name="scope" label="Phạm vi vật tư">
-                <Radio.Group onChange={(e) => setScope(e.target.value)}>
-                  <Radio value="all">Tất cả vật tư hàng hóa</Radio>
-                  <Radio value="selected">Chọn vật tư cụ thể</Radio>
+                <Radio.Group title="Chọn phạm vi vật tư" onChange={(e) => setScope(e.target.value)}>
+                  <Radio title="Chọn phạm vi vật tư" value="all">Tất cả vật tư hàng hóa</Radio>
+                  <Radio title="Chọn phạm vi vật tư" value="selected">Chọn vật tư cụ thể</Radio>
                 </Radio.Group>
               </Form.Item>
 
@@ -191,11 +191,11 @@ export default function CostingTab() {
               )}
 
               <Form.Item name="byWarehouseMode" label="Phương pháp tính theo kho">
-                <Radio.Group>
+                <Radio.Group title="Chọn phương pháp tính theo kho">
                   <Space direction="vertical">
-                    <Radio value="item_default">{BY_WH_LABELS.item_default}</Radio>
-                    <Radio value="by_warehouse">{BY_WH_LABELS.by_warehouse}</Radio>
-                    <Radio value="company_wide">{BY_WH_LABELS.company_wide}</Radio>
+                    <Radio title="Chọn phương pháp tính theo kho" value="item_default">{BY_WH_LABELS.item_default}</Radio>
+                    <Radio title="Chọn phương pháp tính theo kho" value="by_warehouse">{BY_WH_LABELS.by_warehouse}</Radio>
+                    <Radio title="Chọn phương pháp tính theo kho" value="company_wide">{BY_WH_LABELS.company_wide}</Radio>
                   </Space>
                 </Radio.Group>
               </Form.Item>

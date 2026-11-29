@@ -57,18 +57,18 @@ function PartnerModal({ partner, onClose, onSaved }) {
       onOk={() => run((v) => (isNew ? catalogApi.partner.create(v) : catalogApi.partner.update(partner.id, v)))}>
       <Form form={form} layout="vertical" requiredMark={false} initialValues={{ isCustomer: false, isSupplier: false, taxCode: '', address: '', phone: '', ...partner }}>
         <Row gutter={12}>
-          <Col span={8}><Form.Item name="code" label="Mã" rules={[{ required: true, message: 'Nhập mã.' }]}><Input /></Form.Item></Col>
-          <Col span={16}><Form.Item name="name" label="Tên" rules={[{ required: true, message: 'Nhập tên.' }]}><Input /></Form.Item></Col>
+          <Col span={8}><Form.Item name="code" label="Mã" rules={[{ required: true, message: 'Nhập mã.' }]}><Input placeholder="Nhập mã" /></Form.Item></Col>
+          <Col span={16}><Form.Item name="name" label="Tên" rules={[{ required: true, message: 'Nhập tên.' }]}><Input placeholder="Nhập tên" /></Form.Item></Col>
         </Row>
         <Space size="large">
-          <Form.Item name="isCustomer" valuePropName="checked"><Checkbox>Khách hàng</Checkbox></Form.Item>
-          <Form.Item name="isSupplier" valuePropName="checked"><Checkbox>Nhà cung cấp</Checkbox></Form.Item>
+          <Form.Item name="isCustomer" valuePropName="checked"><Checkbox title="Chọn khách hàng">Khách hàng</Checkbox></Form.Item>
+          <Form.Item name="isSupplier" valuePropName="checked"><Checkbox title="Chọn nhà cung cấp">Nhà cung cấp</Checkbox></Form.Item>
         </Space>
         <Row gutter={12}>
-          <Col span={12}><Form.Item name="taxCode" label="Mã số thuế"><Input /></Form.Item></Col>
-          <Col span={12}><Form.Item name="phone" label="Điện thoại"><Input /></Form.Item></Col>
+          <Col span={12}><Form.Item name="taxCode" label="Mã số thuế"><Input placeholder="Nhập mã số thuế" /></Form.Item></Col>
+          <Col span={12}><Form.Item name="phone" label="Điện thoại"><Input placeholder="Nhập điện thoại" /></Form.Item></Col>
         </Row>
-        <Form.Item name="address" label="Địa chỉ"><Input /></Form.Item>
+        <Form.Item name="address" label="Địa chỉ"><Input placeholder="Nhập địa chỉ" /></Form.Item>
       </Form>
     </Modal>
   );

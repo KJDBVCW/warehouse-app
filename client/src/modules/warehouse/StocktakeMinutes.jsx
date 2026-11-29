@@ -22,25 +22,25 @@ function MinutesForm({ lines, pairs, explanation, save, busy, onClose }) {
   return <Modal open title="Lập biên bản xử lý chênh lệch" width={880} footer={null} onCancel={onClose}>
     <Form name="stocktakeMinutesCreate" form={form} layout="vertical" initialValues={{ explanation, pairs: mapped }} onFinish={(values) => save({ ...values, pairs: values.pairs ?? [] })}>
       <Form.Item name="explanation" label="Giải trình và đề xuất xử lý" rules={required}>
-        <Input.TextArea rows={3} maxLength={1200} />
+        <Input.TextArea placeholder="Nhập giải trình và đề xuất xử lý" rows={3} maxLength={1200} />
       </Form.Item>
       <Typography.Paragraph>Ghép ô thiếu và ô thừa khi đã xác minh hàng nằm sai vị trí. Phần còn lệch sẽ sinh phiếu nhập thừa hoặc xuất thiếu sau phê duyệt.</Typography.Paragraph>
       <Form.List name="pairs">{(fields, { add, remove }) => <>
         {fields.map(({ key, name }) => <Card size="small" key={key} style={{ marginBottom: 10 }}
           extra={<Button type="link" danger onClick={() => remove(name)}>Bỏ ghép</Button>}>
           <Form.Item name={[name, 'fromId']} label="Ô đang thiếu" rules={required}>
-            <Select showSearch optionFilterProp="label" options={shortage.map(option)}
+            <Select placeholder="Chọn ô đang thiếu" showSearch optionFilterProp="label" options={shortage.map(option)}
               onChange={() => form.setFieldValue(['pairs', name, 'toId'], undefined)} />
           </Form.Item>
           <Form.Item noStyle shouldUpdate>{({ getFieldValue }) => {
             const source = shortage.find((line) => line.id === getFieldValue(['pairs', name, 'fromId']));
             const targets = source ? surplus.filter((line) => line.itemId === source.itemId && line.lotId === source.lotId) : [];
             return <Form.Item name={[name, 'toId']} label="Ô tìm thấy hàng" rules={required}>
-              <Select showSearch optionFilterProp="label" options={targets.map(option)} />
+              <Select placeholder="Chọn ô tìm thấy hàng" showSearch optionFilterProp="label" options={targets.map(option)} />
             </Form.Item>;
           }}</Form.Item>
-          <Form.Item name={[name, 'qty']} label="Số lượng sai vị trí" rules={required}><InputNumber min={0.001} max={1e9} precision={3} /></Form.Item>
-          <Form.Item name={[name, 'note']} label="Căn cứ xác minh" rules={required}><Input maxLength={300} /></Form.Item>
+          <Form.Item name={[name, 'qty']} label="Số lượng sai vị trí" rules={required}><InputNumber placeholder="Nhập số lượng sai vị trí" min={0.001} max={1e9} precision={3} /></Form.Item>
+          <Form.Item name={[name, 'note']} label="Căn cứ xác minh" rules={required}><Input placeholder="Nhập căn cứ xác minh" maxLength={300} /></Form.Item>
         </Card>)}
         <Space wrap>
           <Button onClick={() => add()} disabled={!shortage.some((src) => surplus.some((dst) => src.itemId === dst.itemId && src.lotId === dst.lotId))}>
@@ -114,7 +114,7 @@ export default function StocktakeMinutes({ stocktakeId, comparison }) {
     {action && <Modal open title={actions[action]} footer={null} onCancel={() => setAction(null)}>
       <Form name="stocktakeMinutesAction" layout="vertical" onFinish={({ note }) => update.mutate(() => stocktakeApi.actOnMinutes(stocktakeId, action, { minutesId: current.id, note }))}>
         {action === 'approve' && <Alert showIcon type="warning" message="Xác nhận sẽ sinh chứng từ điều chỉnh và ghi sổ." style={{ marginBottom: 12 }} />}
-        <Form.Item name="note" label={action === 'reject' ? 'Lý do từ chối' : 'Ý kiến xác nhận'} rules={required}><Input.TextArea maxLength={600} /></Form.Item>
+        <Form.Item name="note" label={action === 'reject' ? 'Lý do từ chối' : 'Ý kiến xác nhận'} rules={required}><Input.TextArea placeholder="Nhập diễn giải" maxLength={600} /></Form.Item>
         <Button type="primary" htmlType="submit" loading={update.isPending}>Xác nhận</Button>
       </Form>
     </Modal>}

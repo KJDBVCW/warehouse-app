@@ -26,7 +26,7 @@ function InventoryChart({ series, month, onMonthChange }) {
     <Card
       className="warehouse-chart-card"
       title="Giá trị nhập – xuất – tồn"
-      extra={<DatePicker aria-label="Tháng cuối biểu đồ" picker="month" format="MM/YYYY" allowClear={false}
+      extra={<DatePicker placeholder="Chọn tháng cuối biểu đồ (mm/yyyy)" aria-label="Tháng cuối biểu đồ" picker="month" format="MM/YYYY" allowClear={false}
         value={dayjs(month ?? `${series.at(-1).month}-01`)} disabledDate={(d) => d.isAfter(dayjs(), 'month')}
         onChange={(d) => onMonthChange(d.format('YYYY-MM'))} />}
     >
@@ -125,7 +125,7 @@ export function WarehouseChartTab() {
   if (warehouses.isError) return <Alert showIcon type="error" message={warehouses.error.message} />;
   if (warehouses.isSuccess && !options.length) return <Empty description="Bạn chưa được phân quyền kho." />;
   return <Dashboard title="Biểu đồ kho" warehouseId={warehouseId} showIndicators
-    warehousePicker={<Space><label htmlFor="chart-warehouse">Kho</label><Select id="chart-warehouse" value={warehouseId}
+    warehousePicker={<Space><label htmlFor="chart-warehouse">Kho</label><Select placeholder="Chọn kho" id="chart-warehouse" value={warehouseId}
       options={options} onChange={setSelectedWarehouse} showSearch optionFilterProp="label" loading={warehouses.isLoading}
       style={{ minWidth: 180 }} /></Space>} />;
 }

@@ -86,7 +86,7 @@ export default function RolesTab() {
         const all = r.actions.every((a) => role.data?.fullAccess || checked.has(key(r.code, a)));
         return (
           <Space>
-            <Checkbox disabled={readOnly} checked={all} onChange={(e) => toggleRow(r, e.target.checked)} />
+            <Checkbox title="Chọn chức năng" disabled={readOnly} checked={all} onChange={(e) => toggleRow(r, e.target.checked)} />
             <span>{name}</span>
           </Space>
         );
@@ -100,7 +100,7 @@ export default function RolesTab() {
       onCell: (r) => (r.isGroup ? { colSpan: 0 } : {}),
       render: (_, r) =>
         r.isGroup || !r.actions.includes(action) ? null : (
-          <Checkbox
+          <Checkbox title="Chọn"
             disabled={readOnly}
             checked={role.data?.fullAccess || checked.has(key(r.code, action))}
             onChange={(e) => toggle(key(r.code, action), e.target.checked)}

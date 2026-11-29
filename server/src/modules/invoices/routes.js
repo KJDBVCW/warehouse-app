@@ -1,3 +1,4 @@
+import { saveDocumentWithFields } from '../documents/extraFields.js';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -41,12 +42,12 @@ router.get('/invoices/:id/linkable-documents', (req, res) => {
 
 router.post('/invoices', (req, res) => {
   const input = s.createInvoiceSchema.parse(req.body);
-  res.status(201).json({ data: svc.createInvoice(input, req.user, req.ip) });
+  res.status(201).json({ data: saveDocumentWithFields(req, 'HD', () => svc.createInvoice(input, req.user, req.ip)) });
 });
 
 router.put('/invoices/:id', (req, res) => {
   const input = s.updateInvoiceSchema.parse(req.body);
-  res.json({ data: svc.updateInvoice(idOf(req), input, req.user, req.ip) });
+  res.json({ data: saveDocumentWithFields(req, 'HD', () => svc.updateInvoice(idOf(req), input, req.user, req.ip)) });
 });
 
 router.post('/invoices/:id/cancel', (req, res) => {

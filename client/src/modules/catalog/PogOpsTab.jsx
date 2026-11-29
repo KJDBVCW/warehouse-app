@@ -821,7 +821,7 @@ export default function PogOpsTab() {
           <Row gutter={12}>
             <Col span={8}>
               <Typography.Text strong>Ưu tiên</Typography.Text>
-              <InputNumber
+              <InputNumber placeholder="Nhập ưu tiên"
                 min={1}
                 style={{ width: '100%', marginTop: 4 }}
                 value={assignModal.priority}

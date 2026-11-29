@@ -287,11 +287,11 @@ export default function DeliveryTripsTab() {
           <Row gutter={10}>
             <Col span={10}>
               <Typography.Text strong>Kho xuất *</Typography.Text>
-              <Select style={{ width: '100%', marginTop: 4 }} options={whOptions} value={createModal.warehouseId} onChange={(v) => setCreateModal((p) => ({ ...p, warehouseId: v, inventoryDocIds: [] }))} />
+              <Select placeholder="Chọn kho xuất" style={{ width: '100%', marginTop: 4 }} options={whOptions} value={createModal.warehouseId} onChange={(v) => setCreateModal((p) => ({ ...p, warehouseId: v, inventoryDocIds: [] }))} />
             </Col>
             <Col span={8}>
               <Typography.Text strong>Ngày giao *</Typography.Text>
-              <DatePicker format="DD/MM/YYYY" style={{ width: '100%', marginTop: 4 }} value={createModal.plannedDate} onChange={(d) => setCreateModal((p) => ({ ...p, plannedDate: d || dayjs() }))} />
+              <DatePicker placeholder="Chọn ngày giao (dd/mm/yyyy)" format="DD/MM/YYYY" style={{ width: '100%', marginTop: 4 }} value={createModal.plannedDate} onChange={(d) => setCreateModal((p) => ({ ...p, plannedDate: d || dayjs() }))} />
             </Col>
             <Col span={6}>
               <Typography.Text strong>Giờ hẹn</Typography.Text>
@@ -301,11 +301,11 @@ export default function DeliveryTripsTab() {
           <Row gutter={10}>
             <Col span={12}>
               <Typography.Text strong>Tài xế / Người giao *</Typography.Text>
-              <Input style={{ marginTop: 4 }} value={createModal.driverName} onChange={(e) => setCreateModal((p) => ({ ...p, driverName: e.target.value }))} />
+              <Input placeholder="Nhập tài xế / Người giao" style={{ marginTop: 4 }} value={createModal.driverName} onChange={(e) => setCreateModal((p) => ({ ...p, driverName: e.target.value }))} />
             </Col>
             <Col span={12}>
               <Typography.Text strong>SĐT tài xế</Typography.Text>
-              <Input style={{ marginTop: 4 }} value={createModal.driverPhone} onChange={(e) => setCreateModal((p) => ({ ...p, driverPhone: e.target.value }))} />
+              <Input placeholder="Nhập sĐT tài xế" style={{ marginTop: 4 }} value={createModal.driverPhone} onChange={(e) => setCreateModal((p) => ({ ...p, driverPhone: e.target.value }))} />
             </Col>
           </Row>
           <Row gutter={10}>
@@ -349,7 +349,7 @@ export default function DeliveryTripsTab() {
         <Space direction="vertical" size={10} style={{ width: '100%' }}>
           <div>
             <Typography.Text strong>Trạng thái giao nhận</Typography.Text>
-            <Select
+            <Select placeholder="Chọn trạng thái giao nhận"
               style={{ width: '100%', marginTop: 4 }}
               value={statusModal.status}
               onChange={(v) => setStatusModal((p) => ({ ...p, status: v }))}

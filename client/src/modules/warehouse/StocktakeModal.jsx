@@ -1,3 +1,4 @@
+import { DocumentExtraFields, useDocumentExtraFields } from '../../components/DocumentExtraFields.jsx';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -54,6 +55,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
   const [form] = Form.useForm();
 
   const [activeId, setActiveId] = useState(stocktakeId);
+  const documentFields = useDocumentExtraFields('KK', activeId, open);
   const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState([]);
   const [approveComment, setApproveComment] = useState('');
@@ -184,7 +186,9 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
     };
     setBusy(true);
     try {
-      const saved = activeId ? await stocktakeApi.update(activeId, payload) : await stocktakeApi.create(payload);
+      const withFields = { ...payload, extraFields: documentFields.payload };
+      const saved = activeId ? await stocktakeApi.update(activeId, withFields) : await stocktakeApi.create(withFields);
+      documentFields.saved();
       message.success(activeId ? `Đã cập nhật ${saved.docNo}.` : `Đã tạo phiếu kiểm kê ${saved.docNo}.`);
       notifyAndRefresh(saved);
       return saved;
@@ -574,7 +578,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                       <Row gutter={12}>
                         <Col span={4}>
                           <Form.Item name="docDate" label="Ngày chứng từ" rules={[{ required: true }]}>
-                            <DatePicker
+                            <DatePicker placeholder="Chọn ngày chứng từ (dd/mm/yyyy)"
                               format="DD/MM/YYYY"
                               style={{ width: '100%' }}
                               onChange={(d) => {
@@ -586,12 +590,12 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                         </Col>
                         <Col span={4}>
                           <Form.Item name="postingDate" label="Thời điểm chốt" rules={[{ required: true }]}>
-                            <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
+                            <DatePicker placeholder="Chọn thời điểm chốt (dd/mm/yyyy)" format="DD/MM/YYYY" style={{ width: '100%' }} />
                           </Form.Item>
                         </Col>
                         <Col span={5}>
                           <Form.Item name="warehouseId" label="Kho kiểm kê" rules={[{ required: true, message: 'Chọn kho.' }]}>
-                            <Select
+                            <Select placeholder="Chọn kho kiểm kê"
                               disabled={!!st?.cyclePlanId}
                               showSearch
                               optionFilterProp="label"
@@ -604,7 +608,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                         </Col>
                         <Col span={5}>
                           <Form.Item name="scopeType" label="Phạm vi kiểm kê" rules={[{ required: true }]}>
-                            <Select
+                            <Select placeholder="Chọn phạm vi kiểm kê"
                               disabled={!!st?.cyclePlanId}
                               options={Object.entries(STOCKTAKE_SCOPES).map(([value, label]) => ({ value, label }))}
                               onChange={() => form.setFieldValue('scopeId', undefined)}
@@ -614,7 +618,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                         {selectedScopeType !== 'warehouse' && (
                           <Col span={6}>
                             <Form.Item name="scopeId" label="Đối tượng phạm vi *" rules={[{ required: true, message: 'Chọn phạm vi.' }]}>
-                              <Select disabled={!!st?.cyclePlanId} showSearch optionFilterProp="label" options={scopeOptions} />
+                              <Select placeholder="Chọn đối tượng phạm vi" disabled={!!st?.cyclePlanId} showSearch optionFilterProp="label" options={scopeOptions} />
                             </Form.Item>
                           </Col>
                         )}
@@ -623,10 +627,11 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                         <Input placeholder="VD: Kiểm kê cuối tháng 06/2026" />
                       </Form.Item>
                       <Form.Item name="twoRounds" valuePropName="checked">
-                        <Checkbox disabled={!!st?.cyclePlanId}>Áp dụng kiểm kê hai vòng</Checkbox>
+                        <Checkbox title="Chọn áp dụng kiểm kê hai vòng" disabled={!!st?.cyclePlanId}>Áp dụng kiểm kê hai vòng</Checkbox>
                       </Form.Item>
                     </Form>
 
+                    <DocumentExtraFields fields={documentFields} disabled={!isDraft || !isCreator || !can('STOCKTAKE', activeId ? 'update' : 'create')} />
                     {activeId && (
                       <div style={{ padding: '6px 10px', background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 6, marginBottom: 10 }}>
                         <DocumentReferencesBar docType="KK" docId={activeId} />
@@ -722,7 +727,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                               return (
                                 <div>
                                   {canEditCounts ? (
-                                    <InputNumber
+                                    <InputNumber placeholder="Nhập thực tế"
                                       ref={(el) => {
                                         if (el) countInputRefs.current[r._key] = el;
                                       }}
@@ -883,7 +888,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
               onChange={(v) => setAddRowModal((p) => ({ ...p, lotId: v }))}
             />
           )}
-          <InputNumber
+          <InputNumber placeholder="Nhập số lượng thực đếm"
             min={0}
             style={{ width: '100%' }}
             addonBefore="SL thực tế"
@@ -972,7 +977,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
         onOk={onConfirmReason}
       >
         <Typography.Paragraph>{reasonModal.desc}</Typography.Paragraph>
-        <Input.TextArea rows={3} value={reasonModal.text} onChange={(e) => setReasonModal((p) => ({ ...p, text: e.target.value }))} />
+        <Input.TextArea placeholder="Nhập nội dung chi tiết" rows={3} value={reasonModal.text} onChange={(e) => setReasonModal((p) => ({ ...p, text: e.target.value }))} />
       </Modal>
 
       <QrScannerModal

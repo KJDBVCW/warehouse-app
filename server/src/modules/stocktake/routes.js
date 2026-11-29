@@ -1,3 +1,4 @@
+import { saveDocumentWithFields } from '../documents/extraFields.js';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -87,12 +88,12 @@ router.get('/stocktakes/:id', (req, res) => {
 
 router.post('/stocktakes', (req, res) => {
   const input = s.createStocktakeSchema.parse(req.body);
-  res.status(201).json({ data: svc.createStocktake(input, req.user, req.ip) });
+  res.status(201).json({ data: saveDocumentWithFields(req, 'KK', () => svc.createStocktake(input, req.user, req.ip)) });
 });
 
 router.put('/stocktakes/:id', (req, res) => {
   const input = s.updateStocktakeSchema.parse(req.body);
-  res.json({ data: svc.updateStocktake(idOf(req), input, req.user, req.ip) });
+  res.json({ data: saveDocumentWithFields(req, 'KK', () => svc.updateStocktake(idOf(req), input, req.user, req.ip)) });
 });
 
 router.post('/stocktakes/:id/snapshot', (req, res) => {

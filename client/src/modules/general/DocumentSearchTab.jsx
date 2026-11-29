@@ -75,7 +75,7 @@ export default function DocumentSearchTab() {
           <Select allowClear placeholder="Tất cả" style={{ minWidth: 135 }}
             options={Object.entries(STATUSES).map(([value, { label }]) => ({ value, label }))} />
         </Form.Item>
-        <Form.Item name="range" label="Ngày hạch toán"><DatePicker.RangePicker format="DD/MM/YYYY" /></Form.Item>
+        <Form.Item name="range" label="Ngày hạch toán"><DatePicker.RangePicker placeholder={["Từ ngày (dd/mm/yyyy)","Đến ngày (dd/mm/yyyy)"]} format="DD/MM/YYYY" /></Form.Item>
         <Form.Item>
           <Space>
             <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Tra cứu</Button>

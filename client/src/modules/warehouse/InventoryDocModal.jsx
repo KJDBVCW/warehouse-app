@@ -1,3 +1,4 @@
+import { DocumentExtraFields, useDocumentExtraFields } from '../../components/DocumentExtraFields.jsx';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -228,6 +229,7 @@ export default function InventoryDocModal({
   }, [open, initialTab, loadedDocId]);
 
   const effectiveType = doc?.docType ?? resolvedDocType;
+  const documentFields = useDocumentExtraFields(effectiveType, activeId, open);
   const effectiveCfg = DOC_CONFIG[effectiveType] ?? cfg;
   const effectiveSourceType = doc ? doc.sourceType : sourceType;
   const effectiveSourceId = doc ? doc.sourceId : sourceId;
@@ -843,7 +845,9 @@ export default function InventoryDocModal({
     }
     setBusy(true);
     try {
-      const saved = activeId ? await inventoryApi.update(activeId, payload) : await inventoryApi.create(payload);
+      const withFields = { ...payload, extraFields: documentFields.payload };
+      const saved = activeId ? await inventoryApi.update(activeId, withFields) : await inventoryApi.create(withFields);
+      documentFields.saved();
       message.success(activeId ? `Đã cập nhật ${saved.docNo}.` : `Đã tạo ${saved.docNo}.`);
       notifyAndRefresh(saved);
       return saved;
@@ -1068,7 +1072,7 @@ export default function InventoryDocModal({
             width: 135,
             render: (_, r) =>
               editing ? (
-                <Select
+                <Select placeholder="Chọn vai trò"
                   style={{ width: '100%' }}
                   value={r.lineRole}
                   options={[
@@ -1109,7 +1113,7 @@ export default function InventoryDocModal({
       render: (_, r) => {
         const opts = unitOptionsFor(r.itemId);
         return editing ? (
-          <Select
+          <Select placeholder="Chọn đVT"
             style={{ width: '100%' }}
             value={r.unitId}
             options={opts}
@@ -1131,7 +1135,7 @@ export default function InventoryDocModal({
         const baseQty = (Number(r.qty) || 0) * ratio;
         return editing ? (
           <div>
-            <InputNumber min={0.001} step={1} style={{ width: '100%' }} value={r.qty} onChange={(v) => updateLine(r._key, { qty: v })} />
+            <InputNumber placeholder="Nhập số lượng" min={0.001} step={1} style={{ width: '100%' }} value={r.qty} onChange={(v) => updateLine(r._key, { qty: v })} />
             {ratio !== 1 && detail && (
               <Typography.Text type="secondary" style={{ fontSize: 11 }}>
                 = {fmtQty(baseQty)} {detail.baseUnitCode}
@@ -1179,7 +1183,7 @@ export default function InventoryDocModal({
           <div>
             {allowNewLot && (
               <div style={{ marginBottom: 4 }}>
-                <Switch
+                <Switch title="Bật hoặc tắt tạo lô mới"
                   size="small"
                   checked={r.createNewLot}
                   onChange={(v) => updateLine(r._key, { createNewLot: v, lotId: null })}
@@ -1381,7 +1385,7 @@ export default function InventoryDocModal({
               onChange={(v) => updateLine(r._key, { unitCost: v })}
             />
             {effectiveType === 'XK' && (
-              <Checkbox
+              <Checkbox title="Chọn giữ giá tay"
                 style={{ fontSize: 11, marginTop: 2 }}
                 checked={r.keepManualCost}
                 onChange={(e) => updateLine(r._key, { keepManualCost: e.target.checked })}
@@ -1731,7 +1735,7 @@ export default function InventoryDocModal({
                       <Row gutter={12}>
                         <Col span={4}>
                           <Form.Item name="docDate" label="Ngày chứng từ" rules={[{ required: true, message: 'Chọn ngày.' }]}>
-                            <DatePicker
+                            <DatePicker placeholder="Chọn ngày chứng từ (dd/mm/yyyy)"
                               format="DD/MM/YYYY"
                               style={{ width: '100%' }}
                               onChange={(d) => {
@@ -1745,12 +1749,12 @@ export default function InventoryDocModal({
                         </Col>
                         <Col span={4}>
                           <Form.Item name="postingDate" label="Ngày hạch toán" rules={[{ required: true, message: 'Chọn ngày.' }]}>
-                            <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
+                            <DatePicker placeholder="Chọn ngày hạch toán (dd/mm/yyyy)" format="DD/MM/YYYY" style={{ width: '100%' }} />
                           </Form.Item>
                         </Col>
                         <Col span={5}>
                           <Form.Item name="reason" label="Lý do" rules={[{ required: true }]}>
-                            <Select options={reasonOptions} />
+                            <Select placeholder="Chọn lý do" options={reasonOptions} />
                           </Form.Item>
                         </Col>
                         <Col span={5}>
@@ -1884,12 +1888,12 @@ export default function InventoryDocModal({
                         </Col>
                         <Col span={4}>
                           <Form.Item name="externalDocDate" label="Ngày CT ngoài">
-                            <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
+                            <DatePicker placeholder="Chọn ngày CT ngoài (dd/mm/yyyy)" format="DD/MM/YYYY" style={{ width: '100%' }} />
                           </Form.Item>
                         </Col>
                         <Col span={3}>
                           <Form.Item name="attachedDocCount" label="Kèm theo (CT gốc)">
-                            <InputNumber min={0} precision={0} style={{ width: '100%' }} />
+                            <InputNumber placeholder="Nhập kèm theo (CT gốc)" min={0} precision={0} style={{ width: '100%' }} />
                           </Form.Item>
                         </Col>
                         {effectiveType !== 'DK' && (
@@ -1918,6 +1922,7 @@ export default function InventoryDocModal({
                       </Form.Item>
                     </Form>
 
+                    <DocumentExtraFields fields={documentFields} disabled={!editing || !isDraft || !isCreator} />
                     {activeId && (
                       <div
                         style={{
@@ -1951,7 +1956,7 @@ export default function InventoryDocModal({
                             value={bomPicker.itemId}
                             onChange={(v) => setBomPicker((p) => ({ ...p, itemId: v }))}
                           />
-                          <InputNumber
+                          <InputNumber placeholder="Nhập gợi ý từ định mức lắp ráp"
                             min={0.001}
                             value={bomPicker.qty}
                             onChange={(v) => setBomPicker((p) => ({ ...p, qty: v }))}
@@ -2136,7 +2141,7 @@ export default function InventoryDocModal({
         <Row gutter={12} style={{ marginBottom: 12 }}>
           <Col span={8}>
             <Typography.Text strong>Ngày nhận *</Typography.Text>
-            <DatePicker
+            <DatePicker placeholder="Chọn ngày nhận (dd/mm/yyyy)"
               format="DD/MM/YYYY"
               style={{ width: '100%', marginTop: 4 }}
               value={receiveModal.receivedDate}
@@ -2179,7 +2184,7 @@ export default function InventoryDocModal({
               title: 'SL thực nhận *',
               width: 125,
               render: (_, r, idx) => (
-                <InputNumber
+                <InputNumber placeholder="Nhập sL thực nhận"
                   min={0}
                   style={{ width: '100%' }}
                   value={r.receivedQty}

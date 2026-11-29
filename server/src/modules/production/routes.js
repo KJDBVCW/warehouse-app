@@ -1,3 +1,4 @@
+import { saveDocumentWithFields } from '../documents/extraFields.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth } from '../../middlewares/auth.js';
@@ -23,12 +24,12 @@ router.get('/production-orders/:id', (req, res) => {
 
 router.post('/production-orders', (req, res) => {
   const input = s.createProductionOrderSchema.parse(req.body);
-  res.status(201).json({ data: svc.createProductionOrder(input, req.user, req.ip) });
+  res.status(201).json({ data: saveDocumentWithFields(req, 'LSX', () => svc.createProductionOrder(input, req.user, req.ip)) });
 });
 
 router.put('/production-orders/:id', (req, res) => {
   const input = s.updateProductionOrderSchema.parse(req.body);
-  res.json({ data: svc.updateProductionOrder(idOf(req), input, req.user, req.ip) });
+  res.json({ data: saveDocumentWithFields(req, 'LSX', () => svc.updateProductionOrder(idOf(req), input, req.user, req.ip)) });
 });
 
 router.post('/production-orders/:id/submit', (req, res) => {

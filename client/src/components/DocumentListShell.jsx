@@ -35,6 +35,7 @@ import { catalogApi } from '../api/catalog.js';
 import { documentApi, fmtMoney } from '../api/inventory.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import SplitActionButton, { CornerDownLeftIcon, ThinChevron } from './SplitActionButton.jsx';
+import { DocumentFieldSettings, documentFieldType, useDocumentFields } from './DocumentExtraFields.jsx';
 import './documentList.css';
 
 const DATE_PRESETS = [
@@ -158,6 +159,7 @@ export default function DocumentListShell({
 
   // Cài đặt cột (dùng chung toàn công ty – chỉ ADMIN lưu)
   const [colModalOpen, setColModalOpen] = useState(false);
+  const [fieldSettingsOpen, setFieldSettingsOpen] = useState(false);
   const [draftColConfig, setDraftColConfig] = useState([]);
   const [savingCols, setSavingCols] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -219,6 +221,14 @@ export default function DocumentListShell({
   });
 
   const rows = listQ.data?.data ?? [];
+  const fieldType = documentFieldType(screenKey);
+  const definitions = useDocumentFields(fieldType);
+  const ids = rows.map((row) => row.id);
+  const customValues = useQuery({
+    queryKey: ['document-field-values', fieldType, ids],
+    queryFn: () => documentApi.fieldValues(fieldType, ids),
+    enabled: !!ids.length && definitions.data?.some((field) => field.active),
+  });
   const total = listQ.data?.total ?? 0;
   const filteredTotal = summaryTotalExtractor(listQ.data);
 
@@ -268,7 +278,19 @@ export default function DocumentListShell({
   }, []);
 
   // Tính cột hiển thị theo cấu hình công ty
-  const configurableCols = useMemo(() => columns.filter((c) => c.key !== '_actions'), [columns]);
+  const configurableCols = useMemo(() => [
+    ...columns.filter((c) => c.key !== '_actions'),
+    ...(definitions.data ?? []).filter((field) => field.active).map((field) => ({
+      key: `extra_${field.id}`,
+      title: field.label,
+      width: 150,
+      ellipsis: true,
+      render: (_, row) => {
+        const value = customValues.data?.[row.id]?.[field.id];
+        return field.kind === 'date' && value ? dayjs(value).format('DD/MM/YYYY') : value ?? '—';
+      },
+    })),
+  ], [columns, definitions.data, customValues.data]);
 
   const effectiveColsConfig = useMemo(() => {
     const saved = colCfgQ.data?.columns;
@@ -530,14 +552,14 @@ export default function DocumentListShell({
           <Typography.Text style={{ fontSize: 12 }} type="secondary">
             Khoảng thời gian
           </Typography.Text>
-          <Select
+          <Select placeholder="Chọn khoảng thời gian"
             style={{ width: '100%', marginTop: 4 }}
             value={draftPreset}
             onChange={(v) => setDraftPreset(v)}
             options={DATE_PRESETS.map((p) => ({ value: p.key, label: p.label }))}
           />
           {draftPreset === 'custom' && (
-            <DatePicker.RangePicker
+            <DatePicker.RangePicker placeholder={["Từ ngày (dd/mm/yyyy)","Đến ngày (dd/mm/yyyy)"]}
               style={{ width: '100%', marginTop: 6 }}
               format="DD/MM/YYYY"
               value={draftCustomRange}
@@ -874,7 +896,7 @@ export default function DocumentListShell({
           Tổng số: <Typography.Text strong>{total.toLocaleString('vi-VN')}</Typography.Text> bản ghi
         </Typography.Text>
         <Space size={12} wrap>
-          <Select
+          <Select placeholder="Chọn số bản ghi trên mỗi trang"
             size="small"
             value={pageSize}
             style={{ width: 195 }}
@@ -1000,6 +1022,8 @@ export default function DocumentListShell({
           )
         }
       >
+        {isAdmin && <Button icon={<PlusOutlined />} style={{ marginBottom: 12 }}
+          onClick={() => { setColModalOpen(false); setFieldSettingsOpen(true); }}>Thêm trường chứng từ</Button>}
         {!isAdmin && (
           <Alert
             type="info"
@@ -1028,7 +1052,7 @@ export default function DocumentListShell({
                   borderBottom: idx < draftColConfig.length - 1 ? '1px solid #f5f5f5' : 'none',
                 }}
               >
-                <Checkbox
+                <Checkbox title="Chọn"
                   checked={item.visible}
                   disabled={!isAdmin}
                   onChange={(e) => {
@@ -1063,6 +1087,7 @@ export default function DocumentListShell({
           })}
         </div>
       </Modal>
+      {isAdmin && <DocumentFieldSettings type={fieldType} open={fieldSettingsOpen} onClose={() => setFieldSettingsOpen(false)} />}
     </div>
   );
 }

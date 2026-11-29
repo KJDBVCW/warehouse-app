@@ -56,11 +56,11 @@ export default function IncomingQualityTab() {
       <Typography.Paragraph>{selected.itemCode} · {selected.docNo} · Kho {selected.warehouseCode}</Typography.Paragraph>
       {selected.status === 'pending' ? <Form layout="vertical" onFinish={save.mutate}>
         <Form.Item name="status" label="Kết luận" rules={[{ required: true, message: 'Chọn kết luận kiểm tra.' }]}>
-          <Radio.Group options={[{ label: 'Đạt', value: 'passed' }, { label: 'Không đạt', value: 'failed' }]} />
+          <Radio.Group title="Chọn kết luận" options={[{ label: 'Đạt', value: 'passed' }, { label: 'Không đạt', value: 'failed' }]} />
         </Form.Item>
-        <Form.Item name="criteria" label="Tiêu chí kiểm tra" rules={required}><Input.TextArea maxLength={500} /></Form.Item>
-        <Form.Item name="resultNote" label="Kết quả đo hoặc nhận xét" rules={required}><Input.TextArea maxLength={1000} /></Form.Item>
-        <Form.Item name="evidenceRef" label="Mã biên bản hoặc chứng nhận chất lượng"><Input maxLength={300} /></Form.Item>
+        <Form.Item name="criteria" label="Tiêu chí kiểm tra" rules={required}><Input.TextArea placeholder="Nhập tiêu chí kiểm tra" maxLength={500} /></Form.Item>
+        <Form.Item name="resultNote" label="Kết quả đo hoặc nhận xét" rules={required}><Input.TextArea placeholder="Nhập kết quả đo hoặc nhận xét" maxLength={1000} /></Form.Item>
+        <Form.Item name="evidenceRef" label="Mã biên bản hoặc chứng nhận chất lượng"><Input placeholder="Nhập mã biên bản hoặc chứng nhận chất lượng" maxLength={300} /></Form.Item>
         <Button type="primary" htmlType="submit" loading={save.isPending}>Lưu kết quả kiểm tra</Button>
       </Form> : <Space direction="vertical">
         <Tag color={statuses[selected.status].color}>{statuses[selected.status].label}</Tag>

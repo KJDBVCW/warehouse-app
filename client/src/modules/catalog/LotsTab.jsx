@@ -109,7 +109,7 @@ export default function LotsTab() {
             width: 155,
             render: (_, l) =>
               can('CAT_LOT', 'update') && (
-                <Select size="small" style={{ width: 140 }} value={l.status} options={toOptions(LABELS.lotStatus)} onChange={(v) => changeStatus(l, v)} />
+                <Select placeholder="Chọn đổi trạng thái" size="small" style={{ width: 140 }} value={l.status} options={toOptions(LABELS.lotStatus)} onChange={(v) => changeStatus(l, v)} />
               ),
           },
           {

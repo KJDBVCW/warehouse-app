@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Descriptions, Modal, Space, Spin, Tag, Typography } from 'antd';
-import { inventoryApi } from '../api/inventory.js';
+import { App, Button, Descriptions, Modal, Space, Spin, Tag, Typography } from 'antd';
+import { documentApi, inventoryApi } from '../api/inventory.js';
+import { useCan } from '../auth/usePermission.js';
+import { DocumentExtraFields, useDocumentExtraFields } from './DocumentExtraFields.jsx';
 import { fmtQty } from './catalog.jsx';
 import InventoryDocModal from '../modules/warehouse/InventoryDocModal.jsx';
 import PurchaseOrderModal from '../modules/purchasing/PurchaseOrderModal.jsx';
@@ -33,6 +35,10 @@ const RESOLUTION_LABELS = {
 };
 
 function DiscrepancyDetailModal({ discrepancyId, open, onClose }) {
+  const { can } = useCan();
+  const { message } = App.useApp();
+  const fields = useDocumentExtraFields('BBCL', discrepancyId, open);
+  const [saving, setSaving] = useState(false);
   const q = useQuery({
     queryKey: ['transfer-discrepancy', discrepancyId],
     queryFn: () => inventoryApi.getDiscrepancy(discrepancyId),
@@ -40,6 +46,19 @@ function DiscrepancyDetailModal({ discrepancyId, open, onClose }) {
   });
   const d = q.data;
   const st = d ? DISC_STATUS[d.status] ?? { label: d.status, color: 'default' } : null;
+  const editable = Boolean(d && d.status !== 'resolved' && can('INV_TRANSFER', 'update'));
+  const saveFields = async () => {
+    setSaving(true);
+    try {
+      await documentApi.saveDiscrepancyFields(discrepancyId, fields.payload);
+      fields.saved();
+      message.success('Đã lưu thông tin bổ sung.');
+    } catch (error) {
+      message.error(error.message);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <Modal
@@ -96,6 +115,8 @@ function DiscrepancyDetailModal({ discrepancyId, open, onClose }) {
           </Descriptions.Item>
         </Descriptions>
       ) : null}
+      {d && <DocumentExtraFields fields={fields} disabled={!editable}
+        action={editable && <Button size="small" loading={saving} disabled={!fields.payload} onClick={saveFields}>Lưu thông tin</Button>} />}
     </Modal>
   );
 }

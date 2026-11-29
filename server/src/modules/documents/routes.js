@@ -17,6 +17,7 @@ import { listInvoices } from '../invoices/service.js';
 import { listProductionOrders } from '../production/service.js';
 import { listStocktakes } from '../stocktake/service.js';
 import { getDocumentReferences } from './references.js';
+import { configureField, documentFieldValues, extraFieldType, listFieldDefinitions, readableDocumentFieldValues, saveDiscrepancyFields } from './extraFields.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -42,6 +43,29 @@ const VALID_SCREEN_KEYS = new Set([
   'SALES_XK',
   'SALES_RETURN_NK',
 ]);
+
+const idsSchema = z.object({ ids: z.array(z.number().int().positive()).max(200) });
+
+router.get('/document-fields/:type', (req, res) => {
+  res.json({ data: listFieldDefinitions(extraFieldType(req.params.type)) });
+});
+
+router.post('/document-fields/:type', (req, res) => {
+  res.status(201).json({ data: configureField(extraFieldType(req.params.type), req.body, null, req.user, req.ip) });
+});
+
+router.put('/document-fields/:type/:id', (req, res) => {
+  res.json({ data: configureField(extraFieldType(req.params.type), req.body, idOf(req), req.user, req.ip) });
+});
+
+router.post('/document-field-values/:type/query', (req, res) => {
+  const { ids } = idsSchema.parse(req.body);
+  res.json({ data: readableDocumentFieldValues(extraFieldType(req.params.type), [...new Set(ids)], req.user) });
+});
+
+router.put('/discrepancy-field-values/:id', (req, res) => {
+  res.json({ data: saveDiscrepancyFields(idOf(req), req.body, req.user, req.ip) });
+});
 
 const columnItemSchema = z.object({
   key: z.string().trim().min(1).max(60),
@@ -377,7 +401,17 @@ export function buildDocumentListWorkbook(input, actor) {
   const { rows: allRows, amountKey, defaultCols } = fetchRowsForExport(screenKey, input.filters, actor);
   const selectedSet = input.ids?.length ? new Set(input.ids) : null;
   const rows = selectedSet ? allRows.filter((r) => selectedSet.has(r.id)) : allRows;
-  const cols = input.columns?.length ? input.columns : defaultCols;
+  const type = extraFieldType(screenKey);
+  const customColumns = listFieldDefinitions(type).filter((field) => field.active)
+    .map((field) => ({ key: `extra_${field.id}`, title: field.label }));
+  const customLabels = new Map(customColumns.map((col) => [col.key, col.title]));
+  const requested = input.columns?.length ? input.columns : [...defaultCols, ...customColumns];
+  const cols = requested.flatMap((col) => {
+    if (!col.key.startsWith('extra_')) return [col];
+    const title = customLabels.get(col.key);
+    return title ? [{ key: col.key, title }] : [];
+  });
+  const extraValues = cols.some((col) => customLabels.has(col.key)) ? documentFieldValues(type, rows.map((row) => row.id)) : {};
 
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Danh sách');
@@ -403,7 +437,9 @@ export function buildDocumentListWorkbook(input, actor) {
   let totalAmount = 0;
   rows.forEach((r, idx) => {
     if (amountKey && typeof r[amountKey] === 'number') totalAmount += r[amountKey];
-    const vals = [idx + 1, ...cols.map((c) => cellValue(r, c.key))];
+    const vals = [idx + 1, ...cols.map((c) => customLabels.has(c.key)
+      ? extraValues[r.id]?.[c.key.slice(6)] ?? ''
+      : cellValue(r, c.key))];
     const dataRow = ws.addRow(vals);
     dataRow.eachCell((cell) => {
       cell.border = {

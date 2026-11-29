@@ -90,13 +90,13 @@ export default function StockAgingTab() {
             onChange={setWarehouseId}
             options={(warehousesQ.data ?? []).map((w) => ({ value: w.id, label: `${w.code} – ${w.name}` }))}
           />
-          <DatePicker
+          <DatePicker placeholder="Chọn hoặc nhập ngày (dd/mm/yyyy)"
             format="DD/MM/YYYY"
             value={asOfDate}
             onChange={(d) => setAsOfDate(d || dayjs())}
             allowClear={false}
           />
-          <InputNumber
+          <InputNumber placeholder="Nhập số ngày"
             min={1}
             max={3650}
             addonBefore="Chậm ≥"
@@ -126,7 +126,7 @@ export default function StockAgingTab() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
-          <Checkbox checked={slowOnly} onChange={(e) => setSlowOnly(e.target.checked)}>
+          <Checkbox title="Chọn chỉ hiện cần ưu tiên xuất" checked={slowOnly} onChange={(e) => setSlowOnly(e.target.checked)}>
             Chỉ hiện cần ưu tiên xuất
           </Checkbox>
         </Space>

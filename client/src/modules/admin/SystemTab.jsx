@@ -54,13 +54,13 @@ function CompanyCard({ editable }) {
     <Card title="Thông tin doanh nghiệp" extra={editable && <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={save}>Lưu</Button>}>
       <Form form={form} layout="vertical" disabled={!editable}>
         <Form.Item name="name" label="Tên doanh nghiệp">
-          <Input />
+          <Input placeholder="Nhập tên doanh nghiệp" />
         </Form.Item>
         <Form.Item name="address" label="Địa chỉ">
-          <Input.TextArea rows={2} />
+          <Input.TextArea placeholder="Nhập địa chỉ" rows={2} />
         </Form.Item>
         <Form.Item name="taxCode" label="Mã số thuế">
-          <Input />
+          <Input placeholder="Nhập mã số thuế" />
         </Form.Item>
         <Row gutter={12}>
           <Col span={12}>

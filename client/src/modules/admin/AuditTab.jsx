@@ -25,6 +25,8 @@ export const AUDIT_ACTION_LABELS = {
   REPORT_LOCATION_EXPORT: 'Xuất báo cáo tồn theo vị trí',
   REPORT_AGING_EXPORT: 'Xuất báo cáo tuổi tồn kho',
   QR_GENERATE: 'Tạo ảnh / in tem QR',
+  DOCUMENT_EXTRA_FIELD_CONFIG: 'Cấu hình trường chứng từ',
+  DOCUMENT_EXTRA_VALUES_UPDATE: 'Cập nhật thông tin bổ sung chứng từ',
   OPS_ENV_CHECK_CREATE: 'Ghi đo nhiệt độ / độ ẩm khu kho',
   OPS_SAFETY_CHECK_CREATE: 'Kiểm tra an toàn kho & PCCC',
   OPS_DAMAGE_CREATE: 'Báo cáo hàng hư hỏng / hàng lỗi',
@@ -94,7 +96,7 @@ export default function AuditTab() {
           options={(actions.data ?? []).map((a) => ({ value: a, label: label(a) }))}
           onChange={(action) => setFilter({ action })}
         />
-        <DatePicker.RangePicker
+        <DatePicker.RangePicker placeholder={["Từ ngày (dd/mm/yyyy)","Đến ngày (dd/mm/yyyy)"]}
           format="DD/MM/YYYY"
           onChange={(r) =>
             setFilter({ from: r?.[0]?.format('YYYY-MM-DD'), to: r?.[1]?.format('YYYY-MM-DD') })

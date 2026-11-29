@@ -1,3 +1,4 @@
+import { DocumentExtraFields, useDocumentExtraFields } from '../../components/DocumentExtraFields.jsx';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -77,6 +78,7 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
   const [form] = Form.useForm();
 
   const [activeId, setActiveId] = useState(orderId);
+  const documentFields = useDocumentExtraFields('DBH', activeId, open);
   const [editing, setEditing] = useState(!orderId);
   const [lines, setLines] = useState([blankLine()]);
   const [warnings, setWarnings] = useState([]);
@@ -236,7 +238,9 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
     };
     setBusy(true);
     try {
-      const saved = activeId ? await salesOrderApi.update(activeId, payload) : await salesOrderApi.create(payload);
+      const withFields = { ...payload, extraFields: documentFields.payload };
+      const saved = activeId ? await salesOrderApi.update(activeId, withFields) : await salesOrderApi.create(withFields);
+      documentFields.saved();
       message.success(activeId ? `Đã cập nhật ${saved.docNo}.` : `Đã tạo đơn bán hàng ${saved.docNo}.`);
       notifyAndRefresh(saved);
       return saved;
@@ -402,7 +406,7 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
       width: 115,
       render: (_, r) =>
         editing ? (
-          <Select
+          <Select placeholder="Chọn đVT"
             style={{ width: '100%' }}
             value={r.unitId}
             options={unitOptionsFor(r.itemId)}
@@ -419,7 +423,7 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
       align: 'right',
       render: (_, r) =>
         editing ? (
-          <InputNumber min={0.001} style={{ width: '100%' }} value={r.qty} onChange={(v) => updateLine(r._key, { qty: v })} />
+          <InputNumber placeholder="Nhập sL bán" min={0.001} style={{ width: '100%' }} value={r.qty} onChange={(v) => updateLine(r._key, { qty: v })} />
         ) : (
           fmtQty(r.qty)
         ),
@@ -443,7 +447,7 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
       align: 'right',
       render: (_, r) =>
         editing ? (
-          <InputNumber min={0} style={{ width: '100%' }} value={r.unitPrice} onChange={(v) => updateLine(r._key, { unitPrice: v })} />
+          <InputNumber placeholder="Nhập đơn giá bán" min={0} style={{ width: '100%' }} value={r.unitPrice} onChange={(v) => updateLine(r._key, { unitPrice: v })} />
         ) : (
           fmtMoney(r.unitPrice)
         ),
@@ -454,7 +458,7 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
       align: 'right',
       render: (_, r) =>
         editing ? (
-          <InputNumber min={0} max={100} style={{ width: '100%' }} value={r.taxRate} onChange={(v) => updateLine(r._key, { taxRate: v })} />
+          <InputNumber placeholder="Nhập vAT (%)" min={0} max={100} style={{ width: '100%' }} value={r.taxRate} onChange={(v) => updateLine(r._key, { taxRate: v })} />
         ) : (
           `${r.taxRate}%`
         ),
@@ -631,7 +635,7 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
                       <Row gutter={12}>
                         <Col span={4}>
                           <Form.Item name="docDate" label="Ngày chứng từ" rules={[{ required: true }]}>
-                            <DatePicker
+                            <DatePicker placeholder="Chọn ngày chứng từ (dd/mm/yyyy)"
                               format="DD/MM/YYYY"
                               style={{ width: '100%' }}
                               onChange={(d) => {
@@ -643,12 +647,12 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
                         </Col>
                         <Col span={4}>
                           <Form.Item name="postingDate" label="Ngày hạch toán" rules={[{ required: true }]}>
-                            <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
+                            <DatePicker placeholder="Chọn ngày hạch toán (dd/mm/yyyy)" format="DD/MM/YYYY" style={{ width: '100%' }} />
                           </Form.Item>
                         </Col>
                         <Col span={4}>
                           <Form.Item name="expectedDate" label="Ngày giao dự kiến">
-                            <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
+                            <DatePicker placeholder="Chọn ngày giao dự kiến (dd/mm/yyyy)" format="DD/MM/YYYY" style={{ width: '100%' }} />
                           </Form.Item>
                         </Col>
                         <Col span={12}>
@@ -662,6 +666,7 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
                       </Form.Item>
                     </Form>
 
+                    <DocumentExtraFields fields={documentFields} disabled={!editing || !isDraft || !isCreator} />
                     {activeId && (
                       <div style={{ padding: '6px 10px', background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 6, marginBottom: 10 }}>
                         <DocumentReferencesBar docType="DBH" docId={activeId} />
@@ -891,7 +896,7 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
         onOk={onConfirmReason}
       >
         <Typography.Paragraph>{reasonModal.desc}</Typography.Paragraph>
-        <Input.TextArea rows={3} value={reasonModal.text} onChange={(e) => setReasonModal((p) => ({ ...p, text: e.target.value }))} />
+        <Input.TextArea placeholder="Nhập nội dung chi tiết" rows={3} value={reasonModal.text} onChange={(e) => setReasonModal((p) => ({ ...p, text: e.target.value }))} />
       </Modal>
     </>
   );

@@ -638,22 +638,22 @@ export default function TransfersTab() {
             <div>
               <Typography.Text strong>Phương án xử lý:</Typography.Text>
               <div style={{ marginTop: 6 }}>
-                <Radio.Group
+                <Radio.Group title="Chọn phương án xử lý"
                   value={resolveModal.resolutionType}
                   onChange={(e) => setResolveModal((p) => ({ ...p, resolutionType: e.target.value }))}
                 >
                   <Space direction="vertical">
                     {resolveModal.disc.diffBaseQty < 0 ? (
                       <>
-                        <Radio value="transfer_loss">Xuất hao hụt chuyển kho (sinh phiếu XK tại kho đi {resolveModal.disc.fromWarehouseCode})</Radio>
-                        <Radio value="return_transfer">Trả về kho đi (sinh phiếu CK ngược trả hàng đang vận chuyển về {resolveModal.disc.fromWarehouseCode})</Radio>
+                        <Radio title="Chọn phương án xử lý" value="transfer_loss">Xuất hao hụt chuyển kho (sinh phiếu XK tại kho đi {resolveModal.disc.fromWarehouseCode})</Radio>
+                        <Radio title="Chọn phương án xử lý" value="return_transfer">Trả về kho đi (sinh phiếu CK ngược trả hàng đang vận chuyển về {resolveModal.disc.fromWarehouseCode})</Radio>
                       </>
                     ) : (
                       <>
-                        <Radio value="supplement_transfer">
+                        <Radio title="Chọn phương án xử lý" value="supplement_transfer">
                           Xác nhận kho đi xuất thiếu sổ (sinh phiếu CK bổ sung từ {resolveModal.disc.fromWarehouseCode} → {resolveModal.disc.toWarehouseCode})
                         </Radio>
-                        <Radio value="return_surplus_physical">
+                        <Radio title="Chọn phương án xử lý" value="return_surplus_physical">
                           Trả lại hàng thừa cho kho đi ngoài sổ (hàng chưa từng vào sổ kho đến, đóng biên bản kèm lý do)
                         </Radio>
                       </>

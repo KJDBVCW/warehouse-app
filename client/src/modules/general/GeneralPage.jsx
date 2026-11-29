@@ -99,7 +99,7 @@ function PeriodsTab() {
   return (
     <Card
       title={`Kỳ kế toán & khóa sổ năm ${year}`}
-      extra={<DatePicker picker="year" allowClear={false} value={dayjs(`${year}-01-01`)} onChange={(d) => setYear(d.year())} />}
+      extra={<DatePicker placeholder="Chọn năm (yyyy)" picker="year" allowClear={false} value={dayjs(`${year}-01-01`)} onChange={(d) => setYear(d.year())} />}
     >
       <Alert
         type="info"

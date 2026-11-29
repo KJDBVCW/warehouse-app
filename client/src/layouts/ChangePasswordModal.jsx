@@ -41,10 +41,10 @@ export default function ChangePasswordModal({ open, onClose }) {
     >
       <Form form={form} layout="vertical" requiredMark={false}>
         <Form.Item name="currentPassword" label="Mật khẩu hiện tại" rules={[{ required: true, message: 'Nhập mật khẩu hiện tại.' }]}>
-          <Input.Password autoComplete="current-password" />
+          <Input.Password placeholder="Nhập mật khẩu hiện tại" autoComplete="current-password" />
         </Form.Item>
         <Form.Item name="newPassword" label="Mật khẩu mới" rules={[{ required: true, message: 'Nhập mật khẩu mới.' }]}>
-          <Input.Password autoComplete="new-password" />
+          <Input.Password placeholder="Nhập mật khẩu mới" autoComplete="new-password" />
         </Form.Item>
         <Form.Item
           name="confirm"
@@ -58,7 +58,7 @@ export default function ChangePasswordModal({ open, onClose }) {
             }),
           ]}
         >
-          <Input.Password autoComplete="new-password" />
+          <Input.Password placeholder="Nhập lại mật khẩu mới" autoComplete="new-password" />
         </Form.Item>
       </Form>
     </Modal>

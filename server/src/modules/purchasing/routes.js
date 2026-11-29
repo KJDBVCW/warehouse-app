@@ -1,3 +1,4 @@
+import { saveDocumentWithFields } from '../documents/extraFields.js';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -36,12 +37,12 @@ router.get('/purchase-orders/:id/remaining', (req, res) => {
 
 router.post('/purchase-orders', (req, res) => {
   const input = s.createPurchaseOrderSchema.parse(req.body);
-  res.status(201).json({ data: svc.createPurchaseOrder(input, req.user, req.ip) });
+  res.status(201).json({ data: saveDocumentWithFields(req, 'DMH', () => svc.createPurchaseOrder(input, req.user, req.ip)) });
 });
 
 router.put('/purchase-orders/:id', (req, res) => {
   const input = s.updatePurchaseOrderSchema.parse(req.body);
-  res.json({ data: svc.updatePurchaseOrder(idOf(req), input, req.user, req.ip) });
+  res.json({ data: saveDocumentWithFields(req, 'DMH', () => svc.updatePurchaseOrder(idOf(req), input, req.user, req.ip)) });
 });
 
 router.post('/purchase-orders/:id/submit', (req, res) => {

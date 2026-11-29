@@ -194,7 +194,7 @@ export default function QrToolsTab() {
             <Row gutter={[16, 12]} align="middle">
               <Col xs={24} md={15}>
                 <Space direction="vertical" style={{ width: '100%' }} size={10}>
-                  <Select
+                  <Select placeholder="Chọn đối tượng cần tạo mã QR"
                     style={{ width: '100%' }}
                     value={entityType}
                     options={ENTITY_OPTIONS}
@@ -208,7 +208,7 @@ export default function QrToolsTab() {
                     <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
                       Độ bền mã QR (tỷ lệ bẩn/trầy mà vẫn quét được):
                     </Typography.Text>
-                    <Radio.Group value={ecLevel} onChange={(e) => setEcLevel(e.target.value)} size="small">
+                    <Radio.Group title="Chọn độ bền mã QR (tỷ lệ bẩn/trầy mà vẫn quét được)" value={ecLevel} onChange={(e) => setEcLevel(e.target.value)} size="small">
                       <Tooltip title="Khuyên dùng cho Webcam laptop, ảnh trên màn hình và phiếu in A4 – chấm thưa, bắt nét nhanh nhất.">
                         <Radio.Button value="M">M – Quét nhanh (chịu bẩn 15%)</Radio.Button>
                       </Tooltip>

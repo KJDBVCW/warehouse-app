@@ -405,10 +405,10 @@ export default function StockByLocationTab() {
           value={asOfDate}
           onChange={setAsOfDate}
         />
-        <Checkbox checked={wrongPogOnly} onChange={(e) => setWrongPogOnly(e.target.checked)}>
+        <Checkbox title="Chọn chỉ hàng sai POG" checked={wrongPogOnly} onChange={(e) => setWrongPogOnly(e.target.checked)}>
           Chỉ hàng sai POG
         </Checkbox>
-        <Checkbox checked={expiringOrExpiredOnly} onChange={(e) => setExpiringOrExpiredOnly(e.target.checked)}>
+        <Checkbox title="Chọn chỉ lô sắp hết hạn / đã hết hạn" checked={expiringOrExpiredOnly} onChange={(e) => setExpiringOrExpiredOnly(e.target.checked)}>
           Chỉ lô sắp hết hạn / đã hết hạn
         </Checkbox>
         <Button type="primary" icon={<SearchOutlined />} loading={reportQ.isFetching} onClick={onRun}>

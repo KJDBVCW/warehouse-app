@@ -63,7 +63,7 @@ function RoundRecord({ data, bins, onSubmit, busy }) {
   function countInput(row) {
     const key = stocktakeKey(row);
     const lotLabel = row.lotNo ? `, lô ${row.lotNo}` : '';
-    return <InputNumber min={0} max={1e9} precision={3} inputMode="decimal" controls={!compact} size={compact ? 'large' : 'middle'}
+    return <InputNumber placeholder="Nhập số lượng thực đếm" min={0} max={1e9} precision={3} inputMode="decimal" controls={!compact} size={compact ? 'large' : 'middle'}
       aria-label={`Số đếm ô ${row.binCode}, mã ${row.itemCode}${lotLabel}`}
       value={counts[key]} onChange={(value) => {
         setCounts((previous) => ({ ...previous, [key]: value }));
@@ -101,9 +101,9 @@ function RoundRecord({ data, bins, onSubmit, busy }) {
       ]} />}
     <Input.TextArea aria-label="Ghi chú lượt đếm" placeholder="Ghi chú lượt đếm" maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} />
     {countStep && <label style={{ display: 'grid', gap: 4 }}>Phiếu đã ký (PDF, JPG hoặc PNG, tối đa 5 MB)
-      <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+      <input title="Chọn tệp" type="file" accept="application/pdf,image/jpeg,image/png" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
     </label>}
-    <Checkbox checked={ack} onChange={(event) => setAck(event.target.checked)}>
+    <Checkbox title="Chọn xác nhận gửi dòng đã đếm, còn dòng trống" checked={ack} onChange={(event) => setAck(event.target.checked)}>
       Xác nhận gửi {foundCount} dòng đã đếm, còn {rows.length - foundCount} dòng trống
     </Checkbox>
     <Button type="primary" onClick={submit} loading={busy} disabled={!ack || (countStep && !file)}>Lưu kết quả lượt này</Button>
@@ -117,16 +117,16 @@ function SearchForm({ action, row, busy, submit, onClose }) {
     {row.search?.instructions && <Typography.Paragraph>{row.search.instructions}</Typography.Paragraph>}
     <Form layout="vertical" initialValues={action === 'confirm' ? { qty: row.search.qty } : undefined} onFinish={submit}>
       {action === 'assign' && <>
-        <Form.Item name="username" label="Tên đăng nhập người tìm" rules={required}><Input maxLength={80} /></Form.Item>
-        <Form.Item name="instructions" label="Nội dung giao việc" rules={required}><Input.TextArea maxLength={500} /></Form.Item>
+        <Form.Item name="username" label="Tên đăng nhập người tìm" rules={required}><Input placeholder="Nhập tên đăng nhập người tìm" maxLength={80} /></Form.Item>
+        <Form.Item name="instructions" label="Nội dung giao việc" rules={required}><Input.TextArea placeholder="Nhập nội dung giao việc" maxLength={500} /></Form.Item>
       </>}
       {action === 'report' && <>
-        <Form.Item name="searchedArea" label="Khu vực đã tìm" rules={required}><Input maxLength={300} /></Form.Item>
-        <Form.Item name="result" label="Kết quả tìm hàng" rules={required}><Input.TextArea maxLength={500} /></Form.Item>
-        <Form.Item name="evidence" label="Tham chiếu bằng chứng"><Input maxLength={500} /></Form.Item>
+        <Form.Item name="searchedArea" label="Khu vực đã tìm" rules={required}><Input placeholder="Nhập khu vực đã tìm" maxLength={300} /></Form.Item>
+        <Form.Item name="result" label="Kết quả tìm hàng" rules={required}><Input.TextArea placeholder="Nhập kết quả tìm hàng" maxLength={500} /></Form.Item>
+        <Form.Item name="evidence" label="Tham chiếu bằng chứng"><Input placeholder="Nhập tham chiếu bằng chứng" maxLength={500} /></Form.Item>
       </>}
-      {action !== 'assign' && <Form.Item name="qty" label="Số lượng thực tế" rules={required}><InputNumber min={0} max={1e9} precision={3} /></Form.Item>}
-      {action === 'confirm' && <Form.Item name="reason" label="Lý do xác nhận" rules={required}><Input.TextArea maxLength={500} /></Form.Item>}
+      {action !== 'assign' && <Form.Item name="qty" label="Số lượng thực tế" rules={required}><InputNumber placeholder="Nhập số lượng thực tế" min={0} max={1e9} precision={3} /></Form.Item>}
+      {action === 'confirm' && <Form.Item name="reason" label="Lý do xác nhận" rules={required}><Input.TextArea placeholder="Nhập lý do xác nhận" maxLength={500} /></Form.Item>}
       <Button type="primary" htmlType="submit" loading={busy}>Lưu</Button>
     </Form>
   </Modal>;
@@ -179,7 +179,7 @@ export default function StocktakeRoundsPanel({ stocktake, bins }) {
       <Space wrap>
         {['pdf', 'xlsx'].map((format) => <Button key={format} onClick={() => download(() => stocktakeApi.exportRoundComparison(stocktake.id, format))}>
           Xuất đối chiếu {format === 'pdf' ? 'PDF' : 'Excel'}</Button>)}
-        <Checkbox checked={exceptions} onChange={(event) => setExceptions(event.target.checked)}>Chỉ xem dòng cần xác minh</Checkbox>
+        <Checkbox title="Chọn chỉ xem dòng cần xác minh" checked={exceptions} onChange={(event) => setExceptions(event.target.checked)}>Chỉ xem dòng cần xác minh</Checkbox>
       </Space>
       <Table size="small" rowKey="id" dataSource={data.comparison.filter((line) => !exceptions || line.hasException)} scroll={{ x: 1150 }} columns={[
         ...locationColumns, { title: 'Sổ sách', dataIndex: 'bookQty', render: qtyText },
@@ -200,10 +200,10 @@ export default function StocktakeRoundsPanel({ stocktake, bins }) {
     ]} />}
     {assignOpen && <Modal title="Phân công vòng đếm" open footer={null} onCancel={() => setAssignOpen(false)}>
       <Form layout="vertical" initialValues={{ round: data.next?.round }} onFinish={(values) => save.mutate(() => stocktakeApi.assignRound(stocktake.id, values))}>
-        <Form.Item label="Vòng" name="round" rules={required}><Select options={[1, 2].map((round) => ({ value: round, label: `Vòng ${round}`, disabled: data.records.some((row) => row.round === round) }))} /></Form.Item>
-        <Form.Item label="Tên đăng nhập người nhập số đếm" name="username" rules={required}><Input maxLength={80} /></Form.Item>
-        <Form.Item label="Họ tên nhóm kiểm đếm" name="teamNames" rules={required}><Input.TextArea maxLength={400} /></Form.Item>
-        <Form.Item label="Kho làm việc" name="workplace" rules={required}><Input maxLength={160} /></Form.Item>
+        <Form.Item label="Vòng" name="round" rules={required}><Select placeholder="Chọn vòng" options={[1, 2].map((round) => ({ value: round, label: `Vòng ${round}`, disabled: data.records.some((row) => row.round === round) }))} /></Form.Item>
+        <Form.Item label="Tên đăng nhập người nhập số đếm" name="username" rules={required}><Input placeholder="Nhập tên đăng nhập người nhập số đếm" maxLength={80} /></Form.Item>
+        <Form.Item label="Họ tên nhóm kiểm đếm" name="teamNames" rules={required}><Input.TextArea placeholder="Nhập họ tên nhóm kiểm đếm" maxLength={400} /></Form.Item>
+        <Form.Item label="Kho làm việc" name="workplace" rules={required}><Input placeholder="Nhập kho làm việc" maxLength={160} /></Form.Item>
         <Button type="primary" htmlType="submit" loading={save.isPending}>Lưu phân công</Button>
       </Form>
     </Modal>}
