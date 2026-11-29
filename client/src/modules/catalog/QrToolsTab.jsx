@@ -143,14 +143,7 @@ export default function QrToolsTab() {
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
       <Row gutter={[16, 16]}>
         <Col xs={24} lg={10}>
-          <Card
-            title={
-              <Space>
-                <CameraOutlined />
-                <span>Quét mã QR trên máy tính / laptop</span>
-              </Space>
-            }
-          >
+          <Card title="Quét mã QR trên máy tính / laptop">
             <Alert
               type="info"
               showIcon
@@ -183,14 +176,7 @@ export default function QrToolsTab() {
         </Col>
 
         <Col xs={24} lg={14}>
-          <Card
-            title={
-              <Space>
-                <QrcodeOutlined />
-                <span>Tạo & tải ảnh QR mẫu (khổ lớn ≥ 6 × 6 cm cho Webcam)</span>
-              </Space>
-            }
-          >
+          <Card title="Tạo & tải ảnh QR mẫu (khổ lớn ≥ 6 × 6 cm)">
             <Row gutter={[16, 12]} align="middle">
               <Col xs={24} md={15}>
                 <Space direction="vertical" style={{ width: '100%' }} size={10}>
@@ -293,7 +279,7 @@ export default function QrToolsTab() {
       </Row>
 
       <Card
-        title="Lịch sử quét mã QR (qr_scan_logs)"
+        title="Lịch sử quét mã QR"
         extra={
           <Button icon={<ReloadOutlined />} onClick={() => qc.invalidateQueries({ queryKey: ['qr-logs'] })}>
             Làm mới

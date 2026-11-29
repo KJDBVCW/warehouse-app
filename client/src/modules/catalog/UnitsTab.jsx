@@ -20,7 +20,6 @@ export default function UnitsTab() {
     <Card
       title="Đơn vị tính"
       extra={can('CAT_UNIT', 'create') && <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing({})}>Thêm đơn vị</Button>}
-      style={{ maxWidth: 820 }}
     >
       <Input.Search allowClear placeholder="Tìm mã, tên" style={{ width: 240, marginBottom: 12 }} onSearch={setQ} />
       <Table rowKey="id" size="small" loading={units.isLoading} dataSource={rows} pagination={{ pageSize: 20 }}

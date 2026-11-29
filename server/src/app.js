@@ -23,6 +23,8 @@ import dashboardRoutes from './modules/dashboard/routes.js';
 import qrRoutes from './modules/qr/routes.js';
 import operationsRoutes from './modules/operations/routes.js';
 import warehouseControlRoutes from './modules/operations/controlRoutes.js';
+import aiRoutes from './modules/ai/routes.js';
+import operationsDashboardRoutes from './modules/dashboard/operationsRoutes.js';
 
 export function createApp() {
   const app = express();
@@ -60,6 +62,9 @@ export function createApp() {
   // GĐ10 mở rộng vận hành: Kiểm soát nhiệt độ/độ ẩm, an toàn PCCC, hàng hư hỏng, bàn giao ca & điều phối giao nhận
   app.use('/api', operationsRoutes);
   app.use('/api', warehouseControlRoutes);
+  // GĐ10+GĐ7: Tìm kiếm thông minh AI & Dashboard / Biểu đồ kho
+  app.use('/api', aiRoutes);
+  app.use('/api', operationsDashboardRoutes);
 
   app.use('/api', apiNotFound);
 

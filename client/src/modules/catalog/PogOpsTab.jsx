@@ -316,18 +316,9 @@ export default function PogOpsTab() {
   };
 
   return (
-    <Space direction="vertical" size={14} style={{ width: '100%' }}>
-      {/* Khối giải thích dễ hiểu + Thanh quy trình 4 bước vòng đời POG */}
-      <Card size="small" style={{ background: '#fcfdff', borderColor: '#d6e4ff' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
-          <div>
-            <Typography.Title level={5} style={{ margin: 0 }}>
-              Trung tâm Quy hoạch vị trí cố định (POG)
-            </Typography.Title>
-            <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
-              Quy định trước <b>mặt hàng nào cất ở ô nào</b>, chứa <b>tối đa bao nhiêu kiện</b> theo kích thước thực và <b>tự động cảnh báo bổ sung</b> khi xuống dưới mức tối thiểu.
-            </Typography.Text>
-          </div>
+    <>
+      <Card title="Quy hoạch vị trí (POG)">
+        <div className="module-toolbar">
           <Space wrap>
             <Select
               allowClear
@@ -337,54 +328,57 @@ export default function PogOpsTab() {
               value={warehouseId}
               onChange={setWarehouseId}
             />
+            <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
+              Quy định mặt hàng ↔ ô cố định, giới hạn kiện tối đa và cảnh báo bổ sung tự động.
+            </Typography.Text>
+          </Space>
+          <Space wrap>
+            <Button icon={<ReloadOutlined />} onClick={refreshAll} title="Làm mới" />
+            <Button
+              icon={<FileExcelOutlined />}
+              onClick={() => layoutApi.pogComplianceExport({ warehouseId }, 'xlsx').catch((e) => message.error(e.message))}
+            >
+              Xuất Excel
+            </Button>
+            <Button
+              icon={<FilePdfOutlined />}
+              onClick={() => layoutApi.pogComplianceExport({ warehouseId }, 'pdf').catch((e) => message.error(e.message))}
+            >
+              Xuất PDF
+            </Button>
             {can('CAT_WAREHOUSE', 'update') && (
               <Button type="primary" icon={<PlusOutlined />} onClick={() => openAssignModal()}>
                 Gán quy hoạch Hàng ↔ Ô
               </Button>
             )}
-            <Button
-              size="small"
-              icon={<FileExcelOutlined />}
-              onClick={() => layoutApi.pogComplianceExport({ warehouseId }, 'xlsx').catch((e) => message.error(e.message))}
-            >
-              Excel
-            </Button>
-            <Button
-              size="small"
-              icon={<FilePdfOutlined />}
-              onClick={() => layoutApi.pogComplianceExport({ warehouseId }, 'pdf').catch((e) => message.error(e.message))}
-            >
-              PDF
-            </Button>
-            <Button size="small" icon={<ReloadOutlined />} onClick={refreshAll} />
           </Space>
         </div>
 
-        <Steps
-          size="small"
-          current={matrixRows.length > 0 ? (kpi.openTasks > 0 || kpi.wrongCount > 0 ? 3 : 2) : itemsWithPackCount > 0 ? 1 : 0}
-          items={[
-            {
-              title: '1. Chuẩn hóa kiện hàng',
-              description: `${itemsWithPackCount}/${allItems.length} mã đã có quy cách`,
-            },
-            {
-              title: '2. Gán Hàng vào Ô (POG)',
-              description: `${binsWithPogCount}/${totalBinsInMatrixWh} ô kho chọn đã gán`,
-            },
-            {
-              title: '3. Tự kiểm soát Nhập/Xuất',
-              description: 'Tự lọc ô đúng POG & chặn quá tải',
-            },
-            {
-              title: '4. Bổ sung & Xử lý lệch',
-              description: `${kpi.openTasks} việc bổ sung · ${kpi.wrongCount} sai ô`,
-            },
-          ]}
-        />
-      </Card>
+        <div style={{ padding: '10px 14px', background: '#fafcfd', border: '1px solid #edf3f4', borderRadius: 8, marginBottom: 14 }}>
+          <Steps
+            size="small"
+            current={matrixRows.length > 0 ? (kpi.openTasks > 0 || kpi.wrongCount > 0 ? 3 : 2) : itemsWithPackCount > 0 ? 1 : 0}
+            items={[
+              {
+                title: '1. Chuẩn hóa kiện hàng',
+                description: `${itemsWithPackCount}/${allItems.length} mã đã có quy cách`,
+              },
+              {
+                title: '2. Gán Hàng vào Ô (POG)',
+                description: `${binsWithPogCount}/${totalBinsInMatrixWh} ô kho chọn đã gán`,
+              },
+              {
+                title: '3. Tự kiểm soát Nhập/Xuất',
+                description: 'Tự lọc ô đúng POG & chặn quá tải',
+              },
+              {
+                title: '4. Bổ sung & Xử lý lệch',
+                description: `${kpi.openTasks} việc bổ sung · ${kpi.wrongCount} sai ô`,
+              },
+            ]}
+          />
+        </div>
 
-      <Card size="small">
         <Tabs
           activeKey={activeTab}
           onChange={setActiveTab}
@@ -879,6 +873,6 @@ export default function PogOpsTab() {
           }}
         />
       )}
-    </Space>
+    </>
   );
 }

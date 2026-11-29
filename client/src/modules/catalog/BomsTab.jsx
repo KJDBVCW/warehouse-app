@@ -110,24 +110,24 @@ function BomModal({ bomId, onClose, onSaved }) {
               <ItemSelect initialLabel={data && `${data.itemCode} – ${data.itemName}`} onChange={(v, it) => { form.setFieldValue('itemId', v); setHeader(it); }} />
             </Form.Item>
           </Col>
-          <Col span={6}><Form.Item name="bomType" label="Loại"><Select placeholder="Chọn loại" options={toOptions(LABELS.bomType)} /></Form.Item></Col>
+          <Col span={6}><Form.Item name="bomType" label="Loại"><Select placeholder="Chọn loại định mức" options={toOptions(LABELS.bomType)} /></Form.Item></Col>
           <Col span={6}>
             <Form.Item name="baseQty" label={`Số lượng cơ sở${header?.baseUnitCode || data?.baseUnitCode ? ` (${header?.baseUnitCode ?? data?.baseUnitCode})` : ''}`} rules={[{ required: true, message: 'Nhập số lượng.' }]}>
-              <InputNumber placeholder="Nhập sản lượng cơ sở" min={0} style={{ width: '100%' }} />
+              <InputNumber min={0} style={{ width: '100%' }} placeholder="VD: 1 hoặc 100" />
             </Form.Item>
           </Col>
         </Row>
         <Row gutter={12}>
-          <Col span={10}><Form.Item name="valid" label="Hiệu lực từ – đến"><DatePicker.RangePicker placeholder={["Từ ngày (dd/mm/yyyy)","Đến ngày (dd/mm/yyyy)"]} allowEmpty={[true, true]} format="DD/MM/YYYY" style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={8}><Form.Item name="note" label="Ghi chú"><Input placeholder="Nhập ghi chú" /></Form.Item></Col>
+          <Col span={10}><Form.Item name="valid" label="Hiệu lực từ – đến"><DatePicker.RangePicker allowEmpty={[true, true]} format="DD/MM/YYYY" placeholder={['Từ ngày (dd/mm/yyyy)', 'Đến ngày (dd/mm/yyyy)']} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={8}><Form.Item name="note" label="Ghi chú"><Input placeholder="Ghi chú phiên bản / tiêu chuẩn định mức" /></Form.Item></Col>
           <Col span={6}><Form.Item name="isActive" label=" " valuePropName="checked"><Checkbox title="Chọn đang hiệu lực">Đang hiệu lực</Checkbox></Form.Item></Col>
         </Row>
       </Form>
       <Table size="small" rowKey={(_, i) => i} pagination={false} dataSource={curLines}
         columns={[
           { title: 'Nguyên vật liệu / thành phần', key: 'i', render: (_, l, i) => <ItemSelect style={{ width: 360 }} value={l.itemId} initialLabel={l.label} onChange={(v, it) => set(i, { itemId: v, label: it && `${it.code} – ${it.name}`, unitId: l.unitId ?? it?.baseUnitId })} /> },
-          { title: 'Số lượng', key: 'q', width: 140, render: (_, l, i) => <InputNumber placeholder="Nhập số lượng" min={0} value={l.qty} onChange={(v) => set(i, { qty: v })} style={{ width: '100%' }} /> },
-          { title: 'Đơn vị', key: 'u', width: 120, render: (_, l, i) => <Select placeholder="Chọn đơn vị" value={l.unitId} options={unitOptions} onChange={(v) => set(i, { unitId: v })} style={{ width: '100%' }} /> },
+          { title: 'Số lượng', key: 'q', width: 140, render: (_, l, i) => <InputNumber min={0} placeholder="VD: 2,5" value={l.qty} onChange={(v) => set(i, { qty: v })} style={{ width: '100%' }} /> },
+          { title: 'Đơn vị', key: 'u', width: 120, render: (_, l, i) => <Select placeholder="Chọn ĐVT" value={l.unitId} options={unitOptions} onChange={(v) => set(i, { unitId: v })} style={{ width: '100%' }} /> },
           { title: '', key: 'd', width: 50, render: (_, l, i) => <Button size="small" icon={<DeleteOutlined />} onClick={() => setLines(curLines.filter((_, j) => j !== i))} /> },
         ]} />
       <Button style={{ marginTop: 8 }} icon={<PlusOutlined />} onClick={() => setLines([...curLines, {}])}>Thêm dòng</Button>

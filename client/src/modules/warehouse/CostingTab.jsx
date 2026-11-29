@@ -120,14 +120,7 @@ export default function CostingTab() {
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
       <Row gutter={16}>
         <Col xs={24} lg={14}>
-          <Card
-            title={
-              <Space>
-                <CalculatorOutlined />
-                <span>Tính giá xuất kho – Bình quân gia quyền cuối kỳ</span>
-              </Space>
-            }
-          >
+          <Card title="Tính giá xuất kho – Bình quân gia quyền cuối kỳ">
             <Alert
               type="info"
               showIcon
@@ -298,14 +291,7 @@ export default function CostingTab() {
         </Card>
       )}
 
-      <Card
-        title={
-          <Space>
-            <HistoryOutlined />
-            <span>Lịch sử các lần tính giá</span>
-          </Space>
-        }
-      >
+      <Card title="Lịch sử các lần tính giá">
         <Table
           rowKey="id"
           size="small"

@@ -5,6 +5,8 @@ import { ApartmentOutlined, ClockCircleOutlined, InboxOutlined, WarningOutlined,
 import dayjs from 'dayjs';
 import { catalogApi } from '../../api/catalog.js';
 import { dashboardApi, fmtMoney } from '../../api/inventory.js';
+import OperationalDashboard from './OperationalDashboard.jsx';
+import ScrollableModuleTabs from '../../components/ScrollableModuleTabs.jsx';
 import './dashboard.css';
 
 const METRICS = [
@@ -114,7 +116,11 @@ function Dashboard({ warehouseId, title, warehousePicker, showIndicators = false
 }
 
 export default function DashboardPage() {
-  return <Dashboard title="Tổng quan kho" />;
+  const [tab, setTab] = useState('overview');
+  return <ScrollableModuleTabs activeKey={tab} onChange={setTab} items={[
+    { key: 'overview', label: 'Tổng quan kho', children: <Dashboard title="Tổng quan kho" /> },
+    { key: 'operations', label: 'Theo dõi vận hành', children: <OperationalDashboard /> },
+  ]} />;
 }
 
 export function WarehouseChartTab() {

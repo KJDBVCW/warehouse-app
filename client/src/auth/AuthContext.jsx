@@ -35,6 +35,9 @@ export function AuthProvider({ children }) {
     loading: meQuery.isLoading,
     error: meQuery.error,
     retry: meQuery.refetch,
+    setUser(nextUser) {
+      queryClient.setQueryData(['me'], nextUser);
+    },
     async login(username, password) {
       const user = await authApi.login(username, password);
       markSessionChanged();

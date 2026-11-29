@@ -4,6 +4,7 @@ import ScrollableModuleTabs from '../../components/ScrollableModuleTabs.jsx';
 import { WAREHOUSE_TABS } from '../registry.jsx';
 import { useCan } from '../../auth/usePermission.js';
 import ProcessTab from './ProcessTab.jsx';
+import WarehouseOperationsChartTab from './WarehouseChartTab.jsx';
 import InventoryDocTab from './InventoryDocTab.jsx';
 import TransfersTab from './TransfersTab.jsx';
 import ProductionOrdersTab from './ProductionOrdersTab.jsx';
@@ -18,6 +19,7 @@ import WarehouseControlTab from './WarehouseControlTab.jsx';
 const TAB_RENDERERS = {
   process: () => <ProcessTab />,
   chart: () => <WarehouseChartTab />,
+  'chart-operations': () => <WarehouseOperationsChartTab />,
   receipts: () => <InventoryDocTab docType="NK" />,
   issues: () => <InventoryDocTab docType="XK" />,
   delivery: () => <DeliveryTripsTab />,

@@ -71,7 +71,6 @@ export default function ItemsTab() {
     <Row gutter={16}>
       <Col xs={24} lg={6}>
         <Card
-          size="small"
           title="Nhóm vật tư"
           extra={
             <Space size={4}>
@@ -92,12 +91,11 @@ export default function ItemsTab() {
       </Col>
       <Col xs={24} lg={18}>
         <Card
-          size="small"
           title={selectedGroup ? `Vật tư hàng hóa – nhóm ${selectedGroup.name}` : 'Vật tư hàng hóa'}
           extra={
             <Space wrap>
-              {can('CAT_ITEM', 'create') && <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Thêm</Button>}
-              {can('CAT_ITEM', 'import') && <Button size="small" icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>Nhập từ Excel</Button>}
+              {can('CAT_ITEM', 'create') && <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Thêm</Button>}
+              {can('CAT_ITEM', 'import') && <Button icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>Nhập từ Excel</Button>}
             </Space>
           }
         >
@@ -174,10 +172,10 @@ function GroupModal({ group, groups, onClose, onSaved, onToggle }) {
       }
     >
       <Form form={form} layout="vertical" requiredMark={false} initialValues={group}>
-        <Form.Item name="code" label="Mã nhóm" rules={[{ required: true, message: 'Nhập mã nhóm.' }]}><Input placeholder="Nhập mã nhóm" /></Form.Item>
-        <Form.Item name="name" label="Tên nhóm" rules={[{ required: true, message: 'Nhập tên nhóm.' }]}><Input placeholder="Nhập tên nhóm" /></Form.Item>
+        <Form.Item name="code" label="Mã nhóm" rules={[{ required: true, message: 'Nhập mã nhóm.' }]}><Input placeholder="VD: NVL-PP, TP-HOP" /></Form.Item>
+        <Form.Item name="name" label="Tên nhóm" rules={[{ required: true, message: 'Nhập tên nhóm.' }]}><Input placeholder="VD: Hạt nhựa nguyên sinh PP" /></Form.Item>
         <Form.Item name="parentId" label="Nhóm cha">
-          <Select placeholder="Chọn nhóm cha" allowClear options={activeOptions(groups.filter((g) => g.id !== group.id))} optionFilterProp="label" showSearch />
+          <Select allowClear placeholder="Để trống nếu là nhóm gốc" options={activeOptions(groups.filter((g) => g.id !== group.id))} optionFilterProp="label" showSearch />
         </Form.Item>
       </Form>
     </Modal>
@@ -225,32 +223,32 @@ function ItemGeneralForm({ item, onSaved }) {
     <Form form={form} layout="vertical" requiredMark={false} disabled={!editable}
       initialValues={{ itemType: 'raw', lotTracked: false, costingByWarehouse: true, spec: '', color: '', ...item }}>
       <Row gutter={12}>
-        <Col span={8}><Form.Item name="code" label="Mã hàng" rules={[{ required: true, message: 'Nhập mã hàng.' }]}><Input placeholder="Nhập mã hàng" /></Form.Item></Col>
-        <Col span={16}><Form.Item name="name" label="Tên hàng" rules={[{ required: true, message: 'Nhập tên hàng.' }]}><Input placeholder="Nhập tên hàng" /></Form.Item></Col>
+        <Col span={8}><Form.Item name="code" label="Mã hàng" rules={[{ required: true, message: 'Nhập mã hàng.' }]}><Input placeholder="VD: PP-T3034" /></Form.Item></Col>
+        <Col span={16}><Form.Item name="name" label="Tên hàng" rules={[{ required: true, message: 'Nhập tên hàng.' }]}><Input placeholder="VD: Hạt nhựa PP nguyên sinh T3034" /></Form.Item></Col>
       </Row>
       <Row gutter={12}>
-        <Col span={8}><Form.Item name="itemType" label="Loại"><Select placeholder="Chọn loại" options={toOptions(LABELS.itemType)} /></Form.Item></Col>
-        <Col span={8}><Form.Item name="groupId" label="Nhóm"><Select placeholder="Chọn nhóm" allowClear showSearch optionFilterProp="label" options={activeOptions(groups.data)} /></Form.Item></Col>
+        <Col span={8}><Form.Item name="itemType" label="Loại"><Select placeholder="Chọn loại vật tư" options={toOptions(LABELS.itemType)} /></Form.Item></Col>
+        <Col span={8}><Form.Item name="groupId" label="Nhóm"><Select allowClear showSearch optionFilterProp="label" placeholder="Chọn nhóm vật tư" options={activeOptions(groups.data)} /></Form.Item></Col>
         <Col span={8}>
           <Form.Item name="baseUnitId" label="Đơn vị tính chính" rules={[{ required: true, message: 'Chọn đơn vị.' }]}
             extra={locked ? 'Đã có phát sinh, không đổi được (BR12).' : undefined}>
-            <Select placeholder="Chọn đơn vị tính chính" showSearch optionFilterProp="label" disabled={locked} options={activeOptions(units.data)} />
+            <Select showSearch optionFilterProp="label" placeholder="Chọn ĐVT cơ bản" disabled={locked} options={activeOptions(units.data)} />
           </Form.Item>
         </Col>
       </Row>
       <Row gutter={12}>
-        <Col span={8}><Form.Item name="defaultWarehouseId" label="Kho mặc định"><Select placeholder="Chọn kho mặc định" allowClear options={activeOptions(warehouses.data)} /></Form.Item></Col>
-        <Col span={8}><Form.Item name="minStock" label="Tồn tối thiểu"><InputNumber placeholder="Nhập tồn tối thiểu" min={0} style={{ width: '100%' }} /></Form.Item></Col>
-        <Col span={8}><Form.Item name="maxStock" label="Tồn tối đa"><InputNumber placeholder="Nhập tồn tối đa" min={0} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col span={8}><Form.Item name="defaultWarehouseId" label="Kho mặc định"><Select allowClear placeholder="Chọn kho lưu mặc định" options={activeOptions(warehouses.data)} /></Form.Item></Col>
+        <Col span={8}><Form.Item name="minStock" label="Tồn tối thiểu"><InputNumber min={0} style={{ width: '100%' }} placeholder="VD: 500" /></Form.Item></Col>
+        <Col span={8}><Form.Item name="maxStock" label="Tồn tối đa"><InputNumber min={0} style={{ width: '100%' }} placeholder="VD: 5000" /></Form.Item></Col>
       </Row>
       <Row gutter={12}>
         <Col span={8}>
           <Form.Item name="plannedCost" label="Giá kế hoạch (đ)" extra="Dùng làm giá nhập thành phẩm, phế liệu từ sản xuất.">
-            <InputNumber placeholder="Nhập giá kế hoạch (đ)" min={0} style={{ width: '100%' }} formatter={(v) => (v ? Number(v).toLocaleString('vi-VN') : v)} parser={(v) => v.replace(/\./g, '')} />
+            <InputNumber min={0} style={{ width: '100%' }} placeholder="VD: 32.000" formatter={(v) => (v ? Number(v).toLocaleString('vi-VN') : v)} parser={(v) => v.replace(/\./g, '')} />
           </Form.Item>
         </Col>
-        <Col span={8}><Form.Item name="spec" label="Quy cách"><Input placeholder="Nhập quy cách" /></Form.Item></Col>
-        <Col span={8}><Form.Item name="color" label="Màu"><Input placeholder="Nhập màu" /></Form.Item></Col>
+        <Col span={8}><Form.Item name="spec" label="Quy cách"><Input placeholder="VD: Bao 25 kg / 500ml" /></Form.Item></Col>
+        <Col span={8}><Form.Item name="color" label="Màu"><Input placeholder="VD: Trắng trong, Xanh dương" /></Form.Item></Col>
       </Row>
       <Row gutter={12}>
         <Col span={12}>

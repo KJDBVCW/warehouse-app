@@ -102,9 +102,8 @@ export default function WarehousesTab() {
     <Row gutter={16}>
       <Col xs={24} lg={7}>
         <Card
-          size="small"
-          title="Kho"
-          extra={can('CAT_WAREHOUSE', 'create') && <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => setEditWh({})}>Thêm kho</Button>}
+          title="Danh sách kho"
+          extra={can('CAT_WAREHOUSE', 'create') && <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditWh({})}>Thêm kho</Button>}
         >
           <List
             loading={warehouses.isLoading}
@@ -140,7 +139,6 @@ export default function WarehousesTab() {
           </Card>
         ) : (
           <Card
-            size="small"
             title={
               <Space>
                 <span>{wh.code} – {wh.name}</span>
@@ -238,24 +236,24 @@ function WarehouseModal({ warehouse, onClose, onSaved }) {
       onOk={() => run((v) => (isNew ? catalogApi.warehouse.create(v) : catalogApi.warehouse.update(warehouse.id, v)))}>
       <Form form={form} layout="vertical" requiredMark={false} initialValues={{ type: 'raw', address: '', keeperUserId: null, storageConditions: [], ...warehouse }}>
         <Row gutter={12}>
-          <Col span={10}><Form.Item name="code" label="Mã kho" rules={[{ required: true, message: 'Nhập mã kho.' }]}><Input placeholder="Nhập mã kho" /></Form.Item></Col>
+          <Col span={10}><Form.Item name="code" label="Mã kho" rules={[{ required: true, message: 'Nhập mã kho.' }]}><Input placeholder="VD: K-NVL, K-TP" /></Form.Item></Col>
           <Col span={14}><Form.Item name="type" label="Loại kho"><Select placeholder="Chọn loại kho" options={whTypeOptions} /></Form.Item></Col>
         </Row>
-        <Form.Item name="name" label="Tên kho" rules={[{ required: true, message: 'Nhập tên kho.' }]}><Input placeholder="Nhập tên kho" /></Form.Item>
-        <Form.Item name="address" label="Địa chỉ"><Input placeholder="Nhập địa chỉ" /></Form.Item>
+        <Form.Item name="name" label="Tên kho" rules={[{ required: true, message: 'Nhập tên kho.' }]}><Input placeholder="VD: Kho nguyên vật liệu chính" /></Form.Item>
+        <Form.Item name="address" label="Địa chỉ"><Input placeholder="VD: Xưởng A – KCN Tân Bình" /></Form.Item>
         <Row gutter={12}>
           <Col span={12}><Form.Item name="lengthCm" label="Chiều dài mặt bằng (cm)"><InputNumber min={1} style={{ width: '100%' }} disabled={!isNew} placeholder="Cập nhật qua Excel sơ đồ" /></Form.Item></Col>
           <Col span={12}><Form.Item name="widthCm" label="Chiều rộng mặt bằng (cm)"><InputNumber min={1} style={{ width: '100%' }} disabled={!isNew} placeholder="Cập nhật qua Excel sơ đồ" /></Form.Item></Col>
         </Row>
         <Form.Item name="storageConditions" label="Điều kiện bảo quản đáp ứng">
-          <Select placeholder="Chọn điều kiện bảo quản đáp ứng" mode="multiple" allowClear options={toOptions(STORAGE_CONDITION_LABELS)} />
+          <Select mode="multiple" allowClear placeholder="Chọn điều kiện bảo quản (khô ráo, thoáng mát...)" options={toOptions(STORAGE_CONDITION_LABELS)} />
         </Form.Item>
         <Row gutter={12}>
-          <Col span={12}><Form.Item name="designTempMax" label="Nhiệt độ thiết kế tối đa (°C)"><InputNumber placeholder="Nhập nhiệt độ thiết kế tối đa (°C)" style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={12}><Form.Item name="designHumidityMax" label="Độ ẩm thiết kế tối đa (%)"><InputNumber placeholder="Nhập độ ẩm thiết kế tối đa (%)" min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={12}><Form.Item name="designTempMax" label="Nhiệt độ thiết kế tối đa (°C)"><InputNumber style={{ width: '100%' }} placeholder="VD: 30" /></Form.Item></Col>
+          <Col span={12}><Form.Item name="designHumidityMax" label="Độ ẩm thiết kế tối đa (%)"><InputNumber min={0} max={100} style={{ width: '100%' }} placeholder="VD: 65" /></Form.Item></Col>
         </Row>
         <Form.Item name="keeperUserId" label="Thủ kho phụ trách" extra={users.isError ? 'Cần quyền xem người dùng để chọn.' : undefined}>
-          <Select placeholder="Chọn thủ kho phụ trách" allowClear showSearch optionFilterProp="label" disabled={users.isError}
+          <Select allowClear showSearch optionFilterProp="label" placeholder="Chọn thủ kho phụ trách" disabled={users.isError}
             options={(users.data?.data ?? []).map((u) => ({ value: u.id, label: `${u.fullName} (${u.username})` }))} />
         </Form.Item>
       </Form>
@@ -280,10 +278,10 @@ function ZoneModal({ zone, onClose, onSaved }) {
       })}>
       <Form form={form} layout="vertical" requiredMark={false} initialValues={{ type: 'storage', itemGroupIds: [], storageConditions: [], ...zone }}>
         <Row gutter={12}>
-          <Col span={10}><Form.Item name="code" label="Mã khu" rules={[{ required: true, message: 'Nhập mã khu.' }]}><Input placeholder="Nhập mã khu" /></Form.Item></Col>
+          <Col span={10}><Form.Item name="code" label="Mã khu" rules={[{ required: true, message: 'Nhập mã khu.' }]}><Input placeholder="VD: A, B, NHAN" /></Form.Item></Col>
           <Col span={14}><Form.Item name="type" label="Loại khu"><Select placeholder="Chọn loại khu" options={zoneTypeOptions} /></Form.Item></Col>
         </Row>
-        <Form.Item name="name" label="Tên khu" rules={[{ required: true, message: 'Nhập tên khu.' }]}><Input placeholder="Nhập tên khu" /></Form.Item>
+        <Form.Item name="name" label="Tên khu" rules={[{ required: true, message: 'Nhập tên khu.' }]}><Input placeholder="VD: Khu lưu trữ hạt nhựa nguyên sinh" /></Form.Item>
         {!isNew && (
           <Row gutter={12}>
             <Col span={6}><Form.Item name="xCm" label="X (cm)"><InputNumber disabled style={{ width: '100%' }} placeholder="Excel" /></Form.Item></Col>
@@ -296,14 +294,14 @@ function ZoneModal({ zone, onClose, onSaved }) {
           Tọa độ và kích thước khu chỉ thay đổi qua tệp Excel sơ đồ kho.
         </Typography.Paragraph>
         <Form.Item name="storageConditions" label="Điều kiện bảo quản của khu">
-          <Select placeholder="Chọn điều kiện bảo quản của khu" mode="multiple" allowClear options={toOptions(STORAGE_CONDITION_LABELS)} />
+          <Select mode="multiple" allowClear placeholder="Chọn điều kiện bảo quản của khu" options={toOptions(STORAGE_CONDITION_LABELS)} />
         </Form.Item>
         <Row gutter={12}>
-          <Col span={12}><Form.Item name="designTempMax" label="Nhiệt độ thiết kế tối đa (°C)"><InputNumber placeholder="Nhập nhiệt độ thiết kế tối đa (°C)" style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={12}><Form.Item name="designHumidityMax" label="Độ ẩm thiết kế tối đa (%)"><InputNumber placeholder="Nhập độ ẩm thiết kế tối đa (%)" min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={12}><Form.Item name="designTempMax" label="Nhiệt độ thiết kế tối đa (°C)"><InputNumber style={{ width: '100%' }} placeholder="VD: 30" /></Form.Item></Col>
+          <Col span={12}><Form.Item name="designHumidityMax" label="Độ ẩm thiết kế tối đa (%)"><InputNumber min={0} max={100} style={{ width: '100%' }} placeholder="VD: 65" /></Form.Item></Col>
         </Row>
         <Form.Item name="itemGroupIds" label="Nhóm hàng được gán cho khu" extra="Dùng để gợi ý ô khi cất hàng (Putaway bước 3).">
-          <Select placeholder="Chọn nhóm hàng được gán cho khu" mode="multiple" allowClear options={activeOptions(groups.data)} optionFilterProp="label" />
+          <Select mode="multiple" allowClear placeholder="Chọn một hoặc nhiều nhóm vật tư" options={activeOptions(groups.data)} optionFilterProp="label" />
         </Form.Item>
       </Form>
     </Modal>
@@ -327,7 +325,7 @@ function BinModal({ bin, zones, onClose, onSaved }) {
         <Row gutter={12}>
           <Col span={12}>
             <Form.Item name="zoneId" label="Khu" rules={[{ required: true }]}>
-              <Select placeholder="Chọn khu" options={zones.filter((z) => z.status === 'active').map((z) => ({ value: z.id, label: `${z.code} – ${z.name}` }))} />
+              <Select placeholder="Chọn khu chứa ô" options={zones.filter((z) => z.status === 'active').map((z) => ({ value: z.id, label: `${z.code} – ${z.name}` }))} />
             </Form.Item>
           </Col>
           <Col span={12}><Form.Item name="code" label="Mã ô" rules={[{ required: true, message: 'Nhập mã ô.' }]}><Input placeholder="VD: K01-A-015" /></Form.Item></Col>
@@ -346,10 +344,10 @@ function BinModal({ bin, zones, onClose, onSaved }) {
         )}
         <Row gutter={12}>
           <Col span={8}><Form.Item name="binType" label="Loại ô"><Select placeholder="Chọn loại ô" options={toOptions(LABELS.binType)} /></Form.Item></Col>
-          <Col span={8}><Form.Item name="capacity" label="Sức chứa"><InputNumber placeholder="Nhập sức chứa" min={0} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={8}><Form.Item name="capacity" label="Sức chứa"><InputNumber min={0} style={{ width: '100%' }} placeholder="VD: 1000" /></Form.Item></Col>
           <Col span={8}>
             <Form.Item name="capacityUnit" label="Đơn vị sức chứa">
-              <Select placeholder="Chọn đơn vị sức chứa" allowClear options={[{ value: 'pallet', label: 'Pallet' }, { value: 'kg', label: 'kg' }]} />
+              <Select allowClear placeholder="Chọn đơn vị" options={[{ value: 'pallet', label: 'Pallet' }, { value: 'kg', label: 'kg' }]} />
             </Form.Item>
           </Col>
         </Row>

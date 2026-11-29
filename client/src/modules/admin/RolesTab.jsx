@@ -112,7 +112,7 @@ export default function RolesTab() {
   return (
     <Row gutter={16}>
       <Col xs={24} lg={6}>
-        <Card title="Vai trò" size="small">
+        <Card title="Vai trò">
           <List
             loading={roles.isLoading}
             dataSource={roles.data ?? []}
@@ -137,7 +137,6 @@ export default function RolesTab() {
       </Col>
       <Col xs={24} lg={18}>
         <Card
-          size="small"
           title={
             <Space>
               <span>Ma trận quyền: {role.data?.name}</span>

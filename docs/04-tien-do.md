@@ -17,6 +17,12 @@ Mẫu:
 
 ---
 
+## Tích hợp GĐ11 và các cập nhật giao diện, tra cứu (29/11/2026, Codex)
+
+- Ghép gợi ý nhập và cột tùy chỉnh trong bảng vật tư với thanh điều hướng mới, hồ sơ tài khoản, tìm kiếm thông minh và các màn hình vận hành mới. Tiếp nhận các ví dụ nhập bổ sung ở biểu mẫu kho, vật tư, định mức, đối tác, tài khoản và doanh nghiệp.
+- Giữ màn tổng quan kho, biểu đồ theo tháng và tra cứu có xuất Excel. Thêm chế độ theo dõi vận hành, biểu đồ vận hành và tra cứu nhanh để sử dụng các bộ lọc và thống kê bổ sung.
+- Kiểm tra nâng cấp SQLite từ hai nhánh và mở lại phiếu nhập mẫu hai dòng có cột “Màu thực nhận”. Các giá trị “Đỏ” và “Xanh” vẫn khớp từng dòng sau nâng cấp.
+
 ## GĐ11 – Gợi ý nhập và trường chứng từ tùy chỉnh (29/11/2026, Codex)
 
 - Bổ sung **Thêm cột** cạnh **Thêm dòng** trong bảng vật tư của phiếu kho, đơn mua, đơn bán và hóa đơn. Đặt tên, đổi tên, xóa và nhập giá trị theo từng dòng trên phiếu đang sửa. Cột và nội dung lưu cùng phiếu, hiện lại ở phần chi tiết, có nhật ký và giữ quy tắc khóa/sửa gốc của phiếu.

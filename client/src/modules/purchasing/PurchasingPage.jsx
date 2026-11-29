@@ -1,15 +1,37 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { App, Card, Input, Modal, Tabs, Typography } from 'antd';
-import { CheckOutlined, CloseOutlined, EditOutlined, HistoryOutlined, SendOutlined, StopOutlined } from '@ant-design/icons';
+import { App, Input, Modal, Typography } from 'antd';
+import {
+  AppstoreOutlined,
+  BarChartOutlined,
+  CheckOutlined,
+  CloseOutlined,
+  DollarOutlined,
+  EditOutlined,
+  EnvironmentOutlined,
+  FileDoneOutlined,
+  FileProtectOutlined,
+  FileTextOutlined,
+  HistoryOutlined,
+  ImportOutlined,
+  PercentageOutlined,
+  RollbackOutlined,
+  SendOutlined,
+  SettingOutlined,
+  ShoppingCartOutlined,
+  StopOutlined,
+  TeamOutlined,
+} from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { DOC_STATUS, RECEIPT_STATUS, fmtMoney, purchaseOrderApi } from '../../api/inventory.js';
 import { fmtQty } from '../../components/catalog.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
 import DocumentListShell from '../../components/DocumentListShell.jsx';
+import ProcessDiagram from '../../components/ProcessDiagram.jsx';
 import ReferenceLinks from '../../components/ReferenceLinks.jsx';
+import ScrollableModuleTabs from '../../components/ScrollableModuleTabs.jsx';
 import { DocStatusTag } from '../warehouse/InventoryDocModal.jsx';
 import InventoryDocTab from '../warehouse/InventoryDocTab.jsx';
 import PurchaseOrderModal, { ReceiptStatusTag } from './PurchaseOrderModal.jsx';
@@ -25,8 +47,10 @@ export default function PurchasingPage() {
   const { user } = useAuth();
   const { can } = useCan();
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
+  const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'process');
   const [modalOpen, setModalOpen] = useState(false);
   const [openId, setOpenId] = useState(null);
   const [reloadToken, setReloadToken] = useState(0);
@@ -226,7 +250,48 @@ export default function PurchasingPage() {
     return items;
   };
 
+  const canReceipts = can('PURCHASE_ORDER', 'view') && can('INV_RECEIPT', 'view');
+  const canReturns = can('PURCHASE_ORDER', 'view') && can('INV_ISSUE', 'view');
+
+  const processNodes = [
+    { key: 'dmh', label: 'Đơn mua hàng', Icon: ShoppingCartOutlined, x: 140, y: 92, tick: 'up', allowed: can('PURCHASE_ORDER', 'view'), actionHint: 'Mở danh sách Đơn mua hàng' },
+    { key: 'receipt', label: 'Nhận hàng hóa, vật tư', Icon: ImportOutlined, x: 350, y: 92, tick: 'up', allowed: canReceipts, actionHint: 'Mở tab Nhập mua hàng' },
+    { key: 'inv-in', label: 'Xử lý hóa đơn đầu vào', Icon: FileDoneOutlined, x: 560, y: 92, tick: 'up', allowed: can('INVOICE', 'view'), actionHint: 'Mở phân hệ Hóa đơn & đối chiếu' },
+    { key: 'pay', label: 'Trả tiền theo hóa đơn', Icon: DollarOutlined, x: 760, y: 92, tick: 'up', disabled: true, tooltip: 'Ngoài phạm vi kế toán tiền theo SRS' },
+    { key: 'contract', label: 'Hợp đồng mua hàng', Icon: FileProtectOutlined, x: 140, y: 278, tick: 'down', disabled: true, tooltip: 'Chưa thuộc phạm vi hiện tại (mở rộng sau)' },
+    { key: 'recv-inv', label: 'Nhận hóa đơn', Icon: FileTextOutlined, x: 350, y: 278, tick: 'down', allowed: can('INVOICE', 'view'), actionHint: 'Mở lập & đối chiếu Hóa đơn mua vào' },
+    { key: 'return', label: 'Trả lại hàng mua', Icon: RollbackOutlined, x: 560, y: 278, tick: 'down', allowed: canReturns, actionHint: 'Mở tab Trả lại hàng mua' },
+    { key: 'discount', label: 'Giảm giá hàng mua', Icon: PercentageOutlined, x: 760, y: 278, tick: 'down', disabled: true, tooltip: 'Ngoài phạm vi kế toán theo SRS' },
+  ];
+
+  const processShortcuts = [
+    { key: 'ncc', label: 'Nhà cung cấp', Icon: TeamOutlined, to: '/catalog/partners', allowed: can('CAT_PARTNER', 'view') },
+    { key: 'items', label: 'Hàng hóa, vật tư', Icon: AppstoreOutlined, to: '/catalog/items', allowed: can('CAT_ITEM', 'view') },
+    { key: 'loc', label: 'Tồn theo vị trí', Icon: EnvironmentOutlined, to: '/reports?tab=by-location', allowed: can('REPORT', 'view') },
+    { key: 'nxt', label: 'Báo cáo NXT', Icon: BarChartOutlined, to: '/reports?tab=nxt', allowed: can('REPORT', 'view') },
+    { key: 'cfg', label: 'Cấu hình duyệt', Icon: SettingOutlined, to: '/admin/approval', allowed: can('SYS_APPROVAL_CONFIG', 'view') },
+  ];
+
+  const onSelectProcessNode = (node) => {
+    if (node.key === 'dmh') setActiveTab('po');
+    else if (node.key === 'receipt') setActiveTab('purchase-receipts');
+    else if (node.key === 'return') setActiveTab('purchase-returns');
+    else if (node.key === 'inv-in' || node.key === 'recv-inv') navigate('/invoices');
+  };
+
   const tabItems = [
+    {
+      key: 'process',
+      label: 'Quy trình',
+      children: (
+        <ProcessDiagram
+          title="NGHIỆP VỤ MUA HÀNG"
+          nodes={processNodes}
+          shortcuts={processShortcuts}
+          onSelectNode={onSelectProcessNode}
+        />
+      ),
+    },
     {
       key: 'po',
       label: 'Đơn mua hàng',
@@ -280,7 +345,6 @@ export default function PurchasingPage() {
           title="Chứng từ nhập mua hàng"
           fixedReason="purchase"
           viewContext="purchasing"
-          hideCard
         />
       ),
     });
@@ -298,15 +362,14 @@ export default function PurchasingPage() {
           title="Chứng từ trả lại hàng mua"
           fixedReason="supplier_return"
           viewContext="purchasing"
-          hideCard
         />
       ),
     });
   }
 
   return (
-    <Card title="Mua hàng">
-      <Tabs items={tabItems} destroyInactiveTabPane />
+    <>
+      <ScrollableModuleTabs activeKey={activeTab} onChange={setActiveTab} items={tabItems} />
 
       <PurchaseOrderModal orderId={openId} open={modalOpen} onClose={() => setModalOpen(false)} onChanged={triggerReload} />
 
@@ -327,6 +390,6 @@ export default function PurchasingPage() {
           placeholder="Nhập lý do..."
         />
       </Modal>
-    </Card>
+    </>
   );
 }
