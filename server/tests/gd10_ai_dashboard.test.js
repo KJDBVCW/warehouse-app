@@ -45,7 +45,9 @@ describe('GĐ10 – Hồ sơ & Bảo mật, Tìm kiếm thông minh AI, Tra cứ
 
   it('Tìm kiếm thông minh AI trả về gợi ý, nhận diện ý định và tra cứu dữ liệu thật theo quyền', async () => {
     const sug = await admin.get('/api/ai/suggestions').expect(200);
-    expect(sug.body.data.length).toBeGreaterThan(0);
+    expect(sug.body.data.basic.length).toBeGreaterThan(0);
+    expect(sug.body.data.multi.length).toBeGreaterThan(0);
+    expect(sug.body.data.operators.length).toBeGreaterThan(0);
 
     // Tạo kho, khu, ô, đơn vị, mặt hàng dưới định mức & nhập kho
     const whRes = await admin.post('/api/warehouses').send({ code: 'KAI', name: 'Kho AI', type: 'raw' }).expect(201);
@@ -92,6 +94,12 @@ describe('GĐ10 – Hồ sơ & Bảo mật, Tìm kiếm thông minh AI, Tra cứ
     // 3. Hỏi phiếu chờ duyệt
     const sAppr = await admin.post('/api/ai/search').send({ q: 'phiếu chờ duyệt' }).expect(200);
     expect(sAppr.body.data.intent).toBe('pending_approvals');
+
+    // 3b. Tìm kiếm nhiều điều kiện (loai + kho + trangthai + thang)
+    const sMulti = await admin.post('/api/ai/search').send({ q: 'loai:NK kho:KAI trangthai:nhap thang:11/2026' }).expect(200);
+    expect(sMulti.body.data.intent).toBe('multi_condition');
+    expect(sMulti.body.data.parsedConditions.length).toBe(4);
+    expect(sMulti.body.data.documents.some((d) => d.docNo === docNo)).toBe(true);
 
     // 4. Tra cứu chứng từ toàn hệ thống (DOC_SEARCH)
     const docSearch = await admin.get(`/api/documents/search?q=${encodeURIComponent(docNo)}`).expect(200);

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Input, Popover, Space, Spin, Tag, Typography } from 'antd';
+import { Divider, Input, Popover, Space, Spin, Tag, Typography } from 'antd';
 import {
   ArrowRightOutlined,
   CheckSquareOutlined,
   CompassOutlined,
   FileTextOutlined,
+  FilterOutlined,
   InboxOutlined,
   SearchOutlined,
   WarningOutlined,
@@ -20,7 +21,8 @@ import { useReferenceModal } from './ReferenceModalHost.jsx';
  * Khung tìm kiếm thông minh AI trên Header:
  * - Đầu ô: icon kính lúp (SearchOutlined)
  * - Cuối ô: nhãn chữ AI nổi bật
- * - Hỗ trợ phím tắt Ctrl+K, gõ tiếng Việt tự nhiên (NLU nội bộ + tùy chọn Gemini)
+ * - Khi ấn vào ô: hiện gợi ý cách nhập từ khóa tìm kiếm cơ bản & tìm kiếm nhiều điều kiện (bấm dùng ngay)
+ * - Hỗ trợ phím tắt Ctrl+K, gõ tiếng Việt tự nhiên & kết hợp nhiều điều kiện (loai:, kho:, trangthai:, thang:, tu:, den:)
  */
 export default function AiSmartSearch() {
   const navigate = useNavigate();
@@ -72,6 +74,26 @@ export default function AiSmartSearch() {
     openReference({ type: docType, id, canOpen: true });
   };
 
+  const applyPrompt = (qText) => {
+    setQuery(qText);
+    setDebounced(qText);
+    setTimeout(() => inputRef.current?.focus?.(), 20);
+  };
+
+  const appendToken = (token) => {
+    setQuery((prev) => {
+      const base = prev.trim();
+      const next = base ? `${base} ${token}` : token;
+      return next;
+    });
+    setTimeout(() => inputRef.current?.focus?.(), 20);
+  };
+
+  const sug = suggestionsQ.data;
+  const basicList = Array.isArray(sug) ? sug : sug?.basic ?? [];
+  const multiList = Array.isArray(sug) ? [] : sug?.multi ?? [];
+  const operators = Array.isArray(sug) ? [] : sug?.operators ?? [];
+
   const res = searchQ.data;
   const hasResults =
     res &&
@@ -83,32 +105,76 @@ export default function AiSmartSearch() {
       res.lowStocks?.length);
 
   const content = (
-    <div style={{ width: 560, maxWidth: '88vw', maxHeight: '72vh', overflowY: 'auto' }}>
+    <div style={{ width: 620, maxWidth: '90vw', maxHeight: '75vh', overflowY: 'auto' }}>
       {!debounced ? (
-        <div>
-          <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 8 }}>
-            Gợi ý hỏi nhanh AI (nhấn chọn hoặc gõ tự nhiên):
-          </Typography.Text>
-          <Space wrap size={[6, 6]}>
-            {(suggestionsQ.data ?? []).map((s) => (
-              <Tag
-                key={s.query}
-                color="cyan"
-                style={{ cursor: 'pointer', padding: '3px 10px', borderRadius: 99, margin: 0 }}
-                onClick={() => {
-                  setQuery(s.query);
-                  setDebounced(s.query);
-                }}
-              >
-                {s.label}
-              </Tag>
-            ))}
-          </Space>
-          <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid #f0f0f0', fontSize: 12, color: '#8c8c8c' }}>
-            Ví dụ: nhập mã phiếu (<code>NK2026-00001</code>), tên hàng (<code>tồn hạt nhựa PP</code>), hoặc câu hỏi (
-            <code>lô sắp hết hạn 30 ngày</code>, <code>hàng tồn thấp dưới định mức</code>).
+        <Space direction="vertical" size={12} style={{ width: '100%' }}>
+          {/* 1. Gợi ý tìm kiếm cơ bản */}
+          <div>
+            <div className="ai-guide-heading">
+              <SearchOutlined style={{ color: '#2a8c9c' }} />
+              <span>1. Tìm kiếm cơ bản (nhập từ khóa tự nhiên, mã phiếu hoặc mã hàng)</span>
+            </div>
+            <Space wrap size={[6, 6]} style={{ marginTop: 6 }}>
+              {basicList.map((s) => (
+                <Tag
+                  key={s.query}
+                  color="cyan"
+                  style={{ cursor: 'pointer', padding: '3px 10px', borderRadius: 99, margin: 0 }}
+                  onClick={() => applyPrompt(s.query)}
+                >
+                  {s.label}
+                </Tag>
+              ))}
+            </Space>
+            <div className="ai-guide-note">
+              VD nhập trực tiếp: <code>NK2026-00001</code> · <code>tồn hạt nhựa PP</code> · <code>lô sắp hết hạn 15 ngày</code>
+            </div>
           </div>
-        </div>
+
+          <Divider style={{ margin: '2px 0' }} />
+
+          {/* 2. Gợi ý tìm kiếm nhiều điều kiện */}
+          <div>
+            <div className="ai-guide-heading">
+              <FilterOutlined style={{ color: '#1677ff' }} />
+              <span>2. Tìm kiếm nhiều điều kiện (kết hợp nhiều tiêu chí cùng lúc)</span>
+            </div>
+            <div className="ai-multi-grid">
+              {multiList.map((m) => (
+                <button
+                  key={m.query}
+                  type="button"
+                  className="ai-multi-card"
+                  onClick={() => applyPrompt(m.query)}
+                >
+                  <code className="ai-multi-card__code">{m.label}</code>
+                  <span className="ai-multi-card__hint">{m.hint}</span>
+                </button>
+              ))}
+            </div>
+
+            {operators.length > 0 && (
+              <div className="ai-operator-box">
+                <div style={{ fontSize: 11.5, fontWeight: 600, color: '#595959', marginBottom: 6 }}>
+                  Cú pháp điều kiện hỗ trợ (bấm để chèn vào ô tìm kiếm):
+                </div>
+                <div className="ai-operator-list">
+                  {operators.map((op) => (
+                    <button
+                      key={op.token}
+                      type="button"
+                      className="ai-operator-chip"
+                      onClick={() => appendToken(op.token)}
+                    >
+                      <code>{op.token}</code>
+                      <span>{op.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </Space>
       ) : searchQ.isLoading && !res ? (
         <div style={{ padding: 20, textAlign: 'center' }}>
           <Spin size="small" /> <Typography.Text type="secondary" style={{ marginLeft: 8 }}>AI đang phân tích dữ liệu kho...</Typography.Text>
@@ -126,6 +192,15 @@ export default function AiSmartSearch() {
                 </Tag>
               </div>
               <div style={{ fontSize: 13, color: '#262626', lineHeight: 1.45 }}>{res.summary}</div>
+              {res.parsedConditions?.length > 0 && (
+                <Space wrap size={[6, 6]} style={{ marginTop: 8 }}>
+                  {res.parsedConditions.map((c, idx) => (
+                    <Tag key={`${c.key}-${idx}`} color="blue" style={{ margin: 0, fontSize: 11.5 }}>
+                      {c.label}
+                    </Tag>
+                  ))}
+                </Space>
+              )}
             </div>
           )}
 
@@ -276,8 +351,8 @@ export default function AiSmartSearch() {
 
           {!hasResults && !searchQ.isFetching && (
             <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
-              Không tìm thấy bản ghi khớp trực tiếp. Bạn có thể mở{' '}
-              <Typography.Link onClick={() => go('/general/documents')}>Tra cứu chứng từ</Typography.Link> để lọc nâng cao.
+              Không tìm thấy bản ghi khớp trực tiếp. Xóa ô tìm kiếm để xem hướng dẫn cú pháp nhiều điều kiện hoặc mở{' '}
+              <Typography.Link onClick={() => go('/general/documents')}>Tra cứu chứng từ</Typography.Link>.
             </Typography.Text>
           )}
         </Space>
@@ -306,7 +381,7 @@ export default function AiSmartSearch() {
               AI
             </span>
           }
-          placeholder="Tìm kiếm thông minh: tồn kho, mã phiếu, lô hết hạn, thao tác... (Ctrl+K)"
+          placeholder="Tìm kiếm thông minh: từ khóa cơ bản hoặc nhiều điều kiện... (Ctrl+K)"
           value={query}
           onFocus={() => setOpen(true)}
           onChange={(e) => {
