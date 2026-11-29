@@ -31,6 +31,12 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 | 10 QR | Quét mã QR qua Webcam laptop và tệp ảnh QR (không cần điện thoại), sinh ảnh PNG / PDF tem khổ lớn ≥ 6×6 cm và ghi nhật ký `qr_scan_logs` | Quét được bằng Webcam laptop + tệp ảnh `.png`/`.jpg`, kiểm tra chặt quyền kho (`BR17`) và không nới lỏng POG | ✅ Xong |
 | 11 | Gợi ý cách nhập, thêm cột ngay trong bảng vật tư, và cấu hình trường ở đầu phiếu | Thêm và đặt tên cột trên phiếu nhập, nhập giá trị riêng cho từng dòng rồi lưu và mở lại. Trường ở đầu phiếu có thể hiện trong danh sách và xuất Excel. | Đã triển khai và kiểm tra trên dữ liệu mẫu |
 
+## GĐ12 – Điều hành soạn hàng và bàn giao
+
+1. Cho thủ kho giao việc kiểm soạn trên phiếu xuất gắn lệnh sản xuất hoặc đơn bán. Dùng mã ô, hàng, lô và số lượng để chặn sai tại kho. Người kiểm xác nhận và lưu người nhận trước khi gửi duyệt.
+2. Cho đơn bán có nhiều đợt thanh toán theo hợp đồng. Kế toán kho xác nhận số thu theo từng đợt. Kiểm điều kiện trước khi cho chuyến xuất phát hoặc ghi nhận bàn giao. Lưu quyết định ngoại lệ của giám đốc.
+3. Nghiệm thu kỹ thuật bằng ca sai mã, sai lô, thu một phần, duyệt ngoại lệ và đối chiếu tồn sau ghi sổ. Kiểm tra nâng cấp dữ liệu trên bản sao trước khi triển khai.
+
 ## Dữ liệu giả lập
 
 ~10 người dùng đủ 9 vai trò; 4 kho (NVL, TP, hàng hóa, phế liệu), mỗi kho vài khu và vài chục ô; ~500 mã hàng (hạt nhựa, phụ gia, hạt màu, bao bì, thành phẩm chai/hộp/ống, phế liệu); định mức cho thành phẩm và vài bộ combo; số dư đầu kỳ và nghiệp vụ 12 tháng (có thể tới 24). Sinh bằng chính các API nghiệp vụ để tồn và sổ kho luôn khớp.

@@ -7,6 +7,8 @@ import * as svc from './service.js';
 import { listReservations, releaseStock, reservationStock, reserveStock } from './reservations.js';
 import { recallImpact } from './recall.js';
 import { draftMaterialOrder, materialNeeds } from './materialPlanning.js';
+import { assignPicking, confirmPicking, getPicking, scanPicking } from './picking.js';
+import { approveDeliveryException, configureSalePayment, getSalePaymentPlan, recordSalePayment } from './deliveryPayments.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -27,6 +29,44 @@ const reserveInput = z.object({
   warehouseId: id, balanceId: id, sourceType: z.enum(['DBH', 'LSX']), sourceNo: text(80), expiresOn: isoDate,
   qty: z.number().min(0.001).max(1e9).refine((value) => Math.abs(value * 1000 - Math.round(value * 1000)) < 0.0001,
     'Số lượng giữ tối đa ba chữ số thập phân.'),
+});
+const amount = z.number().finite().min(0.01).max(1e12);
+const paymentPlan = z.object({
+  currency: z.string().trim().regex(/^[A-Za-z]{3}$/).transform((s) => s.toUpperCase()),
+  total: amount,
+  stages: z.array(z.object({ description: text(200), dueDate: isoDate.nullish(), amount, beforeDelivery: z.boolean() })).min(1),
+});
+const pickingScan = z.object({
+  revision: id, lineId: id, locationCode: text(160), itemCode: text(160),
+  lotCode: z.string().trim().max(160).default(''),
+  qty: z.number().min(0.001).max(1e9).refine((qty) => Math.abs(qty * 1000 - Math.round(qty * 1000)) < 0.0001,
+    'Số lượng dùng tối đa ba chữ số lẻ.'),
+});
+
+router.get('/inventory-documents/:id/picking', (req, res) => res.json({ data: getPicking(idOf(req), req.user) }));
+router.post('/inventory-documents/:id/picking/assign', (req, res) => {
+  const { username } = z.object({ username: text(80) }).parse(req.body);
+  res.json({ data: assignPicking(idOf(req), username, req.user, req.ip) });
+});
+router.post('/inventory-documents/:id/picking/scan', (req, res) => {
+  res.json({ data: scanPicking(idOf(req), pickingScan.parse(req.body), req.user, req.ip) });
+});
+router.post('/inventory-documents/:id/picking/confirm', (req, res) => {
+  const input = z.object({ revision: id, handedTo: text(160) }).parse(req.body);
+  res.json({ data: confirmPicking(idOf(req), input, req.user, req.ip) });
+});
+router.get('/sales-orders/:id/payment-plan', (req, res) => res.json({ data: getSalePaymentPlan(idOf(req), req.user) }));
+router.put('/sales-orders/:id/payment-plan', (req, res) => {
+  res.json({ data: configureSalePayment(idOf(req), paymentPlan.parse(req.body), req.user, req.ip) });
+});
+router.post('/sales-orders/:id/payment-plan/stages/:stageId/receipts', (req, res) => {
+  const stageId = z.coerce.number().int().positive().parse(req.params.stageId);
+  const input = z.object({ amount, reference: text(120), receivedOn: isoDate }).parse(req.body);
+  res.json({ data: recordSalePayment(idOf(req), stageId, input, req.user, req.ip) });
+});
+router.post('/sales-orders/:id/payment-plan/delivery-exception', (req, res) => {
+  const { reason } = z.object({ reason: text(500) }).parse(req.body);
+  res.json({ data: approveDeliveryException(idOf(req), reason, req.user, req.ip) });
 });
 
 router.get('/warehouse-tasks', requirePermission('WH_TASK', 'view'), (req, res) => {

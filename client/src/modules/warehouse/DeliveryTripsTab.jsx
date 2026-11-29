@@ -1,3 +1,4 @@
+import { CLEARANCE_LABELS } from '../sales/DeliveryPaymentPanel.jsx';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -218,8 +219,9 @@ export default function DeliveryTripsTab() {
               render: (_, r) => (
                 <Space size={4} wrap>
                   {r.docs.map((d) => (
-                    <Tag key={d.id} color="geekblue" style={{ margin: 0 }}>
-                      {d.docNo}
+                    <Tag key={d.id} color={CLEARANCE_LABELS[d.paymentClearance]?.[0] ?? 'geekblue'} style={{ margin: 0 }}
+                      title={CLEARANCE_LABELS[d.paymentClearance]?.[1]}>
+                      {d.docNo}{d.paymentClearance === 'waiting' ? ' · Chờ thanh toán' : ''}
                     </Tag>
                   ))}
                 </Space>

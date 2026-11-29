@@ -1,3 +1,4 @@
+import { assertPickingReady } from '../operations/picking.js';
 import { getDb } from '../../db/connection.js';
 import { forbidden, notFound, ruleViolation } from '../../core/errors/index.js';
 import { writeAudit } from '../../core/audit.js';
@@ -1956,7 +1957,10 @@ export function submitInventoryDoc(id, { version, comment }, actor, ip) {
     version,
     comment,
     ip,
-    validateBeforeSubmit: () => validateBeforeSubmitDoc(doc),
+    validateBeforeSubmit: () => {
+      assertPickingReady(doc);
+      validateBeforeSubmitDoc(doc);
+    },
   });
   return getDocument(id, actor);
 }
@@ -1978,6 +1982,7 @@ export function approveInventoryDoc(id, { version, comment }, actor, ip) {
     ip,
     finalStatus: 'posted',
     onFinalApprove: () => {
+      assertPickingReady(doc);
       if (doc.source_type === 'LSX' && doc.source_id) {
         const order = db().prepare('SELECT status, doc_no FROM production_orders WHERE id = ?').get(doc.source_id);
         if (order?.status === 'closed') {

@@ -66,6 +66,7 @@ import {
 import { fmtQty } from '../../components/catalog.jsx';
 import PogBinSelect from '../../components/PogBinSelect.jsx';
 import QrScannerModal from '../../components/QrScannerModal.jsx';
+import PickingPanel from './PickingPanel.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
 import { DocumentReferencesBar } from '../../components/ReferenceLinks.jsx';
@@ -2053,6 +2054,9 @@ export default function InventoryDocModal({
                       )}
                     </div>
 
+                    {doc?.docType === 'XK' && ['sales', 'production_material'].includes(doc.reason) && doc.sourceId && (
+                      <PickingPanel key={doc.id} id={doc.id} version={doc.version} />
+                    )}
                     {doc && (
                       <>
                         <div ref={attachmentsRef} />

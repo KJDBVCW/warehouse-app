@@ -1174,3 +1174,111 @@ it('GĐ9 QC giữ riêng từng lô nhập mua, tách quyền và chỉ mở lô
   await createAndPostInvDoc(staff, keeper, accountant, issue(good.lotId));
   expect(db.prepare("SELECT COUNT(*) FROM audit_logs WHERE action = 'INCOMING_QUALITY_RESULT'").pluck().get()).toBe(2);
 }, 30000);
+
+it('Soạn đơn bán theo đúng ô/lô, lưu lượt sai, chặn ghi sổ và chặn giao cho đến khi thu đủ đợt bắt buộc', async () => {
+  const day = '2026-11-29';
+  const itemCode = db.prepare('SELECT code FROM items WHERE id=?').pluck().get(ids.itemLot);
+  const lotNo = 'LO-DOI-CHIEU';
+  await createAndPostInvDoc(staff, keeper, accountant, { docType: 'NK', docDate: day,
+    reason: 'other', warehouseId: ids.wh1, note: 'Nhập lô thử soạn',
+    lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 10, unitCost: 1000, binId: ids.bin1, newLot: { lotNo, expDate: '2090-01-01' } }] });
+  const lotId = db.prepare('SELECT id FROM lots WHERE lot_no=?').pluck().get(lotNo);
+  const order = (await seller.post('/api/sales-orders').send({ docDate: day, customerId: ids.kh1,
+    lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 5, unitPrice: 2000 }] }).expect(201)).body.data;
+  const saleUrl = `/api/sales-orders/${order.id}`;
+  const submitted = (await seller.post(saleUrl + '/submit').send({ version: order.version }).expect(200)).body.data;
+  const reviewed = (await keeper.post(saleUrl + '/approve').send({ version: submitted.version }).expect(200)).body.data;
+  await bod.post(saleUrl + '/approve').send({ version: reviewed.version }).expect(200);
+
+  const paymentUrl = saleUrl + '/payment-plan';
+  const contract = { currency: 'USD', total: 10000, stages: [
+    { description: 'Ký hợp đồng', amount: 3000, beforeDelivery: true },
+    { description: 'Trước lúc giao', amount: 4000, beforeDelivery: true },
+    { description: 'Sau khi nhận chứng từ', amount: 3000, beforeDelivery: false },
+  ] };
+  await seller.put(paymentUrl).send({ ...contract, total: 9999 }).expect(422);
+  const payment = (await seller.put(paymentUrl).send(contract).expect(200)).body.data;
+  expect(payment.status).toBe('waiting');
+
+  const issuePayload = { docType: 'XK', docDate: day, reason: 'sales', warehouseId: ids.wh1, partnerId: ids.kh1,
+    sourceType: 'DBH', sourceId: order.id, note: 'Xuất bán có kiểm soạn',
+    lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 5, binId: ids.bin1, lotId, sourceLineId: order.lines[0].id }] };
+  const draft = (await staff.post('/api/inventory-documents').send(issuePayload).expect(201)).body.data;
+  const docUrl = `/api/inventory-documents/${draft.id}`;
+  const pickingUrl = docUrl + '/picking';
+  await staff.post(pickingUrl + '/assign').send({ username: 'staff_g5' }).expect(403);
+  const picking = (await keeper.post(pickingUrl + '/assign').send({ username: 'staff_g5' }).expect(200)).body.data;
+  const early = await staff.post(docUrl + '/submit').send({ version: draft.version }).expect(422);
+  expect(early.body.error.code).toBe('PICKING_REQUIRED');
+  const scanned = { revision: picking.revision, lineId: picking.lines[0].id, locationCode: 'LOC:K-NVL/A-01',
+    itemCode: 'ITM:' + itemCode, lotCode: 'LOT:' + itemCode + '/' + lotNo, qty: 5 };
+  const wrong = (await staff.post(pickingUrl + '/scan').send({ ...scanned, itemCode: 'NHAM' }).expect(200)).body.data;
+  expect(wrong).toMatchObject({ accepted: false, rejection: 'Sai mã hàng.' });
+  expect((await staff.post(pickingUrl + '/scan').send(scanned).expect(200)).body.data.accepted).toBe(true);
+  await staff.post(pickingUrl + '/confirm').send({ revision: picking.revision, handedTo: 'Điểm bàn giao A' }).expect(422);
+  const verified = (await keeper.post(pickingUrl + '/confirm').send({ revision: picking.revision, handedTo: 'Điểm bàn giao A' }).expect(200)).body.data;
+  expect(verified.scans).toHaveLength(2);
+  expect(verified.checkedAt).toBeTruthy();
+  const issueSent = (await staff.post(docUrl + '/submit').send({ version: draft.version }).expect(200)).body.data;
+  const issueChecked = (await keeper.post(docUrl + '/approve').send({ version: issueSent.version }).expect(200)).body.data;
+  const issuePosted = (await accountant.post(docUrl + '/approve').send({ version: issueChecked.version }).expect(200)).body.data;
+  expect(issuePosted.status).toBe('posted');
+
+  const trip = (await staff.post('/api/ops/delivery-trips').send({ plannedDate: day, warehouseId: ids.wh1, driverName: 'Tài xế mẫu',
+    inventoryDocIds: [draft.id] }).expect(201)).body.data;
+  const tripStatus = `/api/ops/delivery-trips/${trip.id}/status`;
+  const receipt = (stageIndex) => `${paymentUrl}/stages/${payment.stages[stageIndex].id}/receipts`;
+  const first = { amount: 3000, reference: 'UNC-1', receivedOn: day };
+  const part = { amount: 2500, reference: 'UNC-2', receivedOn: day };
+  await staff.post(receipt(0)).send(first).expect(403);
+  await accountant.post(receipt(0)).send(first).expect(200);
+  const partiallyPaid = (await accountant.post(receipt(1)).send(part).expect(200)).body.data;
+  expect(partiallyPaid.stages[1].remaining).toBe(1500);
+  await accountant.post(receipt(1)).send(part).expect(422);
+  const blocked = await staff.post(tripStatus).send({ status: 'in_transit' }).expect(422);
+  expect(blocked.body.error.code).toBe('DELIVERY_PAYMENT_PENDING');
+  await staff.post(tripStatus).send({ status: 'issue', issueNote: 'Thử xác nhận đi vòng', docs: [
+    { inventoryDocId: draft.id, deliveryStatus: 'partial' },
+  ] }).expect(422);
+  await staff.post(paymentUrl + '/delivery-exception').send({ reason: 'Thử vượt quyền' }).expect(403);
+  const cleared = (await accountant.post(receipt(1)).send({ ...part, reference: 'UNC-3', amount: 1500 }).expect(200)).body.data;
+  expect(cleared.status).toBe('ready');
+  await staff.post(tripStatus).send({ status: 'in_transit' }).expect(200);
+  expect((await staff.post(tripStatus).send({ status: 'delivered' }).expect(200)).body.data.status).toBe('delivered');
+  expect(db.prepare("SELECT qty_milli FROM stock_balances WHERE lot_id=? AND bin_id=?").pluck().get(lotId, ids.bin1)).toBe(5000);
+
+  const nextOrder = (await seller.post('/api/sales-orders').send({ docDate: day, customerId: ids.kh1,
+    lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 2, unitPrice: 2000 }] }).expect(201)).body.data;
+  const nextUrl = `/api/sales-orders/${nextOrder.id}`;
+  const nextSubmitted = (await seller.post(nextUrl + '/submit').send({ version: nextOrder.version }).expect(200)).body.data;
+  const nextReviewed = (await keeper.post(nextUrl + '/approve').send({ version: nextSubmitted.version }).expect(200)).body.data;
+  await bod.post(nextUrl + '/approve').send({ version: nextReviewed.version }).expect(200);
+  await seller.put(nextUrl + '/payment-plan').send(contract).expect(200);
+  const exceptionReason = 'Cho giao theo phê duyệt của giám đốc';
+  const exception = (await bod.post(nextUrl + '/payment-plan/delivery-exception').send({ reason: exceptionReason }).expect(200)).body.data;
+  expect(exception).toMatchObject({ status: 'exception', exception: { reason: exceptionReason } });
+
+  const lsxId = db.transaction(() => {
+    const actorId = db.prepare("SELECT id FROM users WHERE username='staff_g5'").pluck().get();
+    const bomId = db.prepare("INSERT INTO boms(item_id,bom_type,base_qty_milli) VALUES (?,'production',1000)").run(ids.itemPlain).lastInsertRowid;
+    const id = db.prepare(`INSERT INTO production_orders (doc_no,doc_date,posting_date,item_id,bom_id,planned_qty_milli,
+      material_warehouse_id,finished_warehouse_id,status,created_by) VALUES ('LSX-KIEM-SOAN',?,?,?,?,1000,?,?,'approved',?)`)
+      .run(day, day, ids.itemPlain, bomId, ids.wh1, ids.wh2, actorId).lastInsertRowid;
+    db.prepare('INSERT INTO production_order_materials (order_id,item_id,unit_id,bom_qty_milli) VALUES (?,?,?,1000)')
+      .run(id, ids.itemLot, ids.kg);
+    return id;
+  })();
+  const productionIssue = (await staff.post('/api/inventory-documents').send({
+    docType: 'XK', docDate: day, reason: 'production_material', warehouseId: ids.wh1,
+    sourceType: 'LSX', sourceId: lsxId, note: 'Cấp nguyên liệu cho sản xuất',
+    lines: [{ itemId: ids.itemLot, unitId: ids.kg, qty: 1, binId: ids.bin1, lotId }],
+  }).expect(201)).body.data;
+  const productionPicking = `/api/inventory-documents/${productionIssue.id}/picking`;
+  const productionTask = (await keeper.post(productionPicking + '/assign').send({ username: 'staff_g5' }).expect(200)).body.data;
+  const material = { ...scanned, revision: productionTask.revision, lineId: productionTask.lines[0].id, qty: 1 };
+  const wrongLot = (await staff.post(productionPicking + '/scan').send({ ...material, lotCode: 'SAI-LO' }).expect(200)).body.data;
+  expect(wrongLot.accepted).toBe(false);
+  expect((await staff.post(productionPicking + '/scan').send(material).expect(200)).body.data.accepted).toBe(true);
+  await keeper.post(productionPicking + '/confirm').send({ revision: productionTask.revision, handedTo: 'Tổ ép nhựa' }).expect(200);
+  await staff.post(`/api/inventory-documents/${productionIssue.id}/submit`).send({ version: productionIssue.version }).expect(200);
+}, 30000);

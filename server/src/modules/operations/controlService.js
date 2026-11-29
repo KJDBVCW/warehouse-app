@@ -5,6 +5,7 @@ import { writeAudit } from '../../core/audit.js';
 import { fromMilli, toMilli } from '../../core/qty.js';
 import { nextDocNumber } from '../../core/numbering.js';
 import { allowedWarehouseIds, assertWarehouseAccess } from '../../core/warehouseScope.js';
+import { assertTripDeliveryClearance, getDeliveryClearance } from './deliveryPayments.js';
 
 const db = () => getDb();
 const NOW_SQL = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -807,7 +808,7 @@ export function listDeliveryTrips(filters, actor) {
   const tripIds = trips.map((t) => t.id);
   const docs = db()
     .prepare(
-      `SELECT td.*, d.doc_no, d.posting_date
+      `SELECT td.*, d.doc_no, d.posting_date, d.reason, d.source_type, d.source_id
        FROM delivery_trip_docs td
        JOIN inventory_documents d ON d.id = td.inventory_doc_id
        WHERE td.trip_id IN (${tripIds.map(() => '?').join(',')})
@@ -826,6 +827,7 @@ export function listDeliveryTrips(filters, actor) {
       customerName: d.customer_name,
       deliveryStatus: d.delivery_status,
       deliveredNote: d.delivered_note,
+      paymentClearance: d.reason === 'sales' && d.source_type === 'DBH' ? getDeliveryClearance(d.source_id).status : null,
     });
   }
 
@@ -937,6 +939,11 @@ export function updateDeliveryTripStatus(id, input, actor, ip) {
   }
 
   db().transaction(() => {
+    if (['in_transit', 'delivered'].includes(input.status)) assertTripDeliveryClearance(id);
+    else if (input.docs?.length) {
+      const delivered = input.docs.filter((d) => ['partial', 'delivered'].includes(d.deliveryStatus)).map((d) => d.inventoryDocId);
+      if (delivered.length) assertTripDeliveryClearance(id, delivered);
+    }
     const setDepart = input.status === 'in_transit' && !cur.actual_depart_at;
     const setDelivered = input.status === 'delivered' && !cur.actual_delivered_at;
 

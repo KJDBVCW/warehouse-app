@@ -17,6 +17,14 @@ Mẫu:
 
 ---
 
+## GĐ12 – Soạn hàng và điều kiện bàn giao (29/11/2026, Codex)
+
+- Mở rộng quy trình phiếu xuất có nguồn từ lệnh sản xuất hoặc đơn bán. Thủ kho giao việc kiểm soạn, nhân viên kiểm từng dòng, người khác xác nhận người nhận. Đối chiếu ô, hàng, lô, số lượng và tồn khả dụng. Lưu lịch sử lượt quét đạt và sai. Khi thay đổi nội dung vật tư hoặc vị trí, phiếu cần kiểm soạn lại trước khi được duyệt ghi sổ.
+- Bổ sung lịch thanh toán nhiều đợt theo hợp đồng trên đơn bán. Giữ mỗi khoản thu và số tiền còn thiếu theo đợt. Chặn xuất phát hoặc xác nhận bàn giao khi còn thiếu đợt bắt buộc. Ngoại lệ chỉ do giám đốc duyệt và lưu lý do.
+- Phương án triển khai theo từng đơn hoặc lệnh để chứng từ cũ tiếp tục vận hành. Kế toán kho xác nhận khoản thu để kiểm điều kiện giao. Đợt thu sau bàn giao vẫn theo dõi được trên đơn.
+- Đạt 167 ca kiểm thử máy chủ và build giao diện. Ca tích hợp trong `server/tests/gd5.test.js` dùng hợp đồng mẫu USD 30%–40%–30%, thu một phần, nhập sai mã hàng, sai lô, duyệt ngoại lệ và cấp nguyên liệu sản xuất.
+- Kiểm tra nâng cấp migration `024` trên bản sao SQLite. Đã sao lưu và triển khai trên máy Windows ở cổng 3001.
+
 ## Tích hợp GĐ11 và các cập nhật giao diện, tra cứu (29/11/2026, Codex)
 
 - Ghép gợi ý nhập và cột tùy chỉnh trong bảng vật tư với thanh điều hướng mới, hồ sơ tài khoản, tìm kiếm thông minh và các màn hình vận hành mới. Tiếp nhận các ví dụ nhập bổ sung ở biểu mẫu kho, vật tư, định mức, đối tác, tài khoản và doanh nghiệp.

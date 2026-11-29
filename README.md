@@ -284,6 +284,13 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 - **Giải mã chặt quyền & truy vết (`GET /api/qr/resolve/:code`, `GET /api/qr/logs`):** kiểm tra quyền chức năng & quyền kho (`BR17`, trả `403` ngoài quyền), tái sử dụng bảng `qr_scan_logs` (migration `016_`) bổ sung nguồn quét (`webcam` / `image` / `usb` / `manual`), tích hợp nút **Quét QR** trên thanh đầu trang, **Quét QR điền dòng** trên phiếu kho, **Quét QR chọn ô nhận** trên nhận chuyển kho, **Quét QR đếm nhanh** trong kiểm kê và mã QR `DOC:` trên mẫu PDF 01-VT/02-VT mà không nới lỏng bất kỳ ràng buộc POG/bảo quản/hạn dùng nào.
 - **Chuẩn hóa Sơ đồ kho, POG & Vận hành kho toàn diện (migration `017_`):** Sơ đồ kho chế độ mặc định **Luồng 3 làn & 4 chế độ Tác vụ WMS** (Tổng quan / Putaway / FEFO / Soát rủi ro); Trung tâm **Quy hoạch vị trí (POG)** 4 bước có Ma trận Hàng ↔ Ô; **Báo cáo Tuổi tồn kho & Hàng chậm luân chuyển** (`Báo cáo → Tuổi tồn & Chậm luân chuyển`); **Kiểm soát kho & Bàn giao ca** (`Kho → Kiểm soát & Bàn giao`: nhiệt độ/độ ẩm tự cảnh báo vượt chuẩn, checklist PCCC/5S, hàng hư hỏng tự cách ly lô, bàn giao ca chụp tồn việc cuối ca); **Điều phối & Giao nhận hàng** (`Kho → Giao nhận hàng`: chuyến giao gom phiếu XK đã ghi sổ, theo dõi tiến độ/phát sinh và xuất báo cáo giao nhận Excel).
 
+## GĐ12 – Soạn hàng và điều kiện bàn giao
+
+- **Soạn hàng.** Lưu phiếu xuất kho nháp gắn đơn bán hoặc lệnh sản xuất đã duyệt. Thủ kho giao phiếu kiểm soạn cho nhân viên. Nhân viên đối chiếu ô, mã hàng, lô và số lượng từng dòng bằng QR hoặc nhập mã. Người kiểm khác xác nhận và ghi người nhận trước khi gửi duyệt phiếu. Lịch sử trên phiếu giữ cả lượt sai, mã đã nhập, người thao tác và thời điểm.
+- **Điều kiện bàn giao.** Trên đơn bán đã lưu, mở **Lịch thanh toán & điều kiện giao**. Nhập số đợt, tiền tệ, tổng hợp đồng và đánh dấu đợt phải thu trước khi giao. Kế toán kho xác nhận số đã thu theo chứng từ, có thể nhiều lượt trên một đợt. Màn **Giao nhận hàng** chặn xuất phát và xác nhận đã giao nếu thiếu đợt bắt buộc. Giám đốc có thể duyệt ngoại lệ trên đơn đã duyệt và ghi lý do.
+- **Ví dụ.** Hợp đồng 10.000 USD thu thành 3 đợt 3.000, 4.000 và 3.000 USD. Hai đợt đầu phải thu trước khi giao. Nếu đã thu 3.000 và 2.500 USD theo từng đợt, phiếu giao còn thiếu 1.500 USD ở đợt 2. Đợt 3 không chặn giao nếu được đặt sau bàn giao.
+- **Phạm vi áp dụng.** Kiểm soạn được kích hoạt theo đơn hoặc lệnh khi giao phiếu kiểm soạn đầu tiên. Việc kiểm điều kiện giao áp dụng cho đơn có lịch thanh toán. Lịch dùng giá trị và tiền tệ theo hợp đồng, phục vụ điều phối kho. Nghiệp vụ hóa đơn, công nợ và hạch toán thuộc hệ thống kế toán.
+
 ## Ghi chú kỹ thuật
 
 - Dùng `bcryptjs` (bản JavaScript thuần của bcrypt, cùng thuật toán) thay cho `bcrypt` để không cần build mã máy trên Windows.

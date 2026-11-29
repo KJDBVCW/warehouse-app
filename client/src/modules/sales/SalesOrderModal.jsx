@@ -1,6 +1,7 @@
 import { DocumentExtraFields, useDocumentExtraFields } from '../../components/DocumentExtraFields.jsx';
 import { AddDocumentLineColumn, renderDocumentLineColumns, useDocumentLineColumns } from '../../components/DocumentLineColumns.jsx';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
+import DeliveryPaymentPanel from './DeliveryPaymentPanel.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -670,6 +671,7 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
                     </Form>
 
                     <DocumentExtraFields fields={documentFields} disabled={!editing || !isDraft || !isCreator} />
+                    {order && <DeliveryPaymentPanel key={order.id} orderId={order.id} />}
                     {activeId && (
                       <div style={{ padding: '6px 10px', background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 6, marginBottom: 10 }}>
                         <DocumentReferencesBar docType="DBH" docId={activeId} />
