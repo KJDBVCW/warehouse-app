@@ -1,14 +1,18 @@
 import { getDb } from '../../db/connection.js';
 import { writeAudit } from '../../core/audit.js';
-import { conflict, notFound, ruleViolation } from '../../core/errors/index.js';
+import { conflict, forbidden, notFound, ruleViolation } from '../../core/errors/index.js';
+import { isAdmin } from '../../core/permissions/index.js';
 
-const mapTemplate = (row) => ({ id: row.id, name: row.name, columns: JSON.parse(row.columns_json),
+const mapTemplate = (row, actor) => ({ id: row.id, name: row.name, columns: JSON.parse(row.columns_json),
+  layout: row.layout_json ? JSON.parse(row.layout_json) : null,
+  shared: !!row.is_shared, canManage: row.user_id === actor.id && (!row.is_shared || isAdmin(actor)),
   version: row.version, archived: !!row.archived });
 const normalize = (text) => text.normalize('NFC').toLocaleLowerCase('vi');
+const standardFields = new Set(['item', 'unit', 'qty', 'lot', 'bin', 'cost', 'amount']);
 
 export function listReceiptTemplates(actor) {
-  return getDb().prepare('SELECT * FROM receipt_form_templates WHERE user_id=? AND archived=0 ORDER BY name,id')
-    .all(actor.id).map(mapTemplate);
+  return getDb().prepare('SELECT * FROM receipt_form_templates WHERE (user_id=? OR is_shared=1) AND archived=0 ORDER BY name,id')
+    .all(actor.id).map((row) => mapTemplate(row, actor));
 }
 
 export function saveReceiptTemplate(id, input, actor, ip) {
@@ -17,23 +21,40 @@ export function saveReceiptTemplate(id, input, actor, ip) {
     const current = id && db.prepare('SELECT * FROM receipt_form_templates WHERE id=? AND user_id=? AND archived=0').get(id, actor.id);
     if (id && !current) throw notFound('Không tìm thấy mẫu phiếu nhập.');
     if (current && current.version !== input.version) throw conflict('Mẫu đã thay đổi. Tải lại danh sách mẫu.');
+    if ((current?.is_shared || input.shared) && !isAdmin(actor)) throw forbidden('Chỉ quản trị hệ thống được quản lý mẫu dùng chung.');
     if (!input.archived && (new Set(input.columns.map(normalize)).size !== input.columns.length ||
-        listReceiptTemplates(actor).some((row) => row.id !== id && normalize(row.name) === normalize(input.name)))) {
+        db.prepare('SELECT id,name FROM receipt_form_templates WHERE user_id=? AND archived=0').all(actor.id)
+          .some((row) => row.id !== id && normalize(row.name) === normalize(input.name)))) {
       throw ruleViolation('RECEIPT_TEMPLATE_DUPLICATE', 'Tên mẫu và tên các cột phải phân biệt.');
+    }
+    if (input.layout) {
+      const { lines, info } = input.layout;
+      const standard = lines.filter((column) => column.source === 'standard');
+      const custom = lines.filter((column) => column.source === 'custom');
+      if (new Set(standard.map((column) => column.field)).size !== standard.length ||
+          standard.some((column) => !standardFields.has(column.field) || !column.visible ||
+            (column.readOnly && column.field !== 'amount') || (column.pinned && column.field === 'amount')) ||
+          custom.length !== input.columns.length ||
+          custom.some((column, index) => column.field !== input.columns[index] || !column.kind) ||
+          new Set(info.map((field) => field.fieldId)).size !== info.length) {
+        throw ruleViolation('RECEIPT_TEMPLATE_LAYOUT', 'Cấu hình cột hoặc trường bổ sung không hợp lệ.');
+      }
     }
     let rowId = id;
     if (!id) {
-      rowId = db.prepare('INSERT INTO receipt_form_templates (user_id,name,columns_json) VALUES (?,?,?)')
-        .run(actor.id, input.name, JSON.stringify(input.columns)).lastInsertRowid;
+      rowId = db.prepare('INSERT INTO receipt_form_templates (user_id,name,columns_json,layout_json,is_shared) VALUES (?,?,?,?,?)')
+        .run(actor.id, input.name, JSON.stringify(input.columns), input.layout ? JSON.stringify(input.layout) : null, Number(!!input.shared)).lastInsertRowid;
     } else if (input.archived) {
       db.prepare('UPDATE receipt_form_templates SET archived=1,version=version+1 WHERE id=?').run(id);
     } else {
-      db.prepare('UPDATE receipt_form_templates SET name=?,columns_json=?,version=version+1 WHERE id=?')
-        .run(input.name, JSON.stringify(input.columns), id);
+      const layout = input.layout ? JSON.stringify(input.layout)
+        : JSON.stringify(input.columns) === current.columns_json ? current.layout_json : null;
+      db.prepare('UPDATE receipt_form_templates SET name=?,columns_json=?,layout_json=?,is_shared=?,version=version+1 WHERE id=?')
+        .run(input.name, JSON.stringify(input.columns), layout, Number(input.shared ?? !!current.is_shared), id);
     }
-    const result = mapTemplate(db.prepare('SELECT * FROM receipt_form_templates WHERE id=?').get(rowId));
+    const result = mapTemplate(db.prepare('SELECT * FROM receipt_form_templates WHERE id=?').get(rowId), actor);
     writeAudit({ userId: actor.id, action: 'RECEIPT_TEMPLATE_SAVE', entity: 'receipt_form_templates',
-      entityId: rowId, before: current ? mapTemplate(current) : null, after: result, ip });
+      entityId: rowId, before: current ? mapTemplate(current, actor) : null, after: result, ip });
     return result;
   })();
 }

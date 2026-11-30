@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Form, Input, Modal, Popconfirm, Space } from 'antd';
+import { Button, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Space } from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
+import dayjs from 'dayjs';
 
 const empty = { columns: [], cells: {} };
 
@@ -31,9 +32,12 @@ export function useDocumentLineColumns(record, open) {
     editor,
     setEditor,
     includeTitles(titles) {
-      const names = new Set(table.columns.map(({ title }) => title.normalize('NFC').toLocaleLowerCase('vi')));
-      const added = titles.filter((title) => !names.has(title.normalize('NFC').toLocaleLowerCase('vi')));
-      if (added.length) setDraft({ ...table, columns: [...table.columns, ...added.map((title) => ({ key: newColumnKey(), title }))] });
+      setDraft((current) => {
+        const active = current ?? base;
+        const names = new Set(active.columns.map(({ title }) => title.normalize('NFC').toLocaleLowerCase('vi')));
+        const added = titles.filter((title) => !names.has(title.normalize('NFC').toLocaleLowerCase('vi')));
+        return added.length ? { ...active, columns: [...active.columns, ...added.map((title) => ({ key: newColumnKey(), title }))] } : current;
+      });
     },
     nameColumn(title) {
       const editKey = editor?.key;
@@ -63,11 +67,17 @@ export function useDocumentLineColumns(record, open) {
   };
 }
 
-export function renderDocumentLineColumns(controller, editing) {
-  return controller.table.columns.map(({ key, title }) => ({
+export function renderDocumentLineColumns(controller, editing, settings = new Map()) {
+  return controller.table.columns.flatMap(({ key, title }) => {
+    const option = settings.get(title.normalize('NFC').toLocaleLowerCase('vi'));
+    if (option?.visible === false) return [];
+    const label = option?.label ?? title;
+    return [{
     key: `custom-line-${key}`,
-    width: 190,
-    title: editing ? (
+    receiptField: title,
+    receiptSource: 'custom',
+    width: option?.width ?? 190,
+    title: editing && !option ? (
       <Space size={2} wrap>
         <span>{title}</span>
         <Button type="text" size="small" icon={<EditOutlined />} aria-label={`Đổi tên cột ${title}`}
@@ -77,15 +87,26 @@ export function renderDocumentLineColumns(controller, editing) {
           <Button type="text" size="small" danger icon={<DeleteOutlined />} aria-label={`Xóa cột ${title}`} />
         </Popconfirm>
       </Space>
-    ) : title,
+    ) : label,
     render: (_, line) => {
       const value = controller.table.cells[line._key]?.[key] ?? '';
-      return editing
-        ? <Input aria-label={title} placeholder={`Nhập ${title}`} maxLength={500} value={value}
-            onChange={(event) => controller.setCell(line._key, key, event.target.value)} />
-        : value || '—';
+      const date = option?.kind === 'date' && value ? dayjs(value) : null;
+      const validDate = date && date.isValid() && date.format('YYYY-MM-DD') === value;
+      if (!editing || option?.readOnly) return (option?.kind === 'date' && validDate ? date.format('DD/MM/YYYY') : value) || '—';
+      const setValue = (next) => controller.setCell(line._key, key, next);
+      if (option?.kind === 'number' && (!value || Number.isFinite(Number(value)))) {
+        return <InputNumber aria-label={label} placeholder={`Nhập ${label}`} stringMode value={value || null}
+          style={{ width: '100%' }} onChange={(next) => setValue(next ?? '')} />;
+      }
+      if (option?.kind === 'date' && (!value || validDate)) {
+        return <DatePicker aria-label={label} placeholder="dd/mm/yyyy" value={date || null} format="DD/MM/YYYY"
+          style={{ width: '100%' }} onChange={(next) => setValue(next?.format('YYYY-MM-DD') ?? '')} />;
+      }
+      return <Input aria-label={label} placeholder={`Nhập ${label}`} maxLength={500} value={value}
+        onChange={(event) => setValue(event.target.value)} />;
     },
-  }));
+    }];
+  });
 }
 
 export function AddDocumentLineColumn({ controller }) {

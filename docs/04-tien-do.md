@@ -17,6 +17,14 @@ Mẫu:
 
 ---
 
+## GĐ15 – Bảng tùy chỉnh mẫu phiếu nhập (Codex)
+
+- Các màn phiếu nhập dùng chung ngăn tùy chỉnh cho sửa mẫu và thêm mẫu. Cấu hình tên hiển thị, độ rộng, thứ tự và ghim cột. Cột bổ sung có thể hiện, ẩn, đặt chỉ đọc hoặc chọn Văn bản, Số, Ngày. Phần Thông tin bổ sung lấy từ định nghĩa trường của chứng từ.
+- Mẫu chuẩn khôi phục bảng nghiệp vụ. Quản lý mẫu có áp dụng, tạo bản sao và lưu trữ. Cấu hình chỉ thay đổi cách trình bày. Đổi tên hiển thị hoặc ẩn cột giữ nguyên dữ liệu đã nhập. Phím `Alt+Shift+D` mở chi tiết.
+- Quyết định triển khai. Mẫu cá nhân mặc định, chỉ quản trị hệ thống được phát hành và quản lý mẫu dùng chung. Người có quyền xem phiếu nhập có thể áp dụng hoặc sao chép mẫu dùng chung. Tên mẫu và tên cột dùng định danh tách khỏi tên hiển thị.
+- Kiểm tra bằng cách mở bánh răng ở phiếu nhập, chọn Sửa mẫu hiện tại, đổi tên một cột và ghim, thêm cột bổ sung, lưu, chọn Mẫu chuẩn, rồi mở Quản lý mẫu và áp dụng lại. Đã đạt 170 ca kiểm thử máy chủ, build thành công và thử migration 027 trên bản sao SQLite.
+- Chrome trên bản sao xác nhận lưu, ghim, khôi phục mẫu chuẩn và áp dụng lại mẫu sau khi mở lại phiếu. Local 5173 đã lên migration 027 sau khi sao lưu SQLite. Đã mở bảng tùy chỉnh của `NK2026-00001` và xác nhận API mẫu tải thành công.
+
 ## GĐ14 – Gọn màn hình điều hành và tra cứu (30/11/2026, Codex)
 
 - Giữ Tìm kiếm thông minh trên thanh đầu trang. Gộp tra cứu chứng từ vào phân hệ Tổng hợp, hỗ trợ nhiều loại chứng từ, đối tác, kho, trạng thái, thời gian và xuất Excel. Liên kết Tra cứu nhanh cũ dẫn về trang chung.

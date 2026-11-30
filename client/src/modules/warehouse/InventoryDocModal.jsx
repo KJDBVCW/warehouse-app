@@ -2,6 +2,7 @@ import { DocumentExtraFields, useDocumentExtraFields } from '../../components/Do
 import { AddDocumentLineColumn, renderDocumentLineColumns, useDocumentLineColumns } from '../../components/DocumentLineColumns.jsx';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import ReceiptTemplateMenu from './ReceiptTemplateMenu.jsx';
+import { arrangeReceiptColumns, columnNameKey, receiptEditorLayout } from './receiptLayout.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -225,7 +226,16 @@ export default function InventoryDocModal({
   const doc = activeId ? docQuery.data : null;
   const lineTable = useDocumentLineColumns(doc, open);
   const [standardReceipt, setStandardReceipt] = useState(false);
-  useEffect(() => { setStandardReceipt(false); }, [open, doc?.id]);
+  const [receiptTemplate, setReceiptTemplate] = useState(null);
+  useEffect(() => {
+    setStandardReceipt(false);
+    setReceiptTemplate(null);
+  }, [open, doc?.id]);
+  useEffect(() => {
+    if (editing && receiptTemplate) lineTable.includeTitles(receiptTemplate.columns);
+    // Áp dụng lúc chọn mẫu hoặc khi bắt đầu sửa. Các thao tác trên cột sau đó thuộc phiếu hiện tại.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, receiptTemplate]);
   useEffect(() => {
     if (!open || (doc?.docType ?? docType) !== 'NK') return undefined;
     const onShortcut = (event) => {
@@ -1081,7 +1091,11 @@ export default function InventoryDocModal({
     .filter(([k]) => !SYSTEM_ONLY_REASONS.has(k) || doc?.reason === k)
     .map(([value, label]) => ({ value, label }));
 
-  const lineColumns = [
+  const receiptLayout = effectiveType === 'NK' && receiptTemplate
+    ? receiptEditorLayout(receiptTemplate, receiptTemplate.columns, documentFields.definitions) : null;
+  const customSettings = receiptLayout && new Map(receiptLayout.lines.filter((column) => column.source === 'custom')
+    .map((column) => [columnNameKey(column.field), column]));
+  const defaultLineColumns = [
     { title: '#', width: 42, render: (_, __, i) => i + 1 },
     ...(effectiveType === 'LR'
       ? [
@@ -1109,6 +1123,8 @@ export default function InventoryDocModal({
       : []),
     {
       title: 'Vật tư hàng hóa *',
+      receiptField: 'item',
+      receiptSource: 'standard',
       width: 210,
       render: (_, r) =>
         editing ? (
@@ -1127,6 +1143,8 @@ export default function InventoryDocModal({
     },
     {
       title: 'ĐVT *',
+      receiptField: 'unit',
+      receiptSource: 'standard',
       width: 110,
       render: (_, r) => {
         const opts = unitOptionsFor(r.itemId);
@@ -1145,6 +1163,8 @@ export default function InventoryDocModal({
     },
     {
       title: 'Số lượng *',
+      receiptField: 'qty',
+      receiptSource: 'standard',
       width: 115,
       render: (_, r) => {
         const ratio = ratioOf(r.itemId, r.unitId);
@@ -1174,6 +1194,8 @@ export default function InventoryDocModal({
     },
     {
       title: 'Lô (BR-L1)',
+      receiptField: 'lot',
+      receiptSource: 'standard',
       width: 205,
       render: (_, r) => {
         const item = itemDetails[r.itemId] ?? (itemsQ.data ?? []).find((x) => x.id === r.itemId);
@@ -1238,6 +1260,8 @@ export default function InventoryDocModal({
     },
     {
       title: effectiveType === 'CK' ? 'Ô đi *' : 'Ô vị trí *',
+      receiptField: 'bin',
+      receiptSource: 'standard',
       width: 205,
       render: (_, r) => {
         const docLine = doc?.lines.find((x) => `d-${x.id}` === r._key);
@@ -1382,6 +1406,8 @@ export default function InventoryDocModal({
       : []),
     {
       title: isSalesReturnCostLocked ? 'Đơn giá (theo XK gốc)' : effectiveType === 'NK' || effectiveType === 'DK' ? 'Đơn giá *' : 'Đơn giá (tạm)',
+      receiptField: 'cost',
+      receiptSource: 'standard',
       width: 135,
       render: (_, r) =>
         editing ? (
@@ -1416,9 +1442,11 @@ export default function InventoryDocModal({
           fmtMoney(r.unitCost)
         ),
     },
-    ...((effectiveType === 'NK' && standardReceipt) ? [] : renderDocumentLineColumns(lineTable, editing)),
+    ...((effectiveType === 'NK' && standardReceipt) ? [] : renderDocumentLineColumns(lineTable, editing, customSettings ?? undefined)),
     {
       title: 'Thành tiền',
+      receiptField: 'amount',
+      receiptSource: 'standard',
       width: 110,
       align: 'right',
       render: (_, r) => fmtMoney(Math.round((Number(r.qty) || 0) * (Number(r.unitCost) || 0))),
@@ -1442,6 +1470,7 @@ export default function InventoryDocModal({
         ]
       : []),
   ];
+  const lineColumns = receiptLayout ? arrangeReceiptColumns(defaultLineColumns, receiptLayout.lines) : defaultLineColumns;
 
   const isPending = doc && (doc.status === 'pending_l1' || doc.status === 'pending_l2');
   const isDraft = !doc || doc.status === 'draft';
@@ -1576,11 +1605,12 @@ export default function InventoryDocModal({
               </span>
               {doc && <DocStatusTag status={doc.status} />}
               {effectiveType === 'NK' && <ReceiptTemplateMenu key={doc?.id ?? 'new'}
-                titles={lineTable.table.columns.map((column) => column.title)} editing={editing}
+                titles={lineTable.table.columns.map((column) => column.title)} definitions={documentFields.definitions}
+                standard={standardReceipt}
                 canPrint={isPosted && (can('REPORT', 'print') || can(effectiveCfg.fn, 'print'))}
-                onStandard={() => { setStandardReceipt(true); setActiveTab('detail'); }}
+                onStandard={() => { setStandardReceipt(true); setReceiptTemplate(null); setActiveTab('detail'); }}
                 onDetail={() => { setStandardReceipt(false); setActiveTab('detail'); }}
-                onApply={(titles) => { lineTable.includeTitles(titles); setStandardReceipt(false); setActiveTab('detail'); }}
+                onApply={(template) => { setReceiptTemplate(template); setStandardReceipt(false); setActiveTab('detail'); }}
                 onPrint={() => reportApi.printVoucher(doc.id, '01-VT', doc.docNo).catch((e) => message.error(e.message))} />}
               {doc?.transferStatus && <TransferStatusTag status={doc.transferStatus} />}
               {doc && (
@@ -1950,7 +1980,8 @@ export default function InventoryDocModal({
                       </Form.Item>
                     </Form>
 
-                    <DocumentExtraFields fields={documentFields} disabled={!editing || !isDraft || !isCreator} />
+                    <DocumentExtraFields fields={documentFields} disabled={!editing || !isDraft || !isCreator}
+                      presentation={receiptLayout?.info} />
                     {activeId && (
                       <div
                         style={{
@@ -2014,7 +2045,7 @@ export default function InventoryDocModal({
                           ? { current: linePage, pageSize: 20, onChange: setLinePage, showSizeChanger: false, size: 'small' }
                           : false
                       }
-                      scroll={{ x: lineTable.table.columns.length ? 'max-content' : 1100 }}
+                      scroll={{ x: receiptLayout || lineTable.table.columns.length ? 'max-content' : 1100 }}
                       dataSource={lines}
                       columns={lineColumns}
                       summary={() => (

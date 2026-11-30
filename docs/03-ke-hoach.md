@@ -31,6 +31,7 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 | 10 QR | Quét mã QR qua Webcam laptop và tệp ảnh QR (không cần điện thoại), sinh ảnh PNG / PDF tem khổ lớn ≥ 6×6 cm và ghi nhật ký `qr_scan_logs` | Quét được bằng Webcam laptop + tệp ảnh `.png`/`.jpg`, kiểm tra chặt quyền kho (`BR17`) và không nới lỏng POG | ✅ Xong |
 | 11 | Gợi ý cách nhập, thêm cột ngay trong bảng vật tư, và cấu hình trường ở đầu phiếu | Thêm và đặt tên cột trên phiếu nhập, nhập giá trị riêng cho từng dòng rồi lưu và mở lại. Trường ở đầu phiếu có thể hiện trong danh sách và xuất Excel. | Đã triển khai và kiểm tra trên dữ liệu mẫu |
 | 14 | Gọn màn hình điều hành và tra cứu, giữ Tìm kiếm thông minh | Mở đúng tra cứu, biểu đồ và đối chiếu theo quyền và chứng từ nguồn. Việc hàng lỗi xuất hiện trên Điều hành ca. | Đã triển khai trong nhánh GĐ14 |
+| 15 | Bảng tùy chỉnh mẫu phiếu nhập và quản lý mẫu dùng chung | Lưu và áp dụng bố cục, khôi phục mẫu chuẩn, kiểm tra quyền dùng chung và dữ liệu mẫu phiên bản cũ. | Đã triển khai trong nhánh GĐ15 |
 
 ## GĐ12 – Điều hành soạn hàng và bàn giao
 

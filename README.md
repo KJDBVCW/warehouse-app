@@ -303,6 +303,11 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 - Biểu đồ theo dõi tồn và vận hành ở Dashboard. Điều hành ca theo dõi thêm báo cáo hàng hư hỏng và cách ly đang mở.
 - Đối chiếu hóa đơn đi từ Mua hoặc Bán theo chiều giao dịch. Luồng kho là góc nhìn mặc định của sơ đồ kho.
 
+## GĐ15 – Tùy chỉnh mẫu phiếu nhập
+
+- Mở bánh răng trên phiếu nhập để chỉnh bảng Hàng tiền và Thông tin bổ sung, thêm mẫu, áp dụng lại mẫu hoặc trở về mẫu chuẩn.
+- Mẫu riêng dùng theo tài khoản. Quản trị có thể chia sẻ mẫu cho người có quyền xem phiếu nhập. In phiếu 01-VT dùng mẫu nghiệp vụ riêng.
+
 ## Ghi chú kỹ thuật
 
 - Mở lại bộ dữ liệu diễn tập đã lưu bằng `npm run start:rehearsal`. Ứng dụng thử chạy ở `http://127.0.0.1:4208` và đọc SQLite cùng tệp đính kèm tại `server/data/rehearsal/`. Cần có sẵn bản dữ liệu mẫu trong thư mục này.

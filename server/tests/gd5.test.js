@@ -1330,3 +1330,28 @@ it('Mẫu phiếu nhập cá nhân lưu cột, kiểm tra phiên bản và lưu 
   expect((await staff.get(route).expect(200)).body.data).toEqual([]);
   expect(db.prepare("SELECT COUNT(*) FROM audit_logs WHERE entity='receipt_form_templates' AND entity_id=?").pluck().get(created.id)).toBe(3);
 });
+
+it('Mẫu phiếu nhập dùng chung chỉ do quản trị quản lý và bảo vệ các cột nghiệp vụ', async () => {
+  const route = '/api/receipt-form-templates';
+  const column = { label: 'Vật liệu nhập', visible: true, readOnly: false, width: 210, pinned: true };
+  const input = {
+    name: 'Nhập theo pallet', columns: ['Số pallet'], shared: true,
+    layout: {
+      lines: [
+        { ...column, source: 'standard', field: 'item' },
+        { ...column, source: 'custom', field: 'Số pallet', label: 'Pallet thực nhận', kind: 'number', pinned: false },
+      ],
+      info: [],
+    },
+  };
+  await staff.post(route).send(input).expect(403);
+  const created = (await admin.post(route).send(input).expect(201)).body.data;
+  expect(created).toMatchObject({ ...input, canManage: true, version: 1 });
+  expect((await staff.get(route).expect(200)).body.data).toEqual([{ ...created, canManage: false }]);
+  await staff.put(`${route}/${created.id}`).send({ archived: true, version: 1 }).expect(404);
+  const badLayout = { ...input.layout, lines: [{ ...input.layout.lines[0], visible: false }, input.layout.lines[1]] };
+  await admin.put(`${route}/${created.id}`).send({ ...input, layout: badLayout, version: 1 }).expect(422);
+  const updated = (await admin.put(`${route}/${created.id}`).send({ ...input, shared: false, version: 1 }).expect(200)).body.data;
+  expect(updated).toMatchObject({ shared: false, version: 2, layout: input.layout });
+  expect((await staff.get(route).expect(200)).body.data).toEqual([]);
+});

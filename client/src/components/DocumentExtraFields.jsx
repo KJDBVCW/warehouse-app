@@ -53,9 +53,11 @@ export function useDocumentExtraFields(type, id, open) {
   };
 }
 
-export function DocumentExtraFields({ fields, disabled, action }) {
+export function DocumentExtraFields({ fields, disabled, action, presentation }) {
   const formId = useId();
-  const available = fields.definitions.filter((field) => field.active || fields.values[field.id] != null);
+  const options = new Map(presentation?.map((field) => [field.fieldId, field]));
+  const available = fields.definitions.filter((field) =>
+    (field.active || fields.values[field.id] != null) && options.get(field.id)?.visible !== false);
   if (fields.error) return <Alert type="warning" showIcon message="Không tải được thông tin bổ sung của chứng từ." />;
   if (!available.length) return null;
 
@@ -65,11 +67,12 @@ export function DocumentExtraFields({ fields, disabled, action }) {
         {available.map((field) => {
           const inputId = `${formId}-extra-${field.id}`;
           const value = fields.values[field.id];
-          const common = { id: inputId, disabled: disabled || !field.active, placeholder: field.hint, style: { width: '100%' } };
+          const option = options.get(field.id);
+          const common = { id: inputId, disabled: disabled || !field.active || option?.readOnly, placeholder: field.hint, style: { width: '100%' } };
           const set = (next) => fields.setValue(field.id, next);
           return (
             <div key={field.id} style={{ minWidth: 210, maxWidth: 280 }}>
-              <label htmlFor={inputId}>{field.label}{!field.active && <Tag style={{ marginLeft: 6 }}>Đã ngừng</Tag>}</label>
+              <label htmlFor={inputId}>{option?.label ?? field.label}{!field.active && <Tag style={{ marginLeft: 6 }}>Đã ngừng</Tag>}</label>
               {field.kind === 'number' ? <InputNumber {...common} value={value ?? null} onChange={set} /> :
                field.kind === 'date' ? <DatePicker {...common} format="DD/MM/YYYY" value={value ? dayjs(value) : null}
                   onChange={(date) => set(date?.format('YYYY-MM-DD'))} /> :

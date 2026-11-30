@@ -18,7 +18,20 @@ const id = z.number().int().positive();
 const isoDate = z.string().date();
 const text = (max) => z.string().trim().min(1).max(max);
 const idOf = (req) => z.coerce.number().int().positive().parse(req.params.id);
-const receiptTemplate = z.object({ name: text(80), columns: z.array(text(60)).max(20) });
+const receiptLayoutOptions = z.object({ label: text(60), visible: z.boolean(), readOnly: z.boolean() });
+const receiptColumnOptions = receiptLayoutOptions.extend({
+  width: z.number().int().min(80).max(600), pinned: z.boolean(),
+});
+const receiptTemplate = z.object({
+  name: text(80), columns: z.array(text(60)).max(20), shared: z.boolean().optional(),
+  layout: z.object({
+    lines: z.array(receiptColumnOptions.extend({
+      source: z.enum(['standard', 'custom']), field: text(60),
+      kind: z.enum(['text', 'number', 'date']).optional(),
+    })).max(27),
+    info: z.array(receiptLayoutOptions.extend({ fieldId: id })).max(100),
+  }).optional(),
+});
 router.get('/receipt-form-templates', requirePermission('INV_RECEIPT', 'view'), (req, res) => {
   res.json({ data: listReceiptTemplates(req.user) });
 });
