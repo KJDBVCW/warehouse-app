@@ -338,8 +338,8 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 
 ## GĐ22 – Sơ đồ tổng quan khuôn viên nhà máy
 
-- Hàng hóa và kho → Sơ đồ kho mặc định mở mặt bằng khuôn viên. Chọn khối kho trên bản đồ hoặc nút Mở ở danh sách kho chưa định vị để xem bên trong kho.
-- Mặt bằng dùng tọa độ đã khai báo. Cổng, đường và công trình xuất hiện sau khi khai báo qua tệp Excel khuôn viên. Nút Xem sơ đồ minh họa mở mặt bằng mẫu riêng.
+- Hàng hóa và kho → Sơ đồ kho mở sẵn mặt bằng minh họa. Chuyển sang Đang áp dụng để xem và mở kho thực tế.
+- Người có quyền cập nhật kho dùng Chỉnh sửa sơ đồ hiện tại để tải bản Excel đã điền sơ đồ, tải lại sau khi sửa, xem trước và xác nhận áp dụng.
 
 ## Ghi chú kỹ thuật
 

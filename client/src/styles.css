@@ -591,6 +591,13 @@ body {
 }
 
 .factory-site-note { margin-top: 10px; }
+.factory-site-view {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
 .factory-site-unplaced { margin-top: 12px; }
 .factory-site-unplaced-name { min-width: 0; overflow-wrap: anywhere; }
 @media (min-width: 992px) {

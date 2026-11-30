@@ -18,6 +18,7 @@ import {
   InputNumber,
   Modal,
   Row,
+  Segmented,
   Select,
   Space,
   Table,
@@ -34,6 +35,7 @@ import {
   CompressOutlined,
   DeleteOutlined,
   DownloadOutlined,
+  EditOutlined,
   ExpandOutlined,
   FileExcelOutlined,
   FilePdfOutlined,
@@ -126,7 +128,8 @@ function FactorySitePlanLevel1({ overview, canUpload, canViewReport, onSelectWar
   const data = overview.data;
 
   const [factoryExcelOpen, setFactoryExcelOpen] = useState(false);
-  const [exampleOpen, setExampleOpen] = useState(false);
+  const [siteView, setSiteView] = useState('example');
+  const showingCurrent = siteView === 'current';
 
   const site = data?.site;
   const placedWhs = data?.placedWarehouses ?? [];
@@ -137,22 +140,37 @@ function FactorySitePlanLevel1({ overview, canUpload, canViewReport, onSelectWar
       title="Sơ đồ tổng quan khuôn viên nhà máy"
       extra={
         <Space wrap>
-          <Button onClick={() => setExampleOpen(true)}>Xem sơ đồ minh họa</Button>
           {canViewReport && (
             <Button icon={<UnorderedListOutlined />} onClick={() => navigate('/reports?tab=by-location')}>
               Danh sách hàng
             </Button>
           )}
           {canUpload && (
-            <Button type="primary" icon={<FileExcelOutlined />} onClick={() => setFactoryExcelOpen(true)}>
-              Vẽ khuôn viên Excel & Tải lên
+            <Button type="primary" icon={<EditOutlined />} onClick={() => {
+              setSiteView('current');
+              setFactoryExcelOpen(true);
+            }}>
+              Chỉnh sửa sơ đồ hiện tại
             </Button>
           )}
           <Button icon={<ReloadOutlined />} onClick={() => overview.refetch()} loading={overview.isFetching} title="Làm mới" />
         </Space>
       }
     >
-      <Row gutter={16}>
+      <div className="factory-site-view">
+        <Segmented
+          aria-label="Chọn sơ đồ khuôn viên"
+          options={[
+            { label: 'Minh họa', value: 'example' },
+            { label: 'Đang áp dụng', value: 'current' },
+          ]}
+          value={siteView}
+          onChange={setSiteView}
+        />
+        {!showingCurrent && <Typography.Text type="secondary">Bố trí mẫu. Xem kho thực tế ở mục Đang áp dụng.</Typography.Text>}
+      </div>
+      {!showingCurrent && <FactorySiteMap {...factorySiteExample} />}
+      {showingCurrent && <Row gutter={16}>
         <Col xs={24} lg={unplacedWhs.length > 0 ? 18 : 24}>
           {overview.isPending && <Alert type="info" message="Đang tải sơ đồ khuôn viên…" showIcon />}
           {overview.isError && <Alert type="error" message="Không tải được sơ đồ khuôn viên" description={overview.error.message} showIcon />}
@@ -215,12 +233,7 @@ function FactorySitePlanLevel1({ overview, canUpload, canViewReport, onSelectWar
             </Card>
           </Col>
         )}
-      </Row>
-
-      <Modal title="Sơ đồ khuôn viên minh họa" open={exampleOpen} onCancel={() => setExampleOpen(false)}
-        footer={null} width={1000} className="stock-map-example">
-        <FactorySiteMap {...factorySiteExample} />
-      </Modal>
+      </Row>}
 
       {factoryExcelOpen && (
         <FactoryExcelUploadDrawer
@@ -282,14 +295,17 @@ function FactoryExcelUploadDrawer({ currentOverview, onClose, onApplied }) {
   };
 
   return (
-    <Drawer open width={820} title="Vẽ sơ đồ khuôn viên nhà máy bằng Excel & Tải lên (1 m/ô)" onClose={onClose} destroyOnClose>
+    <Drawer open width="min(820px, 100vw)" title="Chỉnh sửa sơ đồ hiện tại" onClose={onClose} destroyOnClose>
       <Space direction="vertical" size={14} style={{ width: '100%' }}>
+        <Typography.Text type="secondary">
+          Tải sơ đồ đang áp dụng, chỉnh sửa trong Excel rồi tải lên để xem trước và xác nhận.
+        </Typography.Text>
         <Space wrap>
           <Button
             icon={<DownloadOutlined />}
             onClick={() => layoutApi.downloadFactoryExcelTemplate().catch((e) => message.error(e.message))}
           >
-            Tải tệp mẫu khuôn viên (kèm hướng dẫn)
+            Tải sơ đồ đang áp dụng (.xlsx)
           </Button>
           <Upload beforeUpload={handleFile} showUploadList={false} accept=".xlsx">
             <Button type="primary" icon={<UploadOutlined />} loading={uploading}>

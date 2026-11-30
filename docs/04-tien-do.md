@@ -19,6 +19,7 @@ Mẫu:
 
 ## GĐ22 – Sơ đồ tổng quan khuôn viên nhà máy (Codex)
 
+- Theo yêu cầu bổ sung, bản minh họa hiển thị ngay khi vào trang. Mục Đang áp dụng vẫn mở kho thực tế. Nút Chỉnh sửa sơ đồ hiện tại mở bản đang áp dụng cùng bảng tải xuống và tải lên Excel theo quyền cập nhật kho.
 - Vẽ mặt bằng nhìn từ trên xuống, có ranh giới khuôn viên, hướng Bắc, thước tỷ lệ và chú giải. Cổng, đường, công trình và kho dùng tọa độ khai báo.
 - Chọn tổng quan làm màn hình mặc định của tab Sơ đồ kho. Giữ lối mở theo mã kho qua liên kết và nút quay về tổng quan từ trong kho.
 - Local 5173 có hai kho đã định vị và ba kho chưa định vị. Cổng và đường chưa được khai báo. Nút Xem sơ đồ minh họa dùng dữ liệu riêng.
