@@ -327,6 +327,10 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 - Tại Quản trị → Người dùng, dùng họ tên đầy đủ làm tên đăng nhập, ví dụ Nguyễn Văn An. Có thể chọn tên khác nếu trùng.
 - Đăng nhập và phân công dùng cùng quy tắc chuẩn hóa chữ hoa, chữ thường và khoảng trắng.
 
+## GĐ20 – Kiểm thử nghiệp vụ loại kho
+
+- [Ma trận kiểm thử kho, QC, xử lý và xuất hủy](docs/review/gd20-kiem-thu-kho.md).
+
 ## Ghi chú kỹ thuật
 
 - Mở lại bộ dữ liệu diễn tập đã lưu bằng `npm run start:rehearsal`. Ứng dụng thử chạy ở `http://127.0.0.1:4208` và đọc SQLite cùng tệp đính kèm tại `server/data/rehearsal/`. Cần có sẵn bản dữ liệu mẫu trong thư mục này.

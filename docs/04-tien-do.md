@@ -17,6 +17,12 @@ Mẫu:
 
 ---
 
+## GĐ20 – Kiểm thử loại kho và xử lý hàng (Codex)
+
+- Xác nhận giao diện Local 5173 có các lựa chọn loại kho đặc biệt. Cả năm kho hiện hành thuộc loại NVL, thành phẩm hoặc hàng hóa. BR11 dùng chức năng ngừng theo dõi và dùng lại.
+- Bổ sung kiểm thử vòng đời kho trống, luồng chuyển hàng từ Kho xử lý về kho thường, chuyển sang Kho hủy và xuất hủy. Chạy thử các lỗi ngừng kho còn tồn hoặc còn chuyến, chuyển kho có kết quả QC “Không đạt” và tắc chuyển lô cách ly sang kho hủy.
+- Chi tiết kết quả và các ca cần nghiệm thu nằm trong [hồ sơ kiểm thử kho](review/gd20-kiem-thu-kho.md).
+
 ## GĐ19 – Đăng nhập bằng họ tên (Codex)
 
 - Tên đăng nhập có thể có dấu và khoảng trắng, giữ cách viết hoa khi hiển thị. Khóa tra cứu chuẩn hóa chữ hoa, chữ thường, dạng Unicode và khoảng trắng để dùng chung cho đăng nhập và phân công. Tên trùng theo khóa chuẩn bị chặn.

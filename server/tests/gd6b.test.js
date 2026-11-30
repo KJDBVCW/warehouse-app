@@ -883,3 +883,86 @@ describe('GĐ6B-D, E, Điểm nhỏ 2, A5 & B1–B7: Loại kho, bảo quản, Q
     expect(dropRes.body.data.errors.some((e) => e.code === 'BR-LY2_BIN_IN_USE')).toBe(true);
   });
 });
+
+describe('Kiểm thử bổ sung quản lý kho và xử lý hàng', () => {
+  const docDate = '2026-09-06';
+  const line = (binId, qty = 1) => ({ itemId: ids.itemNoPack, unitId: ids.kg, qty, binId, unitCost: 20000 });
+  const payload = (docType, reason, warehouseId, binId, extra = {}) => ({
+    docType, reason, warehouseId, docDate, note: 'Kiểm thử nghiệp vụ kho', lines: [line(binId)], ...extra,
+  });
+  const stock = (binId) => db.prepare('SELECT COALESCE(SUM(qty_milli),0) FROM stock_balances WHERE bin_id=? AND item_id=?')
+    .pluck().get(binId, ids.itemNoPack);
+  const receive = (doc, destBinId, receivedQty, actor = keeper) => actor.post(`/api/inventory-documents/${doc.id}/receive`)
+    .send({ version: doc.version, receivedDate: docDate, lines: [{ lineId: doc.lines[0].id, destBinId, receivedQty }] });
+  const error = async (input, code, actor = staff) => {
+    const response = await actor.post('/api/inventory-documents').send(input).expect(422);
+    expect(response.body.error.code).toBe(code);
+  };
+
+  it('kho trống được ngừng theo dõi và dùng lại, giữ mã, cây vị trí và nhật ký', async () => {
+    const input = { code: 'K-QA-TRONG', name: 'Kho thử vòng đời', type: 'goods' };
+    const { id } = (await admin.post('/api/warehouses').send(input).expect(201)).body.data;
+    const zone = (await admin.post('/api/zones').send({ warehouseId: id, code: 'QA', name: 'Khu thử', type: 'storage' }).expect(201)).body.data;
+    const bin = (await admin.post('/api/bins').send({ zoneId: zone.id, code: 'QA-01' }).expect(201)).body.data;
+    await staff.post(`/api/warehouses/${id}/deactivate`).expect(403);
+    await admin.delete(`/api/warehouses/${id}`).expect(404);
+    await admin.put(`/api/warehouses/${id}`).send({ ...input, type: 'processing' }).expect(200);
+    await admin.post(`/api/warehouses/${id}/deactivate`).expect(200);
+    const tree = (await admin.get(`/api/warehouses/${id}/tree`).expect(200)).body.data;
+    expect(tree.status).toBe('inactive');
+    expect(tree.zones[0].bins[0].id).toBe(bin.id);
+    expect((await admin.get('/api/warehouses').query({ status: 'active' }).expect(200)).body.data.some((wh) => wh.id === id)).toBe(false);
+    await admin.post('/api/warehouses').send(input).expect(409);
+    await admin.post(`/api/warehouses/${id}/activate`).expect(200);
+    expect(db.prepare('SELECT status FROM warehouses WHERE id=?').pluck().get(id)).toBe('active');
+    const history = db.prepare("SELECT action FROM audit_logs WHERE entity='warehouses' AND entity_id=? ORDER BY id").pluck().all(id);
+    expect(history).toEqual(['WAREHOUSE_CREATE', 'WAREHOUSE_UPDATE', 'CATALOG_DEACTIVATE', 'CATALOG_ACTIVATE']);
+  });
+
+  it('kho xử lý chặn hướng không hợp lệ và hoàn tất chuyển về kho thường sau kiểm tra', async () => {
+    await postDoc(staff, keeper, accountant, payload('NK', 'other', ids.whProc, ids.binProc, { lines: [line(ids.binProc, 10)] }));
+    const move = payload('CK', 'transfer', ids.whProc, ids.binProc, { destWarehouseId: ids.whRaw });
+    await error(move, 'BR-WH1_PROCESSING_OUT_NOT_ALLOWED');
+    await error({ ...move, destWarehouseId: ids.whNew, inspectionResult: 'Đạt QC' }, 'BR-WH1_PROCESSING_OUT_NOT_ALLOWED');
+    for (const reason of ['other', 'disposal']) {
+      await error(payload('XK', reason, ids.whProc, ids.binProc), 'BR-WH1_PROCESSING_OUT_NOT_ALLOWED');
+    }
+    for (const [reason, partnerId] of [['sales', ids.kh], ['supplier_return', ids.ncc]]) {
+      await error(payload('XK', reason, ids.whProc, ids.binProc, { partnerId }), 'BR-MB1_SOURCE_REQUIRED');
+    }
+    const restrictedResponse = await restricted.post('/api/inventory-documents')
+      .send({ ...move, inspectionResult: 'Đạt QC' });
+    expect(restrictedResponse.status).toBe(403);
+    const rawBefore = stock(ids.binRecv);
+    const approved = await postDoc(staff, keeper, accountant, { ...move, inspectionResult: 'Đạt QC, hồ sơ BB-QC-01' });
+    expect(approved.transferStatus).toBe('in_transit');
+    expect(stock(ids.binProc)).toBe(9000);
+    expect(stock(ids.binRecv)).toBe(rawBefore);
+    await receive(approved, ids.binFinFloor, 1).expect(422);
+    const received = await receive(approved, ids.binRecv, 1).expect(200);
+    expect(received.body.data.transferStatus).toBe('received');
+    expect(stock(ids.binRecv)).toBe(rawBefore + 1000);
+    expect((await receive(approved, ids.binRecv, 1)).status).toBe(422);
+    expect(stock(ids.binRecv)).toBe(rawBefore + 1000);
+  });
+
+  it('chuyển hàng từ kho xử lý sang kho hủy, nhận đủ và ghi sổ xuất hủy', async () => {
+    const move = payload('CK', 'transfer', ids.whProc, ids.binProc,
+      { destWarehouseId: ids.whDisp, lines: [line(ids.binProc, 2)] });
+    const approved = await postDoc(staff, keeper, accountant, move);
+    expect(stock(ids.binDisp)).toBe(0);
+    await receive(approved, ids.binDisp, 2).expect(200);
+    expect(stock(ids.binDisp)).toBe(2000);
+
+    const changed = await admin.put(`/api/warehouses/${ids.whDisp}`).send({ code: 'K-HUY', name: 'Kho Hủy', type: 'goods' }).expect(422);
+    expect(changed.body.error.code).toBe('BR-WH4_WAREHOUSE_TYPE_LOCKED');
+    await error(payload('NK', 'other', ids.whDisp, ids.binDisp), 'BR-WH2_DISPOSAL_IN_TRANSFER_ONLY');
+    await error(payload('XK', 'other', ids.whDisp, ids.binDisp), 'BR-WH2_DISPOSAL_OUT_ONLY');
+    await error(payload('CK', 'transfer', ids.whDisp, ids.binDisp, { destWarehouseId: ids.whRec }), 'BR-WH2_DISPOSAL_OUT_ONLY');
+    const disposed = await postDoc(staff, keeper, accountant, payload('XK', 'disposal', ids.whDisp, ids.binDisp,
+      { lines: [line(ids.binDisp, 2)] }));
+    expect(disposed.status).toBe('posted');
+    expect(stock(ids.binDisp)).toBe(0);
+    expect(db.prepare('SELECT SUM(qty_out_milli) FROM stock_ledger WHERE document_id=?').pluck().get(disposed.id)).toBe(2000);
+  });
+});
