@@ -17,6 +17,12 @@ Mẫu:
 
 ---
 
+## GĐ29 – Đầu phiếu kho và tra chứng từ nguồn (Codex)
+
+- Đặt ô số chứng từ cạnh loại nghiệp vụ trong biểu mẫu dùng chung cho nhập, xuất, chuyển, lắp ráp/tháo dỡ và số dư. Dùng bộ tra nguồn sẵn có theo ngữ cảnh hoặc trường tham chiếu chứng từ ngoài.
+- Phiếu đã ghi sổ hiển thị số nguồn đã lưu. Ô tham chiếu riêng giữ giá trị khi đổi vị trí hiển thị. Việc đổi nghiệp vụ có dòng lấy từ nguồn vẫn yêu cầu xác nhận.
+- Dùng cùng biểu mẫu tại các tab chứng từ kho trong Mua hàng và Bán hàng.
+
 ## GĐ28 – Tab Quy trình kho (Codex)
 
 - Đặt Quy trình đầu danh sách tab của phân hệ Kho. Đường dẫn phân hệ mở vào Quy trình, sau đó có thể chọn Điều hành ca ngay bên cạnh.

@@ -368,6 +368,11 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 
 - Khi mở phân hệ Kho, tab Quy trình đứng đầu và được mở mặc định. Điều hành ca nằm ngay sau.
 
+## GĐ29 – Tra số chứng từ ở đầu phiếu kho
+
+- Đầu phiếu nhập, xuất, chuyển, lắp ráp/tháo dỡ và số dư đầu kỳ dùng chung vị trí cho loại nghiệp vụ và số chứng từ.
+- Với nghiệp vụ có chứng từ nguồn, gõ số để tra đơn mua, đơn bán, lệnh sản xuất hoặc phiếu gốc. Nghiệp vụ ngoài hệ thống có thể ghi số tham chiếu riêng.
+
 ## Ghi chú kỹ thuật
 
 - Mở lại bộ dữ liệu diễn tập đã lưu bằng `npm run start:rehearsal`. Ứng dụng thử chạy ở `http://127.0.0.1:4208` và đọc SQLite cùng tệp đính kèm tại `server/data/rehearsal/`. Cần có sẵn bản dữ liệu mẫu trong thư mục này.

@@ -12,6 +12,7 @@ import {
   Button,
   Checkbox,
   Col,
+  ConfigProvider,
   DatePicker,
   Divider,
   Dropdown,
@@ -48,6 +49,7 @@ import {
   PrinterOutlined,
   QrcodeOutlined,
   RollbackOutlined,
+  SearchOutlined,
   SendOutlined,
   StopOutlined,
   UploadOutlined,
@@ -82,6 +84,14 @@ const SOURCE_LISTS = {
   DBH: { api: salesOrderApi, permission: 'SALES_ORDER', filters: { status: 'approved' }, label: (row) => `${row.docNo} – ${row.customerName}` },
   NK: { api: inventoryApi, permission: 'INV_RECEIPT', filters: { type: 'NK', status: 'posted', reason: 'purchase' }, label: (row) => `${row.docNo} (${row.warehouseCode})` },
   XK: { api: inventoryApi, permission: 'INV_ISSUE', filters: { type: 'XK', status: 'posted', reason: 'sales' }, label: (row) => `${row.docNo} (${row.warehouseCode})` },
+};
+
+const SOURCE_LABELS = {
+  DMH: 'đơn mua hàng',
+  DBH: 'đơn bán hàng',
+  NK: 'phiếu nhập mua gốc',
+  XK: 'phiếu xuất bán gốc',
+  LSX: 'lệnh sản xuất',
 };
 
 let lineKeySeq = 1;
@@ -664,6 +674,7 @@ export default function InventoryDocModal({
                 lotId: l.lotId,
                 binId: commercialSourceKind === 'NK' ? l.binId : null,
                 unitCost: commercialSourceKind === 'XK' ? l.unitCost : 0,
+                fromReturnableSource: true,
               }),
             ),
           );
@@ -1095,25 +1106,30 @@ export default function InventoryDocModal({
     .map(([value, label]) => ({ value, label }));
 
   const isReceipt = effectiveType === 'NK';
-  const receiptReasonLocked = !editing || !!effectiveSourceType || viewMode !== 'warehouse';
+  const reasonLocked = !editing || !!effectiveSourceType || viewMode !== 'warehouse' || reasonOptions.length < 2;
+  const canChooseSource = editing && !!sourceKind;
+  const showSourceNumber = canChooseSource || !!effectiveSourceType;
 
-  function changeReceiptReason(next) {
-    const hasSuggestedLines = lines.some((line) => line.sourceLineId != null);
+  function changeVoucherReason(next) {
+    const isSuggestedLine = (line) => line.sourceLineId != null || line.fromReturnableSource;
+    const hasSuggestedLines = lines.some(isSuggestedLine);
     const apply = () => {
-      const partnerChanged = partnerMeta.role !== partnerRoleForReason('NK', next).role;
+      const partnerChanged = partnerMeta.role !== partnerRoleForReason(effectiveType, next).role;
       form.setFieldsValue({
         reason: next,
         commercialSourceId: undefined,
         lsxSourceId: undefined,
+        ...(effectiveType === 'CK' && next === 'relocate' ? { destWarehouseId: undefined } : {}),
         ...(partnerChanged ? { partnerId: undefined } : {}),
       });
+      if (effectiveType === 'CK') setLines((current) => current.map((line) => ({ ...line, destBinId: null })));
       setSelectedSourceOption(null);
       setSourceSearch('');
       setSourceQueryText('');
       setWarnings([]);
       if (hasSuggestedLines) {
         setLines((current) => {
-          const manualLines = current.filter((line) => line.sourceLineId == null);
+          const manualLines = current.filter((line) => !isSuggestedLine(line));
           return manualLines.length ? manualLines : [blankLine()];
         });
         setLinePage(1);
@@ -1121,9 +1137,9 @@ export default function InventoryDocModal({
     };
     if (hasSuggestedLines) {
       modal.confirm({
-        title: 'Đổi loại nhập kho?',
+        title: 'Đổi loại nghiệp vụ?',
         content: 'Các dòng lấy từ chứng từ gốc cùng dữ liệu đã nhập trên các dòng đó sẽ được xóa khỏi bản đang soạn.',
-        okText: 'Đổi loại nhập',
+        okText: 'Đổi loại',
         cancelText: 'Giữ nguyên',
         onOk: apply,
       });
@@ -1637,9 +1653,13 @@ export default function InventoryDocModal({
         onCancel={onClose}
         width={1260}
         destroyOnClose
+        modalRender={(content) => <Form form={form} layout="vertical" component={false}>{content}</Form>}
         title={
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingRight: 28 }}>
-            <Space wrap>
+          <div className="warehouse-voucher-heading">
+            <Form.Item name="reason" hidden rules={[{ required: true, message: 'Chọn loại nghiệp vụ.' }]}>
+              <Input />
+            </Form.Item>
+            <Space wrap className="warehouse-voucher-controls">
               <span>
                 {viewMode === 'purchasing' && effectiveType === 'NK'
                   ? 'Chứng từ mua hàng'
@@ -1652,17 +1672,42 @@ export default function InventoryDocModal({
                         : effectiveCfg.title}
                 {doc ? ` ${doc.docNo}` : ''}
               </span>
-              {isReceipt && <Select aria-label="Loại nhập kho" placeholder="Chọn loại nhập kho"
-                style={{ width: 244, maxWidth: '75vw' }} value={selectedReason} options={reasonOptions}
-                disabled={receiptReasonLocked || busy} onChange={changeReceiptReason}
-                popupRender={can('INV_TRANSFER', 'view') ? (menu) => <>
+              <Select aria-label={isReceipt ? 'Loại nhập kho' : effectiveType === 'XK' ? 'Loại xuất kho' : 'Loại nghiệp vụ'}
+                placeholder="Chọn loại nghiệp vụ" className="warehouse-voucher-reason"
+                value={selectedReason} options={reasonOptions}
+                disabled={reasonLocked || busy} onChange={changeVoucherReason}
+                popupRender={['NK', 'XK'].includes(effectiveType) && can('INV_TRANSFER', 'view') ? (menu) => <>
                   {menu}
                   <div style={{ borderTop: '1px solid #f0f0f0', padding: '8px 12px' }}>
-                    <Link to="/warehouse/transfers?tab=in-transit" target="_blank" rel="noopener">
-                      Nhận từ kho hoặc chi nhánh khác
+                    <Link to={isReceipt ? '/warehouse/transfers?tab=in-transit' : '/warehouse/transfers'} target="_blank" rel="noopener">
+                      {isReceipt ? 'Nhận từ kho hoặc chi nhánh khác' : 'Xuất chuyển kho hoặc chi nhánh'}
                     </Link>
                   </div>
-                </> : undefined} />}
+                </> : undefined} />
+              {canChooseSource ? (
+                <Form.Item
+                  className="warehouse-voucher-reference"
+                  name={sourceKind === 'LSX' ? 'lsxSourceId' : 'commercialSourceId'}
+                  rules={[{ required: true, message: `Chọn ${SOURCE_LABELS[sourceKind]}.` }]}
+                >
+                  <Select
+                    {...sourceSelectProps}
+                    aria-label={`Số ${SOURCE_LABELS[sourceKind]}`}
+                    placeholder={`Nhập số ${SOURCE_LABELS[sourceKind]}`}
+                    prefix={<SearchOutlined />}
+                    disabled={busy || !can(sourceList.permission, 'view')}
+                    onChange={sourceKind === 'LSX' ? undefined : onSelectCommercialSource}
+                  />
+                </Form.Item>
+              ) : showSourceNumber ? (
+                <Input className="warehouse-voucher-reference" aria-label="Số chứng từ gốc" readOnly
+                  value={effectiveSourceDocNo ?? `${effectiveSourceType} #${effectiveSourceId}`} />
+              ) : (
+                <Form.Item name="externalDocNo" className="warehouse-voucher-reference">
+                  <Input aria-label="Số chứng từ tham chiếu" placeholder="Nhập số chứng từ tham chiếu"
+                    maxLength={100} disabled={!editing || busy} />
+                </Form.Item>
+              )}
               {doc && <DocStatusTag status={doc.status} />}
               {effectiveType === 'NK' && <ReceiptTemplateMenu key={doc?.id ?? 'new'}
                 titles={lineTable.table.columns.map((column) => column.title)} definitions={documentFields.definitions}
@@ -1849,7 +1894,7 @@ export default function InventoryDocModal({
                       </div>
                     )}
 
-                    <Form form={form} layout="vertical" disabled={!editing}>
+                    <ConfigProvider componentDisabled={!editing}>
                       <Row gutter={12}>
                         <Col span={4}>
                           <Form.Item name="docDate" label="Ngày chứng từ" rules={[{ required: true, message: 'Chọn ngày.' }]}>
@@ -1870,15 +1915,6 @@ export default function InventoryDocModal({
                             <DatePicker placeholder="Chọn ngày hạch toán (dd/mm/yyyy)" format="DD/MM/YYYY" style={{ width: '100%' }} />
                           </Form.Item>
                         </Col>
-                        {isReceipt ? (
-                          <Form.Item name="reason" hidden rules={[{ required: true, message: 'Chọn loại nhập kho.' }]}>
-                            <Input />
-                          </Form.Item>
-                        ) : <Col span={5}>
-                          <Form.Item name="reason" label="Lý do" rules={[{ required: true }]}>
-                            <Select placeholder="Chọn lý do" options={reasonOptions} />
-                          </Form.Item>
-                        </Col>}
                         <Col span={5}>
                           <Form.Item
                             name="warehouseId"
@@ -1923,16 +1959,6 @@ export default function InventoryDocModal({
                             </Form.Item>
                           </Col>
                         )}
-                        {(effectiveType === 'NK' || effectiveType === 'XK') && needsProductionOrder && !effectiveSourceType && (
-                          <Col span={6}>
-                            <Form.Item name="lsxSourceId" label="Lệnh sản xuất (LSX) *" rules={[{ required: true, message: 'Bắt buộc chọn lệnh sản xuất.' }]}>
-                              <Select
-                                {...sourceSelectProps}
-                                placeholder="Chọn lệnh SX đã duyệt"
-                              />
-                            </Form.Item>
-                          </Col>
-                        )}
                         {(effectiveType === 'NK' || effectiveType === 'XK') && !(needsProductionOrder && !effectiveSourceType) && (
                           <Col span={6}>
                             <Form.Item
@@ -1951,32 +1977,6 @@ export default function InventoryDocModal({
                           </Col>
                         )}
                       </Row>
-
-                      {commercialSourceKind && editing && (
-                        <Row gutter={12}>
-                          <Col span={12}>
-                            <Form.Item
-                              name="commercialSourceId"
-                              label={
-                                commercialSourceKind === 'DMH'
-                                  ? 'Đơn mua hàng (DMH) *'
-                                  : commercialSourceKind === 'DBH'
-                                    ? 'Đơn bán hàng (DBH) *'
-                                    : commercialSourceKind === 'NK'
-                                      ? 'Phiếu nhập mua gốc (NK đã ghi sổ) *'
-                                      : 'Phiếu xuất bán gốc (XK đã ghi sổ) *'
-                              }
-                              rules={[{ required: true, message: 'Bắt buộc chọn chứng từ gốc (BR-MB1).' }]}
-                            >
-                              <Select
-                                {...sourceSelectProps}
-                                placeholder="Chọn chứng từ gốc để điền số lượng còn lại"
-                                onChange={onSelectCommercialSource}
-                              />
-                            </Form.Item>
-                          </Col>
-                        </Row>
-                      )}
 
                       <Row gutter={12}>
                         {(effectiveType === 'NK' || effectiveType === 'XK' || effectiveType === 'DK') && (
@@ -2003,11 +2003,11 @@ export default function InventoryDocModal({
                             </Col>
                           </>
                         )}
-                        <Col span={4}>
+                        {showSourceNumber && <Col span={4}>
                           <Form.Item name="externalDocNo" label="Theo chứng từ số">
-                            <Input placeholder="Số HĐ / phiếu giao" />
+                            <Input placeholder="Số HĐ / phiếu giao" maxLength={100} />
                           </Form.Item>
-                        </Col>
+                        </Col>}
                         <Col span={4}>
                           <Form.Item name="externalDocDate" label="Ngày CT ngoài">
                             <DatePicker placeholder="Chọn ngày CT ngoài (dd/mm/yyyy)" format="DD/MM/YYYY" style={{ width: '100%' }} />
@@ -2042,7 +2042,7 @@ export default function InventoryDocModal({
                       >
                         <Input placeholder="Nhập diễn giải lý do lập phiếu" />
                       </Form.Item>
-                    </Form>
+                    </ConfigProvider>
 
                     <DocumentExtraFields fields={documentFields} disabled={!editing || !isDraft || !isCreator}
                       presentation={receiptLayout?.info} />

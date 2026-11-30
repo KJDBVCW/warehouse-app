@@ -600,6 +600,19 @@ body {
 }
 .factory-site-unplaced { margin-top: 12px; }
 .factory-site-unplaced-name { min-width: 0; overflow-wrap: anywhere; }
+
+.warehouse-voucher-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  padding-inline-end: 28px;
+}
+.warehouse-voucher-controls { min-width: 0; }
+.warehouse-voucher-reason { width: min(224px, 65vw); }
+.warehouse-voucher-reference { width: min(268px, 65vw); margin-bottom: 0; }
+.warehouse-voucher-reference .ant-select { width: 100%; }
 @media (min-width: 992px) {
   .factory-site-unplaced { margin-top: 0; }
 }
