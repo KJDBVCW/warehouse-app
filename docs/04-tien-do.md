@@ -19,6 +19,10 @@ Mẫu:
 
 ## GĐ22 – Sơ đồ tổng quan khuôn viên nhà máy (Codex)
 
+- Thêm Định vị cạnh từng kho chưa định vị. Chỉ dẫn hiển thị đúng mã KHO cần điền vào vùng trống trong tệp Excel đang áp dụng. Kho chưa có tọa độ và kích thước đo được vẫn nằm trong danh sách chưa định vị.
+- Bản đang áp dụng, bản minh họa và bản xem trước dùng cùng cách vẽ. Tệp Excel đọc và xuất lại văn phòng, khu nhận, khu xuất cùng cổng, đường, kho, xưởng và bãi. Bản xem trước nêu tên kho mất vị trí nếu bỏ kho đó khỏi tệp.
+- Đổi tên 5 kho và 5 khu trên Local 5173 qua API danh mục có nhật ký. Dùng Kho <chức năng> NN, Khu <chức năng> NN và nhãn Ô <mã ô> trên sơ đồ. Đối chiếu giữ nguyên mã, các thuộc tính kho và khu, tọa độ và số liệu tổng quan. Khởi động lại API IPv4 sau khi sao lưu và đối chiếu số bản ghi kho vận.
+- Kiểm thử GĐ6D xác nhận nhập, áp dụng và xuất lại đúng loại công trình qua Excel. Trên Local 5173 xác nhận ba nút Định vị và tệp Excel có hướng dẫn mới.
 - Theo yêu cầu bổ sung, bản minh họa hiển thị ngay khi vào trang. Mục Đang áp dụng vẫn mở kho thực tế. Nút Chỉnh sửa sơ đồ hiện tại mở bản đang áp dụng cùng bảng tải xuống và tải lên Excel theo quyền cập nhật kho.
 - Vẽ mặt bằng nhìn từ trên xuống, có ranh giới khuôn viên, hướng Bắc, thước tỷ lệ và chú giải. Cổng, đường, công trình và kho dùng tọa độ khai báo.
 - Chọn tổng quan làm màn hình mặc định của tab Sơ đồ kho. Giữ lối mở theo mã kho qua liên kết và nút quay về tổng quan từ trong kho.

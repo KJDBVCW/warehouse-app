@@ -340,6 +340,8 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 
 - Hàng hóa và kho → Sơ đồ kho mở sẵn mặt bằng minh họa. Chuyển sang Đang áp dụng để xem và mở kho thực tế.
 - Người có quyền cập nhật kho dùng Chỉnh sửa sơ đồ hiện tại để tải bản Excel đã điền sơ đồ, tải lại sau khi sửa, xem trước và xác nhận áp dụng.
+- Trong Đang áp dụng, dùng Định vị cạnh kho chưa có tọa độ. Gộp một vùng trống trên sheet Khuôn viên theo kích thước và vị trí thực (1 ô = 1 m) rồi điền mã `KHO:<mã kho>` hiển thị trong hướng dẫn. Có thể khai báo văn phòng bằng `VP:<tên>`, khu nhận bằng `NHAN:<tên>` và khu xuất bằng `XUAT:<tên>`. Đọc phần xem trước để phát hiện kho bị bỏ khỏi bản đồ trước khi xác nhận.
+- Quy ước tên hiển thị là Kho <chức năng> NN, Khu <chức năng> NN và Ô <mã ô>. Mã danh mục dùng cho chứng từ và QR tiếp tục được sử dụng.
 
 ## Ghi chú kỹ thuật
 

@@ -50,7 +50,7 @@ export const factorySiteExample = {
   ],
 };
 
-export default function FactorySiteMap({ site, warehouses, onSelectWarehouse }) {
+export default function FactorySiteMap({ site, warehouses, onSelectWarehouse, previewLabel }) {
   const id = useId();
   const { lengthCm, widthCm, gates, roads, structures } = site;
   const scale = Math.min(860 / lengthCm, 475 / widthCm);
@@ -75,10 +75,10 @@ export default function FactorySiteMap({ site, warehouses, onSelectWarehouse }) 
     <section className="stock-map-board factory-site-board" aria-label="Mặt bằng khuôn viên">
       <div className="stock-map-heading">
         <div>
-          <h3>Mặt bằng khuôn viên</h3>
+          <h3>{previewLabel ?? 'Mặt bằng khuôn viên'}</h3>
           <span>{site.hasConfiguredDimensions ? 'Kích thước khuôn viên' : 'Kích thước khung mặc định'} · {formatMeters(lengthCm)} × {formatMeters(widthCm)}</span>
         </div>
-        <span>{onSelectWarehouse ? 'Chọn kho để xem khu, kệ và ô' : 'Bố trí minh họa'}</span>
+        {!previewLabel && <span>{onSelectWarehouse ? 'Chọn kho để xem khu, kệ và ô' : 'Bố trí minh họa'}</span>}
       </div>
       <div className="stock-map-scroll">
         <svg className="stock-map-svg factory-site-svg"

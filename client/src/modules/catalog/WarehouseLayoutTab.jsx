@@ -55,7 +55,7 @@ import {
   MISA_EXCEL_GUIDE_URL,
   layoutApi,
 } from '../../api/layout.js';
-import { catalogApi } from '../../api/catalog.js';
+import { catalogApi, LABELS } from '../../api/catalog.js';
 import { useCan } from '../../auth/usePermission.js';
 import { fmtQty } from '../../components/catalog.jsx';
 import WarehouseOpsFlowView from './WarehouseOpsFlowView.jsx';
@@ -128,6 +128,7 @@ function FactorySitePlanLevel1({ overview, canUpload, canViewReport, onSelectWar
   const data = overview.data;
 
   const [factoryExcelOpen, setFactoryExcelOpen] = useState(false);
+  const [warehouseToPlace, setWarehouseToPlace] = useState(null);
   const [siteView, setSiteView] = useState('example');
   const showingCurrent = siteView === 'current';
 
@@ -147,6 +148,7 @@ function FactorySitePlanLevel1({ overview, canUpload, canViewReport, onSelectWar
           )}
           {canUpload && (
             <Button type="primary" icon={<EditOutlined />} onClick={() => {
+              setWarehouseToPlace(null);
               setSiteView('current');
               setFactoryExcelOpen(true);
             }}>
@@ -202,17 +204,26 @@ function FactorySitePlanLevel1({ overview, canUpload, canViewReport, onSelectWar
                       background: '#fafafa',
                       display: 'flex',
                       justifyContent: 'space-between',
+                      flexWrap: 'wrap',
                       alignItems: 'center',
                       gap: 6,
                     }}
                   >
-                    <div className="factory-site-unplaced-name">
+                    <div className="factory-site-unplaced-name" style={{ width: '100%' }}>
                       <div style={{ fontWeight: 700, fontSize: 13 }}>{w.code}</div>
                       <div style={{ fontSize: 11, color: '#595959' }}>
                         {w.name} · {w.usagePct}% ({w.totalBins} ô)
                       </div>
                     </div>
                     <Space size={4}>
+                      {canUpload && (
+                        <Button size="small" aria-label={`Định vị kho ${w.code}`} onClick={() => {
+                          setWarehouseToPlace(w);
+                          setFactoryExcelOpen(true);
+                        }}>
+                          Định vị
+                        </Button>
+                      )}
                       {canViewReport && (
                         <Tooltip title="Danh sách hàng của kho">
                           <Button
@@ -238,6 +249,7 @@ function FactorySitePlanLevel1({ overview, canUpload, canViewReport, onSelectWar
       {factoryExcelOpen && (
         <FactoryExcelUploadDrawer
           currentOverview={data}
+          warehouseToPlace={warehouseToPlace}
           onClose={() => setFactoryExcelOpen(false)}
           onApplied={() => {
             setFactoryExcelOpen(false);
@@ -253,7 +265,7 @@ function FactorySitePlanLevel1({ overview, canUpload, canViewReport, onSelectWar
 // Drawer tải lên Excel khuôn viên nhà máy (1 m/ô) – Phần 1 mục 2
 // =========================================================================
 
-function FactoryExcelUploadDrawer({ currentOverview, onClose, onApplied }) {
+function FactoryExcelUploadDrawer({ currentOverview, warehouseToPlace, onClose, onApplied }) {
   const { message } = App.useApp();
   const uploadsQ = useQuery({
     queryKey: ['factory-excel-uploads'],
@@ -263,6 +275,10 @@ function FactoryExcelUploadDrawer({ currentOverview, onClose, onApplied }) {
   const [uploading, setUploading] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState(null);
+  const plan = result?.previewLayout;
+  const removedWarehouseCodes = (currentOverview?.placedWarehouses ?? [])
+    .filter((warehouse) => (result?.diff?.unplacedWarehouseCodes ?? []).includes(warehouse.code))
+    .map((warehouse) => warehouse.code);
 
   const handleFile = async (file) => {
     setUploading(true);
@@ -297,6 +313,15 @@ function FactoryExcelUploadDrawer({ currentOverview, onClose, onApplied }) {
   return (
     <Drawer open width="min(820px, 100vw)" title="Chỉnh sửa sơ đồ hiện tại" onClose={onClose} destroyOnClose>
       <Space direction="vertical" size={14} style={{ width: '100%' }}>
+        {warehouseToPlace && (
+          <Alert type="info" showIcon message={`Định vị ${warehouseToPlace.name}`} description={
+            <>
+              Tải sơ đồ đang áp dụng. Trên sheet Khuôn viên, gộp một vùng trống theo vị trí và kích thước kho đo được rồi nhập{' '}
+              <Typography.Text code copyable>{`KHO:${warehouseToPlace.code}`}</Typography.Text>.
+              Sau đó tải tệp lên, kiểm tra bản xem trước và xác nhận.
+            </>
+          } />
+        )}
         <Typography.Text type="secondary">
           Tải sơ đồ đang áp dụng, chỉnh sửa trong Excel rồi tải lên để xem trước và xác nhận.
         </Typography.Text>
@@ -317,7 +342,7 @@ function FactoryExcelUploadDrawer({ currentOverview, onClose, onApplied }) {
         <Alert
           type="info"
           showIcon
-          message="Quy ước sheet Khuôn viên (1 ô = 1 m): D1 = Dài (m), F1 = Rộng (m). Gộp ô và ghi: KHO:<mã kho>, CONG:<tên> (đặt ở mép biên), DUONG <bề rộng m>, XUONG:<tên>, BAI:<tên>, KHAC:<tên>. Mã kho phải có sẵn trong danh mục kho."
+          message="Sheet Khuôn viên dùng 1 ô = 1 m. D1 là chiều dài, F1 là chiều rộng. Gộp ô và ghi KHO:<mã kho>, CONG:<tên> (ở mép biên), DUONG <bề rộng m>, XUONG:<tên>, BAI:<tên>, VP:<tên>, NHAN:<tên>, XUAT:<tên> hoặc KHAC:<tên>."
         />
 
         {result && !result.canConfirm && (
@@ -363,28 +388,26 @@ function FactoryExcelUploadDrawer({ currentOverview, onClose, onApplied }) {
               </Descriptions.Item>
             </Descriptions>
 
-            <Row gutter={12}>
-              <Col span={12}>
-                <Typography.Text strong>Khuôn viên hiện tại</Typography.Text>
-                <MiniFactorySvg
-                  siteLengthCm={currentOverview?.site?.lengthCm}
-                  siteWidthCm={currentOverview?.site?.widthCm}
-                  warehouses={currentOverview?.placedWarehouses ?? []}
-                  roads={currentOverview?.site?.roads ?? []}
-                  structures={currentOverview?.site?.structures ?? []}
+            <Space direction="vertical" size={12} style={{ width: '100%' }}>
+              {removedWarehouseCodes.length > 0 && <Alert type="warning" showIcon
+                message={`Kho sẽ về danh sách chưa định vị: ${removedWarehouseCodes.join(', ')}`} />}
+              {plan && (
+                <FactorySiteMap
+                  previewLabel="Sơ đồ sau khi áp dụng"
+                  site={{ ...plan, lengthCm: plan.siteLengthCm, widthCm: plan.siteWidthCm, hasConfiguredDimensions: true }}
+                  warehouses={plan.warehouses.map((warehouse) => ({
+                    ...warehouse,
+                    id: warehouse.warehouseId,
+                    typeLabel: LABELS.warehouseType[warehouse.type] ?? warehouse.type,
+                    siteFootprintW: warehouse.siteLengthCm,
+                    siteFootprintH: warehouse.siteWidthCm,
+                  }))}
                 />
-              </Col>
-              <Col span={12}>
-                <Typography.Text strong>Khuôn viên mới</Typography.Text>
-                <MiniFactorySvg
-                  siteLengthCm={result.previewLayout?.siteLengthCm}
-                  siteWidthCm={result.previewLayout?.siteWidthCm}
-                  warehouses={result.previewLayout?.warehouses ?? []}
-                  roads={result.previewLayout?.roads ?? []}
-                  structures={result.previewLayout?.structures ?? []}
-                />
-              </Col>
-            </Row>
+              )}
+              {currentOverview?.site && (
+                <FactorySiteMap previewLabel="Sơ đồ đang áp dụng" site={currentOverview.site} warehouses={currentOverview.placedWarehouses} />
+              )}
+            </Space>
           </Card>
         )}
 
@@ -429,36 +452,6 @@ function FactoryExcelUploadDrawer({ currentOverview, onClose, onApplied }) {
         />
       </Space>
     </Drawer>
-  );
-}
-
-function MiniFactorySvg({ siteLengthCm, siteWidthCm, warehouses = [], roads = [], structures = [] }) {
-  const w = siteLengthCm || 6000;
-  const h = siteWidthCm || 4000;
-  const sc = 320 / Math.max(w, 1000);
-  const sw = Math.round(w * sc) + 12;
-  const sh = Math.round(h * sc) + 12;
-  return (
-    <svg viewBox={`0 0 ${sw} ${sh}`} style={{ width: '100%', maxHeight: 200, border: '1px solid #d9d9d9', borderRadius: 6, marginTop: 4, background: '#fff' }}>
-      <rect x={6} y={6} width={sw - 12} height={sh - 12} fill="#fff" stroke="#595959" strokeWidth={1.5} />
-      {roads.map((rd, i) => (
-        <rect key={`mr-${i}`} x={6 + (rd.xCm ?? 0) * sc} y={6 + (rd.yCm ?? 0) * sc} width={(rd.lengthCm ?? 0) * sc} height={(rd.widthCm ?? 0) * sc} fill="#e8e8e8" />
-      ))}
-      {structures.map((st, i) => (
-        <rect key={`ms-${i}`} x={6 + (st.xCm ?? 0) * sc} y={6 + (st.yCm ?? 0) * sc} width={(st.lengthCm ?? 0) * sc} height={(st.widthCm ?? 0) * sc} fill="#f5f5f5" stroke="#8c8c8c" strokeDasharray="3 2" />
-      ))}
-      {warehouses.map((wh, i) => (
-        <rect
-          key={`mw-${i}`}
-          x={6 + (wh.siteXCm ?? 0) * sc}
-          y={6 + (wh.siteYCm ?? 0) * sc}
-          width={(wh.siteFootprintW ?? wh.siteLengthCm ?? 1000) * sc}
-          height={(wh.siteFootprintH ?? wh.siteWidthCm ?? 1000) * sc}
-          fill={wh.displayColor || '#1677ff'}
-          rx={2}
-        />
-      ))}
-    </svg>
   );
 }
 
