@@ -11,6 +11,7 @@ import {
   cancelDocument,
   getApprovalHistory,
   getApprovalRole,
+  getApprovalMode,
   getCurrentCycleL1ApproverId,
   hasEditedDocument,
   recordDocumentEditor,
@@ -183,6 +184,7 @@ function buildAuditSnapshot(orderId) {
 
 function computeApprovalUiMeta(so, actor) {
   const level = so.status === 'pending_l1' ? 1 : so.status === 'pending_l2' ? 2 : null;
+  const approvalMode = getApprovalMode('SALES_ORDER', so.id, so.status);
   const level1Cfg = getApprovalRole('SALES_ORDER', 1);
   const level2Cfg = getApprovalRole('SALES_ORDER', 2);
   let canApproveNow = false;
@@ -207,7 +209,7 @@ function computeApprovalUiMeta(so, actor) {
       canApproveNow = true;
     }
   }
-  return { pendingLevel: level, canApproveNow, cannotApproveReason, approvalConfig: { level1: level1Cfg, level2: level2Cfg } };
+  return { pendingLevel: level, canApproveNow, cannotApproveReason, approvalConfig: { mode: approvalMode, level1: level1Cfg, level2: level2Cfg } };
 }
 
 export function listSalesOrders(filters, paging, actor) {

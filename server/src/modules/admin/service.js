@@ -4,6 +4,7 @@ import { conflict, notFound, ruleViolation } from '../../core/errors/index.js';
 import { writeAudit } from '../../core/audit.js';
 import { APPROVAL_DOC_TYPES } from '../../core/permissions/catalog.js';
 import { ADMIN_ROLE } from '../../core/permissions/index.js';
+import { APPROVAL_LEVELS, DEFAULT_APPROVAL_MODE } from '../../core/approval/index.js';
 import * as repo from './repository.js';
 
 const tx = (fn) => getDb().transaction(fn)();
@@ -102,29 +103,47 @@ export function setRolePermissions(id, { permissions }, actor, ip) {
 
 export function getApprovalConfigs() {
   const rows = repo.listApprovalConfigs();
+  const modes = repo.listApprovalModes();
   return APPROVAL_DOC_TYPES.map((t) => {
     const level = (n) => {
       const r = rows.find((x) => x.docType === t.code && x.level === n);
       return { roleId: r?.roleId ?? null, roleName: r?.roleName ?? null };
     };
-    return { docType: t.code, name: t.name, level1: level(1), level2: level(2) };
+    return { docType: t.code, name: t.name, mode: modes.get(t.code) ?? DEFAULT_APPROVAL_MODE, level1: level(1), level2: level(2) };
   });
 }
 
-export function setApprovalConfigs({ items }, actor, ip) {
+export function setApprovalConfigs({ items, modes }, actor, ip) {
   const validTypes = new Set(APPROVAL_DOC_TYPES.map((t) => t.code));
   const details = [];
   items.forEach((it, i) => {
     if (!validTypes.has(it.docType)) details.push({ field: `items.${i}.docType`, message: 'Loại chứng từ không hợp lệ.' });
     if (it.roleId && !repo.getRole(it.roleId)) details.push({ field: `items.${i}.roleId`, message: 'Vai trò không tồn tại.' });
   });
+  modes.forEach(({ docType }, i) => {
+    if (!validTypes.has(docType)) details.push({ field: `modes.${i}.docType`, message: 'Loại chứng từ không hợp lệ.' });
+  });
   if (details.length) throw ruleViolation('INVALID_APPROVAL_CONFIG', 'Cấu hình duyệt không hợp lệ.', details);
 
-  const before = getApprovalConfigs();
-  tx(() => items.forEach((it) => repo.setApprovalConfig(it.docType, it.level, it.roleId, actor.id)));
-  const after = getApprovalConfigs();
-  writeAudit({ userId: actor.id, action: 'APPROVAL_CONFIG_UPDATE', entity: 'approval_configs', before, after, ip });
-  return after;
+  return tx(() => {
+    const before = getApprovalConfigs();
+    items.forEach((it) => repo.setApprovalConfig(it.docType, it.level, it.roleId, actor.id));
+    modes.forEach(({ docType, mode }) => repo.setApprovalMode(docType, mode));
+    const after = getApprovalConfigs();
+    const savedModes = repo.listApprovalModes();
+    const changedTypes = new Set([...items, ...modes].map(({ docType }) => docType));
+    for (const row of after) {
+      if (!changedTypes.has(row.docType) || !savedModes.has(row.docType)) continue;
+      for (const level of APPROVAL_LEVELS[row.mode]) {
+        const role = row[`level${level}`];
+        if (!role.roleId || repo.getRole(role.roleId)?.code === ADMIN_ROLE) {
+          throw ruleViolation('INVALID_APPROVAL_CONFIG', `${row.name}: chọn vai trò có thể duyệt ở cấp ${level}.`);
+        }
+      }
+    }
+    writeAudit({ userId: actor.id, action: 'APPROVAL_CONFIG_UPDATE', entity: 'approval_configs', before, after, ip });
+    return after;
+  });
 }
 
 // ---------- Thông tin doanh nghiệp ----------

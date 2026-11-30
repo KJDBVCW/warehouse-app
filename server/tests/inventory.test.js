@@ -1771,3 +1771,52 @@ describe('số dư đầu kỳ (MH26, DK): Excel, TV6 (lưu file gốc), A3, B1 
     expect(commitBlocked.body.error.code).toBe('BR-OB1_WAREHOUSE_HAS_TRANSACTIONS');
   });
 });
+
+describe('cấp duyệt theo loại chứng từ', () => {
+  it('ghi sổ ở cấp cuối và giữ số cấp của lần gửi duyệt khi đổi cấu hình', async () => {
+    const docType = 'INV_RECEIPT';
+    const configure = (mode) => admin.put('/api/approval-configs').send({ modes: [{ docType, mode }] }).expect(200);
+    const submit = async () => {
+      const created = await staff.post('/api/inventory-documents').send({
+        docType: 'NK', docDate: '2026-07-01', reason: 'other', warehouseId: ids.wh1,
+        note: 'Nhập thử cấu hình duyệt', lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 1, binId: ids.binSame, unitCost: 12000 }],
+      }).expect(201);
+      const { id, version } = created.body.data;
+      return (await staff.post(`/api/inventory-documents/${id}/submit`).send({ version }).expect(200)).body.data;
+    };
+    const approval = (agent, doc) => agent.post(`/api/inventory-documents/${doc.id}/approve`).send({ version: doc.version });
+    const postings = (doc) => db.prepare('SELECT COUNT(*) FROM stock_ledger WHERE document_id = ?').pluck().get(doc.id);
+
+    const missingRole = await admin.put('/api/approval-configs').send({
+      modes: [{ docType, mode: 'level1' }], items: [{ docType, level: 1, roleId: null }],
+    }).expect(422);
+    expect(missingRole.body.error.code).toBe('INVALID_APPROVAL_CONFIG');
+    const originalPlan = (await admin.get('/api/approval-configs')).body.data.find((row) => row.docType === docType);
+    expect(originalPlan.mode).toBe('both');
+    expect(originalPlan.level1.roleId).toBe(roleId('STOREKEEPER'));
+    await configure('both');
+    const both = await submit();
+    expect(both).toMatchObject({ status: 'pending_l1', isFinalApproval: false, approvalConfig: { mode: 'both' } });
+
+    await configure('level1');
+    const first = await submit();
+    expect(first).toMatchObject({ status: 'pending_l1', isFinalApproval: true, approvalConfig: { mode: 'level1' } });
+
+    await configure('level2');
+    const second = await submit();
+    expect(second).toMatchObject({ status: 'pending_l2', isFinalApproval: true, approvalConfig: { mode: 'level2' } });
+    await approval(keeper, second).expect(403);
+    expect(postings(second)).toBe(0);
+    expect((await approval(accountant, second).expect(200)).body.data.status).toBe('posted');
+    expect((await approval(keeper, first).expect(200)).body.data.status).toBe('posted');
+
+    const middle = (await approval(keeper, both).expect(200)).body.data;
+    expect(middle).toMatchObject({ status: 'pending_l2', approvalConfig: { mode: 'both' } });
+    expect(postings(both)).toBe(0);
+    expect((await approval(accountant, middle).expect(200)).body.data.status).toBe('posted');
+    expect([first, second, both].map(postings)).toEqual([1, 1, 1]);
+    const approvedLevels = db.prepare("SELECT level FROM approval_histories WHERE doc_type = ? AND doc_id = ? AND action = 'approve' ORDER BY id").pluck();
+    expect([first, second, both].map((doc) => approvedLevels.all(docType, doc.id))).toEqual([[1], [2], [1, 2]]);
+    await configure('both');
+  });
+});

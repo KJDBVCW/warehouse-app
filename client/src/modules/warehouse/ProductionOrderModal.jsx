@@ -1,3 +1,4 @@
+import { approvalSummary } from '../../components/approvalSummary.js';
 import { DocumentExtraFields, useDocumentExtraFields } from '../../components/DocumentExtraFields.jsx';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useEffect, useMemo, useState } from 'react';
@@ -625,7 +626,7 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
                       type="info"
                       showIcon
                       style={{ marginBottom: 12 }}
-                      message={`Cấu hình duyệt LSX: Cấp 1 = ${order?.approvalConfig?.level1?.roleName ?? 'Chưa cấu hình'} | Cấp 2 = ${order?.approvalConfig?.level2?.roleName ?? 'Chưa cấu hình'}`}
+                      message={`Cấu hình duyệt LSX: ${approvalSummary(order?.approvalConfig)}`}
                     />
                     <Table
                       size="small"

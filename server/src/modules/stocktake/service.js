@@ -14,6 +14,7 @@ import {
   cancelDocument,
   getApprovalHistory,
   getApprovalRole,
+  getApprovalMode,
   getCurrentCycleL1ApproverId,
   hasEditedDocument,
   recordDocumentEditor,
@@ -181,6 +182,7 @@ function buildAuditSnapshot(stocktakeId) {
 
 function computeApprovalUiMeta(st, actor) {
   const level = st.status === 'pending_l1' ? 1 : st.status === 'pending_l2' ? 2 : null;
+  const approvalMode = getApprovalMode('STOCKTAKE', st.id, st.status);
   const level1Cfg = getApprovalRole('STOCKTAKE', 1);
   const level2Cfg = getApprovalRole('STOCKTAKE', 2);
   let canApproveNow = false;
@@ -207,7 +209,7 @@ function computeApprovalUiMeta(st, actor) {
       canApproveNow = true;
     }
   }
-  return { pendingLevel: level, canApproveNow, cannotApproveReason, approvalConfig: { level1: level1Cfg, level2: level2Cfg } };
+  return { pendingLevel: level, isFinalApproval: level === 2 || (level === 1 && approvalMode === 'level1'), canApproveNow, cannotApproveReason, approvalConfig: { mode: approvalMode, level1: level1Cfg, level2: level2Cfg } };
 }
 
 /** Kiểm tra một (bin, item) có thuộc phạm vi của phiếu kiểm kê hay không. */
@@ -322,7 +324,7 @@ export function listStocktakes(filters, paging, actor) {
     .all(...params, paging.limit, paging.offset);
   const mapped = rawRows.map((r) => {
     const uiMeta = computeApprovalUiMeta(r, actor);
-    return { ...mapStocktakeHeader(r), pendingLevel: uiMeta.pendingLevel, canApproveNow: uiMeta.canApproveNow };
+    return { ...mapStocktakeHeader(r), pendingLevel: uiMeta.pendingLevel, isFinalApproval: uiMeta.isFinalApproval, canApproveNow: uiMeta.canApproveNow };
   });
   const rows = attachReferencesToRows('KK', mapped, actor);
   return { rows, total };

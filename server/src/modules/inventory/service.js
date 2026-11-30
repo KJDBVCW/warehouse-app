@@ -25,6 +25,7 @@ import {
   cancelDocument,
   getApprovalHistory,
   getApprovalRole,
+  getApprovalMode,
   getCurrentCycleL1ApproverId,
   hasEditedDocument,
   recordDocumentEditor,
@@ -339,6 +340,7 @@ function getImportRunMeta(importRunId) {
 function computeApprovalUiMeta(doc, actor) {
   const meta = docMeta(doc.doc_type);
   const level = doc.status === 'pending_l1' ? 1 : doc.status === 'pending_l2' ? 2 : null;
+  const approvalMode = getApprovalMode(meta.approvalDocType, doc.id, doc.status);
   const level1Cfg = getApprovalRole(meta.approvalDocType, 1);
   const level2Cfg = getApprovalRole(meta.approvalDocType, 2);
   const roleCodes = new Set((actor.roles ?? []).map((r) => r.code));
@@ -386,11 +388,12 @@ function computeApprovalUiMeta(doc, actor) {
 
   return {
     pendingLevel: level,
+    isFinalApproval: level === 2 || (level === 1 && approvalMode === 'level1'),
     canApproveNow,
     cannotApproveReason,
     canReceiveNow,
     cannotReceiveReason,
-    approvalConfig: { level1: level1Cfg, level2: level2Cfg },
+    approvalConfig: { mode: approvalMode, level1: level1Cfg, level2: level2Cfg },
   };
 }
 
@@ -556,6 +559,7 @@ export function listDocuments(filters, paging, actor) {
     return {
       ...mapDocHeader(r),
       pendingLevel: uiMeta.pendingLevel,
+      isFinalApproval: uiMeta.isFinalApproval,
       canApproveNow: uiMeta.canApproveNow,
       canReceiveNow: uiMeta.canReceiveNow,
     };

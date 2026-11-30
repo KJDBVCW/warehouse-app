@@ -69,9 +69,13 @@ export const approvalConfigSchema = z.object({
         roleId: z.number().int().positive().nullable(),
       }),
     )
-    .min(1)
-    .max(100),
-});
+    .max(100)
+    .default([]),
+  modes: z.array(z.object({
+    docType: z.string(),
+    mode: z.enum(['level1', 'level2', 'both']),
+  })).max(100).default([]),
+}).refine(({ items, modes }) => items.length > 0 || modes.length > 0, 'Chọn ít nhất một loại chứng từ để cập nhật.');
 
 export const auditQuery = z.object({
   userId: z.coerce.number().int().positive().optional(),

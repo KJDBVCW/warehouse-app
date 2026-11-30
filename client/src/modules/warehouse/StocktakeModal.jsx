@@ -1,3 +1,4 @@
+import { approvalSummary } from '../../components/approvalSummary.js';
 import { DocumentExtraFields, useDocumentExtraFields } from '../../components/DocumentExtraFields.jsx';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -256,7 +257,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
   const onApprove = async () => {
     await runAction(
       () => stocktakeApi.approve(st.id, { version: st.version, comment: approveComment }),
-      st.pendingLevel === 2 ? `Đã duyệt cấp 2 và tự ghi sổ điều chỉnh kiểm kê ${st.docNo}.` : `Đã duyệt cấp 1 ${st.docNo}.`,
+      `Đã duyệt cấp ${st.pendingLevel}${st.isFinalApproval ? ' và ghi sổ điều chỉnh' : ''} ${st.docNo}.`,
     );
     setApproveComment('');
   };
@@ -495,7 +496,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
               Từ chối
             </Button>
             <Button type="primary" icon={<CheckOutlined />} onClick={onApprove} loading={busy}>
-              {st.pendingLevel === 2 ? 'Duyệt cấp 2 & Tự ghi sổ điều chỉnh' : 'Duyệt cấp 1'}
+              {`Duyệt cấp ${st.pendingLevel}${st.isFinalApproval ? ' & tự ghi sổ điều chỉnh' : ''}`}
             </Button>
           </>
         )}
@@ -816,7 +817,8 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                       type="info"
                       showIcon
                       style={{ marginBottom: 12 }}
-                      message={`Cấu hình duyệt kiểm kê: Cấp 1 = ${st?.approvalConfig?.level1?.roleName ?? 'Chưa cấu hình'} | Cấp 2 = ${st?.approvalConfig?.level2?.roleName ?? 'Chưa cấu hình'}`}
+                      message={st?.twoRounds ? 'Kiểm kê hai vòng duyệt xử lý trên biên bản chênh lệch.' :
+                        `Cấu hình duyệt kiểm kê: ${approvalSummary(st?.approvalConfig)}`}
                     />
                     <Table
                       size="small"

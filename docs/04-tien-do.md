@@ -17,6 +17,13 @@ Mẫu:
 
 ---
 
+## GĐ25 – Cấu hình cấp duyệt theo loại chứng từ (Codex)
+
+- Bổ sung ba chế độ duyệt theo loại chứng từ, dùng chung cho phiếu kho, kiểm kê thường, lệnh sản xuất và đơn mua/bán. Kiểm tra vai trò ở cấp áp dụng và ghi nhật ký cấu hình trong cùng giao dịch.
+- Lưu chế độ theo mỗi lần gửi duyệt. Dữ liệu và phiếu đang duyệt trước nâng cấp tiếp tục theo hai cấp. Quy tắc tách người lập, người duyệt, kho được phân quyền và kỳ khóa tiếp tục áp dụng.
+- Ghi sổ hoặc chuyển sang đã duyệt ở cấp cuối. Biên bản kiểm kê hai vòng vẫn theo luồng riêng. Kiểm thử cả ba lựa chọn, thay đổi cấu hình giữa các lần gửi, sai vai trò và không phát sinh ghi sổ trước cấp cuối.
+- Kiểm tra migration 030 trên bản sao rồi sao lưu trước khi áp dụng lên Local 5173. Xác nhận giao diện hiện đủ ba lựa chọn và giữ nguyên cấu hình thực tế trong ca kiểm tra. Build và 175 ca kiểm thử máy chủ đạt.
+
 ## GĐ24 – Chỉnh sửa thông tin vai trò (Codex)
 
 - Thêm Sửa vai trò vào màn Vai trò và quyền. Ngăn chỉnh sửa dùng mẫu cài đặt chung, hỗ trợ tên và mô tả theo cơ cấu doanh nghiệp. Mã vai trò là trường chỉ đọc. Ma trận quyền tiếp tục có thao tác lưu riêng.

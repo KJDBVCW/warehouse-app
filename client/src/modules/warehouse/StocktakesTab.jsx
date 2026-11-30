@@ -51,7 +51,7 @@ export default function StocktakesTab() {
     try {
       setBusy(true);
       await stocktakeApi.approve(row.id, { version: row.version, comment: '' });
-      message.success(row.pendingLevel === 2 ? `Đã duyệt cấp 2 & xử lý chênh lệch ${row.docNo}.` : `Đã duyệt cấp 1 ${row.docNo}.`);
+      message.success(`Đã duyệt cấp ${row.pendingLevel}${row.isFinalApproval ? ' và xử lý chênh lệch' : ''} ${row.docNo}.`);
       triggerReload();
     } catch (err) {
       message.error(err.message);
@@ -219,7 +219,7 @@ export default function StocktakesTab() {
         items.push({
           key: 'approve',
           icon: <CheckOutlined />,
-          label: row.pendingLevel === 2 ? 'Duyệt cấp 2 & Xử lý lệch' : 'Duyệt cấp 1',
+          label: `Duyệt cấp ${row.pendingLevel}${row.isFinalApproval ? ' & xử lý lệch' : ''}`,
           onClick: () => onApprove(row),
         });
         items.push({

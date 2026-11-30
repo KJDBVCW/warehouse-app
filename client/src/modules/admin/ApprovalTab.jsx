@@ -5,6 +5,12 @@ import { SaveOutlined } from '@ant-design/icons';
 import { adminApi } from '../../api/admin.js';
 import { useCan } from '../../auth/usePermission.js';
 
+const modeOptions = [
+  { value: 'level1', label: 'Chỉ cấp 1' },
+  { value: 'level2', label: 'Chỉ cấp 2' },
+  { value: 'both', label: 'Cấp 1 và cấp 2' },
+];
+
 export default function ApprovalTab() {
   const { can } = useCan();
   const { message } = App.useApp();
@@ -21,7 +27,7 @@ export default function ApprovalTab() {
 
   // Khi không có quyền xem vai trò, dùng tên vai trò đi kèm cấu hình
   const roleOptions = roles.data
-    ? roles.data.map((r) => ({ value: r.id, label: r.name }))
+    ? roles.data.filter((r) => r.code !== 'ADMIN').map((r) => ({ value: r.id, label: r.name }))
     : (configs.data ?? [])
         .flatMap((c) => [c.level1, c.level2])
         .filter((l) => l.roleId)
@@ -31,16 +37,25 @@ export default function ApprovalTab() {
   const set = (docType, field, value) =>
     setDraft((d) => d.map((row) => (row.docType === docType ? { ...row, [field]: value ?? null } : row)));
 
+  const changes = draft.flatMap((row) => {
+    const original = configs.data?.find((item) => item.docType === row.docType);
+    if (!original) return [];
+    const activeLevels = row.mode === 'both' ? [1, 2] : row.mode === 'level1' ? [1] : [2];
+    const items = activeLevels.flatMap((level) => row[`l${level}`] === original[`level${level}`].roleId ? [] : [
+      { docType: row.docType, level, roleId: row[`l${level}`] },
+    ]);
+    const mode = row.mode === original.mode ? null : { docType: row.docType, mode: row.mode };
+    return items.length || mode ? [{ items, mode }] : [];
+  });
+
   const save = async () => {
     setSaving(true);
     try {
-      const items = draft.flatMap((r) => [
-        { docType: r.docType, level: 1, roleId: r.l1 },
-        { docType: r.docType, level: 2, roleId: r.l2 },
-      ]);
-      await adminApi.saveApprovalConfigs(items);
+      const items = changes.flatMap((change) => change.items);
+      const modes = changes.flatMap((change) => change.mode ? [change.mode] : []);
+      const saved = await adminApi.saveApprovalConfigs(items, modes);
+      queryClient.setQueryData(['approval-configs'], saved);
       message.success('Đã lưu cấu hình duyệt.');
-      queryClient.invalidateQueries({ queryKey: ['approval-configs'] });
     } catch (err) {
       message.error(err.message);
     } finally {
@@ -48,24 +63,26 @@ export default function ApprovalTab() {
     }
   };
 
-  const roleSelect = (row, field) => (
+  const roleSelect = (row, level) => row.mode !== 'both' && row.mode !== `level${level}` ?
+    <Typography.Text type="secondary">Bỏ qua</Typography.Text> : (
     <Select
       allowClear
       disabled={!editable}
+      aria-label={`${row.name} – Vai trò duyệt cấp ${level}`}
       style={{ width: '100%' }}
       placeholder={<Typography.Text type="secondary">Để trống – chưa chốt</Typography.Text>}
-      value={row[field] ?? undefined}
+      value={row[`l${level}`] ?? undefined}
       options={roleOptions}
-      onChange={(v) => set(row.docType, field, v)}
+      onChange={(v) => set(row.docType, `l${level}`, v)}
     />
   );
 
   return (
     <Card
-      title="Cấu hình duyệt 2 cấp"
+      title="Cấu hình cấp duyệt theo chứng từ"
       extra={
         editable && (
-          <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={save}>
+          <Button type="primary" icon={<SaveOutlined />} loading={saving} disabled={!changes.length} onClick={save}>
             Lưu cấu hình
           </Button>
         )
@@ -75,18 +92,24 @@ export default function ApprovalTab() {
         type="info"
         showIcon
         style={{ marginBottom: 16 }}
-        message="Mọi chứng từ luôn duyệt 2 cấp, duyệt xong cấp 2 thì hệ thống tự ghi sổ. Người lập không được tự duyệt, và một người không được duyệt cả hai cấp của cùng chứng từ."
+        message="Cấp duyệt cuối hoàn tất duyệt và tự ghi sổ với phiếu kho. Lựa chọn cấp duyệt áp dụng từ lần gửi duyệt tiếp theo."
+        description="Người lập hoặc sửa phiếu không được duyệt. Khi chọn cả hai cấp, mỗi cấp cần một người duyệt khác nhau. Biên bản kiểm kê hai vòng theo luồng phê duyệt riêng."
       />
       <Table
         rowKey="docType"
         size="small"
         loading={configs.isLoading}
         pagination={false}
+        scroll={{ x: 760 }}
         dataSource={draft}
         columns={[
           { title: 'Loại chứng từ', dataIndex: 'name', width: 260 },
-          { title: 'Duyệt cấp 1', key: 'l1', render: (_, r) => roleSelect(r, 'l1') },
-          { title: 'Duyệt cấp 2', key: 'l2', render: (_, r) => roleSelect(r, 'l2') },
+          { title: 'Cấp áp dụng', key: 'mode', width: 170, render: (_, row) => (
+            <Select disabled={!editable} aria-label={`${row.name} – Cấp áp dụng`} style={{ width: '100%' }}
+              options={modeOptions} value={row.mode} onChange={(mode) => set(row.docType, 'mode', mode)} />
+          ) },
+          { title: 'Vai trò cấp 1', key: 'l1', render: (_, r) => roleSelect(r, 1) },
+          { title: 'Vai trò cấp 2', key: 'l2', render: (_, r) => roleSelect(r, 2) },
         ]}
       />
     </Card>

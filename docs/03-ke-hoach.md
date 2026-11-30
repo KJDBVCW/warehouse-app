@@ -41,6 +41,7 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 | 22 | Sơ đồ tổng quan khuôn viên nhà máy | Mở minh họa mặc định, chuyển sang bản đang áp dụng để vào kho thực tế. Định vị kho, khai báo khu nhận/xuất và văn phòng trên Excel theo quyền, đối chiếu bản xem trước trước khi áp dụng. | Đã kiểm tra trên Local 5173 và kiểm thử vòng tải lên, áp dụng, tải về trên cơ sở dữ liệu kiểm thử |
 | 23 | Tên đăng nhập theo họ tên không dấu | Gợi ý và lưu tên đăng nhập không dấu, bảo toàn mật khẩu và họ tên, chặn trùng sau chuẩn hóa. | Đã kiểm tra trên Local 5173 |
 | 24 | Chỉnh sửa thông tin vai trò | Người được cấp quyền đổi tên và mô tả. Bảo toàn mã, người dùng, quyền và cấp duyệt. Ghi nhật ký trước và sau. | Đã kiểm tra trên Local 5173 |
+| 25 | Cấu hình cấp duyệt theo loại chứng từ | Chọn riêng cấp 1, riêng cấp 2 hoặc cả hai. Phiếu giữ số cấp theo lần gửi duyệt. Cấp cuối ghi sổ đúng một lần. | Triển khai và kiểm thử trên Local 5173 |
 
 ## GĐ12 – Điều hành soạn hàng và bàn giao
 

@@ -165,6 +165,15 @@ export function setApprovalConfig(docType, level, roleId, actorId) {
     .run(docType, level, roleId, actorId);
 }
 
+export function listApprovalModes() {
+  return new Map(getDb().prepare('SELECT doc_type, mode FROM approval_modes').all().map((row) => [row.doc_type, row.mode]));
+}
+
+export function setApprovalMode(docType, mode) {
+  getDb().prepare(`INSERT INTO approval_modes (doc_type, mode) VALUES (?, ?)
+    ON CONFLICT (doc_type) DO UPDATE SET mode = excluded.mode`).run(docType, mode);
+}
+
 // ---------- Nhật ký ----------
 
 export function listAuditLogs({ userId, action, entity, from, to }, { limit, offset }) {

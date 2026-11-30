@@ -353,6 +353,12 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 - Vào Quản trị hệ thống → Vai trò và quyền, chọn vai trò và bấm Sửa vai trò để đổi tên hiển thị và mô tả. Mã vai trò dùng để liên kết người dùng, ma trận quyền và cấu hình duyệt.
 - Lưu quyền áp dụng riêng các thay đổi ở ma trận. Vai trò quản trị vẫn được cấp toàn quyền khi đổi tên hiển thị.
 
+## GĐ25 – Cấu hình cấp duyệt theo loại chứng từ
+
+- Tại Quản trị hệ thống → Cấu hình duyệt, chọn Chỉ cấp 1, Chỉ cấp 2 hoặc Cấp 1 và cấp 2 cho từng loại chứng từ. Chọn vai trò cho cấp áp dụng và lưu.
+- Mỗi lần gửi duyệt lưu lựa chọn số cấp. Cấp cuối hoàn tất phê duyệt và ghi sổ nếu chứng từ có phát sinh kho. Hai cấp yêu cầu hai người duyệt riêng.
+- Biên bản xử lý chênh lệch kiểm kê hai vòng tiếp tục dùng luồng phê duyệt riêng.
+
 ## Ghi chú kỹ thuật
 
 - Mở lại bộ dữ liệu diễn tập đã lưu bằng `npm run start:rehearsal`. Ứng dụng thử chạy ở `http://127.0.0.1:4208` và đọc SQLite cùng tệp đính kèm tại `server/data/rehearsal/`. Cần có sẵn bản dữ liệu mẫu trong thư mục này.

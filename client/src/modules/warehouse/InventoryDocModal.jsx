@@ -937,7 +937,7 @@ export default function InventoryDocModal({
   const onApproveDoc = async () => {
     await runAction(
       () => inventoryApi.approve(doc.id, { version: doc.version, comment: approveComment }),
-      doc.pendingLevel === 2 ? `Đã duyệt cấp 2 và tự ghi sổ ${doc.docNo}.` : `Đã duyệt cấp 1 ${doc.docNo}.`,
+      `Đã duyệt cấp ${doc.pendingLevel}${doc.isFinalApproval ? ' và ghi sổ' : ''} ${doc.docNo}.`,
     );
     setApproveComment('');
   };
@@ -1577,7 +1577,7 @@ export default function InventoryDocModal({
               Từ chối
             </Button>
             <Button type="primary" icon={<CheckOutlined />} onClick={onApproveDoc} loading={busy}>
-              {doc.pendingLevel === 2 ? 'Duyệt cấp 2 & Ghi sổ' : 'Duyệt cấp 1'}
+              {`Duyệt cấp ${doc.pendingLevel}${doc.isFinalApproval ? ' & ghi sổ' : ''}`}
             </Button>
           </>
         )}

@@ -1,3 +1,4 @@
+import { approvalSummary } from '../../components/approvalSummary.js';
 import { DocumentExtraFields, useDocumentExtraFields } from '../../components/DocumentExtraFields.jsx';
 import { AddDocumentLineColumn, renderDocumentLineColumns, useDocumentLineColumns } from '../../components/DocumentLineColumns.jsx';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
@@ -793,7 +794,7 @@ export default function PurchaseOrderModal({ orderId, open, onClose, onChanged }
                       type="info"
                       showIcon
                       style={{ marginBottom: 12 }}
-                      message={`Cấu hình duyệt DMH: Cấp 1 = ${order?.approvalConfig?.level1?.roleName ?? 'Chưa cấu hình'} | Cấp 2 = ${order?.approvalConfig?.level2?.roleName ?? 'Chưa cấu hình'}`}
+                      message={`Cấu hình duyệt DMH: ${approvalSummary(order?.approvalConfig)}`}
                     />
                     <Typography.Title level={5} style={{ marginTop: 0 }}>
                       Nhật ký thay đổi (chỉ xem)
