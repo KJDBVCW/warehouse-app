@@ -9,6 +9,8 @@ import { recallImpact } from './recall.js';
 import { draftMaterialOrder, materialNeeds } from './materialPlanning.js';
 import { assignPicking, confirmPicking, getPicking, scanPicking } from './picking.js';
 import { approveDeliveryException, configureSalePayment, getSalePaymentPlan, recordSalePayment } from './deliveryPayments.js';
+import { listReceiptTemplates, saveReceiptTemplate } from './receiptTemplates.js';
+import { assignShiftItem, getShiftBoard } from './shiftBoard.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -16,6 +18,17 @@ const id = z.number().int().positive();
 const isoDate = z.string().date();
 const text = (max) => z.string().trim().min(1).max(max);
 const idOf = (req) => z.coerce.number().int().positive().parse(req.params.id);
+const receiptTemplate = z.object({ name: text(80), columns: z.array(text(60)).max(20) });
+router.get('/receipt-form-templates', requirePermission('INV_RECEIPT', 'view'), (req, res) => {
+  res.json({ data: listReceiptTemplates(req.user) });
+});
+router.post('/receipt-form-templates', requirePermission('INV_RECEIPT', 'view'), (req, res) => {
+  res.status(201).json({ data: saveReceiptTemplate(null, receiptTemplate.parse(req.body), req.user, req.ip) });
+});
+router.put('/receipt-form-templates/:id', requirePermission('INV_RECEIPT', 'view'), (req, res) => {
+  const input = z.union([receiptTemplate.extend({ version: id }), z.object({ archived: z.literal(true), version: id })]).parse(req.body);
+  res.json({ data: saveReceiptTemplate(idOf(req), input, req.user, req.ip) });
+});
 const statuses = z.enum(['assigned', 'in_progress', 'done', 'exception', 'cancelled']);
 const taskInput = z.object({
   warehouseId: id, title: text(160), username: text(80), shiftName: text(80),
@@ -25,6 +38,14 @@ const actionInput = z.object({ version: id, status: statuses.exclude(['assigned'
 const cancelInput = z.object({ version: id, note: text(1000) });
 const planInput = z.object({ warehouseId: id, zoneId: id, firstDate: isoDate, intervalDays: z.number().int().min(1).max(365) });
 const warehouseIdQuery = z.coerce.number().int().positive();
+router.get('/ops/shift-board', (req, res) => {
+  const filters = z.object({ warehouseId: warehouseIdQuery.optional(), shift: text(80).optional() }).parse(req.query);
+  res.json({ data: getShiftBoard(filters, req.user) });
+});
+router.put('/ops/shift-board/:key', requirePermission('WH_TASK', 'create'), (req, res) => {
+  const input = z.object({ username: text(80), dueDate: isoDate, shift: text(80), version: z.number().int().min(0) }).parse(req.body);
+  res.json({ data: assignShiftItem(text(80).parse(req.params.key), input, req.user, req.ip) });
+});
 const reserveInput = z.object({
   warehouseId: id, balanceId: id, sourceType: z.enum(['DBH', 'LSX']), sourceNo: text(80), expiresOn: isoDate,
   qty: z.number().min(0.001).max(1e9).refine((value) => Math.abs(value * 1000 - Math.round(value * 1000)) < 0.0001,

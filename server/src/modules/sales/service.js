@@ -44,7 +44,7 @@ function mustGetSoRaw(id) {
   return row;
 }
 
-function mapSoHeader(r) {
+function mapSoHeader(r, shipping = saleShippingProgress(r.id)) {
   return {
     id: r.id,
     docNo: r.doc_no,
@@ -56,6 +56,7 @@ function mapSoHeader(r) {
     customerName: r.customer_name,
     status: r.status,
     deliveryStatus: r.delivery_status,
+    receivedStatus: shipping.receivedStatus,
     subtotal: r.subtotal ?? 0,
     taxTotal: r.tax_total ?? 0,
     grandTotal: r.grand_total ?? 0,
@@ -290,13 +291,15 @@ export function getSalesOrder(id, actor, extraWarnings = null) {
     throw forbidden('Bạn không có quyền xem đơn bán hàng.');
   }
   const lines = getSoLines(id);
+  const shipping = saleShippingProgress(id);
   const warnings =
     extraWarnings ?? (raw.status !== 'cancelled' && raw.delivery_status !== 'delivered' ? computeStockWarnings(lines, raw.posting_date) : []);
   return {
-    ...mapSoHeader(raw),
+    ...mapSoHeader(raw, shipping),
     ...computeApprovalUiMeta(raw, actor),
     lines,
     linkedIssues: getLinkedIssues(id),
+    shipping,
     approvalHistories: getApprovalHistory('SALES_ORDER', id),
     attachments: listEntityAttachmentsForDoc('sales_orders', id),
     warnings,
@@ -664,3 +667,4 @@ export function getSalesOrderHistory(id, actor) {
     removedAttachments: listRemovedEntityAttachmentsForDoc('sales_orders', id),
   };
 }
+import { saleShippingProgress } from '../operations/deliveryReceipts.js';

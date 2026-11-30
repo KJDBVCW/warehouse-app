@@ -257,9 +257,9 @@ export const RECEIPT_STATUS = {
 };
 
 export const DELIVERY_STATUS = {
-  not_delivered: { label: 'Chưa giao', color: 'default' },
-  partial: { label: 'Giao một phần', color: 'orange' },
-  delivered: { label: 'Đã giao đủ', color: 'green' },
+  not_delivered: { label: 'Chưa ghi sổ xuất', color: 'default' },
+  partial: { label: 'Đã ghi sổ xuất một phần', color: 'orange' },
+  delivered: { label: 'Đã ghi sổ xuất đủ', color: 'blue' },
 };
 
 export const PAYMENT_STATUS = {

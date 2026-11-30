@@ -6,6 +6,7 @@ import { fromMilli, toMilli } from '../../core/qty.js';
 import { nextDocNumber } from '../../core/numbering.js';
 import { allowedWarehouseIds, assertWarehouseAccess } from '../../core/warehouseScope.js';
 import { assertTripDeliveryClearance, getDeliveryClearance } from './deliveryPayments.js';
+import { recordDeliveryReceipt, tripLinesSql } from './deliveryReceipts.js';
 
 const db = () => getDb();
 const NOW_SQL = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -757,7 +758,7 @@ export function listAvailableIssuesForDelivery(warehouseId, actor) {
          AND NOT EXISTS (
            SELECT 1 FROM delivery_trip_docs td
            JOIN delivery_trips t ON t.id = td.trip_id
-           WHERE td.inventory_doc_id = d.id AND t.status IN ('planned', 'loading', 'in_transit', 'delivered')
+           WHERE td.inventory_doc_id = d.id AND t.status <> 'cancelled'
          )
        ORDER BY d.posting_date DESC, d.id DESC
        LIMIT 200`,
@@ -779,6 +780,10 @@ export function listDeliveryTrips(filters, actor) {
   const scope = whScopeClause(actor, 't.warehouse_id', filters.warehouseId);
   const where = [scope.sql];
   const params = [...scope.params];
+  if (filters.tripId) {
+    where.push('t.id = ?');
+    params.push(filters.tripId);
+  }
   if (filters.status) {
     where.push('t.status = ?');
     params.push(filters.status);
@@ -817,6 +822,14 @@ export function listDeliveryTrips(filters, actor) {
     .all(...tripIds);
 
   const docsByTrip = new Map();
+  const linesByDoc = new Map();
+  const tripMarks = tripIds.map(() => '?').join(',');
+  for (const line of db().prepare(tripLinesSql + ` WHERE td.trip_id IN (${tripMarks}) ORDER BY l.line_no,l.id`).all(...tripIds)) {
+    if (!linesByDoc.has(line.tripDocId)) linesByDoc.set(line.tripDocId, []);
+    linesByDoc.get(line.tripDocId).push({ id: line.id, itemCode: line.itemCode, itemName: line.itemName,
+      unitCode: line.unitCode, lotNo: line.lotNo, issuedQty: fromMilli(line.issuedMilli),
+      receivedQty: line.receivedMilli == null ? null : fromMilli(line.receivedMilli) });
+  }
   for (const d of docs) {
     if (!docsByTrip.has(d.trip_id)) docsByTrip.set(d.trip_id, []);
     docsByTrip.get(d.trip_id).push({
@@ -827,6 +840,9 @@ export function listDeliveryTrips(filters, actor) {
       customerName: d.customer_name,
       deliveryStatus: d.delivery_status,
       deliveredNote: d.delivered_note,
+      receivedBy: d.received_by,
+      receiptReference: d.receipt_reference,
+      lines: linesByDoc.get(d.id) ?? [],
       paymentClearance: d.reason === 'sales' && d.source_type === 'DBH' ? getDeliveryClearance(d.source_id).status : null,
     });
   }
@@ -846,6 +862,9 @@ export function listDeliveryTrips(filters, actor) {
     status: t.status,
     actualDepartAt: t.actual_depart_at ?? null,
     actualDeliveredAt: t.actual_delivered_at ?? null,
+    receivedBy: t.received_by,
+    receiptReference: t.receipt_reference,
+    receivedRecordedAt: t.received_recorded_at,
     issueNote: t.issue_note,
     issueResolution: t.issue_resolution,
     note: t.note,
@@ -882,7 +901,7 @@ export function createDeliveryTrip(input, actor, ip) {
     const assigned = db()
       .prepare(
         `SELECT t.doc_no FROM delivery_trip_docs td JOIN delivery_trips t ON t.id = td.trip_id
-         WHERE td.inventory_doc_id = ? AND t.status IN ('planned', 'loading', 'in_transit', 'delivered')`,
+         WHERE td.inventory_doc_id = ? AND t.status <> 'cancelled'`,
       )
       .get(d.id);
     if (assigned) {
@@ -944,6 +963,20 @@ export function updateDeliveryTripStatus(id, input, actor, ip) {
       const delivered = input.docs.filter((d) => ['partial', 'delivered'].includes(d.deliveryStatus)).map((d) => d.inventoryDocId);
       if (delivered.length) assertTripDeliveryClearance(id, delivered);
     }
+    if (cur.received_recorded_at) throw ruleViolation('DELIVERY_RECEIPT_FINAL', 'Chuyến đã chốt thực nhận.');
+    if (cur.actual_depart_at && ['planned', 'loading'].includes(input.status)) {
+      throw ruleViolation('DELIVERY_ALREADY_DEPARTED', 'Chuyến đã rời kho.');
+    }
+    const salesTrip = db().prepare(`SELECT 1 FROM delivery_trip_docs td JOIN inventory_documents d ON d.id=td.inventory_doc_id
+      WHERE td.trip_id=? AND d.source_type='DBH' AND d.reason='sales' LIMIT 1`).get(id);
+    if (input.receipt && (input.status !== 'delivered' || input.docs?.length)) {
+      throw ruleViolation('DELIVERY_RECEIPT_ACTION', 'Ghi thực nhận cùng thao tác chốt giao và theo từng dòng.');
+    }
+    if (salesTrip && !input.receipt && (input.status === 'delivered' ||
+        input.docs?.some((d) => ['partial', 'delivered'].includes(d.deliveryStatus)))) {
+      throw ruleViolation('DELIVERY_RECEIPT_REQUIRED', 'Nhập người nhận, tham chiếu bàn giao và lượng thực nhận từng dòng.');
+    }
+    if (input.receipt) recordDeliveryReceipt(cur, input.receipt, actor);
     const setDepart = input.status === 'in_transit' && !cur.actual_depart_at;
     const setDelivered = input.status === 'delivered' && !cur.actual_delivered_at;
 
@@ -974,7 +1007,7 @@ export function updateDeliveryTripStatus(id, input, actor, ip) {
       for (const d of input.docs) {
         upd.run(d.deliveryStatus, d.deliveredNote ?? '', id, d.inventoryDocId);
       }
-    } else if (input.status === 'delivered') {
+    } else if (input.status === 'delivered' && !input.receipt) {
       db().prepare("UPDATE delivery_trip_docs SET delivery_status = 'delivered' WHERE trip_id = ? AND delivery_status = 'pending'").run(id);
     }
 
@@ -984,19 +1017,19 @@ export function updateDeliveryTripStatus(id, input, actor, ip) {
       entity: 'delivery_trips',
       entityId: id,
       before: { status: cur.status },
-      after: { status: input.status, issueNote: input.issueNote, issueResolution: input.issueResolution },
+      after: { status: input.status, issueNote: input.issueNote, issueResolution: input.issueResolution, receipt: input.receipt },
       ip,
     });
   })();
 
-  return listDeliveryTrips({ warehouseId: cur.warehouse_id }, actor).find((t) => t.id === id);
+  return listDeliveryTrips({ tripId: id }, actor)[0];
 }
 
 export function cancelDeliveryTrip(id, reason, actor, ip) {
   const cur = db().prepare('SELECT * FROM delivery_trips WHERE id = ?').get(id);
   if (!cur) throw notFound('Không tìm thấy chuyến giao hàng.');
   assertWarehouseAccess(actor, cur.warehouse_id);
-  if (cur.status === 'delivered' || cur.status === 'cancelled') {
+  if (cur.actual_depart_at || cur.status === 'delivered' || cur.status === 'cancelled') {
     throw ruleViolation('BR-DL4_CANCELLED', 'Không thể hủy chuyến đã giao hoàn tất hoặc đã hủy.');
   }
   db().transaction(() => {
@@ -1019,10 +1052,17 @@ export function cancelDeliveryTrip(id, reason, actor, ip) {
 export function getDeliveryReport(filters, actor) {
   const trips = listDeliveryTrips(filters, actor);
   const active = trips.filter((t) => t.status !== 'cancelled');
-  const delivered = active.filter((t) => t.status === 'delivered');
-  const withIssue = active.filter((t) => t.status === 'issue');
+  const delivered = active.filter((t) => t.status === 'delivered' && t.docs.every((doc) => doc.deliveryStatus === 'delivered'));
+  const withIssue = active.filter((t) => t.status === 'issue' ||
+    (t.status === 'delivered' && t.docs.some((doc) => doc.deliveryStatus !== 'delivered')));
   const inProgress = active.filter((t) => ['planned', 'loading', 'in_transit'].includes(t.status));
-  const onTime = delivered.filter((t) => !t.actualDeliveredAt || t.actualDeliveredAt.slice(0, 10) <= t.plannedDate).length;
+  const measurable = delivered.filter((t) => t.actualDeliveredAt);
+  const onTime = measurable.filter((t) => {
+    const local = new Date(Date.parse(t.actualDeliveredAt) + 7 * 3600000).toISOString();
+    return /^([01]\d|2[0-3]):[0-5]\d$/.test(t.plannedTime)
+      ? local.slice(0, 16) <= `${t.plannedDate}T${t.plannedTime}`
+      : local.slice(0, 10) <= t.plannedDate;
+  }).length;
   const totalDocs = active.reduce((s, t) => s + t.docs.length, 0);
   return {
     summary: {
@@ -1031,7 +1071,7 @@ export function getDeliveryReport(filters, actor) {
       deliveredCount: delivered.length,
       issueCount: withIssue.length,
       totalDocs,
-      onTimeRate: delivered.length > 0 ? Math.round((onTime / delivered.length) * 100) : 100,
+      onTimeRate: measurable.length ? Math.round(100 * onTime / measurable.length) : null,
     },
     trips,
   };
@@ -1042,7 +1082,7 @@ export async function buildDeliveryReportExcel(report) {
   const ws = wb.addWorksheet('Kết quả giao nhận');
   ws.addRow(['BÁO CÁO KẾT QUẢ ĐIỀU PHỐI VẬN CHUYỂN & GIAO NHẬN']).font = { bold: true, size: 13 };
   ws.addRow([
-    `Tổng chuyến: ${report.summary.totalTrips} | Đã giao đủ: ${report.summary.deliveredCount} | Có phát sinh: ${report.summary.issueCount} | Đúng hạn: ${report.summary.onTimeRate}%`,
+    `Tổng chuyến: ${report.summary.totalTrips} | Đã giao đủ: ${report.summary.deliveredCount} | Có phát sinh: ${report.summary.issueCount} | Đúng hạn: ${report.summary.onTimeRate == null ? '—' : `${report.summary.onTimeRate}%`}`,
   ]);
   ws.addRow([]);
   ws.addRow(['Mã chuyến', 'Ngày giao', 'Giờ hẹn', 'Kho xuất', 'Đơn vị VC', 'Tài xế', 'Biển số', 'Số phiếu XK', 'Trạng thái', 'Phát sinh', 'Hướng xử lý']).font = { bold: true };

@@ -15,8 +15,10 @@ import { RecallTab, ReservationsTab, MaterialNeedsTab } from './StockDecisions.j
 import { WarehouseChartTab } from '../dashboard/DashboardPage.jsx';
 import DeliveryTripsTab from './DeliveryTripsTab.jsx';
 import WarehouseControlTab from './WarehouseControlTab.jsx';
+import ShiftBoardTab from './ShiftBoardTab.jsx';
 
 const TAB_RENDERERS = {
+  'shift-board': () => <ShiftBoardTab />,
   process: () => <ProcessTab />,
   chart: () => <WarehouseChartTab />,
   'chart-operations': () => <WarehouseOperationsChartTab />,

@@ -37,6 +37,12 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 2. Cho đơn bán có nhiều đợt thanh toán theo hợp đồng. Kế toán kho xác nhận số thu theo từng đợt. Kiểm điều kiện trước khi cho chuyến xuất phát hoặc ghi nhận bàn giao. Lưu quyết định ngoại lệ của giám đốc.
 3. Nghiệm thu kỹ thuật bằng ca sai mã, sai lô, thu một phần, duyệt ngoại lệ và đối chiếu tồn sau ghi sổ. Kiểm tra nâng cấp dữ liệu trên bản sao trước khi triển khai.
 
+## GĐ13 – Mẫu phiếu nhập và điều hành ca
+
+1. Dùng mẫu nghiệp vụ trên phiếu nhập và bổ sung menu mẫu riêng, quản lý mẫu và phím tắt vào chi tiết.
+2. Đối chiếu số ghi sổ xuất, mốc rời kho và số khách thực nhận. Chạy ca bị chặn do thiếu tiền, sau đó ghi nhận giao thiếu.
+3. Gom việc từ nghiệp vụ nguồn vào màn Điều hành ca, có người phụ trách, hạn và liên kết nguồn. Lưu hồ sơ kết quả trên bản diễn tập Windows riêng.
+
 ## Dữ liệu giả lập
 
 ~10 người dùng đủ 9 vai trò; 4 kho (NVL, TP, hàng hóa, phế liệu), mỗi kho vài khu và vài chục ô; ~500 mã hàng (hạt nhựa, phụ gia, hạt màu, bao bì, thành phẩm chai/hộp/ống, phế liệu); định mức cho thành phẩm và vài bộ combo; số dư đầu kỳ và nghiệp vụ 12 tháng (có thể tới 24). Sinh bằng chính các API nghiệp vụ để tồn và sổ kho luôn khớp.

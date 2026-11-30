@@ -17,6 +17,14 @@ Mẫu:
 
 ---
 
+## GĐ13 – Mẫu phiếu nhập, thực nhận và điều hành ca (30/11/2026, Codex)
+
+- Thêm menu bánh răng trên màn dùng chung của phiếu nhập. Mẫu chuẩn giữ các trường nghiệp vụ. Mẫu riêng lưu danh sách cột bổ sung theo tài khoản, có phiên bản, có thể sửa hoặc lưu trữ. Khi áp dụng vào nháp, thêm cột theo tên và giữ các giá trị cột đã có. `Alt+Shift+D` mở màn chi tiết. Mẫu PDF 01-VT dùng nghiệp vụ in hiện có.
+- Tách tiến độ ghi sổ xuất, rời kho và khách thực nhận trong bán hàng. Chốt từng dòng theo số đã nhận và tham chiếu theo phiếu xuất, kiểm điều kiện thanh toán và thứ tự rời kho. Chặn sửa lần chốt và bỏ ghi sổ đối với phiếu đã đi theo chuyến.
+- Màn Điều hành ca gom QC, chờ cất, chờ soạn, chuyến bị chặn, lệch kiểm kê và việc đã giao. Lọc theo kho, ca và loại việc. Phân công từ màn này cần quyền giao việc, quyền kho và tài khoản nhận có quyền xem nghiệp vụ nguồn. Phân công Điều hành ca lưu riêng, bước soạn hoặc QC vẫn xác nhận tại nghiệp vụ nguồn.
+- Chứng từ giao cũ tiếp tục xem theo lịch sử. Trạng thái thực nhận trên đơn bán chỉ lấy từ số thực nhận đã ghi. Nguồn việc thiếu người hoặc hạn hiển thị để người có quyền xử lý.
+- Đã thử nâng cấp bản sao SQLite qua migration `025` và `026`. Build đạt, 168 ca kiểm thử máy chủ đạt. Trên Chrome, đã mở menu phiếu nhập, lưu mẫu riêng, mở màn điều hành ca và đối chiếu số thực nhận ở chuyến và đơn bán. Kịch bản, chứng từ mẫu và giới hạn số đo có trong [hồ sơ diễn tập kho nguyên vật liệu](yeu-cau/thi-diem-kho-nvl.md#diễn-tập-mở-rộng-gđ13-trên-windows--30112026).
+
 ## GĐ12 – Soạn hàng và điều kiện bàn giao (29/11/2026, Codex)
 
 - Mở rộng quy trình phiếu xuất có nguồn từ lệnh sản xuất hoặc đơn bán. Thủ kho giao việc kiểm soạn, nhân viên kiểm từng dòng, người khác xác nhận người nhận. Đối chiếu ô, hàng, lô, số lượng và tồn khả dụng. Lưu lịch sử lượt quét đạt và sai. Khi thay đổi nội dung vật tư hoặc vị trí, phiếu cần kiểm soạn lại trước khi được duyệt ghi sổ.

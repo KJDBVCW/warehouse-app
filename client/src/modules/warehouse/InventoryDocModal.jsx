@@ -1,6 +1,7 @@
 import { DocumentExtraFields, useDocumentExtraFields } from '../../components/DocumentExtraFields.jsx';
 import { AddDocumentLineColumn, renderDocumentLineColumns, useDocumentLineColumns } from '../../components/DocumentLineColumns.jsx';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
+import ReceiptTemplateMenu from './ReceiptTemplateMenu.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -223,6 +224,20 @@ export default function InventoryDocModal({
   });
   const doc = activeId ? docQuery.data : null;
   const lineTable = useDocumentLineColumns(doc, open);
+  const [standardReceipt, setStandardReceipt] = useState(false);
+  useEffect(() => { setStandardReceipt(false); }, [open, doc?.id]);
+  useEffect(() => {
+    if (!open || (doc?.docType ?? docType) !== 'NK') return undefined;
+    const onShortcut = (event) => {
+      if (event.altKey && event.shiftKey && event.code === 'KeyD') {
+        event.preventDefault();
+        setStandardReceipt(false);
+        setActiveTab('detail');
+      }
+    };
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, [open, doc?.docType, docType]);
   const loadedDocId = doc?.id;
 
   useEffect(() => {
@@ -1401,7 +1416,7 @@ export default function InventoryDocModal({
           fmtMoney(r.unitCost)
         ),
     },
-    ...renderDocumentLineColumns(lineTable, editing),
+    ...((effectiveType === 'NK' && standardReceipt) ? [] : renderDocumentLineColumns(lineTable, editing)),
     {
       title: 'Thành tiền',
       width: 110,
@@ -1560,6 +1575,13 @@ export default function InventoryDocModal({
                 {doc ? ` ${doc.docNo}` : ''}
               </span>
               {doc && <DocStatusTag status={doc.status} />}
+              {effectiveType === 'NK' && <ReceiptTemplateMenu key={doc?.id ?? 'new'}
+                titles={lineTable.table.columns.map((column) => column.title)} editing={editing}
+                canPrint={isPosted && (can('REPORT', 'print') || can(effectiveCfg.fn, 'print'))}
+                onStandard={() => { setStandardReceipt(true); setActiveTab('detail'); }}
+                onDetail={() => { setStandardReceipt(false); setActiveTab('detail'); }}
+                onApply={(titles) => { lineTable.includeTitles(titles); setStandardReceipt(false); setActiveTab('detail'); }}
+                onPrint={() => reportApi.printVoucher(doc.id, '01-VT', doc.docNo).catch((e) => message.error(e.message))} />}
               {doc?.transferStatus && <TransferStatusTag status={doc.transferStatus} />}
               {doc && (
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>

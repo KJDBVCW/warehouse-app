@@ -1,6 +1,7 @@
 import { CLEARANCE_LABELS } from '../sales/DeliveryPaymentPanel.jsx';
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import {
   App,
   Button,
@@ -8,6 +9,7 @@ import {
   Col,
   DatePicker,
   Input,
+  InputNumber,
   Modal,
   Row,
   Select,
@@ -31,6 +33,9 @@ import { useWarehouses } from '../../components/catalog.jsx';
 
 export default function DeliveryTripsTab() {
   const { message } = App.useApp();
+  const queryClient = useQueryClient();
+  const [params] = useSearchParams();
+  const selectedTrip = Number(params.get('open'));
   const warehousesQ = useWarehouses();
 
   const [warehouseId, setWarehouseId] = useState(undefined);
@@ -60,13 +65,16 @@ export default function DeliveryTripsTab() {
   });
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancelReason, setCancelReason] = useState('');
+  const [receipt, setReceipt] = useState({ documents: {}, quantities: {} });
+  const receiptLines = (statusModal.trip?.docs ?? []).flatMap((doc) =>
+    doc.lines.map((line) => ({ ...line, docNo: doc.docNo })));
 
   const whList = warehousesQ.data ?? [];
   const whOptions = whList.map((w) => ({ value: w.id, label: `${w.code} – ${w.name}` }));
 
   const reportQ = useQuery({
-    queryKey: ['ops-delivery-report', warehouseId, statusFilter],
-    queryFn: () => operationsApi.deliveryReport({ warehouseId, status: statusFilter }),
+    queryKey: ['ops-delivery-report', warehouseId, statusFilter, selectedTrip],
+    queryFn: () => operationsApi.deliveryReport({ warehouseId, status: statusFilter, tripId: selectedTrip || undefined }),
   });
 
   const availableIssuesQ = useQuery({
@@ -81,7 +89,7 @@ export default function DeliveryTripsTab() {
     deliveredCount: 0,
     issueCount: 0,
     totalDocs: 0,
-    onTimeRate: 100,
+    onTimeRate: null,
   };
 
   const onCreateTrip = async () => {
@@ -112,16 +120,29 @@ export default function DeliveryTripsTab() {
   };
 
   const onUpdateStatus = async () => {
+    const recordsReceipt = statusModal.status === 'delivered';
+    const documents = statusModal.trip.docs.map((doc) => ({
+      documentId: doc.inventoryDocId, ...receipt.documents[doc.inventoryDocId],
+    }));
+    if (recordsReceipt && (documents.some((doc) => !doc.receivedBy?.trim() || !doc.reference?.trim()) ||
+      receiptLines.some((line) => receipt.quantities[line.id] == null))) {
+      return message.warning('Điền người nhận, mã biên bản và lượng thực nhận cho từng dòng.');
+    }
     setBusy(true);
     try {
       await operationsApi.updateDeliveryTripStatus(statusModal.trip.id, {
         status: statusModal.status,
         issueNote: statusModal.issueNote,
         issueResolution: statusModal.issueResolution,
+        receipt: recordsReceipt ? { receivedBy: documents[0].receivedBy, reference: documents[0].reference, documents,
+          lines: receiptLines.map((line) => ({ lineId: line.id, receivedQty: receipt.quantities[line.id] })) } : undefined,
       });
       message.success(`Đã cập nhật trạng thái chuyến ${statusModal.trip.docNo}.`);
       setStatusModal({ open: false, trip: null, status: 'loading', issueNote: '', issueResolution: '' });
       reportQ.refetch();
+      void queryClient.invalidateQueries({ queryKey: ['sales-orders'] });
+      void queryClient.invalidateQueries({ queryKey: ['sales-order'] });
+      void queryClient.invalidateQueries({ queryKey: ['warehouse-shift-board'] });
     } catch (err) {
       message.error(err.message);
     } finally {
@@ -171,7 +192,7 @@ export default function DeliveryTripsTab() {
             options={Object.entries(TRIP_STATUS_META).map(([value, { label }]) => ({ value, label }))}
           />
           <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
-            {summary.totalTrips} chuyến · đã giao {summary.deliveredCount} · đúng hạn {summary.onTimeRate}%
+            {summary.totalTrips} chuyến · giao đủ {summary.deliveredCount} · đúng hạn {summary.onTimeRate == null ? '—' : `${summary.onTimeRate}%`}
           </Typography.Text>
         </Space>
         <Space wrap>
@@ -194,6 +215,17 @@ export default function DeliveryTripsTab() {
           size="small"
           loading={reportQ.isLoading}
           dataSource={reportQ.data?.trips ?? []}
+          expandable={{
+            rowExpandable: (row) => !!row.receivedRecordedAt,
+            expandedRowRender: (row) => <Space direction="vertical">
+              {row.docs.map((doc) => <div key={doc.id}>
+                <Typography.Text strong>{doc.docNo} · {doc.receivedBy} · {doc.receiptReference}</Typography.Text>
+                {doc.lines.map((line) => <div key={line.id}>
+                  {line.itemCode}{line.lotNo ? ` · Lô ${line.lotNo}` : ''} · nhận {line.receivedQty}/{line.issuedQty} {line.unitCode}
+                </div>)}
+              </div>)}
+            </Space>,
+          }}
           scroll={{ x: 1180 }}
           columns={[
             { title: 'Mã chuyến', dataIndex: 'docNo', width: 125 },
@@ -255,15 +287,16 @@ export default function DeliveryTripsTab() {
                       size="small"
                       type="primary"
                       icon={<CheckCircleOutlined />}
-                      onClick={() =>
+                      onClick={() => {
+                        setReceipt({ documents: {}, quantities: {} });
                         setStatusModal({
                           open: true,
                           trip: r,
                           status: r.status === 'planned' ? 'loading' : r.status === 'loading' ? 'in_transit' : 'delivered',
                           issueNote: r.issueNote || '',
                           issueResolution: r.issueResolution || '',
-                        })
-                      }
+                        });
+                      }}
                     >
                       Cập nhật tiến độ
                     </Button>
@@ -358,8 +391,8 @@ export default function DeliveryTripsTab() {
               options={[
                 { value: 'planned', label: 'Lên lịch giao' },
                 { value: 'loading', label: 'Đang bốc xếp hàng' },
-                { value: 'in_transit', label: 'Đang giao hàng' },
-                { value: 'delivered', label: 'Đã giao đủ cho khách' },
+                { value: 'in_transit', label: 'Xe đã rời kho' },
+                { value: 'delivered', label: 'Chốt số khách thực nhận' },
                 { value: 'issue', label: 'Có phát sinh khi giao' },
               ]}
             />
@@ -376,6 +409,29 @@ export default function DeliveryTripsTab() {
             value={statusModal.issueResolution}
             onChange={(e) => setStatusModal((p) => ({ ...p, issueResolution: e.target.value }))}
           />
+          {statusModal.status === 'delivered' && <Space direction="vertical" style={{ width: '100%' }}>
+            {statusModal.trip?.docs.map((doc) => <Card key={doc.id} size="small" title={doc.docNo + (doc.customerName ? ' · ' + doc.customerName : '')}>
+              <Input aria-label={`Người nhận ${doc.docNo}`} placeholder="Họ tên người nhận hàng" maxLength={160}
+                value={receipt.documents[doc.inventoryDocId]?.receivedBy ?? ''}
+                onChange={(e) => { const receivedBy = e.target.value;
+                  setReceipt((old) => ({ ...old, documents: { ...old.documents,
+                    [doc.inventoryDocId]: { ...old.documents[doc.inventoryDocId], receivedBy } } }));
+                }} />
+              <Input aria-label={`Mã biên bản ${doc.docNo}`} placeholder="Mã biên bản hoặc chứng từ khách xác nhận" maxLength={250}
+                value={receipt.documents[doc.inventoryDocId]?.reference ?? ''}
+                onChange={(e) => { const reference = e.target.value;
+                  setReceipt((old) => ({ ...old, documents: { ...old.documents,
+                    [doc.inventoryDocId]: { ...old.documents[doc.inventoryDocId], reference } } }));
+                }} />
+            </Card>)}
+            <Table size="small" rowKey="id" pagination={false} dataSource={receiptLines} columns={[
+              { title: 'Phiếu / Mặt hàng / Lô', render: (_, l) => [l.docNo, l.itemCode, l.lotNo].filter(Boolean).join(' · ') },
+              { title: 'Đã xuất', render: (_, l) => `${l.issuedQty} ${l.unitCode}` },
+              { title: 'Khách nhận', render: (_, l) => <InputNumber aria-label={`Thực nhận ${l.itemCode}`} placeholder="Nhập lượng"
+                min={0} max={l.issuedQty} precision={3} value={receipt.quantities[l.id]}
+                onChange={(value) => setReceipt((old) => ({ ...old, quantities: { ...old.quantities, [l.id]: value } }))} /> },
+            ]} />
+          </Space>}
         </Space>
       </Modal>
 

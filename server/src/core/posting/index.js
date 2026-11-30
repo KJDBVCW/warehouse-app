@@ -1817,6 +1817,10 @@ export function unpostInventoryDocument(docId, { userId, reason = '' } = {}) {
     .prepare('SELECT id, doc_date, posting_date, doc_type, reason, transfer_status, source_type, source_id, posting_count FROM inventory_documents WHERE id = ?')
     .get(docId);
   if (!doc) throw notFound('Không tìm thấy chứng từ kho.');
+  if (db().prepare(`SELECT 1 FROM delivery_trip_docs td JOIN delivery_trips t ON t.id=td.trip_id
+    WHERE td.inventory_doc_id=? AND t.status<>'cancelled' AND (t.actual_depart_at IS NOT NULL OR t.status='delivered')`).get(docId)) {
+    throw ruleViolation('DELIVERY_ISSUE_LOCKED', 'Phiếu xuất đã theo chuyến rời kho. Xử lý bằng chứng từ điều chỉnh.');
+  }
   if (db().prepare('SELECT 1 FROM incoming_quality_checks WHERE document_id = ?').get(docId)) {
     throw ruleViolation('QC_RECEIPT_LINKED', 'Phiếu nhập đã có hồ sơ QC. Xử lý bằng chứng từ điều chỉnh hoặc trả nhà cung cấp.');
   }

@@ -132,6 +132,16 @@ export const updateDeliveryTripStatusSchema = z
     status: z.enum(['planned', 'loading', 'in_transit', 'delivered', 'issue']),
     issueNote: z.string().trim().max(1000).optional().default(''),
     issueResolution: z.string().trim().max(1000).optional().default(''),
+    receipt: z.object({
+      receivedBy: z.string().trim().min(1).max(160),
+      reference: z.string().trim().min(1).max(250),
+      documents: z.array(z.object({ documentId: z.number().int().positive(),
+        receivedBy: z.string().trim().min(1).max(160), reference: z.string().trim().min(1).max(250) })).max(1000).optional(),
+      lines: z.array(z.object({
+        lineId: z.number().int().positive(),
+        receivedQty: z.number().min(0).max(1000000000).refine((n) => Math.abs(n * 1000 - Math.round(n * 1000)) < 0.0001),
+      })).min(1).max(10000),
+    }).optional(),
     docs: z
       .array(
         z.object({
@@ -148,6 +158,7 @@ export const updateDeliveryTripStatusSchema = z
   });
 
 export const listDeliveryTripsQuery = z.object({
+  tripId: optId,
   warehouseId: optId,
   status: z.enum(TRIP_STATUSES).optional(),
   from: isoDate.optional(),

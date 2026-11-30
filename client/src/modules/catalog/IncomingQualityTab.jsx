@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Card, Form, Input, Modal, Radio, Select, Space, Table, Tag, Typography } from 'antd';
 import { catalogApi } from '../../api/catalog.js';
@@ -16,7 +16,8 @@ export default function IncomingQualityTab() {
   const { message } = App.useApp();
   const { can } = useCan();
   const qc = useQueryClient();
-  const [filters, setFilters] = useState({ page: 1, pageSize: 20, status: 'pending' });
+  const [params] = useSearchParams();
+  const [filters, setFilters] = useState({ page: 1, pageSize: 20, status: 'pending', q: params.get('q') ?? '' });
   const [selected, setSelected] = useState(null);
   const query = useQuery({ queryKey: ['incoming-quality', filters], queryFn: () => catalogApi.incomingQuality(filters) });
   const save = useMutation({
@@ -26,12 +27,13 @@ export default function IncomingQualityTab() {
       setSelected(null);
       void qc.invalidateQueries({ queryKey: ['incoming-quality'] });
       void qc.invalidateQueries({ queryKey: ['lots'] });
+      void qc.invalidateQueries({ queryKey: ['warehouse-shift-board'] });
     },
     onError: (error) => message.error(error.message),
   });
   return <Card title="Kiểm tra chất lượng lô đầu vào">
     <Space wrap style={{ marginBottom: 12 }}>
-      <Input.Search allowClear maxLength={120} placeholder="Tìm mã hàng, lô hoặc phiếu nhập" style={{ width: 280 }}
+      <Input.Search allowClear defaultValue={filters.q} maxLength={120} placeholder="Tìm mã hàng, lô hoặc phiếu nhập" style={{ width: 280 }}
         onSearch={(q) => setFilters((current) => ({ ...current, q, page: 1 }))} />
       <Select allowClear placeholder="Tất cả kết quả" aria-label="Kết quả kiểm tra" value={filters.status} style={{ width: 155 }}
         options={Object.entries(statuses).map(([value, { label }]) => ({ value, label }))}

@@ -48,7 +48,7 @@ export function RecallTab() {
           { title: 'Mã hàng / Lô', render: (_, row) => label(row.lotId) },
           { title: 'Khách hàng', dataIndex: 'customer' }, { title: 'Phiếu xuất', render: (_, row) => can('INV_ISSUE', 'view')
             ? <Link to={`/warehouse/issues?open=${row.documentId}`}>{row.docNo}</Link> : row.docNo },
-          { title: 'Đã giao', render: (_, row) => qty(row.lotId, row.shipped) },
+          { title: 'Đã xuất ghi sổ', render: (_, row) => qty(row.lotId, row.shipped) },
           { title: 'Đã trả', render: (_, row) => qty(row.lotId, row.returned) },
           { title: 'Còn ngoài kho', render: (_, row) => qty(row.lotId, row.remaining) },
         ]} />

@@ -53,6 +53,7 @@ import { fmtQty } from '../../components/catalog.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
 import { DocumentReferencesBar } from '../../components/ReferenceLinks.jsx';
+import { Link } from 'react-router-dom';
 import InventoryDocModal, { DocStatusTag } from '../warehouse/InventoryDocModal.jsx';
 
 let lineSeq = 1;
@@ -70,6 +71,13 @@ const blankLine = (o = {}) => ({
 export function DeliveryStatusTag({ status }) {
   const s = DELIVERY_STATUS[status] ?? { label: status, color: 'default' };
   return <Tag color={s.color}>{s.label}</Tag>;
+}
+
+export function CustomerReceiptTag({ status }) {
+  const labels = { pending: ['default', 'Chưa xác nhận thực nhận'], departed: ['processing', 'Đã rời kho'],
+    partial: ['orange', 'Khách xác nhận nhận thiếu'], received: ['green', 'Khách đã nhận đủ'] };
+  const [color, label] = labels[status] ?? labels.pending;
+  return <Tag color={color}>{label}</Tag>;
 }
 
 export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
@@ -434,12 +442,13 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
     ...(order && !editing
       ? [
           {
-            title: 'Đã giao (ĐVT chính)',
+            title: 'Ghi sổ xuất / khách nhận (ĐVT chính)',
             width: 145,
             align: 'right',
             render: (_, r) => {
               const dl = order.lines?.find((x) => `d-${x.id}` === r._key);
-              return dl ? `${fmtQty(dl.deliveredBaseQty)} / ${fmtQty(dl.baseQty)} ${dl.baseUnitCode}` : '—';
+              const actual = order?.shipping?.lines.find((row) => row.id === dl?.id);
+              return dl ? `${fmtQty(dl.deliveredBaseQty)} / ${actual?.receivedQty == null ? 'Chưa xác nhận' : fmtQty(actual.receivedQty)} ${dl.baseUnitCode}` : '—';
             },
           },
         ]
@@ -581,6 +590,7 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
               {order && <Tag color="blue">{order.docNo}</Tag>}
               {order && <DocStatusTag status={order.status} />}
               {order && <DeliveryStatusTag status={order.deliveryStatus} />}
+              {order && <CustomerReceiptTag status={order.receivedStatus} />}
               {order && (
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                   v{order.version}
@@ -672,6 +682,12 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
 
                     <DocumentExtraFields fields={documentFields} disabled={!editing || !isDraft || !isCreator} />
                     {order && <DeliveryPaymentPanel key={order.id} orderId={order.id} />}
+                    {order?.shipping?.trips.length > 0 && can('INV_ISSUE', 'view') && (
+                      <Space wrap style={{ marginBottom: 12 }}>
+                        <Typography.Text strong>Chuyến giao</Typography.Text>
+                        {order.shipping.trips.map((trip) => <Link key={trip.id} to={`/warehouse/delivery?open=${trip.id}`}>{trip.docNo}</Link>)}
+                      </Space>
+                    )}
                     {activeId && (
                       <div style={{ padding: '6px 10px', background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 6, marginBottom: 10 }}>
                         <DocumentReferencesBar docType="DBH" docId={activeId} />

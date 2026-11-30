@@ -291,6 +291,12 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 - **Ví dụ.** Hợp đồng 10.000 USD thu thành 3 đợt 3.000, 4.000 và 3.000 USD. Hai đợt đầu phải thu trước khi giao. Nếu đã thu 3.000 và 2.500 USD theo từng đợt, phiếu giao còn thiếu 1.500 USD ở đợt 2. Đợt 3 không chặn giao nếu được đặt sau bàn giao.
 - **Phạm vi áp dụng.** Kiểm soạn được kích hoạt theo đơn hoặc lệnh khi giao phiếu kiểm soạn đầu tiên. Việc kiểm điều kiện giao áp dụng cho đơn có lịch thanh toán. Lịch dùng giá trị và tiền tệ theo hợp đồng, phục vụ điều phối kho. Nghiệp vụ hóa đơn, công nợ và hạch toán thuộc hệ thống kế toán.
 
+## GĐ13 – Mẫu phiếu nhập và điều hành ca
+
+- Trên phiếu nhập, mở **Cài đặt mẫu phiếu nhập** bằng biểu tượng bánh răng. Có mẫu chuẩn, sửa và thêm mẫu riêng, quản lý mẫu, phím tắt **Alt+Shift+D** vào chi tiết. Mẫu riêng lưu cột bổ sung và dùng lại cho phiếu nháp.
+- Trên **Kho → Giao nhận hàng**, ghi xe đã rời kho rồi chốt người nhận, mã biên bản và lượng thực nhận từng dòng. Trên đơn bán, đối chiếu trạng thái ghi sổ xuất và thực nhận.
+- **Kho → Điều hành ca** liệt kê việc còn mở theo kho và ca, cho mở chứng từ nguồn. Người có quyền giao việc có thể bổ sung người phụ trách và hạn. Xem [kịch bản và kết quả diễn tập](docs/yeu-cau/thi-diem-kho-nvl.md).
+
 ## Ghi chú kỹ thuật
 
 - Dùng `bcryptjs` (bản JavaScript thuần của bcrypt, cùng thuật toán) thay cho `bcrypt` để không cần build mã máy trên Windows.

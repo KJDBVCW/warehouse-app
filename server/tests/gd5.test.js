@@ -1206,6 +1206,16 @@ it('Soạn đơn bán theo đúng ô/lô, lưu lượt sai, chặn ghi sổ và 
   const draft = (await staff.post('/api/inventory-documents').send(issuePayload).expect(201)).body.data;
   const docUrl = `/api/inventory-documents/${draft.id}`;
   const pickingUrl = docUrl + '/picking';
+  const shiftBefore = (await keeper.get(`/api/ops/shift-board?warehouseId=${ids.wh1}`).expect(200)).body.data;
+  expect(shiftBefore).toContainEqual(expect.objectContaining({ kind: 'picking', source: draft.docNo, owner: null }));
+  const shiftAssignment = { username: 'staff_g5', shift: 'Ca sáng', dueDate: day, version: 0 };
+  const boardItem = `/api/ops/shift-board/picking-${draft.id}`;
+  await admin.put(boardItem).send(shiftAssignment).expect(200);
+  await admin.put(boardItem).send(shiftAssignment).expect(409);
+  expect((await keeper.get('/api/ops/shift-board').query({ shift: 'ca sáng' }).expect(200)).body.data)
+    .toContainEqual(expect.objectContaining({ kind: 'picking', source: draft.docNo, shift: 'Ca sáng', due: day }));
+  expect((await keeper.get('/api/ops/shift-board').query({ shift: 'Ca đêm' }).expect(200)).body.data)
+    .not.toContainEqual(expect.objectContaining({ source: draft.docNo }));
   await staff.post(pickingUrl + '/assign').send({ username: 'staff_g5' }).expect(403);
   const picking = (await keeper.post(pickingUrl + '/assign').send({ username: 'staff_g5' }).expect(200)).body.data;
   const early = await staff.post(docUrl + '/submit').send({ version: draft.version }).expect(422);
@@ -1227,6 +1237,12 @@ it('Soạn đơn bán theo đúng ô/lô, lưu lượt sai, chặn ghi sổ và 
   const trip = (await staff.post('/api/ops/delivery-trips').send({ plannedDate: day, warehouseId: ids.wh1, driverName: 'Tài xế mẫu',
     inventoryDocIds: [draft.id] }).expect(201)).body.data;
   const tripStatus = `/api/ops/delivery-trips/${trip.id}/status`;
+  const beforeDelivery = (await seller.get(saleUrl).expect(200)).body.data;
+  expect(beforeDelivery).toMatchObject({ deliveryStatus: 'delivered', receivedStatus: 'pending', shipping: {
+    lines: [{ id: order.lines[0].id, issuedQty: 5, receivedQty: null }],
+  } });
+  expect((await keeper.get('/api/ops/shift-board').expect(200)).body.data)
+    .toContainEqual(expect.objectContaining({ kind: 'blocked', source: trip.docNo, path: `/warehouse/delivery?open=${trip.id}` }));
   const receipt = (stageIndex) => `${paymentUrl}/stages/${payment.stages[stageIndex].id}/receipts`;
   const first = { amount: 3000, reference: 'UNC-1', receivedOn: day };
   const part = { amount: 2500, reference: 'UNC-2', receivedOn: day };
@@ -1243,8 +1259,25 @@ it('Soạn đơn bán theo đúng ô/lô, lưu lượt sai, chặn ghi sổ và 
   await staff.post(paymentUrl + '/delivery-exception').send({ reason: 'Thử vượt quyền' }).expect(403);
   const cleared = (await accountant.post(receipt(1)).send({ ...part, reference: 'UNC-3', amount: 1500 }).expect(200)).body.data;
   expect(cleared.status).toBe('ready');
+  const handover = { receivedBy: 'Người nhận mẫu', reference: 'BBGN-DIEN-TAP', documents: [
+    { documentId: draft.id, receivedBy: 'Người nhận mẫu', reference: 'BBGN-DIEN-TAP' },
+  ], lines: [
+    { lineId: trip.docs[0].lines[0].id, receivedQty: 4 },
+  ] };
+  await staff.post(tripStatus).send({ status: 'delivered', receipt: handover }).expect(422);
   await staff.post(tripStatus).send({ status: 'in_transit' }).expect(200);
-  expect((await staff.post(tripStatus).send({ status: 'delivered' }).expect(200)).body.data.status).toBe('delivered');
+  expect((await seller.get(saleUrl).expect(200)).body.data.receivedStatus).toBe('departed');
+  await staff.post(tripStatus).send({ status: 'delivered' }).expect(422);
+  const invalidReceipt = { ...handover, lines: [{ ...handover.lines[0], receivedQty: 6 }] };
+  await staff.post(tripStatus).send({ status: 'delivered', receipt: invalidReceipt }).expect(422);
+  const received = (await staff.post(tripStatus).send({ status: 'delivered', receipt: handover }).expect(200)).body.data;
+  expect(received).toMatchObject({ status: 'delivered', receivedBy: handover.receivedBy, receiptReference: handover.reference,
+    docs: [expect.objectContaining({ deliveryStatus: 'partial', lines: [expect.objectContaining({ issuedQty: 5, receivedQty: 4 })] })],
+  });
+  await staff.post(tripStatus).send({ status: 'delivered', receipt: handover }).expect(422);
+  expect((await seller.get(saleUrl).expect(200)).body.data).toMatchObject({ receivedStatus: 'partial', shipping: {
+    lines: [{ id: order.lines[0].id, issuedQty: 5, receivedQty: 4 }],
+  } });
   expect(db.prepare("SELECT qty_milli FROM stock_balances WHERE lot_id=? AND bin_id=?").pluck().get(lotId, ids.bin1)).toBe(5000);
 
   const nextOrder = (await seller.post('/api/sales-orders').send({ docDate: day, customerId: ids.kh1,
@@ -1282,3 +1315,18 @@ it('Soạn đơn bán theo đúng ô/lô, lưu lượt sai, chặn ghi sổ và 
   await keeper.post(productionPicking + '/confirm').send({ revision: productionTask.revision, handedTo: 'Tổ ép nhựa' }).expect(200);
   await staff.post(`/api/inventory-documents/${productionIssue.id}/submit`).send({ version: productionIssue.version }).expect(200);
 }, 30000);
+
+it('Mẫu phiếu nhập cá nhân lưu cột, kiểm tra phiên bản và lưu trữ có nhật ký', async () => {
+  const route = '/api/receipt-form-templates';
+  const input = { name: 'Biểu mẫu nhận hạt nhựa', columns: ['Mã pallet', 'Số COA'] };
+  const created = (await staff.post(route).send(input).expect(201)).body.data;
+  expect(created).toMatchObject({ ...input, version: 1 });
+  expect((await keeper.get(route).expect(200)).body.data).toEqual([]);
+  await keeper.put(`${route}/${created.id}`).send({ ...input, version: 1 }).expect(404);
+  await staff.post(route).send(input).expect(422);
+  await staff.put(`${route}/${created.id}`).send({ ...input, version: 2 }).expect(409);
+  const updated = (await staff.put(`${route}/${created.id}`).send({ ...input, columns: ['Số COA'], version: 1 }).expect(200)).body.data;
+  await staff.put(`${route}/${created.id}`).send({ archived: true, version: updated.version }).expect(200);
+  expect((await staff.get(route).expect(200)).body.data).toEqual([]);
+  expect(db.prepare("SELECT COUNT(*) FROM audit_logs WHERE entity='receipt_form_templates' AND entity_id=?").pluck().get(created.id)).toBe(3);
+});

@@ -58,6 +58,7 @@ export const MODULES = [
  * Tab Quy trình là trang điều hướng: hiện khi có quyền xem bất kỳ chức năng nào của Kho.
  */
 export const WAREHOUSE_TABS = [
+  { key: 'shift-board', label: 'Điều hành ca', phase: 'GĐ13' },
   { key: 'process', label: 'Quy trình', phase: 'GĐ4', fn: null },
   { key: 'chart', label: 'Biểu đồ', phase: 'GĐ7', fn: 'WH_CHART' },
   { key: 'chart-operations', label: 'Biểu đồ vận hành', fn: 'WH_CHART' },

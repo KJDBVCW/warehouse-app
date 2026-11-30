@@ -39,6 +39,8 @@ export const AUDIT_ACTION_LABELS = {
   OPS_HANDOVER_CANCEL: 'Hủy phiếu bàn giao ca',
   OPS_DELIVERY_CREATE: 'Tạo chuyến giao hàng',
   OPS_DELIVERY_STATUS: 'Cập nhật tiến độ giao hàng',
+  SHIFT_BOARD_ASSIGN: 'Phân công điều hành ca',
+  RECEIPT_TEMPLATE_SAVE: 'Lưu mẫu phiếu nhập',
   OPS_DELIVERY_CANCEL: 'Hủy chuyến giao hàng',
   OPS_DELIVERY_EXPORT: 'Xuất báo cáo giao nhận hàng',
 };

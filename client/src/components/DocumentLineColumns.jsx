@@ -30,6 +30,11 @@ export function useDocumentLineColumns(record, open) {
     table,
     editor,
     setEditor,
+    includeTitles(titles) {
+      const names = new Set(table.columns.map(({ title }) => title.normalize('NFC').toLocaleLowerCase('vi')));
+      const added = titles.filter((title) => !names.has(title.normalize('NFC').toLocaleLowerCase('vi')));
+      if (added.length) setDraft({ ...table, columns: [...table.columns, ...added.map((title) => ({ key: newColumnKey(), title }))] });
+    },
     nameColumn(title) {
       const editKey = editor?.key;
       const column = { key: editKey ?? newColumnKey(), title };

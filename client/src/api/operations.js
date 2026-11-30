@@ -31,7 +31,7 @@ export const TRIP_STATUS_META = {
   planned: { label: 'Lên lịch giao', color: 'default' },
   loading: { label: 'Đang bốc xếp', color: 'cyan' },
   in_transit: { label: 'Đang giao hàng', color: 'blue' },
-  delivered: { label: 'Đã giao đủ', color: 'green' },
+  delivered: { label: 'Đã chốt thực nhận', color: 'green' },
   issue: { label: 'Có phát sinh', color: 'red' },
   cancelled: { label: 'Đã hủy', color: 'default' },
 };

@@ -35,7 +35,7 @@ import ReferenceLinks from '../../components/ReferenceLinks.jsx';
 import ScrollableModuleTabs from '../../components/ScrollableModuleTabs.jsx';
 import { DocStatusTag } from '../warehouse/InventoryDocModal.jsx';
 import InventoryDocTab from '../warehouse/InventoryDocTab.jsx';
-import SalesOrderModal, { DeliveryStatusTag } from './SalesOrderModal.jsx';
+import SalesOrderModal, { CustomerReceiptTag, DeliveryStatusTag } from './SalesOrderModal.jsx';
 
 /**
  * Phân hệ Bán hàng (GĐ5 + GĐ6C Phần C):
@@ -178,7 +178,7 @@ export default function SalesPage() {
         title: 'Giao hàng',
         dataIndex: 'deliveryStatus',
         width: 130,
-        render: (s) => <DeliveryStatusTag status={s} />,
+        render: (s, row) => <Space wrap><DeliveryStatusTag status={s} /><CustomerReceiptTag status={row.receivedStatus} /></Space>,
       },
       {
         key: 'references',
@@ -199,7 +199,7 @@ export default function SalesPage() {
       { key: 'itemName', title: 'Tên hàng', dataIndex: 'itemName', ellipsis: true },
       { key: 'unitCode', title: 'ĐVT', dataIndex: 'unitCode', width: 70, align: 'center' },
       { key: 'qty', title: 'SL đặt', dataIndex: 'qty', width: 90, align: 'right', render: fmtQty },
-      { key: 'deliveredBaseQty', title: 'Đã giao (ĐVT chính)', dataIndex: 'deliveredBaseQty', width: 130, align: 'right', render: fmtQty },
+      { key: 'deliveredBaseQty', title: 'Đã xuất ghi sổ (ĐVT chính)', dataIndex: 'deliveredBaseQty', width: 140, align: 'right', render: fmtQty },
       { key: 'unitPrice', title: 'Đơn giá', dataIndex: 'unitPrice', width: 110, align: 'right', render: fmtMoney },
       { key: 'taxRate', title: 'Thuế %', dataIndex: 'taxRate', width: 75, align: 'right', render: (v) => `${v ?? 0}%` },
       { key: 'lineAmount', title: 'Tiền hàng', dataIndex: 'lineAmount', width: 120, align: 'right', render: fmtMoney },
@@ -323,7 +323,7 @@ export default function SalesPage() {
           extraFilterDefs={[
             {
               key: 'deliveryStatus',
-              label: 'Tình trạng giao',
+              label: 'Tình trạng ghi sổ xuất',
               options: Object.entries(DELIVERY_STATUS).map(([value, v]) => ({ value, label: v.label })),
             },
           ]}
@@ -398,3 +398,4 @@ export default function SalesPage() {
     </>
   );
 }
+import { Space } from 'antd';

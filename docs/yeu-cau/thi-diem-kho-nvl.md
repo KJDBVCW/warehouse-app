@@ -79,3 +79,19 @@ Ngày 27/11/2026, chạy trên [bản riêng cổng 4200](http://127.0.0.1:4200)
 | Đối chiếu và phục hồi thử | Sổ kho theo lô ghi +10 kg nhập, 0 kg ròng do chuyển ô và −1 kg điều chỉnh. Tồn theo vị trí còn 9 kg tại ô cất. Xuất được PDF bảng đối chiếu và biên bản. Bản phục hồi thử giữ số tồn 9 kg và tệp đính kèm. |
 
 Số đếm và kết luận QC được tạo để thử nghiệp vụ. Phiếu PDF đính kèm trong hai vòng là phiếu mẫu chưa có chữ ký thật. Ca này minh chứng cho quy trình, phân quyền và tính nhất quán dữ liệu. Các bảng số đo thực địa phía trên dùng khi có ca tại doanh nghiệp.
+
+## Diễn tập mở rộng GĐ13 trên Windows — 30/11/2026
+
+Phạm vi gồm mẫu phiếu nhập, màn điều hành ca và một chuyến giao thiếu của kho mẫu `K-NVL`. Dữ liệu trên cổng 4207 được sao chép sang SQLite riêng. Bản diễn tập dùng số lượng, khoản thu và người nhận mẫu. Biên bản `BBGN-GD13-01` là mã tham chiếu nhập thử.
+
+| Bước và vai trò | Kết quả đã ghi nhận | Hồ sơ |
+| --- | --- | --- |
+| Bán hàng lập lịch thu 3.000, 4.000 và 3.000 USD, hai đợt đầu phải thu trước giao | Phiếu xuất 200 kg đã ghi sổ. Đơn bán hiển thị chưa xác nhận thực nhận. | [Đơn DBH2026-00002](http://127.0.0.1:4207/sales?open=2), [phiếu XK2026-00003](http://127.0.0.1:4207/warehouse/issues?open=5) |
+| Kế toán ghi nhận 3.000 và 2.500 USD, điều phối thử cho xe đi | Thiếu 1.500 USD ở đợt hai. Thao tác rời kho bị chặn. Màn Điều hành ca hiện chuyến bị chặn. Phân công ca và hạn 30/11/2026 được lưu. | [Bảng Điều hành ca](http://127.0.0.1:4207/warehouse/shift-board), chuyến `CG2026-00001` |
+| Kế toán xác nhận thêm 1.500 USD và điều phối ghi xe đã rời kho | Đơn bán chuyển sang “Đã rời kho”. Chuyến ra khỏi danh sách bị chặn. | [Chuyến CG2026-00001](http://127.0.0.1:4207/warehouse/delivery?open=1) |
+| Điều phối ghi số khách nhận và tham chiếu bàn giao | Ghi 180/200 kg lô xuất, thiếu 20 kg, tức 10% lượng của dòng trên chuyến. Đơn bán hiển thị khách xác nhận nhận thiếu. | Mở rộng chuyến để xem người nhận, mã `BBGN-GD13-01` và lượng theo dòng |
+| Kiểm tra hồi quy tồn kho | Ca tích hợp riêng nhập 10 kg, ghi sổ xuất 5 kg và chốt khách nhận 4 kg. Tồn tại ô vẫn là 5 kg sau xác nhận. Khi có hàng trả hoặc cần điều chỉnh, xử lý bằng chứng từ kho liên quan. | `server/tests/gd5.test.js` |
+
+**Hướng dẫn thử mẫu phiếu nhập.** Mở [phiếu NK2026-00010](http://127.0.0.1:4207/warehouse/receipts?open=16). Chọn biểu tượng bánh răng, dùng **Mẫu chuẩn**, **Sửa mẫu hiện tại**, **Thêm mẫu mới**, **Quản lý mẫu** hoặc **Màn hình chi tiết**. Mẫu riêng có danh sách cột bổ sung và thuộc tài khoản tạo. **Alt+Shift+D** mở tab chi tiết phiếu nhập. Với phiếu đã ghi sổ và có quyền in, chọn **In mẫu chuẩn 01-VT**.
+
+**Số đo kỹ thuật.** Một lượt tải API Điều hành ca cho kho mẫu mất 16 ms tính từ máy diễn tập. Đây là một quan sát tham khảo. Khi thử với người dùng tại kho, ghi thời gian từ lúc phát hiện việc đến khi mở đúng chứng từ, thời gian đối chiếu kiểm kê và thời gian truy xuất lô. Ghi riêng kết quả từng lần, phạm vi, thiết bị và người xác nhận.
