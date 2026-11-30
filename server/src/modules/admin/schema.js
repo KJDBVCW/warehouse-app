@@ -40,6 +40,13 @@ export const updateUserSchema = z.object({
 
 export const resetPasswordSchema = z.object({ newPassword: password });
 
+export const roleDetailsSchema = z.object({
+  name: z.string().transform((value) => value.trim().replace(/\p{Zs}+/gu, ' ').normalize('NFC'))
+    .pipe(z.string().min(1, 'Nhập tên vai trò.').max(120, 'Tên vai trò tối đa 120 ký tự.')
+      .regex(/^[^\p{Cc}\p{Zl}\p{Zp}]+$/u, 'Tên vai trò chỉ dùng một dòng.')),
+  description: z.string().trim().max(500, 'Mô tả tối đa 500 ký tự.').default(''),
+});
+
 export const rolePermissionsSchema = z.object({
   permissions: z
     .array(z.object({ functionCode: z.string(), action: z.string() }))

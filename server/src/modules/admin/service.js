@@ -68,11 +68,28 @@ export function getRoleWithPermissions(id) {
   return { ...role, fullAccess: role.code === ADMIN_ROLE, permissions: repo.getRolePermissions(id) };
 }
 
+export function updateRoleDetails(id, input, actor, ip) {
+  return tx(() => {
+    const before = repo.getRole(id);
+    if (!before) throw notFound('Không tìm thấy vai trò.');
+    const roleNameKey = (name) => name.trim().replace(/\p{Zs}+/gu, ' ').toLowerCase().normalize('NFC');
+    const nameKey = roleNameKey(input.name);
+    if (repo.listRoles().some((role) => role.id !== id && roleNameKey(role.name) === nameKey)) {
+      throw conflict(`Tên vai trò "${input.name}" đã tồn tại.`, 'ROLE_NAME_TAKEN');
+    }
+    if (before.name === input.name && before.description === input.description) return before;
+    repo.updateRoleDetails(id, input);
+    const after = repo.getRole(id);
+    writeAudit({ userId: actor.id, action: 'ROLE_DETAILS_UPDATE', entity: 'roles', entityId: id, before, after, ip });
+    return after;
+  });
+}
+
 export function setRolePermissions(id, { permissions }, actor, ip) {
   const role = repo.getRole(id);
   if (!role) throw notFound('Không tìm thấy vai trò.');
   if (role.code === ADMIN_ROLE) {
-    throw ruleViolation('ADMIN_FULL_ACCESS', 'Vai trò Quản trị hệ thống luôn có toàn quyền, không chỉnh được.');
+    throw ruleViolation('ADMIN_FULL_ACCESS', 'Vai trò quản trị hệ thống luôn được cấp toàn quyền.');
   }
   const before = repo.getRolePermissions(id);
   tx(() => repo.replaceRolePermissions(id, permissions));

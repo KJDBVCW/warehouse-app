@@ -348,6 +348,11 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 - Khi thêm người dùng hoặc chọn Dùng họ tên không dấu, ứng dụng gợi ý tên đăng nhập như Nguyen Van An từ họ tên Nguyễn Văn An. Tên đăng nhập trùng sau chuẩn hóa phải được chọn lại.
 - Họ tên trong hồ sơ giữ dấu. Có thể dùng tên đăng nhập đã lưu hoặc nhập có dấu khi đăng nhập.
 
+## GĐ24 – Chỉnh sửa thông tin vai trò
+
+- Vào Quản trị hệ thống → Vai trò và quyền, chọn vai trò và bấm Sửa vai trò để đổi tên hiển thị và mô tả. Mã vai trò dùng để liên kết người dùng, ma trận quyền và cấu hình duyệt.
+- Lưu quyền áp dụng riêng các thay đổi ở ma trận. Vai trò quản trị vẫn được cấp toàn quyền khi đổi tên hiển thị.
+
 ## Ghi chú kỹ thuật
 
 - Mở lại bộ dữ liệu diễn tập đã lưu bằng `npm run start:rehearsal`. Ứng dụng thử chạy ở `http://127.0.0.1:4208` và đọc SQLite cùng tệp đính kèm tại `server/data/rehearsal/`. Cần có sẵn bản dữ liệu mẫu trong thư mục này.

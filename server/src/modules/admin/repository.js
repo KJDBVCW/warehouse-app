@@ -112,18 +112,22 @@ export function countActiveAdmins(exceptUserId = 0) {
 export function listRoles() {
   return getDb()
     .prepare(
-      `SELECT r.id, r.code, r.name,
+      `SELECT r.id, r.code, r.name, r.description,
         (SELECT COUNT(*) FROM user_roles ur JOIN users u ON u.id = ur.user_id
           WHERE ur.role_id = r.id AND u.status = 'active') AS user_count,
         (SELECT COUNT(*) FROM role_permissions rp WHERE rp.role_id = r.id) AS permission_count
        FROM roles r ORDER BY r.id`,
     )
     .all()
-    .map((r) => ({ id: r.id, code: r.code, name: r.name, userCount: r.user_count, permissionCount: r.permission_count }));
+    .map((r) => ({ id: r.id, code: r.code, name: r.name, description: r.description, userCount: r.user_count, permissionCount: r.permission_count }));
 }
 
 export function getRole(id) {
-  return getDb().prepare('SELECT id, code, name FROM roles WHERE id = ?').get(id) ?? null;
+  return getDb().prepare('SELECT id, code, name, description FROM roles WHERE id = ?').get(id) ?? null;
+}
+
+export function updateRoleDetails(id, { name, description }) {
+  getDb().prepare('UPDATE roles SET name = ?, description = ? WHERE id = ?').run(name, description, id);
 }
 
 export function getRolePermissions(roleId) {

@@ -160,6 +160,32 @@ describe('vai trò và quyền', () => {
       .send({ permissions: [{ functionCode: 'SYS_AUDIT', action: 'approve' }] });
     expect(r.status).toBe(400);
   });
+
+  it('sửa tên và mô tả có phân quyền, giữ mã, người dùng, ma trận và cấp duyệt', async () => {
+    const id = roleId('STOREKEEPER');
+    const before = (await admin.get(`/api/roles/${id}`).expect(200)).body.data;
+    const assignments = db.prepare('SELECT * FROM user_roles WHERE role_id = ? ORDER BY user_id').all(id);
+    const approvals = db.prepare('SELECT * FROM approval_configs WHERE role_id = ? ORDER BY doc_type, level').all(id);
+    await admin.post('/api/users').send({ username: 'role-read-test', fullName: 'Nhân viên thử quyền vai trò', password: 'p1' }).expect(201);
+    const noAccess = await loginAs('role-read-test', 'p1');
+    await noAccess.put(`/api/roles/${id}`).send({ name: 'Tên trái quyền' }).expect(403);
+    await admin.put(`/api/roles/${id}`).send({ name: '   ' }).expect(400);
+    const adminRole = (await admin.get(`/api/roles/${roleId('ADMIN')}`).expect(200)).body.data;
+    const duplicate = await admin.put(`/api/roles/${id}`).send({ name: adminRole.name.toUpperCase() }).expect(409);
+    expect(duplicate.body.error.code).toBe('ROLE_NAME_TAKEN');
+
+    const details = { name: 'Điều phối kho nguyên vật liệu', description: 'Duyệt nhập kho và phân công ca.' };
+    await admin.put(`/api/roles/${id}`).send({ ...details, code: 'ADMIN' }).expect(200);
+    const updated = (await admin.get(`/api/roles/${id}`).expect(200)).body.data;
+    expect(updated).toEqual({ ...before, ...details });
+    expect(db.prepare('SELECT * FROM user_roles WHERE role_id = ? ORDER BY user_id').all(id)).toEqual(assignments);
+    expect(db.prepare('SELECT * FROM approval_configs WHERE role_id = ? ORDER BY doc_type, level').all(id)).toEqual(approvals);
+    expect((await admin.get('/api/approval-configs')).body.data.find((x) => x.docType === 'INV_RECEIPT').level1.roleName).toBe(details.name);
+    const audit = db.prepare("SELECT before_json, after_json FROM audit_logs WHERE action = 'ROLE_DETAILS_UPDATE' AND entity_id = ?").get(id);
+    expect(JSON.parse(audit.before_json).name).toBe(before.name);
+    expect(JSON.parse(audit.after_json)).toMatchObject(details);
+    await admin.put(`/api/roles/${id}`).send({ name: before.name, description: before.description }).expect(200);
+  });
 });
 
 describe('cấu hình duyệt', () => {

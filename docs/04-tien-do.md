@@ -17,6 +17,12 @@ Mẫu:
 
 ---
 
+## GĐ24 – Chỉnh sửa thông tin vai trò (Codex)
+
+- Thêm Sửa vai trò vào màn Vai trò và quyền. Ngăn chỉnh sửa dùng mẫu cài đặt chung, hỗ trợ tên và mô tả theo cơ cấu doanh nghiệp. Mã vai trò là trường chỉ đọc. Ma trận quyền tiếp tục có thao tác lưu riêng.
+- API yêu cầu quyền cập nhật vai trò, kiểm tra trùng tên và ghi nhật ký trước/sau trong cùng giao dịch. Kiểm thử giữ nguyên người dùng, liên kết cấp duyệt, quyền đã cấp và mã quyền quản trị.
+- Kiểm tra migration 029 trên bản sao, sao lưu trước khi áp dụng lên Local 5173. Kiểm tra nút, ngăn chỉnh sửa 390 px và lưu thông tin hiện có trên Chrome. Chín vai trò Local vẫn giữ tên và quyền cho đến khi được người quản trị chỉnh sửa.
+
 ## GĐ23 – Tên đăng nhập theo họ tên không dấu (Codex)
 
 - Chuẩn hóa tên đăng nhập khi tạo hoặc sửa tài khoản, gồm dấu tiếng Việt, Đ/đ và khoảng trắng. Họ tên vẫn lưu theo cách viết trong hồ sơ. Giữ khả năng đăng nhập bằng cách gõ có dấu và ưu tiên tài khoản khớp tên đã lưu trên dữ liệu cũ.

@@ -31,6 +31,7 @@ export const adminApi = {
 
   listRoles: () => apiFetch('/roles'),
   getRole: (id) => apiFetch(`/roles/${id}`),
+  updateRoleDetails: (id, body) => apiFetch(`/roles/${id}`, { method: 'PUT', body }),
   setRolePermissions: (id, permissions) => apiFetch(`/roles/${id}/permissions`, { method: 'PUT', body: { permissions } }),
 
   approvalConfigs: () => apiFetch('/approval-configs'),
