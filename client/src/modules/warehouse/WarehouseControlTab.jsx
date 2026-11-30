@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import {
@@ -49,13 +50,16 @@ import InventoryDocModal from './InventoryDocModal.jsx';
 const SHIFT_OPTIONS = Object.entries(SHIFT_LABELS).map(([value, label]) => ({ value, label }));
 
 export default function WarehouseControlTab() {
+  const [params, setParams] = useSearchParams();
+  const requestedTab = params.get('view');
+  const activeTab = ['env', 'safety', 'damage', 'handovers'].includes(requestedTab) ? requestedTab : 'env';
   const { message } = App.useApp();
   const { user } = useAuth();
   const { can } = useCan();
   const qc = useQueryClient();
   const warehousesQ = useWarehouses();
 
-  const [warehouseId, setWarehouseId] = useState(undefined);
+  const [warehouseId, setWarehouseId] = useState(Number(params.get('warehouseId')) || undefined);
   const [exporting, setExporting] = useState(false);
 
   // Modal ghi nhận nhiệt độ / độ ẩm
@@ -154,6 +158,7 @@ export default function WarehouseControlTab() {
     summaryQ.refetch();
     handoversQ.refetch();
     qc.invalidateQueries({ queryKey: ['ops-control-summary'] });
+    qc.invalidateQueries({ queryKey: ['warehouse-shift-board'] });
   };
 
   const onSaveEnv = async () => {
@@ -313,6 +318,12 @@ export default function WarehouseControlTab() {
         </Space>
       </div>
         <Tabs
+          activeKey={activeTab}
+          onChange={(view) => setParams((current) => {
+            const updated = new URLSearchParams(current);
+            updated.set('view', view);
+            return updated;
+          })}
           items={[
             {
               key: 'env',

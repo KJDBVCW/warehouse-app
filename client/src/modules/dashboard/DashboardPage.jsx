@@ -1,11 +1,13 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Card, DatePicker, Empty, Select, Space, Spin, Statistic, Typography } from 'antd';
-import { ApartmentOutlined, ClockCircleOutlined, InboxOutlined, WarningOutlined, WalletOutlined } from '@ant-design/icons';
+import { Alert, Button, Card, Collapse, DatePicker, Empty, Select, Space, Spin, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { catalogApi } from '../../api/catalog.js';
 import { dashboardApi, fmtMoney } from '../../api/inventory.js';
 import OperationalDashboard from './OperationalDashboard.jsx';
+import WarehouseOperationsChart from '../warehouse/WarehouseChartTab.jsx';
+import { useCan } from '../../auth/usePermission.js';
 import ScrollableModuleTabs from '../../components/ScrollableModuleTabs.jsx';
 import './dashboard.css';
 
@@ -64,7 +66,7 @@ function InventoryChart({ series, month, onMonthChange }) {
   );
 }
 
-function Dashboard({ warehouseId, title, warehousePicker, showIndicators = false }) {
+function Dashboard({ warehouseId, title, warehousePicker }) {
   const [month, setMonth] = useState(null);
   const dataQ = useQuery({
     queryKey: ['dashboard', warehouseId, month],
@@ -75,7 +77,7 @@ function Dashboard({ warehouseId, title, warehousePicker, showIndicators = false
   const data = dataQ.data;
   const asOf = data && dayjs(data.asOf);
   const chartEnd = data && dayjs(`${data.series.at(-1).month}-01`).endOf('month');
-  const displayDate = !showIndicators && chartEnd?.isBefore(asOf, 'day') ? chartEnd : asOf;
+  const displayDate = chartEnd?.isBefore(asOf, 'day') ? chartEnd : asOf;
   return (
     <section className="warehouse-dashboard">
       <header className="warehouse-dashboard-header">
@@ -90,22 +92,6 @@ function Dashboard({ warehouseId, title, warehousePicker, showIndicators = false
         action={<Button size="small" onClick={dataQ.refetch}>Thử lại</Button>} />}
       {data && (
         <>
-          {showIndicators && (
-            <div className="warehouse-dashboard-kpis">
-              {[
-                ['stockValue', 'Giá trị tồn kho', <WalletOutlined />, '₫'],
-                ['itemCount', 'Mã hàng còn tồn', <InboxOutlined />],
-                ['pendingCount', 'Chứng từ chờ duyệt', <ClockCircleOutlined />],
-                ['lowStockCount', 'Mã dưới tồn tối thiểu', <WarningOutlined />],
-                ['expiringLotCount', `Lô hết hạn trong ${data.expiryAlertDays} ngày`, <ApartmentOutlined />],
-              ].map(([key, label, icon, suffix]) => (
-                <Card key={key} className="warehouse-kpi" size="small">
-                  <Statistic title={label} prefix={icon} value={data.indicators[key]} suffix={suffix} formatter={(value) => fmtMoney(value)} />
-                  {key === 'stockValue' && data.indicators.provisional && <Typography.Text type="warning">Giá tạm</Typography.Text>}
-                </Card>
-              ))}
-            </div>
-          )}
           <Spin spinning={dataQ.isFetching}>
             <InventoryChart series={data.series} month={month} onMonthChange={setMonth} />
           </Spin>
@@ -116,22 +102,45 @@ function Dashboard({ warehouseId, title, warehousePicker, showIndicators = false
 }
 
 export default function DashboardPage() {
-  const [tab, setTab] = useState('overview');
-  return <ScrollableModuleTabs activeKey={tab} onChange={setTab} items={[
-    { key: 'overview', label: 'Tổng quan kho', children: <Dashboard title="Tổng quan kho" /> },
-    { key: 'operations', label: 'Theo dõi vận hành', children: <OperationalDashboard /> },
+  const { can } = useCan();
+  const [params, setParams] = useSearchParams();
+  const showOverview = can('DASHBOARD', 'view');
+  const showWarehouse = can('WH_CHART', 'view');
+  const tab = params.get('tab') === 'operations' ? 'operations' : 'overview';
+  const operations = showOverview && showWarehouse ? (
+    <Space direction="vertical" size={14} style={{ width: '100%' }}>
+      <OperationalDashboard />
+      <Collapse key={params.get('view') === 'warehouse' ? 'warehouse' : 'default'}
+        defaultActiveKey={params.get('view') === 'warehouse' ? ['warehouse'] : []}
+        items={[{ key: 'warehouse', label: 'Phân tích chi tiết theo kho',
+          children: <WarehouseOperationsChart initialWarehouseId={Number(params.get('warehouseId')) || undefined} /> }]} />
+    </Space>
+  ) : showOverview ? <OperationalDashboard /> : <WarehouseOperationsChart initialWarehouseId={Number(params.get('warehouseId')) || undefined} />;
+
+  return <ScrollableModuleTabs activeKey={tab} onChange={(next) => setParams((current) => {
+    const updated = new URLSearchParams(current);
+    updated.set('tab', next);
+    updated.delete('view');
+    return updated;
+  })} items={[
+    { key: 'overview', label: 'Tổng quan kho', children: showWarehouse
+      ? <WarehouseOverview allowCompany={showOverview} warehouseParam={params.get('warehouseId')} />
+      : <Dashboard title="Tổng quan kho" /> },
+    { key: 'operations', label: 'Theo dõi vận hành', children: operations },
   ]} />;
 }
 
-export function WarehouseChartTab() {
-  const [selectedWarehouse, setSelectedWarehouse] = useState(null);
+function WarehouseOverview({ allowCompany, warehouseParam }) {
+  const [selectedWarehouse, setSelectedWarehouse] = useState(Number(warehouseParam) || null);
   const warehouses = useQuery({ queryKey: ['warehouses-mine'], queryFn: () => catalogApi.warehouses({ mine: true }) });
   const options = (warehouses.data ?? []).map((w) => ({ value: w.id, label: `${w.code} – ${w.name}` }));
-  const warehouseId = options.some((option) => option.value === selectedWarehouse) ? selectedWarehouse : options[0]?.value;
+  const matching = options.some((option) => option.value === selectedWarehouse);
+  const warehouseId = matching ? selectedWarehouse : allowCompany && !selectedWarehouse ? null : options[0]?.value;
   if (warehouses.isError) return <Alert showIcon type="error" message={warehouses.error.message} />;
-  if (warehouses.isSuccess && !options.length) return <Empty description="Bạn chưa được phân quyền kho." />;
-  return <Dashboard title="Biểu đồ kho" warehouseId={warehouseId} showIndicators
-    warehousePicker={<Space><label htmlFor="chart-warehouse">Kho</label><Select placeholder="Chọn kho" id="chart-warehouse" value={warehouseId}
-      options={options} onChange={setSelectedWarehouse} showSearch optionFilterProp="label" loading={warehouses.isLoading}
+  if (warehouses.isSuccess && !options.length && !allowCompany) return <Empty description="Bạn chưa được phân quyền kho." />;
+  return <Dashboard title="Tổng quan kho" warehouseId={warehouseId}
+    warehousePicker={<Space><label htmlFor="chart-warehouse">Kho</label><Select placeholder="Chọn kho" id="chart-warehouse" value={warehouseId ?? undefined}
+      allowClear={allowCompany} options={options} onChange={(value) => setSelectedWarehouse(value ?? null)}
+      showSearch optionFilterProp="label" loading={warehouses.isLoading}
       style={{ minWidth: 180 }} /></Space>} />;
 }

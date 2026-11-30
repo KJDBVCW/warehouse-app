@@ -17,6 +17,7 @@ const statusLabels = {
 };
 const searchSchema = z.object({
   q: z.string().trim().max(160).optional(), type: z.enum(SEARCH_TYPES).optional(),
+  types: z.string().max(100).transform((value) => value.split(',')).pipe(z.array(z.enum(SEARCH_TYPES)).max(SEARCH_TYPES.length)).optional(),
   from: date.optional(), to: date.optional(),
   warehouseId: z.coerce.number().int().positive().optional(), status: z.enum(Object.keys(statusLabels)).optional(),
 }).refine(({ from, to }) => !from || !to || from <= to, { path: ['to'], message: 'Đến ngày phải sau hoặc bằng Từ ngày.' });
@@ -39,10 +40,11 @@ router.get('/documents/search/export', requirePermission('DOC_SEARCH', 'view'), 
   sheet.columns = [
     { header: 'Số chứng từ', key: 'docNo', width: 23 }, { header: 'Loại', key: 'type', width: 12 },
     { header: 'Ngày hạch toán', key: 'postingDate', width: 18 }, { header: 'Trạng thái', key: 'status', width: 23 },
-    { header: 'Kho', key: 'warehouses', width: 24 }, { header: 'Diễn giải', key: 'note', width: 45 },
+    { header: 'Kho', key: 'warehouses', width: 24 }, { header: 'Đối tác', key: 'partnerName', width: 30 },
+    { header: 'Diễn giải', key: 'note', width: 45 },
   ];
   sheet.getRow(1).font = { bold: true };
-  sheet.autoFilter = 'A1:F1';
+  sheet.autoFilter = 'A1:G1';
   sheet.addRows(rows.map((row) => ({
     ...row, status: statusLabels[row.status], warehouses: [row.warehouseCode, row.destWarehouseCode].filter(Boolean).join(' → '),
   })));

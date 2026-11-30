@@ -101,6 +101,7 @@ export default function DocumentListShell({
   showWarehouseFilter = true,
   partnerFilterRole = null, // 'supplier' | 'customer' | 'all' | null
   extraFilterDefs = [], // [{ key, label, options: [{ value, label }] }]
+  defaultExtraFilters,
   extraExportFilters = {},
   canCreate = false,
   createLabel = 'Thêm',
@@ -129,7 +130,7 @@ export default function DocumentListShell({
     partnerId: undefined,
     createdBy: undefined,
   });
-  const [extraFilters, setExtraFilters] = useState({});
+  const [extraFilters, setExtraFilters] = useState(() => defaultExtraFilters ?? {});
   const [searchInput, setSearchInput] = useState('');
   const [q, setQ] = useState('');
 

@@ -17,7 +17,7 @@ import {
  * `phase`: giai đoạn sẽ xây (kế hoạch triển khai mục 3).
  */
 export const MODULES = [
-  { key: 'dashboard', path: '/dashboard', label: 'Dashboard – Tổng quan', icon: <DashboardOutlined />, phase: 'GĐ7', functions: ['DASHBOARD'] },
+  { key: 'dashboard', path: '/dashboard', label: 'Dashboard – Tổng quan', icon: <DashboardOutlined />, phase: 'GĐ7', functions: ['DASHBOARD', 'WH_CHART'] },
   {
     key: 'catalog',
     path: '/catalog',
@@ -27,7 +27,7 @@ export const MODULES = [
   },
   { key: 'purchasing', path: '/purchasing', label: 'Mua hàng', icon: <ShoppingCartOutlined />, phase: 'GĐ5', functions: ['PURCHASE_ORDER'] },
   { key: 'sales', path: '/sales', label: 'Bán hàng', icon: <ShopOutlined />, phase: 'GĐ5', functions: ['SALES_ORDER'] },
-  { key: 'invoices', path: '/invoices', label: 'Hóa đơn', icon: <FileTextOutlined />, phase: 'GĐ5', functions: ['INVOICE'] },
+  { key: 'invoices', path: '/invoices', label: 'Đối chiếu hóa đơn', icon: <FileTextOutlined />, phase: 'GĐ5', functions: ['INVOICE'] },
   {
     key: 'warehouse',
     path: '/warehouse',
@@ -60,8 +60,6 @@ export const MODULES = [
 export const WAREHOUSE_TABS = [
   { key: 'shift-board', label: 'Điều hành ca', phase: 'GĐ13' },
   { key: 'process', label: 'Quy trình', phase: 'GĐ4', fn: null },
-  { key: 'chart', label: 'Biểu đồ', phase: 'GĐ7', fn: 'WH_CHART' },
-  { key: 'chart-operations', label: 'Biểu đồ vận hành', fn: 'WH_CHART' },
   { key: 'receipts', label: 'Nhập kho', phase: 'GĐ3', fn: 'INV_RECEIPT' },
   { key: 'issues', label: 'Xuất kho', phase: 'GĐ3', fn: 'INV_ISSUE' },
   { key: 'delivery', label: 'Giao nhận hàng', phase: 'GĐ10', fn: 'INV_ISSUE' },

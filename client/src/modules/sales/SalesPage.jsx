@@ -9,15 +9,11 @@ import {
   CarOutlined,
   CheckOutlined,
   CloseOutlined,
-  DollarOutlined,
   EditOutlined,
   ExportOutlined,
-  FileProtectOutlined,
   FileTextOutlined,
   HistoryOutlined,
   HourglassOutlined,
-  PercentageOutlined,
-  ProfileOutlined,
   RollbackOutlined,
   SendOutlined,
   ShopOutlined,
@@ -255,15 +251,11 @@ export default function SalesPage() {
   const canReturns = can('SALES_ORDER', 'view') && can('INV_RECEIPT', 'view');
 
   const processNodes = [
-    { key: 'quote', label: 'Báo giá', Icon: ProfileOutlined, x: 115, y: 74, disabled: true, tooltip: 'Chưa thuộc phạm vi hiện tại (mở rộng sau)' },
     { key: 'dbh', label: 'Đơn đặt hàng', Icon: ShopOutlined, x: 115, y: 185, allowed: can('SALES_ORDER', 'view'), actionHint: 'Mở danh sách Đơn bán hàng' },
-    { key: 'contract', label: 'Hợp đồng bán hàng', Icon: FileProtectOutlined, x: 115, y: 296, disabled: true, tooltip: 'Chưa thuộc phạm vi hiện tại (mở rộng sau)' },
     { key: 'issue', label: 'Xuất kho bán hàng', Icon: ExportOutlined, x: 350, y: 92, tick: 'up', allowed: canIssues, actionHint: 'Mở tab Xuất bán hàng' },
     { key: 'return', label: 'Trả lại hàng bán', Icon: RollbackOutlined, x: 560, y: 92, tick: 'up', allowed: canReturns, actionHint: 'Mở tab Hàng bán trả lại' },
     { key: 'delivery', label: 'Giao nhận & vận chuyển', Icon: CarOutlined, x: 760, y: 92, tick: 'up', allowed: can('INV_ISSUE', 'view'), actionHint: 'Mở theo dõi Giao nhận hàng theo chuyến' },
-    { key: 'inv-out', label: 'Xuất hóa đơn', Icon: FileTextOutlined, x: 350, y: 278, tick: 'down', allowed: can('INVOICE', 'view'), actionHint: 'Mở phân hệ Hóa đơn bán ra' },
-    { key: 'discount', label: 'Giảm giá hàng bán', Icon: PercentageOutlined, x: 560, y: 278, tick: 'down', disabled: true, tooltip: 'Ngoài phạm vi kế toán theo SRS' },
-    { key: 'collect', label: 'Thu tiền theo hóa đơn', Icon: DollarOutlined, x: 760, y: 278, tick: 'down', disabled: true, tooltip: 'Ngoài phạm vi kế toán tiền theo SRS' },
+    { key: 'inv-out', label: 'Đối chiếu hóa đơn bán', Icon: FileTextOutlined, x: 350, y: 278, tick: 'down', allowed: can('INVOICE', 'view'), actionHint: 'Xem hóa đơn bán ra và phiếu xuất liên quan' },
   ];
 
   const processShortcuts = [
@@ -279,7 +271,7 @@ export default function SalesPage() {
     else if (node.key === 'issue') setActiveTab('sales-issues');
     else if (node.key === 'return') setActiveTab('sales-returns');
     else if (node.key === 'delivery') navigate('/warehouse/delivery');
-    else if (node.key === 'inv-out') navigate('/invoices');
+    else if (node.key === 'inv-out') navigate('/invoices?direction=sales');
   };
 
   const tabItems = [
@@ -291,8 +283,7 @@ export default function SalesPage() {
           title="NGHIỆP VỤ BÁN HÀNG"
           nodes={processNodes}
           shortcuts={processShortcuts}
-          axisStartX={225}
-          leftBracket={{ x1: 185, x2: 225, topY: 74, bottomY: 296 }}
+          axisStartX={194}
           onSelectNode={onSelectProcessNode}
         />
       ),

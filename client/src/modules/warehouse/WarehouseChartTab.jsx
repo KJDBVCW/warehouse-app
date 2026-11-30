@@ -9,8 +9,8 @@ import { fmtQty } from '../../components/catalog.jsx';
 import MovementSvgChart from '../../components/MovementSvgChart.jsx';
 
 /** Tab Biểu đồ trong phân hệ Kho (WH_CHART). */
-export default function WarehouseChartTab() {
-  const [warehouseId, setWarehouseId] = useState();
+export default function WarehouseChartTab({ initialWarehouseId }) {
+  const [warehouseId, setWarehouseId] = useState(initialWarehouseId);
   const [days, setDays] = useState(30);
   const [metric, setMetric] = useState('value');
 

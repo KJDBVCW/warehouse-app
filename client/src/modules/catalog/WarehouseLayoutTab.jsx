@@ -18,7 +18,6 @@ import {
   InputNumber,
   Modal,
   Row,
-  Segmented,
   Select,
   Space,
   Table,
@@ -704,15 +703,7 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
             )}
           </Space>
           <Space wrap>
-            {wh && <Button size="small" icon={<CompassOutlined />} onClick={() => setMapOpen(true)}>Sơ đồ nền</Button>}
-            <Segmented
-              value={viewMode}
-              onChange={setViewMode}
-              options={[
-                { value: 'flow', label: 'Luồng kho & Tác vụ' },
-                { value: 'floorplan', label: 'Mặt bằng tỷ lệ (Excel)' },
-              ]}
-            />
+            {viewMode === 'floorplan' && <Button onClick={() => setViewMode('flow')}>Về luồng kho</Button>}
             {canViewReport && wh && (
               <Button
                 icon={<UnorderedListOutlined />}
@@ -721,10 +712,14 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
                 Danh sách hàng
               </Button>
             )}
-            {setupMenuItems.length > 0 && (
-              <Dropdown menu={{ items: setupMenuItems }} trigger={['click']}>
+            {wh && (
+              <Dropdown menu={{ items: [
+                { key: 'overlay-view', label: 'Sơ đồ nền', icon: <CompassOutlined />, onClick: () => setMapOpen(true) },
+                { key: 'floorplan-view', label: 'Mặt bằng tỷ lệ (Excel)', onClick: () => setViewMode('floorplan') },
+                ...(setupMenuItems.length ? [{ type: 'divider' }, ...setupMenuItems] : []),
+              ] }} trigger={['click']}>
                 <Button icon={<SettingOutlined />}>
-                  Thiết lập & In
+                  Mặt bằng & thiết lập
                 </Button>
               </Dropdown>
             )}
@@ -752,7 +747,7 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
             type="info"
             showIcon
             message="Kho này chưa có bản vẽ mặt bằng tỷ lệ Excel (50 cm/ô)"
-            description="Để xem bản vẽ kích thước mét thật, hãy tải mẫu Excel sơ đồ kho lên ở mục Thiết lập & In. Trong lúc chưa vẽ Excel, chế độ 'Luồng kho & Tác vụ' vẫn hiển thị đầy đủ Khu, Kệ, Ô và tồn kho."
+            description="Để xem bản vẽ theo kích thước thực tế, tải mẫu Excel sơ đồ kho lên trong mục Mặt bằng & thiết lập. Luồng kho vẫn hiển thị khu, kệ, ô và tồn kho."
             action={
               <Space>
                 <Button size="small" type="primary" onClick={() => setViewMode('flow')}>

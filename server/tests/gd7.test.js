@@ -112,6 +112,13 @@ it('GĐ7: tra cứu phân trang, lọc quyền chứng từ và kho, xuất Exce
   const invoice = (await admin.get('/api/documents/search').query({ type: 'HD', q: 'DEMO/', pageSize: 1 }).expect(200)).body;
   expect(invoice.total).toBe(2);
   expect(invoice.data).toHaveLength(1);
+  const partnerName = invoice.data[0].partnerName;
+  expect(partnerName).toBeTruthy();
+  const byPartner = await admin.get('/api/documents/search').query({ type: 'HD', q: partnerName }).expect(200);
+  expect(byPartner.body.data).toContainEqual(expect.objectContaining({ docNo: invoice.data[0].docNo, partnerName }));
+  const byTypes = await admin.get('/api/documents/search').query({ types: 'HD,NK' }).expect(200);
+  expect(new Set(byTypes.body.data.map((row) => row.type))).toEqual(new Set(['HD', 'NK']));
+  await admin.get('/api/documents/search').query({ types: 'HD,INVALID' }).expect(400);
   const discrepancies = (await staffGoods.get('/api/documents/search').query({ type: 'BBCL', warehouseId: goodsId }).expect(200)).body.data;
   expect(discrepancies).toMatchObject([{ status: 'resolved', warehouseId: goodsId }]);
   const hidden = (await staffGoods.get('/api/documents/search').query({ type: 'HD' }).expect(200)).body;
@@ -128,6 +135,7 @@ it('GĐ7: tra cứu phân trang, lọc quyền chứng từ và kho, xuất Exce
   await workbook.xlsx.load(response.body);
   expect(workbook.worksheets[0].rowCount).toBe(3);
   expect(workbook.worksheets[0].getCell('A2').value).toBe(invoice.data[0].docNo);
+  expect(workbook.worksheets[0].getCell('F2').value).toBe(partnerName);
 });
 
 it('GĐ7: tra cứu theo mã hàng trên chứng từ và giữ phạm vi quyền kho', async () => {

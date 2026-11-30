@@ -16,6 +16,7 @@ import { aiApi } from '../api/aiDashboard.js';
 import { fmtQty } from './catalog.jsx';
 import { fmtMoney } from '../api/inventory.js';
 import { useReferenceModal } from './ReferenceModalHost.jsx';
+import { useCan } from '../auth/usePermission.js';
 
 /**
  * Khung tìm kiếm thông minh AI trên Header:
@@ -26,6 +27,7 @@ import { useReferenceModal } from './ReferenceModalHost.jsx';
  */
 export default function AiSmartSearch() {
   const navigate = useNavigate();
+  const { can } = useCan();
   const { openReference } = useReferenceModal();
   const inputRef = useRef(null);
   const [open, setOpen] = useState(false);
@@ -274,6 +276,11 @@ export default function AiSmartSearch() {
                   </button>
                 ))}
               </div>
+              {can('DOC_SEARCH', 'view') && !res.parsedConditions?.length && (
+                <Typography.Link onClick={() => go(`/general/documents?${new URLSearchParams({ q: debounced })}`)}>
+                  Xem thêm trong Tra cứu chứng từ
+                </Typography.Link>
+              )}
             </div>
           )}
 

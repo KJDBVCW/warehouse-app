@@ -7,15 +7,11 @@ import {
   BarChartOutlined,
   CheckOutlined,
   CloseOutlined,
-  DollarOutlined,
   EditOutlined,
   EnvironmentOutlined,
   FileDoneOutlined,
-  FileProtectOutlined,
-  FileTextOutlined,
   HistoryOutlined,
   ImportOutlined,
-  PercentageOutlined,
   RollbackOutlined,
   SendOutlined,
   SettingOutlined,
@@ -256,12 +252,8 @@ export default function PurchasingPage() {
   const processNodes = [
     { key: 'dmh', label: 'Đơn mua hàng', Icon: ShoppingCartOutlined, x: 140, y: 92, tick: 'up', allowed: can('PURCHASE_ORDER', 'view'), actionHint: 'Mở danh sách Đơn mua hàng' },
     { key: 'receipt', label: 'Nhận hàng hóa, vật tư', Icon: ImportOutlined, x: 350, y: 92, tick: 'up', allowed: canReceipts, actionHint: 'Mở tab Nhập mua hàng' },
-    { key: 'inv-in', label: 'Xử lý hóa đơn đầu vào', Icon: FileDoneOutlined, x: 560, y: 92, tick: 'up', allowed: can('INVOICE', 'view'), actionHint: 'Mở phân hệ Hóa đơn & đối chiếu' },
-    { key: 'pay', label: 'Trả tiền theo hóa đơn', Icon: DollarOutlined, x: 760, y: 92, tick: 'up', disabled: true, tooltip: 'Ngoài phạm vi kế toán tiền theo SRS' },
-    { key: 'contract', label: 'Hợp đồng mua hàng', Icon: FileProtectOutlined, x: 140, y: 278, tick: 'down', disabled: true, tooltip: 'Chưa thuộc phạm vi hiện tại (mở rộng sau)' },
-    { key: 'recv-inv', label: 'Nhận hóa đơn', Icon: FileTextOutlined, x: 350, y: 278, tick: 'down', allowed: can('INVOICE', 'view'), actionHint: 'Mở lập & đối chiếu Hóa đơn mua vào' },
-    { key: 'return', label: 'Trả lại hàng mua', Icon: RollbackOutlined, x: 560, y: 278, tick: 'down', allowed: canReturns, actionHint: 'Mở tab Trả lại hàng mua' },
-    { key: 'discount', label: 'Giảm giá hàng mua', Icon: PercentageOutlined, x: 760, y: 278, tick: 'down', disabled: true, tooltip: 'Ngoài phạm vi kế toán theo SRS' },
+    { key: 'inv-in', label: 'Đối chiếu hóa đơn mua', Icon: FileDoneOutlined, x: 560, y: 92, tick: 'up', allowed: can('INVOICE', 'view'), actionHint: 'Xem hóa đơn mua vào và phiếu nhập liên quan' },
+    { key: 'return', label: 'Trả lại hàng mua', Icon: RollbackOutlined, x: 350, y: 278, tick: 'down', allowed: canReturns, actionHint: 'Mở tab Trả lại hàng mua' },
   ];
 
   const processShortcuts = [
@@ -276,7 +268,7 @@ export default function PurchasingPage() {
     if (node.key === 'dmh') setActiveTab('po');
     else if (node.key === 'receipt') setActiveTab('purchase-receipts');
     else if (node.key === 'return') setActiveTab('purchase-returns');
-    else if (node.key === 'inv-in' || node.key === 'recv-inv') navigate('/invoices');
+    else if (node.key === 'inv-in') navigate('/invoices?direction=purchase');
   };
 
   const tabItems = [
@@ -287,6 +279,7 @@ export default function PurchasingPage() {
         <ProcessDiagram
           title="NGHIỆP VỤ MUA HÀNG"
           nodes={processNodes}
+          width={700}
           shortcuts={processShortcuts}
           onSelectNode={onSelectProcessNode}
         />

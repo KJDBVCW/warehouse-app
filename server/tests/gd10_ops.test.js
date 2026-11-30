@@ -296,6 +296,9 @@ describe('Gói 1 + Gói 2: Tuổi tồn kho, Kiểm soát an toàn & hàng lỗi
     expect(dmg.status, JSON.stringify(dmg.body)).toBe(201);
     expect(dmg.body.data.docNo).toMatch(/^HH\d{4}-\d{5}$/);
     expect(dmg.body.data.lotQuarantined).toBe(true);
+    expect((await staff1.get('/api/ops/shift-board').expect(200)).body.data).toContainEqual(expect.objectContaining({
+      kind: 'damage', source: dmg.body.data.docNo, path: `/warehouse/control?view=damage&warehouseId=${ids.wh1}`,
+    }));
     expect(db.prepare('SELECT status FROM lots WHERE id = ?').pluck().get(ids.lotSlow)).toBe('quarantine');
 
     // Xử lý phiếu hàng hư hỏng
@@ -304,6 +307,8 @@ describe('Gói 1 + Gói 2: Tuổi tồn kho, Kiểm soát an toàn & hàng lỗi
     });
     expect(resolved.status).toBe(200);
     expect(resolved.body.data.status).toBe('resolved');
+    expect((await staff1.get('/api/ops/shift-board').expect(200)).body.data)
+      .not.toContainEqual(expect.objectContaining({ kind: 'damage', source: dmg.body.data.docNo }));
 
     // Xuất Excel Báo cáo kiểm soát kho tổng hợp
     const sumXlsx = await staff1.get('/api/ops/control-summary?format=xlsx').buffer(true).parse(binaryParser);

@@ -9,7 +9,7 @@ import { useCan } from '../../auth/usePermission.js';
 
 const kinds = {
   qc: 'Chờ QC', putaway: 'Chờ cất', picking: 'Chờ soạn', blocked: 'Chuyến bị chặn',
-  variance: 'Lệch kiểm kê', task: 'Việc giao theo ca',
+  variance: 'Lệch kiểm kê', damage: 'Hàng hỏng chờ xử lý', task: 'Việc giao theo ca',
 };
 
 export default function ShiftBoardTab() {

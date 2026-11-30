@@ -17,6 +17,14 @@ Mẫu:
 
 ---
 
+## GĐ14 – Gọn màn hình điều hành và tra cứu (30/11/2026, Codex)
+
+- Giữ Tìm kiếm thông minh trên thanh đầu trang. Gộp tra cứu chứng từ vào phân hệ Tổng hợp, hỗ trợ nhiều loại chứng từ, đối tác, kho, trạng thái, thời gian và xuất Excel. Liên kết Tra cứu nhanh cũ dẫn về trang chung.
+- Đưa biểu đồ kho về Dashboard theo quyền xem và phạm vi kho. Màn Điều hành ca tiếp nhận thêm việc xử lý hàng hư hỏng hoặc cách ly; lịch kiểm soát kho vẫn ở màn Kiểm soát và bàn giao.
+- Rút gọn luồng Mua, Bán và Hóa đơn. Điểm vào từ Mua hoặc Bán mở danh sách đối chiếu đúng chiều. Giữ lịch thanh toán tùy chọn trên đơn bán. Sơ đồ kho mở Luồng kho theo mặc định, với các mặt bằng và Excel trong menu thiết lập.
+- Kiểm tra thủ công bằng cách tìm số phiếu từ đầu trang, mở Tra cứu chứng từ, vào Dashboard bằng liên kết biểu đồ cũ, mở đối chiếu từ Mua và Bán, rồi kiểm tra liên kết hàng hư hỏng trên màn Điều hành ca.
+- Đạt 169 ca kiểm thử máy chủ và bản build. Trên Local 5173 đã xác nhận tìm phiếu `NK2026-00001`, chuyển tra cứu có giữ từ khóa, chuyển hai liên kết biểu đồ, lọc hóa đơn mua và bán, mở menu mặt bằng và mở tab hàng hư hỏng theo kho. Đã sao lưu SQLite trước khi khởi động lại, số bản ghi kiểm tra trước và sau trùng khớp.
+
 ## GĐ13 – Mẫu phiếu nhập, thực nhận và điều hành ca (30/11/2026, Codex)
 
 - Thêm menu bánh răng trên màn dùng chung của phiếu nhập. Mẫu chuẩn giữ các trường nghiệp vụ. Mẫu riêng lưu danh sách cột bổ sung theo tài khoản, có phiên bản, có thể sửa hoặc lưu trữ. Khi áp dụng vào nháp, thêm cột theo tên và giữ các giá trị cột đã có. `Alt+Shift+D` mở màn chi tiết. Mẫu PDF 01-VT dùng nghiệp vụ in hiện có.

@@ -87,7 +87,7 @@ export default function DashboardPage() {
       title: 'Việc bổ sung hàng POG chưa hoàn tất',
       count: ac?.openReplenishmentsCount ?? 0,
       color: (ac?.openReplenishmentsCount ?? 0) > 0 ? 'cyan' : 'default',
-      to: '/catalog/pog',
+      to: '/catalog/pog-ops',
     },
     {
       key: 'damage',

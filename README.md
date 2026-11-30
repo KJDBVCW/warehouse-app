@@ -297,6 +297,12 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 - Trên **Kho → Giao nhận hàng**, ghi xe đã rời kho rồi chốt người nhận, mã biên bản và lượng thực nhận từng dòng. Trên đơn bán, đối chiếu trạng thái ghi sổ xuất và thực nhận.
 - **Kho → Điều hành ca** liệt kê việc còn mở theo kho và ca, cho mở chứng từ nguồn. Người có quyền giao việc có thể bổ sung người phụ trách và hạn. Xem [kịch bản và kết quả diễn tập](docs/yeu-cau/thi-diem-kho-nvl.md).
 
+## GĐ14 – Gọn màn hình điều hành và tra cứu
+
+- Tìm kiếm thông minh ở thanh đầu trang. Tra cứu chứng từ trong Tổng hợp có bộ lọc nhiều loại chứng từ và đối tác, kèm xuất Excel.
+- Biểu đồ theo dõi tồn và vận hành ở Dashboard. Điều hành ca theo dõi thêm báo cáo hàng hư hỏng và cách ly đang mở.
+- Đối chiếu hóa đơn đi từ Mua hoặc Bán theo chiều giao dịch. Luồng kho là góc nhìn mặc định của sơ đồ kho.
+
 ## Ghi chú kỹ thuật
 
 - Mở lại bộ dữ liệu diễn tập đã lưu bằng `npm run start:rehearsal`. Ứng dụng thử chạy ở `http://127.0.0.1:4208` và đọc SQLite cùng tệp đính kèm tại `server/data/rehearsal/`. Cần có sẵn bản dữ liệu mẫu trong thư mục này.

@@ -55,6 +55,14 @@ export function getShiftBoard({ warehouseId, shift }, actor) {
         : can('CAT_WAREHOUSE') ? '/catalog/pog-ops' : null, docTasks.get(row.documentId));
     }
   }
+  if (can('CAT_WAREHOUSE')) {
+    for (const row of query(`SELECT d.id,d.doc_no AS source,w.code AS warehouse,w.id AS warehouseId,
+      d.defect_type || CASE WHEN d.lot_quarantined=1 THEN ' · Đã cách ly lô' ELSE '' END AS detail
+      FROM warehouse_damage_reports d JOIN warehouses w ON w.id=d.warehouse_id
+      WHERE d.status IN ('open','in_progress') AND :scope`)) {
+      push('damage', row, `/warehouse/control?view=damage&warehouseId=${row.warehouseId}`);
+    }
+  }
   if (can('INV_ISSUE')) {
     for (const row of query(`SELECT d.id,d.doc_no AS source,w.code AS warehouse,u.full_name AS owner,c.checked_at AS checkedAt,
       CASE WHEN d.source_type='DBH' THEN so.doc_no ELSE p.doc_no END AS detail,
@@ -112,7 +120,8 @@ export function assignShiftItem(key, input, actor, ip) {
     const warehouse = db.prepare('SELECT id FROM warehouses WHERE code=?').pluck().get(row.warehouse);
     const user = db.prepare("SELECT id FROM users WHERE username=? COLLATE NOCASE AND status='active'").get(normalizeUsername(input.username));
     if (user) user.roles = db.prepare('SELECT r.code FROM roles r JOIN user_roles ur ON ur.role_id=r.id WHERE ur.user_id=?').all(user.id);
-    const permission = { qc: 'LOT_QUALITY', putaway: 'INV_RECEIPT', picking: 'INV_ISSUE', blocked: 'INV_ISSUE', variance: 'STOCKTAKE' }[row.kind];
+    const permission = { qc: 'LOT_QUALITY', putaway: 'INV_RECEIPT', damage: 'CAT_WAREHOUSE',
+      picking: 'INV_ISSUE', blocked: 'INV_ISSUE', variance: 'STOCKTAKE' }[row.kind];
     if (!user || !canUseWarehouse(user, warehouse) || (!isAdmin(user) && !hasPermission(user, permission, 'view'))) {
       throw ruleViolation('SHIFT_BOARD_ASSIGNEE', 'Người nhận phải đang hoạt động, được cấp kho và được xem nghiệp vụ tương ứng.');
     }

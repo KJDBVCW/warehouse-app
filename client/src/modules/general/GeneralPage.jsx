@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Card, DatePicker, Input, Modal, Space, Table, Tag, Typography } from 'antd';
 import { LockOutlined, UnlockOutlined } from '@ant-design/icons';
@@ -8,21 +8,23 @@ import { adminApi } from '../../api/admin.js';
 import { useCan } from '../../auth/usePermission.js';
 import ScrollableModuleTabs from '../../components/ScrollableModuleTabs.jsx';
 import DocumentSearchTab from './DocumentSearchTab.jsx';
-import QuickDocumentSearchTab from './QuickDocumentSearchTab.jsx';
 import StockCardTab from './StockCardTab.jsx';
 
 const TABS = [
   { key: 'documents', label: 'Tra cứu chứng từ', fn: 'DOC_SEARCH', render: () => <DocumentSearchTab /> },
-  { key: 'documents-quick', label: 'Tra cứu nhanh', fn: 'DOC_SEARCH', render: () => <QuickDocumentSearchTab /> },
   { key: 'stock-card', label: 'Thẻ kho', fn: 'STOCK_CARD', render: () => <StockCardTab /> },
   { key: 'periods', label: 'Kỳ và khóa sổ', fn: 'PERIOD_LOCK', render: () => <PeriodsTab /> },
 ];
 
 export default function GeneralPage() {
   const { tab } = useParams();
+  const { search } = useLocation();
   const navigate = useNavigate();
   const { can } = useCan();
   const tabs = TABS.filter((t) => can(t.fn, 'view'));
+  if (tab === 'documents-quick' && can('DOC_SEARCH', 'view')) {
+    return <Navigate to={{ pathname: '/general/documents', search }} replace />;
+  }
   const current = tabs.find((t) => t.key === tab);
   if (!current) return <Navigate to={`/general/${tabs[0].key}`} replace />;
   return (
