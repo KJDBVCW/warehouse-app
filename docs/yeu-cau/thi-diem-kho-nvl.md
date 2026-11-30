@@ -104,3 +104,19 @@ Bản phục vụ báo cáo lưu SQLite, tệp đính kèm và kết quả JSON 
 | --- | --- | --- |
 | NK-HIENTHI-01 | [NK2026-00011](http://127.0.0.1:4208/warehouse/receipts?open=17) | Phiếu nhập nháp hai dòng 2 và 3 kg, cột “Mã ca kiểm thử” lưu trên cả hai dòng. |
 | BBGN-GD13-01 | [CG2026-00001](http://127.0.0.1:4208/warehouse/delivery?open=1) và [DBH2026-00002](http://127.0.0.1:4208/sales?open=2) | Phiếu xuất 200 kg, khách nhận 180 kg, thiếu 20 kg. |
+
+## Kiểm thử nghiệm thu toàn hệ thống — 30/11/2026
+
+Chạy các quy trình có thay đổi tồn trên bản sao SQLite tại [cổng 4209](http://127.0.0.1:4209). Dữ liệu thử được lưu trong `server/data/rehearsal/uat-gd13/`. Các số dưới đây là kết quả kiểm thử nghiệp vụ với dữ liệu mẫu, trong đó quyền lập, xác minh và duyệt được cấp cho các tài khoản khác nhau.
+
+| Luồng | Kết quả quan sát được | Minh chứng |
+| --- | --- | --- |
+| Mua, nhận, QC và cất hàng | Đơn mua `DMH2026-00007` sinh phiếu nhập 10 kg. Tài khoản nhập bị từ chối khi kết luận QC. Tài khoản QC mở lô đạt, sau đó chuyển 10 kg vào ô cất. | [Phiếu nhập NK2026-00011](http://127.0.0.1:4209/warehouse/receipts?open=17), `phieu-nhap-01-VT.pdf` |
+| Kiểm kê hai vòng, chênh lệch và lưu hồ sơ | Hai vòng đều xác nhận 9 kg, lệch thiếu 1 kg. Duyệt trước bước kế toán bị chặn. Duyệt hợp lệ sinh một phiếu điều chỉnh, gửi lại yêu cầu trả cùng chứng từ. Tồn sau điều chỉnh khớp sổ ở 9 kg tại thời điểm kiểm kê. | [KK2026-00002](http://127.0.0.1:4209/warehouse/stocktake?open=2), `kiem-ke-kho.json`, `doi-chieu-mau.pdf`, `bien-ban-mau.pdf` |
+| Sản xuất và truy xuất lô | Lệnh có hai cấp duyệt riêng. Lượt soạn sai lô bị từ chối. Cấp 3 kg từ lô `TD-MX3BLGYR` sau kiểm kê, nhập 12 hộp và truy ra lô thành phẩm `LSX2026-00001-01`. | [LSX2026-00001](http://127.0.0.1:4209/warehouse/production?open=1), [NK2026-00012](http://127.0.0.1:4209/warehouse/receipts?open=21), `san-xuat.json` |
+| Soạn, điều hành ca và giao nhận | Chuyến bị chặn khi thiếu 1.500 USD. Khi đã ghi nhận đủ khoản bắt buộc, chuyến rời kho. Khách nhận 180/200 kg, ghi thiếu 20 kg. | [CG2026-00001](http://127.0.0.1:4209/warehouse/delivery?open=1), `giao-nhan.json` |
+| Sao lưu và phục hồi | Phục hồi thử thành công. Bản kiểm tra giữ 25 dòng sổ kho, 10 dòng số dư tồn, 2 phiếu kiểm kê, 6 hồ sơ QC và 2 tệp đính kèm. | `phuc-hoi.json` |
+
+- **Hồi quy máy chủ.** 168/168 ca trong 19 tệp, gồm phân quyền, mua, bán, hóa đơn, chuyển kho, sản xuất, lắp ráp, kiểm kê, tính giá và khóa sổ, báo cáo và phục hồi. Build giao diện đạt. Log tại `full-acceptance.log` và `full-acceptance-build.log`.
+- **Chrome.** Mở 46 màn hình hoặc tab, thử mở chứng từ từ liên kết, đăng nhập lại khi hết phiên và thử lại khi dịch vụ xác thực gián đoạn. Log tại `uat-browser-all.log`.
+- **Local 5173.** [Phiếu NK2026-00001](http://localhost:5173/warehouse/receipts?open=1) lưu hai dòng 2 và 3 kg và tệp `Ho-so-giao-nhan-CG2026-00001.xlsx`. Phiếu giữ trạng thái Nháp.
