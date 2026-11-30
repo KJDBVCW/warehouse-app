@@ -569,3 +569,30 @@ body {
 
 .stock-map-legend > span { display: inline-flex; align-items: center; gap: 6px; }
 .stock-map-legend i { display: inline-grid; width: 16px; height: 14px; place-items: center; border-radius: 2px; font-style: normal; }
+
+.factory-site-svg {
+  width: 100%;
+  min-width: 520px;
+  max-height: 445px;
+}
+
+.factory-site-footprint {
+  fill: color-mix(in srgb, var(--site-color) 20%, #fffdf8);
+  stroke: var(--site-color);
+  stroke-width: 1.5;
+}
+
+.factory-site-road-label {
+  fill: #594336;
+  stroke: #eee4d5;
+  stroke-width: 7px;
+  paint-order: stroke;
+  font-weight: 700;
+}
+
+.factory-site-note { margin-top: 10px; }
+.factory-site-unplaced { margin-top: 12px; }
+.factory-site-unplaced-name { min-width: 0; overflow-wrap: anywhere; }
+@media (min-width: 992px) {
+  .factory-site-unplaced { margin-top: 0; }
+}

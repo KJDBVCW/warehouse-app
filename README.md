@@ -333,8 +333,13 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 
 ## GĐ21 – Mặt bằng kho nhìn từ trên xuống
 
-- Mở Hàng hóa và kho → Sơ đồ kho để chọn kho, xem khu màu, vị trí, cửa và lối đi. Mỗi kho có thể khai báo bản vẽ qua Mặt bằng & thiết lập.
+- Chọn kho trên sơ đồ tổng quan để xem khu màu, vị trí, cửa và lối đi. Mỗi kho có thể khai báo bản vẽ qua Mặt bằng & thiết lập.
 - Dữ liệu thiếu tọa độ hiển thị theo danh mục khu, kệ, ô. Nút Xem mặt bằng minh họa mở bản mẫu riêng.
+
+## GĐ22 – Sơ đồ tổng quan khuôn viên nhà máy
+
+- Hàng hóa và kho → Sơ đồ kho mặc định mở mặt bằng khuôn viên. Chọn khối kho trên bản đồ hoặc nút Mở ở danh sách kho chưa định vị để xem bên trong kho.
+- Mặt bằng dùng tọa độ đã khai báo. Cổng, đường và công trình xuất hiện sau khi khai báo qua tệp Excel khuôn viên. Nút Xem sơ đồ minh họa mở mặt bằng mẫu riêng.
 
 ## Ghi chú kỹ thuật
 

@@ -51,7 +51,6 @@ import {
 } from '@ant-design/icons';
 import {
   MISA_EXCEL_GUIDE_URL,
-  WAREHOUSE_TYPE_COLORS,
   layoutApi,
 } from '../../api/layout.js';
 import { catalogApi } from '../../api/catalog.js';
@@ -59,6 +58,7 @@ import { useCan } from '../../auth/usePermission.js';
 import { fmtQty } from '../../components/catalog.jsx';
 import WarehouseOpsFlowView from './WarehouseOpsFlowView.jsx';
 import WarehouseFloorMap, { hasWarehouseGeometry, warehouseMapExample } from './WarehouseFloorMap.jsx';
+import FactorySiteMap, { factorySiteExample } from './FactorySiteMap.jsx';
 
 const cmToM = (cm) => (cm ? `${(cm / 100).toFixed(cm % 100 === 0 ? 0 : 1)}m` : '—');
 
@@ -72,8 +72,7 @@ export default function WarehouseLayoutTab() {
   const rackParam = Number(params.get('rackId')) || null;
   const binParam = Number(params.get('binId')) || null;
 
-  const selectedWhId = whParam ?? warehouses.find((w) => w.siteXCm != null && w.totalBins > 0)?.id ??
-    warehouses.find((w) => w.totalBins > 0)?.id ?? warehouses[0]?.id;
+  const selectedWhId = whParam;
   const [selectedRackId, setSelectedRackId] = useState(rackParam);
   const [selectedBinId, setSelectedBinId] = useState(binParam);
 
@@ -90,6 +89,7 @@ export default function WarehouseLayoutTab() {
   if (!selectedWhId || params.get('view') === 'site') {
     return (
       <FactorySitePlanLevel1
+        overview={overview}
         canUpload={can('CAT_WAREHOUSE', 'update')}
         canViewReport={can('REPORT', 'view')}
         onSelectWarehouse={selectWarehouse}
@@ -120,37 +120,24 @@ export default function WarehouseLayoutTab() {
 // Cấp 1 – GĐ6D Phần 1: Sơ đồ tổng quan khuôn viên nhà máy (chỉ xem, tải Excel 1 m/ô)
 // =========================================================================
 
-function FactorySitePlanLevel1({ canUpload, canViewReport, onSelectWarehouse }) {
+function FactorySitePlanLevel1({ overview, canUpload, canViewReport, onSelectWarehouse }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const overview = useQuery({ queryKey: ['layout-overview'], queryFn: layoutApi.overview });
   const data = overview.data;
 
   const [factoryExcelOpen, setFactoryExcelOpen] = useState(false);
+  const [exampleOpen, setExampleOpen] = useState(false);
 
   const site = data?.site;
-  const whList = (data?.warehouses ?? []).map((w) => ({ ...w, warehouseId: w.id }));
-  const placedWhs = whList.filter((w) => w.siteXCm != null && w.siteYCm != null);
-  const unplacedWhs = whList.filter((w) => w.siteXCm == null || w.siteYCm == null);
-
-  const siteLen = site?.lengthCm || 10000;
-  const siteWid = site?.widthCm || 6000;
-  const PAD = 48;
-  const MAX_W = 860;
-  const scale = MAX_W / Math.max(siteLen, 1000);
-  const innerW = Math.round(siteLen * scale);
-  const innerH = Math.round(siteWid * scale);
-  const svgW = innerW + PAD * 2;
-  const svgH = innerH + PAD * 2;
-
-  const scaleBarCm = siteLen >= 5000 ? 1000 : 500;
-  const scaleBarPx = Math.max(36, Math.round(scaleBarCm * scale));
+  const placedWhs = data?.placedWarehouses ?? [];
+  const unplacedWhs = data?.unplacedWarehouses ?? [];
 
   return (
     <Card
       title="Sơ đồ tổng quan khuôn viên nhà máy"
       extra={
         <Space wrap>
+          <Button onClick={() => setExampleOpen(true)}>Xem sơ đồ minh họa</Button>
           {canViewReport && (
             <Button icon={<UnorderedListOutlined />} onClick={() => navigate('/reports?tab=by-location')}>
               Danh sách hàng
@@ -167,183 +154,29 @@ function FactorySitePlanLevel1({ canUpload, canViewReport, onSelectWarehouse }) 
     >
       <Row gutter={16}>
         <Col xs={24} lg={unplacedWhs.length > 0 ? 18 : 24}>
-          <div style={{ overflowX: 'auto', border: '1px solid #f0f0f0', borderRadius: 10, padding: 12, background: '#fff' }}>
-            {/* Thanh hướng Bắc + thước tỷ lệ (Điểm nhỏ 1 GĐ6B: không vẽ nhãn cổng cố định ở mép trên) */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <Tag icon={<CompassOutlined />} color="geekblue">
-                Hướng Bắc ↑
-              </Tag>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#595959' }}>
-                <div style={{ width: scaleBarPx, height: 6, borderLeft: '2px solid #262626', borderRight: '2px solid #262626', borderBottom: '2px solid #262626' }} />
-                <span>{cmToM(scaleBarCm)} ({cmToM(siteLen)} × {cmToM(siteWid)})</span>
-              </div>
-            </div>
-
-            <svg
-              viewBox={`0 0 ${svgW} ${svgH}`}
-              style={{ width: '100%', maxHeight: 540, userSelect: 'none', background: '#fff', display: 'block' }}
-            >
-              {/* Khung khuôn viên */}
-              <rect x={PAD} y={PAD} width={innerW} height={innerH} fill="#ffffff" stroke="#262626" strokeWidth={2.5} rx={6} />
-
-              {/* Cổng vẽ đúng mép biên theo wall & offsetCm từ tệp Excel */}
-              {(site?.gates ?? []).map((g, idx) => {
-                const off = g.offsetCm * scale;
-                const w = Math.max(28, g.widthCm * scale);
-                let gx = PAD + off;
-                let gy = PAD - 12;
-                let gw = w;
-                let gh = 18;
-                const isVertical = g.wall === 'left' || g.wall === 'right';
-                if (g.wall === 'bottom') {
-                  gy = PAD + innerH - 6;
-                } else if (g.wall === 'left') {
-                  gx = PAD - 12;
-                  gy = PAD + off;
-                  gw = 18;
-                  gh = w;
-                } else if (g.wall === 'right') {
-                  gx = PAD + innerW - 6;
-                  gy = PAD + off;
-                  gw = 18;
-                  gh = w;
-                }
-                const cx = gx + gw / 2;
-                const cy = gy + gh / 2;
-                return (
-                  <g key={`gate-${idx}`}>
-                    <rect x={gx} y={gy} width={gw} height={gh} fill="#262626" rx={3} />
-                    <text
-                      x={cx}
-                      y={cy + 3}
-                      textAnchor="middle"
-                      fontSize={9}
-                      fill="#fff"
-                      fontWeight={700}
-                      transform={isVertical ? `rotate(-90 ${cx} ${cy})` : undefined}
-                    >
-                      {g.label}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* Đường nội bộ */}
-              {(site?.roads ?? []).map((rd, idx) => {
-                const x = PAD + rd.xCm * scale;
-                const y = PAD + rd.yCm * scale;
-                const w = rd.lengthCm * scale;
-                const h = rd.widthCm * scale;
-                return (
-                  <g key={`road-${idx}`}>
-                    <rect x={x} y={y} width={w} height={h} fill="#e8e8e8" stroke="#bfbfbf" strokeWidth={1.5} />
-                    <text x={x + w / 2} y={y + h / 2 + 4} textAnchor="middle" fontSize={10} fill="#595959" fontWeight={600}>
-                      {rd.label}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* Công trình không chứa hàng (xưởng, bãi xe/container, công trình khác) */}
-              {(site?.structures ?? []).map((st, idx) => {
-                const x = PAD + st.xCm * scale;
-                const y = PAD + st.yCm * scale;
-                const w = st.lengthCm * scale;
-                const h = st.widthCm * scale;
-                return (
-                  <g key={`struct-${idx}`}>
-                    <rect
-                      x={x}
-                      y={y}
-                      width={w}
-                      height={h}
-                      fill="#f5f5f5"
-                      stroke="#8c8c8c"
-                      strokeDasharray="6 4"
-                      strokeWidth={1.5}
-                      rx={4}
-                    />
-                    <text x={x + w / 2} y={y + h / 2 + 4} textAnchor="middle" fontSize={11} fill="#595959" fontWeight={600}>
-                      {st.label}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* Các khối kho đặt theo tọa độ tệp Excel */}
-              {placedWhs.map((w) => {
-                const rot = w.siteRotation === 90 ? 90 : 0;
-                const fpW = rot === 90 ? w.siteWidthCm : w.siteLengthCm;
-                const fpH = rot === 90 ? w.siteLengthCm : w.siteWidthCm;
-                const x = PAD + w.siteXCm * scale;
-                const y = PAD + w.siteYCm * scale;
-                const pw = Math.max(40, fpW * scale);
-                const ph = Math.max(36, fpH * scale);
-                const color = w.displayColor || WAREHOUSE_TYPE_COLORS[w.type] || '#1677ff';
-                const hasAlert = w.expiredLotBins > 0 || w.wrongConditionBins > 0 || w.quarantineLotBins > 0 || w.openReplenishmentCount > 0;
-                const barW = Math.max(20, pw - 16);
-
-                return (
-                  <g
-                    key={`wh-${w.warehouseId}`}
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => onSelectWarehouse(w.warehouseId)}
-                  >
-                    <title>{`${w.code} – ${w.name} (${w.usagePct ?? 0}% · ${w.totalBins} ô)`}</title>
-                    <rect x={x} y={y + 4} width={pw} height={ph} fill="#00000033" rx={8} />
-                    <rect x={x} y={y} width={pw} height={ph} fill={color} stroke="#ffffff" strokeWidth={2} rx={8} />
-                    <text x={x + 8} y={y + 18} fontSize={12} fontWeight={700} fill="#fff">
-                      {w.code}
-                    </text>
-                    {ph >= 54 && (
-                      <text x={x + 8} y={y + 33} fontSize={10} fill="#ffffffeb">
-                        {w.name.slice(0, Math.max(10, Math.floor(pw / 6.5)))}
-                      </text>
-                    )}
-                    {ph >= 46 && (
-                      <>
-                        <rect x={x + 8} y={y + ph - 16} width={barW} height={6} fill="#ffffff44" rx={3} />
-                        <rect x={x + 8} y={y + ph - 16} width={Math.round((barW * (w.usagePct ?? 0)) / 100)} height={6} fill="#fff" rx={3} />
-                        <text x={x + pw - 8} y={y + ph - 20} textAnchor="end" fontSize={10} fontWeight={700} fill="#fff">
-                          {w.usagePct ?? 0}% ({w.totalBins} ô)
-                        </text>
-                      </>
-                    )}
-                    {hasAlert && (
-                      <g>
-                        <circle cx={x + pw - 12} cy={y + 12} r={8} fill="#faad14" stroke="#fff" strokeWidth={1.5} />
-                        <text x={x + pw - 12} y={y + 16} textAnchor="middle" fontSize={11} fontWeight={800} fill="#000">
-                          !
-                        </text>
-                      </g>
-                    )}
-                  </g>
-                );
-              })}
-            </svg>
-          </div>
-
-          {/* Chú giải loại kho */}
-          <div style={{ marginTop: 12, padding: '8px 14px', borderRadius: 10, background: '#fafafa', border: '1px solid #f0f0f0', display: 'flex', flexWrap: 'wrap', gap: 14 }}>
-            {(data?.warehouseTypeLegend ?? []).map((t) => (
-              <Space key={t.type} size={6}>
-                <span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 3, background: t.color }} />
-                <Typography.Text style={{ fontSize: 12 }}>
-                  <strong>{t.label}</strong> ({t.totalBins} ô · {t.usagePct}%)
-                </Typography.Text>
-              </Space>
-            ))}
-          </div>
+          {overview.isPending && <Alert type="info" message="Đang tải sơ đồ khuôn viên…" showIcon />}
+          {overview.isError && <Alert type="error" message="Không tải được sơ đồ khuôn viên" description={overview.error.message} showIcon />}
+          {site && <FactorySiteMap site={site} warehouses={placedWhs} onSelectWarehouse={onSelectWarehouse} />}
+          {site && (!placedWhs.length || !site.gates.length || !site.roads.length) && (
+            <Typography.Paragraph type="secondary" className="factory-site-note">
+              Chưa khai báo{' '}
+              {[
+                !placedWhs.length && 'kho trên mặt bằng',
+                !site.gates.length && 'cổng ra vào',
+                !site.roads.length && 'đường nội bộ',
+              ].filter(Boolean).join(', ')}.
+            </Typography.Paragraph>
+          )}
         </Col>
 
         {/* Khay "Chưa xếp vị trí" (chỉ xem & mở kho / danh sách hàng) */}
         {unplacedWhs.length > 0 && (
           <Col xs={24} lg={6}>
-            <Card size="small" title={`Chưa xếp vị trí (${unplacedWhs.length})`} style={{ marginBottom: 12 }}>
+            <Card size="small" title={`Kho chưa định vị (${unplacedWhs.length})`} className="factory-site-unplaced">
               <Space direction="vertical" style={{ width: '100%' }}>
                 {unplacedWhs.map((w) => (
                   <div
-                    key={w.warehouseId}
+                    key={w.id}
                     style={{
                       padding: '8px 10px',
                       borderRadius: 8,
@@ -355,7 +188,7 @@ function FactorySitePlanLevel1({ canUpload, canViewReport, onSelectWarehouse }) 
                       gap: 6,
                     }}
                   >
-                    <div style={{ cursor: 'pointer' }} onClick={() => onSelectWarehouse(w.warehouseId)}>
+                    <div className="factory-site-unplaced-name">
                       <div style={{ fontWeight: 700, fontSize: 13 }}>{w.code}</div>
                       <div style={{ fontSize: 11, color: '#595959' }}>
                         {w.name} · {w.usagePct}% ({w.totalBins} ô)
@@ -367,11 +200,12 @@ function FactorySitePlanLevel1({ canUpload, canViewReport, onSelectWarehouse }) 
                           <Button
                             size="small"
                             icon={<UnorderedListOutlined />}
-                            onClick={() => navigate(`/reports?tab=by-location&warehouseIds=${w.warehouseId}`)}
+                            aria-label={`Danh sách hàng của kho ${w.code}`}
+                            onClick={() => navigate(`/reports?tab=by-location&warehouseIds=${w.id}`)}
                           />
                         </Tooltip>
                       )}
-                      <Button size="small" onClick={() => onSelectWarehouse(w.warehouseId)}>
+                      <Button size="small" aria-label={`Mở kho ${w.code}`} onClick={() => onSelectWarehouse(w.id)}>
                         Mở
                       </Button>
                     </Space>
@@ -382,6 +216,11 @@ function FactorySitePlanLevel1({ canUpload, canViewReport, onSelectWarehouse }) 
           </Col>
         )}
       </Row>
+
+      <Modal title="Sơ đồ khuôn viên minh họa" open={exampleOpen} onCancel={() => setExampleOpen(false)}
+        footer={null} width={1000} className="stock-map-example">
+        <FactorySiteMap {...factorySiteExample} />
+      </Modal>
 
       {factoryExcelOpen && (
         <FactoryExcelUploadDrawer

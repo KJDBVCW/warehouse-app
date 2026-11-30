@@ -17,6 +17,13 @@ Mẫu:
 
 ---
 
+## GĐ22 – Sơ đồ tổng quan khuôn viên nhà máy (Codex)
+
+- Vẽ mặt bằng nhìn từ trên xuống, có ranh giới khuôn viên, hướng Bắc, thước tỷ lệ và chú giải. Cổng, đường, công trình và kho dùng tọa độ khai báo.
+- Chọn tổng quan làm màn hình mặc định của tab Sơ đồ kho. Giữ lối mở theo mã kho qua liên kết và nút quay về tổng quan từ trong kho.
+- Local 5173 có hai kho đã định vị và ba kho chưa định vị. Cổng và đường chưa được khai báo. Nút Xem sơ đồ minh họa dùng dữ liệu riêng.
+- Đã kiểm tra bản đồ thật, bản minh họa, mở kho bằng bàn phím, mở kho chưa định vị, quay về tổng quan và cuộn ở 390 px. Build và 173 ca kiểm thử máy chủ đạt.
+
 ## GĐ21 – Sơ đồ mặt bằng kho nhìn từ trên xuống (Codex)
 
 - Tab Sơ đồ kho mở thẳng mặt bằng một kho, có bộ chọn kho và đường vào Tổng quan khuôn viên hoặc Luồng kho & tác vụ.
