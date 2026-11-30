@@ -58,51 +58,57 @@ import { catalogApi } from '../../api/catalog.js';
 import { useCan } from '../../auth/usePermission.js';
 import { fmtQty } from '../../components/catalog.jsx';
 import WarehouseOpsFlowView from './WarehouseOpsFlowView.jsx';
+import WarehouseFloorMap, { hasWarehouseGeometry, warehouseMapExample } from './WarehouseFloorMap.jsx';
 
 const cmToM = (cm) => (cm ? `${(cm / 100).toFixed(cm % 100 === 0 ? 0 : 1)}m` : '—');
 
 export default function WarehouseLayoutTab() {
   const { can } = useCan();
   const [params, setParams] = useSearchParams();
+  const overview = useQuery({ queryKey: ['layout-overview'], queryFn: layoutApi.overview });
+  const warehouses = overview.data?.warehouses ?? [];
 
   const whParam = Number(params.get('warehouseId')) || null;
   const rackParam = Number(params.get('rackId')) || null;
   const binParam = Number(params.get('binId')) || null;
 
-  const [selectedWhId, setSelectedWhId] = useState(whParam);
+  const selectedWhId = whParam ?? warehouses.find((w) => w.siteXCm != null && w.totalBins > 0)?.id ??
+    warehouses.find((w) => w.totalBins > 0)?.id ?? warehouses[0]?.id;
   const [selectedRackId, setSelectedRackId] = useState(rackParam);
   const [selectedBinId, setSelectedBinId] = useState(binParam);
 
   useEffect(() => {
-    if (whParam) setSelectedWhId(whParam);
-    if (rackParam) setSelectedRackId(rackParam);
-    if (binParam) setSelectedBinId(binParam);
+    setSelectedRackId(rackParam);
+    setSelectedBinId(binParam);
   }, [whParam, rackParam, binParam]);
 
-  if (!selectedWhId) {
+  const selectWarehouse = (id) => {
+    setSelectedRackId(null);
+    setSelectedBinId(null);
+    setParams({ warehouseId: String(id) });
+  };
+  if (!selectedWhId || params.get('view') === 'site') {
     return (
       <FactorySitePlanLevel1
         canUpload={can('CAT_WAREHOUSE', 'update')}
         canViewReport={can('REPORT', 'view')}
-        onSelectWarehouse={(whId) => {
-          setSelectedWhId(whId);
-          setSelectedRackId(null);
-          setParams({ warehouseId: String(whId) });
-        }}
+        onSelectWarehouse={selectWarehouse}
       />
     );
   }
 
   return (
     <WarehouseFloorPlanLevel2
+      key={selectedWhId}
       warehouseId={selectedWhId}
+      warehouses={warehouses}
+      onSelectWarehouse={selectWarehouse}
       selectedRackId={selectedRackId}
       selectedBinId={selectedBinId}
       onBack={() => {
-        setSelectedWhId(null);
         setSelectedRackId(null);
         setSelectedBinId(null);
-        setParams({});
+        setParams({ view: 'site' });
       }}
       onSelectRack={(rkId) => setSelectedRackId(rkId)}
       onSelectBin={(bid) => setSelectedBinId(bid)}
@@ -605,13 +611,15 @@ function MiniFactorySvg({ siteLengthCm, siteWidthCm, warehouses = [], roads = []
 // Cấp 2 (Mặt bằng kho – chỉ xem, tải Excel 50 cm/ô) → Cấp 3 (Planogram) → Cấp 4
 // =========================================================================
 
-function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, onBack, onSelectRack, onSelectBin }) {
+function WarehouseFloorPlanLevel2({ warehouseId, warehouses, onSelectWarehouse, selectedRackId, selectedBinId, onBack, onSelectRack, onSelectBin }) {
   const { can } = useCan();
   const { message } = App.useApp();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const [viewMode, setViewMode] = useState('flow'); // 'flow' (mặc định trực quan) | 'floorplan' (mặt bằng Excel)
+  const [viewMode, setViewMode] = useState('floorplan');
+  const [exampleOpen, setExampleOpen] = useState(false);
+  const rackSection = useRef(null);
   const [pogEditorBinId, setPogEditorBinId] = useState(null);
   const [itemId, setItemId] = useState(undefined);
   const [expiredOnly, setExpiredOnly] = useState(false);
@@ -640,6 +648,10 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
     () => (fp?.racks ?? []).find((r) => r.id === selectedRackId) ?? null,
     [fp?.racks, selectedRackId],
   );
+  const activeRackId = selectedRack?.id;
+  useEffect(() => {
+    if (activeRackId && viewMode === 'floorplan') rackSection.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [activeRackId, viewMode]);
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['layout-floor', warehouseId] });
@@ -647,13 +659,7 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
     queryClient.invalidateQueries({ queryKey: ['layout-bin'] });
   };
 
-  const hasValidFloorPlan = !!(
-    wh?.lengthCm &&
-    wh?.widthCm &&
-    wh.lengthCm >= 100 &&
-    wh.widthCm >= 100 &&
-    ((fp?.zones ?? []).some((z) => z.xCm != null && (z.lengthCm ?? 0) > 0) || (fp?.racks ?? []).length > 0)
-  );
+  const hasValidFloorPlan = hasWarehouseGeometry(fp);
 
   const setupMenuItems = [
     can('CAT_WAREHOUSE', 'update') && {
@@ -676,25 +682,17 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
     },
   ].filter(Boolean);
 
-  const whLen = wh?.lengthCm || 2000;
-  const whWid = wh?.widthCm || 1200;
-  const PAD = 38;
-  const BASE_W = 840;
-  const scale = (BASE_W / Math.max(whLen, 400)) * zoom;
-  const innerW = Math.round(whLen * scale);
-  const innerH = Math.round(whWid * scale);
-  const svgW = innerW + PAD * 2;
-  const svgH = innerH + PAD * 2;
-  const INSET = 2;
-
   return (
     <Space direction="vertical" size={14} style={{ width: '100%' }}>
       <Card title={wh ? `Sơ đồ kho: ${wh.code} – ${wh.name}` : 'Sơ đồ kho'}>
         <div className="module-toolbar">
           <Space wrap>
             <Button icon={<ArrowLeftOutlined />} onClick={onBack}>
-              Tổng quan nhà máy
+              Tổng quan khuôn viên
             </Button>
+            {warehouses.length > 0 && <Select aria-label="Chọn kho" value={warehouseId} onChange={onSelectWarehouse}
+              showSearch optionFilterProp="label" style={{ minWidth: 225, maxWidth: '80vw' }}
+              options={warehouses.map((warehouse) => ({ value: warehouse.id, label: `${warehouse.code} · ${warehouse.name}` }))} />}
             {wh?.typeLabel && <Tag color={wh?.displayColor}>{wh.typeLabel}</Tag>}
             {wh?.lengthCm >= 100 && wh?.widthCm >= 100 && (
               <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
@@ -703,7 +701,9 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
             )}
           </Space>
           <Space wrap>
-            {viewMode === 'floorplan' && <Button onClick={() => setViewMode('flow')}>Về luồng kho</Button>}
+            <Button onClick={() => setViewMode(viewMode === 'floorplan' ? 'flow' : 'floorplan')}>
+              {viewMode === 'floorplan' ? 'Luồng kho & tác vụ' : 'Mặt bằng kho'}
+            </Button>
             {canViewReport && wh && (
               <Button
                 icon={<UnorderedListOutlined />}
@@ -715,7 +715,6 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
             {wh && (
               <Dropdown menu={{ items: [
                 { key: 'overlay-view', label: 'Sơ đồ nền', icon: <CompassOutlined />, onClick: () => setMapOpen(true) },
-                { key: 'floorplan-view', label: 'Mặt bằng tỷ lệ (Excel)', onClick: () => setViewMode('floorplan') },
                 ...(setupMenuItems.length ? [{ type: 'divider' }, ...setupMenuItems] : []),
               ] }} trigger={['click']}>
                 <Button icon={<SettingOutlined />}>
@@ -725,8 +724,8 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
             )}
             {viewMode === 'floorplan' && hasValidFloorPlan && (
               <>
-                <Button icon={<ZoomOutOutlined />} onClick={() => setZoom((z) => Math.max(0.6, Number((z - 0.2).toFixed(1))))} />
-                <Button icon={<ZoomInOutlined />} onClick={() => setZoom((z) => Math.min(2.2, Number((z + 0.2).toFixed(1))))} />
+                <Button aria-label="Thu nhỏ mặt bằng" icon={<ZoomOutOutlined />} onClick={() => setZoom((z) => Math.max(0.6, Number((z - 0.2).toFixed(1))))} />
+                <Button aria-label="Phóng to mặt bằng" icon={<ZoomInOutlined />} onClick={() => setZoom((z) => Math.min(2.2, Number((z + 0.2).toFixed(1))))} />
               </>
             )}
             <Button icon={<ReloadOutlined />} onClick={refresh} loading={fpQ.isFetching} title="Làm mới" />
@@ -742,258 +741,81 @@ function WarehouseFloorPlanLevel2({ warehouseId, selectedRackId, selectedBinId, 
             onOpenPogEditor={(bid) => setPogEditorBinId(bid)}
             onChanged={refresh}
           />
-        ) : !hasValidFloorPlan ? (
-          <Alert
-            type="info"
-            showIcon
-            message="Kho này chưa có bản vẽ mặt bằng tỷ lệ Excel (50 cm/ô)"
-            description="Để xem bản vẽ theo kích thước thực tế, tải mẫu Excel sơ đồ kho lên trong mục Mặt bằng & thiết lập. Luồng kho vẫn hiển thị khu, kệ, ô và tồn kho."
-            action={
-              <Space>
-                <Button size="small" type="primary" onClick={() => setViewMode('flow')}>
-                  Về Luồng kho & Tác vụ
-                </Button>
-                {can('CAT_WAREHOUSE', 'update') && (
-                  <Button size="small" icon={<FileExcelOutlined />} onClick={() => setExcelOpen(true)}>
-                    Vẽ & tải sơ đồ Excel
-                  </Button>
-                )}
-              </Space>
-            }
-          />
+        ) : fpQ.isError ? (
+          <Alert type="error" showIcon message={fpQ.error.message} />
+        ) : !fp ? (
+          <Typography.Text type="secondary">Đang tải sơ đồ kho…</Typography.Text>
         ) : (
           <>
-        {/* Bộ lọc A3 & Phần E + lối tắt Danh sách hàng theo từng khu */}
-        <Space wrap style={{ marginBottom: 12 }}>
-          <CatalogItemSelect
-            allowClear
-            placeholder="Lọc / tô sáng theo mặt hàng"
-            style={{ width: 260 }}
-            value={itemId}
-            onChange={setItemId}
-          />
-          <Checkbox title="Chọn chỉ tô ô có lô hết hạn" checked={expiredOnly} onChange={(e) => setExpiredOnly(e.target.checked)}>
-            Chỉ tô ô có lô hết hạn
-          </Checkbox>
-          <Checkbox title="Chọn hàng đang để sai ĐK bảo quản" checked={wrongConditionOnly} onChange={(e) => setWrongConditionOnly(e.target.checked)}>
-            Hàng đang để sai ĐK bảo quản
-          </Checkbox>
-          {fp?.highlightedBinIds?.length > 0 && <Tag color="gold">Khớp {fp.highlightedBinIds.length} ô</Tag>}
-          {canViewReport && (fp?.zones?.length ?? 0) > 0 && (
-            <>
-              <Divider type="vertical" />
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                Danh sách hàng theo khu:
-              </Typography.Text>
-              {(fp?.zones ?? []).map((z) => (
-                <Button
-                  key={z.id}
-                  size="small"
-                  icon={<UnorderedListOutlined />}
-                  onClick={() => navigate(`/reports?tab=by-location&warehouseIds=${wh.id}&zoneId=${z.id}`)}
-                >
-                  Khu {z.code}
-                </Button>
-              ))}
-            </>
-          )}
-        </Space>
-
-        {/* Mặt bằng kho tỷ lệ thật */}
-        <div style={{ overflowX: 'auto', border: '1px solid #f0f0f0', borderRadius: 10, padding: 10, background: '#fff' }}>
-          <svg viewBox={`0 0 ${svgW} ${svgH}`} style={{ width: '100%', maxHeight: 520, display: 'block', background: '#fff' }}>
-            <rect x={PAD} y={PAD} width={innerW} height={innerH} fill="#ffffff" stroke="#262626" strokeWidth={2.5} rx={4} />
-
-            {/* Cửa nhập / xuất trên mép tường */}
-            {(wh?.doors ?? []).map((d, idx) => {
-              const off = d.offsetCm * scale;
-              const w = Math.max(24, d.widthCm * scale);
-              let x = PAD + off;
-              let y = PAD - 10;
-              let rw = w;
-              let rh = 14;
-              if (d.wall === 'bottom') y = PAD + innerH - 4;
-              else if (d.wall === 'left') {
-                x = PAD - 10;
-                y = PAD + off;
-                rw = 14;
-                rh = w;
-              } else if (d.wall === 'right') {
-                x = PAD + innerW - 4;
-                y = PAD + off;
-                rw = 14;
-                rh = w;
-              }
-              return (
-                <g key={`door-${idx}`}>
-                  <rect x={x} y={y} width={rw} height={rh} fill={d.type === 'out' ? '#cf1322' : '#389e0d'} rx={3} />
-                  <text x={x + rw / 2} y={y + rh / 2 + 3} textAnchor="middle" fontSize={8} fill="#fff" fontWeight={700}>
-                    {d.type === 'out' ? 'CỬA XUẤT' : 'CỬA NHẬP'}
-                  </text>
-                </g>
-              );
-            })}
-
-            {/* Khu */}
-            {(fp?.zones ?? [])
-              .filter((z) => z.xCm != null && z.lengthCm != null)
-              .map((z) => {
-                const x = PAD + INSET + Math.round(z.xCm * scale);
-                const y = PAD + INSET + Math.round(z.yCm * scale);
-                const w = Math.max(8, Math.min(innerW - INSET * 2 - (x - PAD - INSET), Math.round(z.lengthCm * scale)));
-                const h = Math.max(8, Math.min(innerH - INSET * 2 - (y - PAD - INSET), Math.round(z.widthCm * scale)));
-                return (
-                  <g key={`z-${z.id}`}>
-                    <rect x={x} y={y} width={w} height={h} fill={z.displayColor} fillOpacity={0.14} stroke={z.displayColor} strokeWidth={1.5} strokeDasharray="5 3" rx={4} />
-                    <text x={x + 6} y={y + 13} fontSize={10} fontWeight={700} fill="#262626">
-                      Khu {z.code} ({z.typeLabel})
-                    </text>
-                  </g>
-                );
-              })}
-
-            {/* Lối đi */}
-            {(wh?.aisles ?? []).map((a, idx) => {
-              const x = PAD + INSET + Math.round((a.xCm ?? 0) * scale);
-              const y = PAD + INSET + Math.round((a.yCm ?? 0) * scale);
-              const w = Math.max(6, Math.min(innerW - INSET * 2 - (x - PAD - INSET), Math.round((a.lengthCm ?? 100) * scale)));
-              const h = Math.max(6, Math.min(innerH - INSET * 2 - (y - PAD - INSET), Math.round((a.widthCm ?? 100) * scale)));
-              return (
-                <g key={`aisle-${idx}`}>
-                  <rect x={x} y={y} width={w} height={h} fill="#e8e8e8" stroke="#bfbfbf" strokeWidth={1} />
-                  {w >= 34 && h >= 14 && (
-                    <text x={x + w / 2} y={y + h / 2 + 3} textAnchor="middle" fontSize={9} fill="#595959">
-                      Lối đi {cmToM(Math.min(a.lengthCm ?? 100, a.widthCm ?? 100))}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
-
-            {/* Kệ tô màu theo mức đầy */}
-            {(fp?.racks ?? []).map((r) => {
-              const rx = PAD + INSET + Math.round(r.xCm * scale);
-              const ry = PAD + INSET + Math.round(r.yCm * scale);
-              const maxW = innerW - INSET * 2 - (rx - PAD - INSET);
-              const maxH = innerH - INSET * 2 - (ry - PAD - INSET);
-              const rw = Math.max(18, Math.min(maxW, Math.round(r.footprintW * scale)));
-              const rh = Math.max(16, Math.min(maxH, Math.round(r.footprintH * scale)));
-              const isSelected = r.id === selectedRackId;
-              const isHl = r.highlighted;
-              const hasAlert = r.alerts?.hasAnyAlert;
-
-              return (
-                <g key={`rk-${r.id}`} style={{ cursor: 'pointer' }} onClick={() => onSelectRack(r.id)}>
-                  <title>
-                    {`Kệ ${r.code} (Khu ${r.zoneCode}) – ${r.levels} tầng × ${r.baysPerLevel} ngăn – Đầy ${r.fillPct}% (${r.usedBins}/${r.totalSlots} ô)`}
-                    {r.alerts?.expiredCount ? ` | ${r.alerts.expiredCount} ô hết hạn` : ''}
-                    {r.alerts?.wrongConditionCount ? ` | ${r.alerts.wrongConditionCount} ô sai ĐK` : ''}
-                    {r.alerts?.openReplenishmentCount ? ` | ${r.alerts.openReplenishmentCount} việc bổ sung` : ''}
-                  </title>
-                  <rect
-                    x={rx}
-                    y={ry}
-                    width={rw}
-                    height={rh}
-                    fill={r.statusColor}
-                    stroke={isSelected ? '#cf1322' : isHl ? '#faad14' : r.statusBorder}
-                    strokeWidth={isSelected ? 3 : isHl ? 2.5 : 1.5}
-                    rx={4}
-                  />
-                  {hasAlert && rw > 22 && rh > 20 && (
-                    <rect
-                      x={rx + 2}
-                      y={ry + 2}
-                      width={rw - 4}
-                      height={rh - 4}
-                      fill="none"
-                      stroke="#cf1322"
-                      strokeWidth={1.2}
-                      strokeDasharray="3 2"
-                      rx={3}
-                    />
-                  )}
-                  <text x={rx + rw / 2} y={ry + Math.min(14, rh / 2 + 3)} textAnchor="middle" fontSize={10} fontWeight={700} fill="#1f1f1f">
-                    {r.code}
-                  </text>
-                  {rh >= 28 && rw >= 48 && (
-                    <text x={rx + rw / 2} y={ry + rh - 5} textAnchor="middle" fontSize={9} fill="#262626">
-                      {r.levels}×{r.baysPerLevel} · {r.fillPct}%
-                    </text>
-                  )}
-                  {hasAlert && (
-                    <g>
-                      <circle cx={rx + rw - 7} cy={ry + 7} r={6} fill="#cf1322" stroke="#fff" strokeWidth={1} />
-                      <text x={rx + rw - 7} y={ry + 10} textAnchor="middle" fontSize={8} fontWeight={800} fill="#fff">
-                        !
-                      </text>
-                    </g>
-                  )}
-                </g>
-              );
-            })}
-
-            {/* Ô sàn */}
-            {(fp?.floorBins ?? [])
-              .filter((fb) => fb.xCm != null && fb.widthCm != null)
-              .map((fb) => {
-                const fx = PAD + INSET + Math.round(fb.xCm * scale);
-                const fy = PAD + INSET + Math.round(fb.yCm * scale);
-                const fw = Math.max(16, Math.min(innerW - INSET * 2 - (fx - PAD - INSET), Math.round(fb.widthCm * scale)));
-                const fh = Math.max(16, Math.min(innerH - INSET * 2 - (fy - PAD - INSET), Math.round(fb.depthCm * scale)));
-                return (
-                  <g key={`fb-${fb.id}`} style={{ cursor: 'pointer' }} onClick={() => onSelectBin(fb.id)}>
-                    <rect x={fx} y={fy} width={fw} height={fh} fill={fb.statusColor} stroke={fb.highlighted ? '#faad14' : fb.statusBorder} strokeWidth={fb.highlighted ? 2.5 : 1.5} rx={3} />
-                    <text x={fx + fw / 2} y={fy + fh / 2 + 3} textAnchor="middle" fontSize={9} fontWeight={600} fill="#262626">
-                      {fb.code}
-                    </text>
-                  </g>
-                );
-              })}
-          </svg>
-        </div>
-
-        {/* Chú giải mức đầy kệ */}
-        <div style={{ marginTop: 10, padding: '8px 14px', borderRadius: 10, background: '#fafafa', border: '1px solid #f0f0f0', display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center' }}>
-          <Typography.Text strong style={{ fontSize: 12 }}>Mức đầy kệ:</Typography.Text>
-          {(fp?.rackFillLegend ?? []).map((it) => (
-            <Space key={it.key} size={5}>
-              <span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 3, background: it.color, border: `1px solid ${it.border}` }} />
-              <Typography.Text style={{ fontSize: 12 }}>{it.label}</Typography.Text>
+            {/* Bộ lọc A3 & Phần E + lối tắt Danh sách hàng theo từng khu */}
+            <Space wrap style={{ marginBottom: 12 }}>
+              <CatalogItemSelect
+                allowClear
+                placeholder="Lọc / tô sáng theo mặt hàng"
+                style={{ width: 260 }}
+                value={itemId}
+                onChange={setItemId}
+              />
+              <Checkbox title="Chọn chỉ tô ô có lô hết hạn" checked={expiredOnly} onChange={(e) => setExpiredOnly(e.target.checked)}>
+                Chỉ tô ô có lô hết hạn
+              </Checkbox>
+              <Checkbox title="Chọn hàng đang để sai ĐK bảo quản" checked={wrongConditionOnly} onChange={(e) => setWrongConditionOnly(e.target.checked)}>
+                Hàng đang để sai ĐK bảo quản
+              </Checkbox>
+              {fp?.highlightedBinIds?.length > 0 && <Tag color="gold">Khớp {fp.highlightedBinIds.length} ô</Tag>}
+              {canViewReport && (fp?.zones?.length ?? 0) > 0 && (
+                <>
+                  <Divider type="vertical" />
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    Danh sách hàng theo khu:
+                  </Typography.Text>
+                  {(fp?.zones ?? []).map((z) => (
+                    <Button
+                      key={z.id}
+                      size="small"
+                      icon={<UnorderedListOutlined />}
+                      onClick={() => navigate(`/reports?tab=by-location&warehouseIds=${wh.id}&zoneId=${z.id}`)}
+                    >
+                      Khu {z.code}
+                    </Button>
+                  ))}
+                </>
+              )}
             </Space>
-          ))}
-          <Divider type="vertical" />
-          <Space size={5}>
-            <span style={{ display: 'inline-flex', width: 14, height: 14, borderRadius: '50%', background: '#cf1322', color: '#fff', fontSize: 10, fontWeight: 700, alignItems: 'center', justifyContent: 'center' }}>!</span>
-            <Typography.Text style={{ fontSize: 12 }}>Cảnh báo (hết hạn / sai ĐK / khóa / chờ KT / cần bổ sung)</Typography.Text>
-          </Space>
-        </div>
+
+            <WarehouseFloorMap plan={fp} zoom={zoom} selectedRackId={selectedRackId}
+              onSelectRack={onSelectRack} onSelectBin={onSelectBin} onOpenExample={() => setExampleOpen(true)} />
           </>
         )}
       </Card>
+      {exampleOpen && <Modal open width={1050} title="Sơ đồ minh họa" footer={null} onCancel={() => setExampleOpen(false)}>
+        <WarehouseFloorMap plan={warehouseMapExample} example />
+      </Modal>}
 
       {/* Cấp 3: Mặt đứng kệ Planogram (kèm chỉ báo "còn ngăn bên phải" & nút Thu gọn) */}
       {selectedRack && (
-        <RackPlanogramLevel3
-          rack={selectedRack}
-          itemLegend={fp?.itemLegend ?? []}
-          canViewReport={canViewReport}
-          onSelectBin={(bid) => {
-            onSelectBin(bid);
-            if (viewMode === 'floorplan') setPogEditorBinId(bid);
-          }}
-          onOpenRackItems={() =>
-            navigate(`/reports?tab=by-location&warehouseIds=${selectedRack.warehouseId}&zoneId=${selectedRack.zoneId}&rackId=${selectedRack.id}`)
-          }
-          onPrintRackLabel={() =>
-            catalogApi.printLocationLabels('rack', [selectedRack.id]).catch((e) => message.error(e.message))
-          }
-          onPrintRackBinsLabel={() => {
-            const binIds = selectedRack.bins.map((b) => b.id);
-            if (!binIds.length) return;
-            catalogApi.printLocationLabels('bin', binIds).catch((e) => message.error(e.message));
-          }}
-        />
+        <div ref={rackSection}>
+          <RackPlanogramLevel3
+            rack={selectedRack}
+            itemLegend={fp?.itemLegend ?? []}
+            canViewReport={canViewReport}
+            onSelectBin={(bid) => {
+              onSelectBin(bid);
+              if (viewMode === 'floorplan') setPogEditorBinId(bid);
+            }}
+            onOpenRackItems={() =>
+              navigate(`/reports?tab=by-location&warehouseIds=${selectedRack.warehouseId}&zoneId=${selectedRack.zoneId}&rackId=${selectedRack.id}`)
+            }
+            onPrintRackLabel={() =>
+              catalogApi.printLocationLabels('rack', [selectedRack.id]).catch((e) => message.error(e.message))
+            }
+            onPrintRackBinsLabel={() => {
+              const binIds = selectedRack.bins.map((b) => b.id);
+              if (!binIds.length) return;
+              catalogApi.printLocationLabels('bin', binIds).catch((e) => message.error(e.message));
+            }}
+          />
+        </div>
       )}
 
       {mapOpen && wh && <WarehouseMapView warehouse={wh} floor={fp} canEdit={can('CAT_WAREHOUSE', 'update')}

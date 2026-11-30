@@ -331,6 +331,11 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 
 - [Ma trận kiểm thử kho, QC, xử lý và xuất hủy](docs/review/gd20-kiem-thu-kho.md).
 
+## GĐ21 – Mặt bằng kho nhìn từ trên xuống
+
+- Mở Hàng hóa và kho → Sơ đồ kho để chọn kho, xem khu màu, vị trí, cửa và lối đi. Mỗi kho có thể khai báo bản vẽ qua Mặt bằng & thiết lập.
+- Dữ liệu thiếu tọa độ hiển thị theo danh mục khu, kệ, ô. Nút Xem mặt bằng minh họa mở bản mẫu riêng.
+
 ## Ghi chú kỹ thuật
 
 - Mở lại bộ dữ liệu diễn tập đã lưu bằng `npm run start:rehearsal`. Ứng dụng thử chạy ở `http://127.0.0.1:4208` và đọc SQLite cùng tệp đính kèm tại `server/data/rehearsal/`. Cần có sẵn bản dữ liệu mẫu trong thư mục này.

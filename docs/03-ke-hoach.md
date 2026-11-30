@@ -37,6 +37,7 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 | 18 | Đồng nhất giao diện thiết lập tài khoản, bảo mật và mẫu phiếu | Cùng kiểu ngăn bên phải, lỗi biểu mẫu hiển thị đúng và dùng được ở chiều rộng 390 px. | Đã kiểm tra trên Local 5173 |
 | 19 | Đăng nhập bằng họ tên tiếng Việt | Chấp nhận tên có dấu và khoảng trắng, tìm và phân công theo khóa chuẩn hóa, phát hiện tên trùng. | Đã triển khai trong nhánh GĐ19 |
 | 20 | Kiểm thử vòng đời kho và các luồng kho đặc biệt | Có kết quả theo từng ca và xác định điểm lệch rủi ro cao. | [Đã kiểm thử](review/gd20-kiem-thu-kho.md) |
+| 21 | Sơ đồ kho theo mặt bằng nhìn từ trên xuống | Mở đúng kho, dùng tọa độ thực khi có và hiển thị theo khu khi thiếu tọa độ. | Đã kiểm tra trên Local 5173 |
 
 ## GĐ12 – Điều hành soạn hàng và bàn giao
 

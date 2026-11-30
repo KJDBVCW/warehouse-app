@@ -17,6 +17,14 @@ Mẫu:
 
 ---
 
+## GĐ21 – Sơ đồ mặt bằng kho nhìn từ trên xuống (Codex)
+
+- Tab Sơ đồ kho mở thẳng mặt bằng một kho, có bộ chọn kho và đường vào Tổng quan khuôn viên hoặc Luồng kho & tác vụ.
+- Vẽ theo dữ liệu mặt bằng đã khai báo gồm khu màu, kệ chia ngăn, ô sàn, trục lối đi, cửa nhập xuất và chú giải. Có thể mở mặt đứng kệ hoặc chi tiết ô từ sơ đồ.
+- Kho chưa có kích thước và tọa độ đủ dùng hiển thị khu, kệ và ô theo danh mục. Bản minh họa có kích thước riêng, không tạo vị trí trong cơ sở dữ liệu.
+- Đã kiểm tra trên Local 5173 bằng Chrome với kho thực tế hiện có. Xác nhận mở sơ đồ mặc định, chọn kho qua liên kết, mở ô, xem mẫu ở 390 px và chuyển sang luồng kho hoặc khuôn viên. Build và 173 ca kiểm thử máy chủ đạt.
+- Dùng phản hồi mặt bằng mô phỏng trong trình duyệt để kiểm tra mở Planogram từ kệ bằng bàn phím.
+
 ## GĐ20 – Kiểm thử loại kho và xử lý hàng (Codex)
 
 - Xác nhận giao diện Local 5173 có các lựa chọn loại kho đặc biệt. Cả năm kho hiện hành thuộc loại NVL, thành phẩm hoặc hàng hóa. BR11 dùng chức năng ngừng theo dõi và dùng lại.
