@@ -359,6 +359,11 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 - Mỗi lần gửi duyệt lưu lựa chọn số cấp. Cấp cuối hoàn tất phê duyệt và ghi sổ nếu chứng từ có phát sinh kho. Hai cấp yêu cầu hai người duyệt riêng.
 - Biên bản xử lý chênh lệch kiểm kê hai vòng tiếp tục dùng luồng phê duyệt riêng.
 
+## GĐ26 – Hồ sơ kiểm thử kho trên Local 5173
+
+- Xem mã chứng từ, số liệu và liên kết trực tiếp trong [hồ sơ KT26-1201](docs/review/gd26-kiem-thu-du-lieu-kho.md).
+- Thẻ kho S12-DN nằm trong Báo cáo. Mở Kho → Kiểm kê → Kiểm kê luân phiên để xem lịch theo khu.
+
 ## Ghi chú kỹ thuật
 
 - Mở lại bộ dữ liệu diễn tập đã lưu bằng `npm run start:rehearsal`. Ứng dụng thử chạy ở `http://127.0.0.1:4208` và đọc SQLite cùng tệp đính kèm tại `server/data/rehearsal/`. Cần có sẵn bản dữ liệu mẫu trong thư mục này.

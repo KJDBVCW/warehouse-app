@@ -2194,15 +2194,24 @@ export function getDocumentHistory(id, actor) {
 
 /**
  * MH25 – Danh sách chứng từ chờ duyệt của người dùng hiện tại (gồm cả NK/XK/CK/LR/DK, LSX và KK).
- * B2: ADMIN không được duyệt → luôn rỗng.
+ * B2: danh sách cá nhân của ADMIN luôn rỗng. Chế độ theo dõi dành riêng cho ADMIN.
  * B3: Người lập hoặc từng sửa phiếu không thấy phiếu trong danh sách chờ duyệt.
  */
-export function listPendingApprovals(actor) {
-  if (isAdmin(actor)) return [];
+export function listPendingApprovals(actor, { overview = false } = {}) {
+  if (overview && !isAdmin(actor)) throw forbidden('Chỉ quản trị hệ thống được xem toàn bộ chứng từ chờ duyệt.');
+  if (!overview && isAdmin(actor)) return [];
 
   const allowedWh = allowedWarehouseIds(actor);
   const roleCodes = new Set((actor.roles ?? []).map((r) => r.code));
   const items = [];
+  const visibleRole = (row, approvalDocType, table, level) => {
+    const config = getApprovalRole(approvalDocType, level);
+    if (overview) return config;
+    if (!config.roleCode || !roleCodes.has(config.roleCode)) return null;
+    if (row.created_by === actor.id || hasEditedDocument(approvalDocType, table, row.id, actor.id)) return null;
+    if (level === 2 && getCurrentCycleL1ApproverId(approvalDocType, row.id) === actor.id) return null;
+    return config;
+  };
 
   // 1) Chứng từ kho (NK, XK, CK, LR, DK)
   const where = ["d.status IN ('pending_l1', 'pending_l2')"];
@@ -2218,11 +2227,9 @@ export function listPendingApprovals(actor) {
   for (const r of candidates) {
     const meta = docMeta(r.doc_type);
     if (!hasPermission(actor, meta.fn, 'approve')) continue;
-    if (r.created_by === actor.id || hasEditedDocument(meta.approvalDocType, 'inventory_documents', r.id, actor.id)) continue;
     const level = r.status === 'pending_l1' ? 1 : 2;
-    const cfg = getApprovalRole(meta.approvalDocType, level);
-    if (!cfg.roleId || !cfg.roleCode || !roleCodes.has(cfg.roleCode)) continue;
-    if (level === 2 && getCurrentCycleL1ApproverId(meta.approvalDocType, r.id) === actor.id) continue;
+    const cfg = visibleRole(r, meta.approvalDocType, 'inventory_documents', level);
+    if (!cfg) continue;
 
     items.push({
       ...mapDocHeader(r),
@@ -2252,11 +2259,9 @@ export function listPendingApprovals(actor) {
       .all();
     for (const p of poRows) {
       if (!canUseWarehouse(actor, p.material_warehouse_id) || !canUseWarehouse(actor, p.finished_warehouse_id)) continue;
-      if (p.created_by === actor.id || hasEditedDocument('PRODUCTION_ORDER', 'production_orders', p.id, actor.id)) continue;
       const level = p.status === 'pending_l1' ? 1 : 2;
-      const cfg = getApprovalRole('PRODUCTION_ORDER', level);
-      if (!cfg.roleId || !cfg.roleCode || !roleCodes.has(cfg.roleCode)) continue;
-      if (level === 2 && getCurrentCycleL1ApproverId('PRODUCTION_ORDER', p.id) === actor.id) continue;
+      const cfg = visibleRole(p, 'PRODUCTION_ORDER', 'production_orders', level);
+      if (!cfg) continue;
 
       items.push({
         id: p.id,
@@ -2297,11 +2302,9 @@ export function listPendingApprovals(actor) {
       .all();
     for (const s of stRows) {
       if (!canUseWarehouse(actor, s.warehouse_id)) continue;
-      if (s.created_by === actor.id || hasEditedDocument('STOCKTAKE', 'stocktakes', s.id, actor.id)) continue;
       const level = s.status === 'pending_l1' ? 1 : 2;
-      const cfg = getApprovalRole('STOCKTAKE', level);
-      if (!cfg.roleId || !cfg.roleCode || !roleCodes.has(cfg.roleCode)) continue;
-      if (level === 2 && getCurrentCycleL1ApproverId('STOCKTAKE', s.id) === actor.id) continue;
+      const cfg = visibleRole(s, 'STOCKTAKE', 'stocktakes', level);
+      if (!cfg) continue;
 
       items.push({
         id: s.id,
@@ -2340,11 +2343,9 @@ export function listPendingApprovals(actor) {
       )
       .all();
     for (const po of poRows) {
-      if (po.created_by === actor.id || hasEditedDocument('PURCHASE_ORDER', 'purchase_orders', po.id, actor.id)) continue;
       const level = po.status === 'pending_l1' ? 1 : 2;
-      const cfg = getApprovalRole('PURCHASE_ORDER', level);
-      if (!cfg.roleId || !cfg.roleCode || !roleCodes.has(cfg.roleCode)) continue;
-      if (level === 2 && getCurrentCycleL1ApproverId('PURCHASE_ORDER', po.id) === actor.id) continue;
+      const cfg = visibleRole(po, 'PURCHASE_ORDER', 'purchase_orders', level);
+      if (!cfg) continue;
 
       items.push({
         id: po.id,
@@ -2383,11 +2384,9 @@ export function listPendingApprovals(actor) {
       )
       .all();
     for (const so of soRows) {
-      if (so.created_by === actor.id || hasEditedDocument('SALES_ORDER', 'sales_orders', so.id, actor.id)) continue;
       const level = so.status === 'pending_l1' ? 1 : 2;
-      const cfg = getApprovalRole('SALES_ORDER', level);
-      if (!cfg.roleId || !cfg.roleCode || !roleCodes.has(cfg.roleCode)) continue;
-      if (level === 2 && getCurrentCycleL1ApproverId('SALES_ORDER', so.id) === actor.id) continue;
+      const cfg = visibleRole(so, 'SALES_ORDER', 'sales_orders', level);
+      if (!cfg) continue;
 
       items.push({
         id: so.id,

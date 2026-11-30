@@ -59,7 +59,7 @@ export const inventoryApi = {
   inTransit: (params) => apiFetch(`/stock/in-transit${qs(params)}`),
   lotsForItem: (itemId) => apiFetch(`/stock/lots${qs({ itemId })}`),
 
-  pendingApprovals: () => apiFetch('/approvals/pending'),
+  pendingApprovals: (scope = 'mine') => apiFetch(`/approvals/pending${qs({ scope })}`),
   stockCard: (params) => apiFetch(`/reports/stock-card${qs(params)}`),
   traceLot: (id) => apiFetch(`/lots/${id}/trace`),
 };

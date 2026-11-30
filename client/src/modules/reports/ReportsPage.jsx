@@ -29,19 +29,21 @@ import ScrollableModuleTabs from '../../components/ScrollableModuleTabs.jsx';
 /** MH30 – Phân hệ Báo cáo: Nhập – Xuất – Tồn, Tồn theo vị trí, Tuổi tồn & Chậm luân chuyển, Thẻ kho S12-DN, In phiếu 01-VT / 02-VT. */
 export default function ReportsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = searchParams.get('tab') || 'nxt';
+  const { can } = useCan();
+  const items = [
+    { key: 'nxt', label: 'Báo cáo Nhập – Xuất – Tồn', children: <InventorySummaryTab /> },
+    { key: 'by-location', label: 'Tồn theo vị trí', children: <StockByLocationTab /> },
+    { key: 'aging', label: 'Tuổi tồn & Chậm luân chuyển', children: <StockAgingTab /> },
+    { key: 's12', label: 'Thẻ kho (S12-DN)', children: <StockCardTab /> },
+    { key: 'vouchers', label: 'In phiếu 01-VT / 02-VT', children: <VoucherPrintTab /> },
+  ].filter((item) => can('REPORT', 'view') || item.key === 's12');
+  const activeTab = items.find((item) => item.key === searchParams.get('tab'))?.key ?? items[0].key;
 
   return (
     <ScrollableModuleTabs
       activeKey={activeTab}
       onChange={(k) => setSearchParams({ tab: k })}
-      items={[
-        { key: 'nxt', label: 'Báo cáo Nhập – Xuất – Tồn', children: <InventorySummaryTab /> },
-        { key: 'by-location', label: 'Tồn theo vị trí', children: <StockByLocationTab /> },
-        { key: 'aging', label: 'Tuổi tồn & Chậm luân chuyển', children: <StockAgingTab /> },
-        { key: 's12', label: 'Thẻ kho (S12-DN)', children: <StockCardTab /> },
-        { key: 'vouchers', label: 'In phiếu 01-VT / 02-VT', children: <VoucherPrintTab /> },
-      ]}
+      items={items}
     />
   );
 }

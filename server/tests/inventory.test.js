@@ -312,6 +312,11 @@ describe('phiếu nhập kho, duyệt 2 cấp, ghi sổ, quy đổi đơn vị v
     expect((await accountant.get('/api/approvals/pending')).body.data.map((x) => x.id)).not.toContain(doc.id);
     expect((await staff.get('/api/approvals/pending')).body.data.map((x) => x.id)).not.toContain(doc.id);
     expect((await adminWithApproveRoles.get('/api/approvals/pending')).body.data).toEqual([]);
+    await keeper.get('/api/approvals/pending?scope=all').expect(403);
+    const adminOverview = await admin.get('/api/approvals/pending?scope=all').expect(200);
+    expect(adminOverview.body.data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: doc.id, docNo: doc.docNo, pendingLevel: 1 }),
+    ]));
 
     const wrongRole = await accountant.post(`/api/inventory-documents/${doc.id}/approve`).send({ version: sub.body.data.version });
     expect(wrongRole.status).toBe(403);

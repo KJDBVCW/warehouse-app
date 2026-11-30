@@ -1,6 +1,6 @@
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, App, Button, Card, Col, DatePicker, Row, Select, Space, Statistic, Table, Tag } from 'antd';
 import { FileExcelOutlined, FilePdfOutlined, SearchOutlined } from '@ant-design/icons';
@@ -15,13 +15,23 @@ export default function StockCardTab() {
   const { message } = App.useApp();
   const { can } = useCan();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
 
-  const [warehouseId, setWarehouseId] = useState();
-  const [itemId, setItemId] = useState();
-  const [binId, setBinId] = useState();
+  const [warehouseId, setWarehouseId] = useState(() => Number(params.get('warehouseId')) || undefined);
+  const [itemId, setItemId] = useState(() => Number(params.get('itemId')) || undefined);
+  const [binId, setBinId] = useState(() => Number(params.get('binId')) || undefined);
   const [lotId, setLotId] = useState();
-  const [range, setRange] = useState([dayjs().startOf('month'), dayjs().endOf('month')]);
-  const [submitted, setSubmitted] = useState(null);
+  const [range, setRange] = useState(() => {
+    const from = params.get('from');
+    const to = params.get('to');
+    if (from && to && from <= to && dayjs(from).format('YYYY-MM-DD') === from && dayjs(to).format('YYYY-MM-DD') === to) {
+      return [dayjs(from), dayjs(to)];
+    }
+    return [dayjs().startOf('month'), dayjs().endOf('month')];
+  });
+  const [submitted, setSubmitted] = useState(() => warehouseId && itemId ? {
+    warehouseId, itemId, binId, from: range[0].format('YYYY-MM-DD'), to: range[1].format('YYYY-MM-DD'),
+  } : null);
   const [exporting, setExporting] = useState(false);
 
   const warehousesQ = useQuery({

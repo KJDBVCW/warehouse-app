@@ -17,6 +17,13 @@ Mẫu:
 
 ---
 
+## GĐ26 – Hồ sơ kiểm thử kho và điều hướng (Codex)
+
+- Lưu ca KT26-1201 trên Local 5173. Có phiếu chờ duyệt, ô POG, lô QC chờ kiểm, lượt giữ hàng và lịch kiểm kê. Đối chiếu truy xuất lô, nhu cầu mua và thẻ kho. [Mã chứng từ và số liệu](review/gd26-kiem-thu-du-lieu-kho.md).
+- Giữ một màn hình Thẻ kho ở Báo cáo và chuyển liên kết cũ kèm bộ lọc. Đưa nút Kiểm kê luân phiên vào Kiểm kê và giữ liên kết cũ về mục lịch.
+- Trang Chờ duyệt có chế độ theo dõi cho quản trị. Danh sách cá nhân vẫn lọc theo cấp, vai trò, kho và người lập. Kiểm thử chặn quyền xem toàn bộ đối với tài khoản thường.
+- Đã sao lưu SQLite trước khi tạo hồ sơ. Quyền tạm và cấu hình duyệt đã được trả về thiết lập trước ca. Kiểm tra đủ màn hình trên Chrome, build thành công và 175 ca máy chủ đạt.
+
 ## GĐ25 – Cấu hình cấp duyệt theo loại chứng từ (Codex)
 
 - Bổ sung ba chế độ duyệt theo loại chứng từ, dùng chung cho phiếu kho, kiểm kê thường, lệnh sản xuất và đơn mua/bán. Kiểm tra vai trò ở cấp áp dụng và ghi nhật ký cấu hình trong cùng giao dịch.

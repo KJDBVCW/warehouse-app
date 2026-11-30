@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Card, DatePicker, Form, Input, InputNumber, Modal, Select, Space, Table, Typography } from 'antd';
 import dayjs from 'dayjs';
@@ -17,7 +17,10 @@ const read = (route, params) => apiFetch(route + qs(params));
 const post = (route, body) => apiFetch(route, { method: 'POST', body });
 
 export function RecallTab() {
-  const [filter, setFilter] = useState(null);
+  const [params] = useSearchParams();
+  const itemCode = params.get('itemCode') || undefined;
+  const lotNo = params.get('lotNo') || undefined;
+  const [filter, setFilter] = useState(() => itemCode && lotNo ? { itemCode, lotNo } : null);
   const { can } = useCan();
   const query = useQuery({ queryKey: ['recall-impact', filter], queryFn: () => read('/lot-recall-impact', filter), enabled: !!filter });
   const result = query.data;
@@ -25,7 +28,7 @@ export function RecallTab() {
   const label = (lotId) => { const row = lots.get(lotId); return row ? `${row.itemCode} / ${row.lotNo}` : '—'; };
   const qty = (lotId, value) => `${fmtQty(value)} ${lots.get(lotId)?.unitCode ?? ''}`;
   return <Card title="Phạm vi ảnh hưởng khi thu hồi lô">
-    <Form layout="inline" onFinish={setFilter} style={{ rowGap: 8, marginBottom: 12 }}>
+    <Form layout="inline" initialValues={{ itemCode, lotNo }} onFinish={setFilter} style={{ rowGap: 8, marginBottom: 12 }}>
       <Form.Item name="itemCode" label="Mã hàng" rules={required}><Input placeholder="Nhập mã hàng" maxLength={80} /></Form.Item>
       <Form.Item name="lotNo" label="Số lô" rules={required}><Input placeholder="Nhập số lô" maxLength={120} /></Form.Item>
       <Button type="primary" htmlType="submit" loading={query.isFetching}>Truy xuất</Button>
@@ -79,7 +82,8 @@ function ReservationForm({ warehouseId, busy, onSave }) {
 
 export function ReservationsTab() {
   const { can } = useCan();
-  const [warehouseId, setWarehouse] = useState(null);
+  const [params] = useSearchParams();
+  const [warehouseId, setWarehouse] = useState(() => Number(params.get('warehouseId')) || undefined);
   const [paging, setPaging] = useState({ page: 1, pageSize: 20 });
   const [create, setCreate] = useState(false);
   const [release, setRelease] = useState(null);
@@ -138,13 +142,18 @@ export function MaterialNeedsTab() {
   const { can } = useCan();
   const navigate = useNavigate();
   const warehouses = useWarehouses(true);
-  const [filter, setFilter] = useState(null);
+  const [params] = useSearchParams();
+  const warehouseId = Number(params.get('warehouseId')) || undefined;
+  const dateParam = params.get('needBy');
+  const needBy = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && dayjs(dateParam).isValid()
+    ? dayjs(dateParam) : dayjs().add(14, 'day');
+  const [filter, setFilter] = useState(() => warehouseId ? { warehouseId, needBy: iso(needBy) } : null);
   const [draft, setDraft] = useState(null);
   const { run, busy } = useActions('material-needs');
   const query = useQuery({ queryKey: ['material-needs', filter], queryFn: () => read('/material-purchase-needs', filter), enabled: !!filter });
   const quantity = (title, dataIndex) => ({ title, dataIndex, render: (value, row) => `${fmtQty(value)} ${row.unitCode}` });
   return <Card title="Đề nghị mua nguyên vật liệu">
-    <Form layout="inline" initialValues={{ needBy: dayjs().add(14, 'day') }} style={{ rowGap: 8, marginBottom: 12 }}
+    <Form layout="inline" initialValues={{ warehouseId, needBy }} style={{ rowGap: 8, marginBottom: 12 }}
       onFinish={({ needBy, warehouseId }) => setFilter({ warehouseId, needBy: iso(needBy) })}>
       <Form.Item label="Kho NVL" name="warehouseId" rules={required}><Select placeholder="Chọn kho NVL" options={warehouses} style={{ width: 210 }} /></Form.Item>
       <Form.Item label="Nhu cầu đến" name="needBy" rules={required}><DatePicker placeholder="Chọn nhu cầu đến (dd/mm/yyyy)" format="DD/MM/YYYY" /></Form.Item>

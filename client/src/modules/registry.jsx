@@ -42,8 +42,8 @@ export const MODULES = [
     icon: <DatabaseOutlined />,
     functions: ['OPENING_BALANCE'],
   },
-  { key: 'general', path: '/general', label: 'Tổng hợp', icon: <ProfileOutlined />, functions: ['DOC_SEARCH', 'STOCK_CARD', 'PERIOD_LOCK'] },
-  { key: 'reports', path: '/reports', label: 'Báo cáo', icon: <BarChartOutlined />, phase: 'GĐ6', functions: ['REPORT'] },
+  { key: 'general', path: '/general', label: 'Tổng hợp', icon: <ProfileOutlined />, functions: ['DOC_SEARCH', 'PERIOD_LOCK'] },
+  { key: 'reports', path: '/reports', label: 'Báo cáo', icon: <BarChartOutlined />, phase: 'GĐ6', functions: ['REPORT', 'STOCK_CARD'] },
   {
     key: 'admin',
     path: '/admin',
@@ -68,7 +68,6 @@ export const WAREHOUSE_TABS = [
   { key: 'assembly', label: 'Lắp ráp, tháo dỡ', phase: 'GĐ4', fn: 'INV_ASSEMBLY' },
   { key: 'stocktake', label: 'Kiểm kê', phase: 'GĐ4', fn: 'STOCKTAKE' },
   { key: 'tasks', label: 'Giao việc kho', fn: 'WH_TASK' },
-  { key: 'cycle-count', label: 'Kiểm kê luân phiên', fn: 'CYCLE_COUNT' },
   { key: 'recall', label: 'Phạm vi thu hồi lô', fn: 'LOT_RECALL' },
   { key: 'reservations', label: 'Giữ hàng', fn: 'STOCK_RESERVATION' },
   { key: 'material-needs', label: 'Đề nghị mua NVL', fn: 'MATERIAL_PLAN' },

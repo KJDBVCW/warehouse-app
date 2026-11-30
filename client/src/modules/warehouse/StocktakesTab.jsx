@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { App, Card, Input, Modal, Tag, Typography } from 'antd';
-import { CheckOutlined, CloseOutlined, EditOutlined, HistoryOutlined, StopOutlined } from '@ant-design/icons';
+import { App, Button, Card, Input, Modal, Tag, Typography } from 'antd';
+import { CalendarOutlined, CheckOutlined, CloseOutlined, EditOutlined, HistoryOutlined, StopOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { DOC_STATUS, fmtMoney, stocktakeApi } from '../../api/inventory.js';
 import { fmtQty } from '../../components/catalog.jsx';
@@ -14,7 +14,7 @@ import { DocStatusTag } from './InventoryDocModal.jsx';
 import StocktakeModal from './StocktakeModal.jsx';
 
 /** MH22 – Kiểm kê kho (KK) theo khung danh sách chung GĐ6C. */
-export default function StocktakesTab() {
+export default function StocktakesTab({ onOpenCycleCount }) {
   const { message } = App.useApp();
   const { user } = useAuth();
   const { can } = useCan();
@@ -237,7 +237,9 @@ export default function StocktakesTab() {
   };
 
   return (
-    <Card title="Kiểm kê kho">
+    <Card title="Kiểm kê kho" extra={onOpenCycleCount && (
+      <Button icon={<CalendarOutlined />} onClick={onOpenCycleCount}>Kiểm kê luân phiên</Button>
+    )}>
       <DocumentListShell
         screenKey="KK"
         title="Phiếu kiểm kê kho"

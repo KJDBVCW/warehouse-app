@@ -1231,7 +1231,7 @@ function BinDetailDrawerLevel4({ binId, canEdit, canPrintLabel, canViewReport, o
                 In nhãn ô
               </Button>
             )}
-            <Button size="small" onClick={() => navigate(`/general/stock-card?warehouseId=${b.warehouseId}`)}>
+            <Button size="small" onClick={() => navigate(`/reports?tab=s12&warehouseId=${b.warehouseId}&binId=${b.id}`)}>
               Thẻ kho
             </Button>
           </Space>
