@@ -17,6 +17,10 @@ Mẫu:
 
 ---
 
+## GĐ28 – Tab Quy trình kho (Codex)
+
+- Đặt Quy trình đầu danh sách tab của phân hệ Kho. Đường dẫn phân hệ mở vào Quy trình, sau đó có thể chọn Điều hành ca ngay bên cạnh.
+
 ## GĐ27 – Vị trí nút Sửa vai trò (Codex)
 
 - Chuyển nút Sửa vai trò về khung danh sách Vai trò. Chọn vai trò rồi mở ngăn sửa tên và mô tả. Ma trận quyền có nút Lưu quyền.

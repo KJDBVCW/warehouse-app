@@ -364,6 +364,10 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 - Xem mã chứng từ, số liệu và liên kết trực tiếp trong [hồ sơ KT26-1201](docs/review/gd26-kiem-thu-du-lieu-kho.md).
 - Thẻ kho S12-DN nằm trong Báo cáo. Mở Kho → Kiểm kê → Kiểm kê luân phiên để xem lịch theo khu.
 
+## GĐ28 – Tab Quy trình kho
+
+- Khi mở phân hệ Kho, tab Quy trình đứng đầu và được mở mặc định. Điều hành ca nằm ngay sau.
+
 ## Ghi chú kỹ thuật
 
 - Mở lại bộ dữ liệu diễn tập đã lưu bằng `npm run start:rehearsal`. Ứng dụng thử chạy ở `http://127.0.0.1:4208` và đọc SQLite cùng tệp đính kèm tại `server/data/rehearsal/`. Cần có sẵn bản dữ liệu mẫu trong thư mục này.

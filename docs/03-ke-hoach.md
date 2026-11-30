@@ -44,6 +44,7 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 | 25 | Cấu hình cấp duyệt theo loại chứng từ | Chọn riêng cấp 1, riêng cấp 2 hoặc cả hai. Phiếu giữ số cấp theo lần gửi duyệt. Cấp cuối ghi sổ đúng một lần. | Triển khai và kiểm thử trên Local 5173 |
 | 26 | Hồ sơ kiểm thử kho và điều hướng | Dữ liệu lưu được ở các màn vận hành. Một lối vào Thẻ kho và nút Kiểm kê luân phiên trong Kiểm kê. | [KT26-1201 trên Local 5173](review/gd26-kiem-thu-du-lieu-kho.md) |
 | 27 | Vị trí nút Sửa vai trò | Sửa vai trò từ khung danh sách. Lưu quyền từ ma trận. | Kiểm tra trên Local 5173 |
+| 28 | Thứ tự tab phân hệ Kho | Quy trình đứng đầu và mở mặc định. Điều hành ca vẫn mở được từ tab thứ hai. | Kiểm tra trên Local 5173 |
 
 ## GĐ12 – Điều hành soạn hàng và bàn giao
 
