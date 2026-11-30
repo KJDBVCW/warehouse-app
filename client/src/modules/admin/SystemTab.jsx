@@ -38,7 +38,8 @@ function CompanyCard({ editable }) {
   }, [company.data, form]);
 
   const save = async () => {
-    const v = await form.validateFields();
+    const v = await form.validateFields().catch(() => null);
+    if (!v) return;
     setSaving(true);
     try {
       await adminApi.saveCompany(v);

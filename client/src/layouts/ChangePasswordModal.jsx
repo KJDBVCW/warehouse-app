@@ -9,7 +9,8 @@ export default function ChangePasswordModal({ open, onClose }) {
   const { message } = App.useApp();
 
   const submit = async () => {
-    const values = await form.validateFields();
+    const values = await form.validateFields().catch(() => null);
+    if (!values) return;
     setSaving(true);
     try {
       await authApi.changePassword(values.currentPassword, values.newPassword);

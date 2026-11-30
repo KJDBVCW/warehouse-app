@@ -1699,7 +1699,8 @@ function GenerateExcelModalA4({ warehouse, zones, onClose }) {
   const [busy, setBusy] = useState(false);
 
   const runPreview = async () => {
-    const v = await form.validateFields();
+    const v = await form.validateFields().catch(() => null);
+    if (!v) return;
     setBusy(true);
     try {
       const res = await layoutApi.previewGenerate({ ...v, warehouseId: warehouse.id });
@@ -1712,7 +1713,8 @@ function GenerateExcelModalA4({ warehouse, zones, onClose }) {
   };
 
   const downloadExcel = async () => {
-    const v = await form.validateFields();
+    const v = await form.validateFields().catch(() => null);
+    if (!v) return;
     setBusy(true);
     try {
       await layoutApi.exportGeneratedExcel({ ...v, warehouseId: warehouse.id }, `tu-sinh-so-do-${warehouse.code}.xlsx`);

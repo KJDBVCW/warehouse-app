@@ -91,7 +91,8 @@ export default function UserProfileMenu() {
   };
 
   const onSaveAccount = async () => {
-    const values = await accountForm.validateFields();
+    const values = await accountForm.validateFields().catch(() => null);
+    if (!values) return;
     setSaving(true);
     try {
       const updated = await authApi.updateProfile(values);

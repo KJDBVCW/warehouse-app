@@ -1598,9 +1598,11 @@ export default function InventoryDocModal({
             </div>
           </div>
         }
-        footer={footer}
+        footer={activeId && (docQuery.isLoading || docQuery.isError) ? null : footer}
       >
-        {activeId && docQuery.isLoading ? (
+        {activeId && docQuery.isError ? (
+          <Alert type="error" showIcon message={docQuery.error?.message || 'Không tải được chứng từ.'} />
+        ) : activeId && docQuery.isLoading ? (
           <div style={{ textAlign: 'center', padding: 48 }}>
             <Spin />
           </div>

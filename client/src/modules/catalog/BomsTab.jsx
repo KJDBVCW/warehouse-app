@@ -73,7 +73,8 @@ function BomModal({ bomId, onClose, onSaved }) {
   const unitOptions = (units.data ?? []).filter((u) => u.status === 'active').map((u) => ({ value: u.id, label: u.code }));
 
   const save = async () => {
-    const v = await form.validateFields();
+    const v = await form.validateFields().catch(() => null);
+    if (!v) return;
     setSaving(true);
     try {
       const body = {

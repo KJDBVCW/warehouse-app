@@ -137,3 +137,20 @@ Chạy qua hệ thống đang phục vụ cổng 5173, ở kho `DT-LOCAL` và kh
 Đã đối chiếu 8 phiếu kho đã ghi sổ, 10 dòng sổ kho, 1 biên bản kiểm kê đã xử lý và 1 dòng xác nhận thực nhận. Tệp `Ho-so-Local-5173-CG2026-00001.xlsx` trong phiếu `NK2026-00001` ghi về chuyến chạy trên Local. Các tệp kết quả theo từng lượt và PDF 01-VT nằm trong thư mục `server/data/rehearsal/`.
 
 Chrome đã mở 46 màn hình hoặc tab trực tiếp trên 5173. Đã xác nhận mở đơn mua từ liên kết, trở lại đúng trang sau khi đăng nhập lại và thử lại được khi dịch vụ xác thực gián đoạn. Log lưu trong `local-5173-browser.log`.
+
+### Kiểm tra mở rộng từng màn hình trên Local 5173
+
+Đã mở và thao tác trên **54/54 màn hình hoặc tab** trong danh sách kiểm tra. Lượt chính thực hiện thao tác trên 48 màn hình hoặc tab. Lượt bổ sung kiểm tra sáu điểm còn lại gồm điều hướng từ sơ đồ kho, mua, bán, xem chi tiết lần tính giá, mở bộ chọn năm kỳ sổ và chuyển vai trò đang xem quyền. Đã chạy thêm tạo và sửa đơn vị tính trên trình duyệt, trả hồ sơ từ lô NVL tới lô thành phẩm, và sửa, gửi duyệt, từ chối, hủy phiếu `NK2026-00005` bằng các tài khoản riêng. Xác nhận tài khoản ngoài kho bị chặn, phiếu hủy mở lại ở chế độ xem và không có dòng sổ.
+
+| Nhóm kiểm tra | Kết quả bổ sung trực tiếp trên 5173 |
+| --- | --- |
+| Số dư đầu kỳ và lắp ráp | `DK2026-00001` ghi sổ số dư đầu kỳ 20 linh kiện. `LR2026-00001` lắp 3 bộ, `LR2026-00002` tháo 1 bộ, tồn 2 bộ, chặn lắp vượt tồn. |
+| Trả hàng và chuyển kho | `NK2026-00006` nhận lại 0,5 kg từ phiếu xuất gốc, `XK2026-00004` trả nhà cung cấp 1 kg, `CK2026-00002` chuyển 1 kg qua hai bước. Tài khoản chỉ thuộc kho đi bị chặn xác nhận kho đến. |
+| Công việc theo ca và chất lượng | Chặn người khác cập nhật việc đã giao và chặn gửi phiên bản cũ. Mở lịch kiểm kê lần nữa trả cùng phiếu, lịch đã dừng bị chặn. Kiểm tra nhiệt độ, PCCC, báo hỏng và xác nhận bàn giao ca bằng hai tài khoản. |
+| Giữ hàng và đề nghị mua | Từ chối giữ vượt tồn, lập rồi giải phóng lượt giữ. Đề nghị mua sinh `DMH2026-00003` với 22 kg còn thiếu. |
+| Tính giá và kỳ sổ | Tính giá tháng 11/2026 trên dữ liệu kiểm thử. Khóa kỳ chặn lập phiếu trong kỳ, mở khóa yêu cầu lý do. Đã mở lại kỳ và tính giá lại sau các chứng từ trả hàng và chuyển kho. |
+| Báo cáo và phục hồi | Xuất và mở lại báo cáo NXT Excel/PDF. Gói phục hồi thử xác nhận 22 dòng sổ kho, 10 dòng số dư, 2 phiếu kiểm kê và 4 tệp tại thời điểm sao lưu. Tổng cộng 14 phiếu đã ghi sổ trên cơ sở dữ liệu kiểm thử. |
+
+Đã sửa hai lỗi quan sát được trên Chrome: lỗi JavaScript khi người dùng bỏ trống trường bắt buộc, và hộp thoại chứng từ hiển thị biểu mẫu trống khi API trả lỗi từ liên kết trực tiếp. Lần chạy lại ghi nhận 0 lỗi JavaScript chưa bắt. Bộ hồi quy đạt **168/168 ca**. Log và danh sách từng ca lưu trong `server/data/rehearsal/a-z-*.json`. File báo cáo `NXT-Local-5173-A-Z.xlsx` và `NXT-Local-5173-A-Z.pdf` đã gắn vào [phiếu NK2026-00001](http://localhost:5173/warehouse/receipts?open=1).
+
+Phạm vi là các thao tác theo danh sách ca trên hệ thống chạy cục bộ. Quét mã được thử bằng mã nhập tay và kiểm tra quyền kho. Máy quét, webcam tại kho, hiệu năng đồng thời với nhiều người dùng và các tổ hợp trường/phân quyền ngoài danh sách vẫn cần kiểm tra riêng.

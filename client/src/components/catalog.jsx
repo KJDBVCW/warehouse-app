@@ -153,7 +153,8 @@ export function useSave(form, onSaved, onClose) {
   const { message } = App.useApp();
   const [saving, setSaving] = useState(false);
   const run = async (fn) => {
-    const values = await form.validateFields();
+    const values = await form.validateFields().catch(() => null);
+    if (!values) return;
     setSaving(true);
     try {
       const r = await fn(values);

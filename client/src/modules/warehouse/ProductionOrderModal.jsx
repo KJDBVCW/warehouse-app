@@ -389,9 +389,11 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
             )}
           </Space>
         }
-        footer={footer}
+        footer={activeId && (orderQ.isLoading || orderQ.isError) ? null : footer}
       >
-        {activeId && orderQ.isLoading ? (
+        {activeId && orderQ.isError ? (
+          <Alert type="error" showIcon message={orderQ.error?.message || 'Không tải được chứng từ.'} />
+        ) : activeId && orderQ.isLoading ? (
           <div style={{ textAlign: 'center', padding: 48 }}>
             <Spin />
           </div>

@@ -508,9 +508,11 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
             </div>
           </div>
         }
-        footer={footer}
+        footer={activeId && (invQ.isLoading || invQ.isError) ? null : footer}
       >
-        {activeId && invQ.isLoading ? (
+        {activeId && invQ.isError ? (
+          <Alert type="error" showIcon message={invQ.error?.message || 'Không tải được chứng từ.'} />
+        ) : activeId && invQ.isLoading ? (
           <div style={{ textAlign: 'center', padding: 48 }}>
             <Spin />
           </div>

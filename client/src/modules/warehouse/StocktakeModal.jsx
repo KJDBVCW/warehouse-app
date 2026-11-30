@@ -523,9 +523,11 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
             )}
           </Space>
         }
-        footer={footer}
+        footer={activeId && (stQ.isLoading || stQ.isError) ? null : footer}
       >
-        {activeId && stQ.isLoading ? (
+        {activeId && stQ.isError ? (
+          <Alert type="error" showIcon message={stQ.error?.message || 'Không tải được chứng từ.'} />
+        ) : activeId && stQ.isLoading ? (
           <div style={{ textAlign: 'center', padding: 48 }}>
             <Spin />
           </div>

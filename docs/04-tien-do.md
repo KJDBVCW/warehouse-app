@@ -28,6 +28,7 @@ Mẫu:
 - Lưu bản diễn tập phục vụ báo cáo tại `server/data/rehearsal/`. Đã kiểm tra toàn vẹn SQLite và mở lại trên Chrome ở cổng 4208. Phiếu mẫu `NK2026-00011` lưu hai dòng và mã ca `NK-HIENTHI-01`; chuyến `CG2026-00001` giữ số thực nhận 180/200 kg.
 - Kiểm thử nghiệm thu toàn hệ thống ngày 30/11/2026. Đạt 168 ca hồi quy và mở 46 màn hình hoặc tab Chrome. Bản SQLite cổng 4209 lưu ca mua–QC–kiểm kê, sản xuất–truy xuất, giao thiếu và phục hồi thử. [Hồ sơ kiểm thử và số liệu](yeu-cau/thi-diem-kho-nvl.md#kiểm-thử-nghiệm-thu-toàn-hệ-thống--30112026).
 - Chạy theo yêu cầu trực tiếp trên Local 5173, ghi sổ 8 phiếu trong hai kho kiểm thử, lưu giao thiếu, kiểm kê, sản xuất, QC và đối chiếu hóa đơn. Cấu hình quyền và duyệt được trả lại sau ca, xác nhận không ghi sổ ngoài hai kho. [Mã chứng từ và số liệu Local 5173](yeu-cau/thi-diem-kho-nvl.md#kiểm-thử-trực-tiếp-trên-local-5173--30112026).
+- Mở rộng kiểm tra trên Local 5173 tới 54 màn hình hoặc tab và các nghiệp vụ số dư đầu kỳ, lắp ráp, trả hàng, chuyển kho hai bước, giao việc, tính giá, khóa và mở lại kỳ. Sửa lỗi xác thực trường nhập và trạng thái không tải được chứng từ. Đã lưu log theo từng ca và đính kèm báo cáo NXT trên Local.
 
 ## GĐ12 – Soạn hàng và điều kiện bàn giao (29/11/2026, Codex)
 

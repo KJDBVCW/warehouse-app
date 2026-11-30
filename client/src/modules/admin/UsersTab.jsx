@@ -128,7 +128,8 @@ function UserFormModal({ user, roleOptions, onClose, onSaved }) {
   }, [assigned.data, form]);
 
   const submit = async () => {
-    const v = await form.validateFields();
+    const v = await form.validateFields().catch(() => null);
+    if (!v) return;
     setSaving(true);
     try {
       const saved = isNew
@@ -207,7 +208,9 @@ function ResetPasswordModal({ user, onClose }) {
   const { message } = App.useApp();
 
   const submit = async () => {
-    const { newPassword } = await form.validateFields();
+    const values = await form.validateFields().catch(() => null);
+    if (!values) return;
+    const { newPassword } = values;
     setSaving(true);
     try {
       await adminApi.resetPassword(user.id, newPassword);
