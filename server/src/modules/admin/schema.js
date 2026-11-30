@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ROLES } from '../../db/seed.js';
 import { isValidPermission } from '../../core/permissions/catalog.js';
+import { normalizeUsername } from '../../core/username.js';
 
 const roleCodes = z
   .array(z.enum(ROLES.map((r) => r.code)))
@@ -10,6 +11,10 @@ const roleCodes = z
 
 // Chính sách mật khẩu đang để trống (SRS mục 10): chỉ yêu cầu không rỗng.
 const password = z.string().min(1, 'Nhập mật khẩu.').max(200);
+const username = z.string().transform(normalizeUsername).pipe(z.string()
+  .min(1, 'Nhập tên đăng nhập.')
+  .max(50, 'Tối đa 50 ký tự.')
+  .regex(/^[\p{L}\p{N}._-]+$/u, 'Dùng chữ, số, dấu chấm, gạch ngang hoặc gạch dưới. Không dùng khoảng trắng.'));
 
 export const listUsersQuery = z.object({
   q: z.string().trim().optional(),
@@ -18,12 +23,7 @@ export const listUsersQuery = z.object({
 });
 
 export const createUserSchema = z.object({
-  username: z
-    .string()
-    .trim()
-    .min(1, 'Nhập tên đăng nhập.')
-    .max(50, 'Tối đa 50 ký tự.')
-    .regex(/^[A-Za-z0-9._-]+$/, 'Chỉ dùng chữ không dấu, số, dấu chấm, gạch ngang, gạch dưới.'),
+  username,
   fullName: z.string().trim().min(1, 'Nhập họ tên.').max(200),
   password,
   roleCodes,
@@ -31,6 +31,7 @@ export const createUserSchema = z.object({
 });
 
 export const updateUserSchema = z.object({
+  username: username.optional(),
   fullName: z.string().trim().min(1, 'Nhập họ tên.').max(200),
   roleCodes,
   status: z.enum(['active', 'locked']),

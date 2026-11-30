@@ -58,8 +58,8 @@ export function getUser(id) {
   return mapUser(row, rolesByUser([id]).get(id));
 }
 
-export function usernameExists(username) {
-  return !!getDb().prepare('SELECT 1 FROM users WHERE username = ?').get(username);
+export function usernameExists(username, exceptId = 0) {
+  return !!getDb().prepare('SELECT 1 FROM users WHERE username = ? AND id <> ?').get(username, exceptId);
 }
 
 export function insertUser({ username, fullName, passwordHash, status }, actorId) {
@@ -70,10 +70,10 @@ export function insertUser({ username, fullName, passwordHash, status }, actorId
   );
 }
 
-export function updateUser(id, { fullName, status }, actorId) {
+export function updateUser(id, { username, fullName, status }, actorId) {
   getDb()
-    .prepare(`UPDATE users SET full_name = ?, status = ?, updated_at = ${NOW}, updated_by = ? WHERE id = ?`)
-    .run(fullName, status, actorId, id);
+    .prepare(`UPDATE users SET username = COALESCE(?, username), full_name = ?, status = ?, updated_at = ${NOW}, updated_by = ? WHERE id = ?`)
+    .run(username ?? null, fullName, status, actorId, id);
 }
 
 export function setUserPassword(id, passwordHash, actorId) {

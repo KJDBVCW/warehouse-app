@@ -1,4 +1,5 @@
 import { getDb } from '../../db/connection.js';
+import { normalizeUsername } from '../../core/username.js';
 import { writeAudit } from '../../core/audit.js';
 import { conflict, forbidden, notFound, ruleViolation } from '../../core/errors/index.js';
 import { hasPermission } from '../../core/permissions/index.js';
@@ -91,7 +92,7 @@ function resolveTaskSource(input, actor) {
 export function assignTask(input, actor, ip) {
   return db().transaction(() => {
     requireActiveWarehouse(input.warehouseId, actor);
-    const userId = db().prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE').pluck().get(input.username);
+    const userId = db().prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE').pluck().get(normalizeUsername(input.username));
     const worker = userId && findActiveUserById(userId);
     if (!worker || !canUseWarehouse(worker, input.warehouseId) || !hasPermission(worker, 'WH_TASK', 'view')
       || !hasPermission(worker, 'WH_TASK', 'update')) {

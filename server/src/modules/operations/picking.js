@@ -1,4 +1,5 @@
 import { getDb } from '../../db/connection.js';
+import { normalizeUsername } from '../../core/username.js';
 import { writeAudit } from '../../core/audit.js';
 import { forbidden, notFound, ruleViolation } from '../../core/errors/index.js';
 import { hasPermission } from '../../core/permissions/index.js';
@@ -83,7 +84,7 @@ export function assignPicking(id, username, actor, ip) {
     if (!lines.length || lines.some((line) => !line.binId || (line.lotTracked && !line.lotId))) {
       throw ruleViolation('PICKING_INCOMPLETE_LINES', 'Chọn ô lấy và lô bắt buộc trên các dòng, rồi lưu phiếu nháp trước khi giao soạn.');
     }
-    const uid = db().prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE').pluck().get(username);
+    const uid = db().prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE').pluck().get(normalizeUsername(username));
     const worker = findActiveUserById(uid ?? 0);
     if (!worker || !hasPermission(worker, 'INV_ISSUE', 'view')) throw ruleViolation('PICKING_WORKER', 'Kiểm tra tài khoản và quyền xem phiếu xuất của người soạn.');
     assertWarehouseAccess(worker, doc.warehouse_id);

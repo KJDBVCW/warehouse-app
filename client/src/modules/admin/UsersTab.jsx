@@ -134,7 +134,12 @@ function UserFormModal({ user, roleOptions, onClose, onSaved }) {
     try {
       const saved = isNew
         ? await adminApi.createUser({ ...v, roleCodes: v.roleCodes ?? [] })
-        : await adminApi.updateUser(user.id, { fullName: v.fullName, roleCodes: v.roleCodes ?? [], status: v.status });
+        : await adminApi.updateUser(user.id, {
+          fullName: v.fullName,
+          roleCodes: v.roleCodes ?? [],
+          status: v.status,
+          ...(v.username !== user.username ? { username: v.username } : {}),
+        });
       await catalogApi.setUserWarehouses(saved.id, v.warehouseIds ?? []);
       message.success(isNew ? 'Đã thêm người dùng.' : 'Đã lưu người dùng.');
       onSaved();
@@ -171,7 +176,7 @@ function UserFormModal({ user, roleOptions, onClose, onSaved }) {
         }}
       >
         <Form.Item name="username" label="Tên đăng nhập" rules={[{ required: true, message: 'Nhập tên đăng nhập.' }]}>
-          <Input disabled={!isNew} autoComplete="off" placeholder="VD: thukho01 (không dấu, không khoảng trắng)" />
+          <Input disabled={user.username === 'admin'} autoComplete="off" maxLength={50} placeholder="VD: ngân, đăng, linh" />
         </Form.Item>
         <Form.Item name="fullName" label="Họ tên" rules={[{ required: true, message: 'Nhập họ tên.' }]}>
           <Input placeholder="VD: Nguyễn Văn An" />

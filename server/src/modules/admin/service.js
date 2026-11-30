@@ -37,14 +37,21 @@ export function updateUser(id, input, actor, ip) {
   if (wasActiveAdmin && !staysActiveAdmin && repo.countActiveAdmins(id) === 0) {
     throw ruleViolation('LAST_ADMIN', 'Phải còn ít nhất một Quản trị hệ thống đang hoạt động.');
   }
+  if (input.username && before.username === 'admin' && input.username !== before.username) {
+    throw ruleViolation('DEFAULT_ADMIN_USERNAME', 'Tên đăng nhập admin dành cho tài khoản quản trị mặc định.',
+      [{ field: 'username', message: 'Giữ tên đăng nhập admin.' }]);
+  }
 
-  tx(() => {
+  return tx(() => {
+    if (input.username && repo.usernameExists(input.username, id)) {
+      throw conflict(`Tên đăng nhập "${input.username}" đã tồn tại.`, 'USERNAME_TAKEN');
+    }
     repo.updateUser(id, input, actor.id);
     repo.setUserRoles(id, input.roleCodes);
+    const after = repo.getUser(id);
+    writeAudit({ userId: actor.id, action: 'USER_UPDATE', entity: 'users', entityId: id, before, after, ip });
+    return after;
   });
-  const after = repo.getUser(id);
-  writeAudit({ userId: actor.id, action: 'USER_UPDATE', entity: 'users', entityId: id, before, after, ip });
-  return after;
 }
 
 export function resetPassword(id, { newPassword }, actor, ip) {

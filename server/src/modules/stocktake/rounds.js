@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { getDb } from '../../db/connection.js';
+import { normalizeUsername } from '../../core/username.js';
 import { badRequest, conflict, forbidden, notFound, ruleViolation } from '../../core/errors/index.js';
 import { assertWarehouseAccess, canUseWarehouse } from '../../core/warehouseScope.js';
 import { hasPermission, isAdmin } from '../../core/permissions/index.js';
@@ -42,7 +43,7 @@ function roundStocktake(stocktakeId, actor, write = false) {
 }
 
 function counter(username, warehouseId) {
-  const userId = db().prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE').pluck().get(username);
+  const userId = db().prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE').pluck().get(normalizeUsername(username));
   const user = userId ? findActiveUserById(userId) : null;
   if (!user || isAdmin(user) || !canUseWarehouse(user, warehouseId) || !hasPermission(user, 'STOCKTAKE', 'view')
     || !hasPermission(user, 'STOCKTAKE', 'update')) throw badRequest('Chọn tài khoản kiểm đếm còn hoạt động, có quyền nhập kiểm kê và quyền tại kho này.');

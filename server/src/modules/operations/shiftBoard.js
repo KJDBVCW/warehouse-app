@@ -1,4 +1,5 @@
 import { getDb } from '../../db/connection.js';
+import { normalizeUsername } from '../../core/username.js';
 import { hasPermission, isAdmin } from '../../core/permissions/index.js';
 import { allowedWarehouseIds, assertWarehouseAccess, canUseWarehouse } from '../../core/warehouseScope.js';
 import { conflict, notFound, ruleViolation } from '../../core/errors/index.js';
@@ -109,7 +110,7 @@ export function assignShiftItem(key, input, actor, ip) {
     if (!row) throw notFound('Không tìm thấy việc còn mở được phép phân công.');
     if (row.version !== input.version) throw conflict('Phân công đã thay đổi. Tải lại màn hình điều hành ca.');
     const warehouse = db.prepare('SELECT id FROM warehouses WHERE code=?').pluck().get(row.warehouse);
-    const user = db.prepare("SELECT id FROM users WHERE username=? COLLATE NOCASE AND status='active'").get(input.username);
+    const user = db.prepare("SELECT id FROM users WHERE username=? COLLATE NOCASE AND status='active'").get(normalizeUsername(input.username));
     if (user) user.roles = db.prepare('SELECT r.code FROM roles r JOIN user_roles ur ON ur.role_id=r.id WHERE ur.user_id=?').all(user.id);
     const permission = { qc: 'LOT_QUALITY', putaway: 'INV_RECEIPT', picking: 'INV_ISSUE', blocked: 'INV_ISSUE', variance: 'STOCKTAKE' }[row.kind];
     if (!user || !canUseWarehouse(user, warehouse) || (!isAdmin(user) && !hasPermission(user, permission, 'view'))) {
