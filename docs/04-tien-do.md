@@ -17,6 +17,12 @@ Mẫu:
 
 ---
 
+## GĐ18 – Đồng nhất giao diện thiết lập (Codex)
+
+- Dùng chung ngăn trượt bên phải và thanh thao tác cho thiết lập tài khoản, bảo mật, đổi mật khẩu, ngôn ngữ và các ngăn mẫu phiếu nhập.
+- Bảo mật có nhóm thông tin phiên đăng nhập, nhật ký và thao tác đăng xuất thiết bị khác có xác nhận. Biểu mẫu tài khoản hiển thị lỗi tại trường nếu API trả chi tiết trường. Đóng ngăn đổi mật khẩu xóa các giá trị đã nhập.
+- Đã kiểm tra qua Chrome trên Local 5173 ở màn hình máy tính và chiều rộng 390 px. Đã thử mở các ngăn, xác thực email, hủy hộp xác nhận đăng xuất, mở lại ô mật khẩu và mở bảng Hàng tiền của mẫu phiếu nhập.
+
 ## GĐ17 – Chọn loại nhập và quản lý cột trên mẫu (Codex)
 
 - Đưa bộ chọn loại nhập lên tiêu đề các phiếu NK dùng khung chung. Mua hàng yêu cầu đơn mua, nhóm nhập từ sản xuất yêu cầu lệnh sản xuất, hàng bán trả lại yêu cầu phiếu xuất gốc. Phiếu gắn nguồn khi mở từ nghiệp vụ hoặc từ chứng từ đã liên kết hiển thị loại nhập theo nguồn. Nhập thừa vẫn do nghiệp vụ kiểm kê lập.

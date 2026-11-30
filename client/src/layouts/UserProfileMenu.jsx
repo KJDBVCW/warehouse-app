@@ -6,13 +6,15 @@ import {
   App,
   Avatar,
   Button,
+  Col,
+  Collapse,
   Descriptions,
   Divider,
   Form,
   Input,
-  Modal,
   Popover,
   Radio,
+  Row,
   Space,
   Table,
   Tag,
@@ -31,7 +33,9 @@ import {
 import dayjs from 'dayjs';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { authApi } from '../api/auth.js';
-import ChangePasswordModal from './ChangePasswordModal.jsx';
+import { toFormErrors } from '../api/client.js';
+import SettingsDrawer from '../components/SettingsDrawer.jsx';
+import ChangePasswordDrawer from './ChangePasswordDrawer.jsx';
 
 const ACTION_LABELS = {
   LOGIN: 'Đăng nhập',
@@ -61,10 +65,8 @@ export default function UserProfileMenu() {
   const qc = useQueryClient();
 
   const [open, setOpen] = useState(false);
-  const [pwOpen, setPwOpen] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
-  const [securityOpen, setSecurityOpen] = useState(false);
-  const [langOpen, setLangOpen] = useState(false);
+  const [panel, setPanel] = useState(null);
+  const closePanel = () => setPanel(null);
 
   const [accountForm] = Form.useForm();
   const [saving, setSaving] = useState(false);
@@ -75,32 +77,35 @@ export default function UserProfileMenu() {
   }, [user?.language]);
 
   const securityQ = useQuery({
-    queryKey: ['auth-security'],
+    queryKey: ['auth-security', user?.id],
     queryFn: authApi.securityInfo,
-    enabled: securityOpen,
+    enabled: panel === 'security',
   });
 
-  const openAccountModal = () => {
+  const openPanel = (name) => {
     setOpen(false);
-    accountForm.setFieldsValue({
-      fullName: user?.fullName || '',
-      email: user?.email || '',
-      phone: user?.phone || '',
-    });
-    setAccountOpen(true);
+    if (name === 'account') {
+      accountForm.setFieldsValue({
+        fullName: user?.fullName || '',
+        email: user?.email || '',
+        phone: user?.phone || '',
+      });
+    }
+    if (name === 'language') setLangVal(user?.language || 'vi');
+    setPanel(name);
   };
 
-  const onSaveAccount = async () => {
-    const values = await accountForm.validateFields().catch(() => null);
-    if (!values) return;
+  const onSaveAccount = async (values) => {
     setSaving(true);
     try {
       const updated = await authApi.updateProfile(values);
       setUser(updated);
       message.success('Đã cập nhật thông tin tài khoản.');
-      setAccountOpen(false);
+      closePanel();
     } catch (err) {
-      message.error(err.message);
+      const errors = toFormErrors(err);
+      if (errors.length) accountForm.setFields(errors);
+      else message.error(err.message);
     } finally {
       setSaving(false);
     }
@@ -116,7 +121,7 @@ export default function UserProfileMenu() {
           ? 'Đã lưu ngôn ngữ Tiếng Việt.'
           : 'Đã lưu tùy chọn ngôn ngữ (giao diện hiện tại ưu tiên Tiếng Việt theo SRS).',
       );
-      setLangOpen(false);
+      closePanel();
     } catch (err) {
       message.error(err.message);
     } finally {
@@ -155,35 +160,26 @@ export default function UserProfileMenu() {
       key: 'pw',
       icon: <KeyOutlined />,
       label: 'Đổi mật khẩu',
-      onClick: () => {
-        setOpen(false);
-        setPwOpen(true);
-      },
+      onClick: () => openPanel('password'),
     },
     {
       key: 'account',
       icon: <SettingOutlined />,
       label: 'Thiết lập tài khoản',
-      onClick: openAccountModal,
+      onClick: () => openPanel('account'),
     },
     {
       key: 'security',
       icon: <SafetyCertificateOutlined />,
       label: 'Thiết lập bảo mật',
-      onClick: () => {
-        setOpen(false);
-        setSecurityOpen(true);
-      },
+      onClick: () => openPanel('security'),
     },
     {
       key: 'lang',
       icon: <GlobalOutlined />,
       label: 'Ngôn ngữ',
       extra: <Tag style={{ margin: 0 }}>{(user?.language || 'vi') === 'vi' ? 'Tiếng Việt' : 'English'}</Tag>,
-      onClick: () => {
-        setOpen(false);
-        setLangOpen(true);
-      },
+      onClick: () => openPanel('language'),
     },
   ];
 
@@ -262,25 +258,30 @@ export default function UserProfileMenu() {
         </Space>
       </Popover>
 
-      <ChangePasswordModal open={pwOpen} onClose={() => setPwOpen(false)} />
+      <ChangePasswordDrawer open={panel === 'password'} onClose={closePanel} />
 
-      <Modal
-        open={accountOpen}
+      <SettingsDrawer
+        forceRender
+        open={panel === 'account'}
         title="Thiết lập tài khoản"
-        okText="Lưu thay đổi"
-        cancelText="Đóng"
-        confirmLoading={saving}
-        onCancel={() => setAccountOpen(false)}
-        onOk={onSaveAccount}
+        busy={saving}
+        onClose={closePanel}
+        onSave={() => accountForm.submit()}
       >
-        <Form form={accountForm} layout="vertical" requiredMark={false}>
-          <Form.Item label="Tên đăng nhập">
-            <Input value={user?.username} disabled />
-          </Form.Item>
-          <Form.Item label="Đơn vị / Công ty">
-            <Input value={user?.companyName} disabled />
-          </Form.Item>
-          <Form.Item name="fullName" label="Họ và tên *" rules={[{ required: true, message: 'Nhập họ và tên.' }]}>
+        <Form form={accountForm} layout="vertical" onFinish={onSaveAccount}>
+          <Row gutter={16}>
+            <Col xs={24} sm={12}>
+              <Form.Item label="Tên đăng nhập">
+                <Input aria-label="Tên đăng nhập" value={user?.username} readOnly />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12}>
+              <Form.Item label="Đơn vị / Công ty">
+                <Input aria-label="Đơn vị / Công ty" value={user?.companyName} readOnly />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Form.Item name="fullName" label="Họ và tên" rules={[{ required: true, whitespace: true, message: 'Nhập họ và tên.' }]}>
             <Input placeholder="VD: Nguyễn Văn An" />
           </Form.Item>
           <Form.Item
@@ -294,26 +295,21 @@ export default function UserProfileMenu() {
             <Input placeholder="vd: 0901 234 567" />
           </Form.Item>
         </Form>
-      </Modal>
+      </SettingsDrawer>
 
-      <Modal
-        open={securityOpen}
+      <SettingsDrawer
+        open={panel === 'security'}
         title="Thiết lập bảo mật"
-        footer={
-          <Space>
-            <Button danger onClick={onLogoutAllOther}>
-              Đăng xuất khỏi các thiết bị khác
-            </Button>
-            <Button type="primary" onClick={() => setSecurityOpen(false)}>
-              Đóng
-            </Button>
-          </Space>
-        }
-        onCancel={() => setSecurityOpen(false)}
-        width={620}
+        closeLabel="Đóng"
+        onClose={closePanel}
+        width="min(820px, 100vw)"
+        footerActions={<Button danger onClick={onLogoutAllOther}>Đăng xuất khỏi các thiết bị khác</Button>}
       >
-        <Space direction="vertical" size={12} style={{ width: '100%' }}>
-          <Descriptions bordered size="small" column={2}>
+        {securityQ.isError && <Alert type="error" showIcon style={{ marginBottom: 12 }}
+          message="Không tải được thông tin bảo mật."
+          action={<Button size="small" onClick={() => securityQ.refetch()}>Thử lại</Button>} />}
+        <Collapse defaultActiveKey={['summary', 'events']} items={[
+          { key: 'summary', label: 'Thông tin bảo mật', children: <Descriptions bordered size="small" column={{ xs: 1, sm: 1, md: 2, lg: 2, xl: 2, xxl: 2 }}>
             <Descriptions.Item label="Tài khoản">{user?.username}</Descriptions.Item>
             <Descriptions.Item label="Phiên bản bảo mật">v{securityQ.data?.sessionVersion ?? user?.sessionVersion ?? 1}</Descriptions.Item>
             <Descriptions.Item label="Đăng nhập gần nhất">
@@ -322,14 +318,14 @@ export default function UserProfileMenu() {
             <Descriptions.Item label="Đổi mật khẩu gần nhất">
               {securityQ.data?.passwordChangedAt ? dayjs(securityQ.data.passwordChangedAt).format('DD/MM/YYYY HH:mm') : 'Chưa ghi nhận'}
             </Descriptions.Item>
-          </Descriptions>
-
-          <Typography.Text strong>Nhật ký hoạt động bảo mật gần đây</Typography.Text>
-          <Table
+          </Descriptions> },
+          { key: 'events', label: 'Nhật ký hoạt động bảo mật gần đây', children: <Table
             rowKey="id"
             size="small"
-            loading={securityQ.isLoading}
-            pagination={{ pageSize: 6 }}
+            loading={securityQ.isFetching}
+            pagination={{ pageSize: 6, hideOnSinglePage: true }}
+            scroll={{ x: 500 }}
+            locale={{ emptyText: securityQ.isError ? 'Chưa tải được nhật ký.' : 'Chưa có hoạt động bảo mật.' }}
             dataSource={securityQ.data?.recentEvents ?? []}
             columns={[
               {
@@ -349,19 +345,17 @@ export default function UserProfileMenu() {
               },
               { title: 'Địa chỉ IP', dataIndex: 'ip', width: 130, render: (v) => v || '—' },
             ]}
-          />
-        </Space>
-      </Modal>
+          /> },
+        ]} />
+      </SettingsDrawer>
 
-      <Modal
-        open={langOpen}
+      <SettingsDrawer
+        open={panel === 'language'}
         title="Ngôn ngữ hiển thị"
-        okText="Lưu ngôn ngữ"
-        cancelText="Đóng"
-        confirmLoading={saving}
-        onCancel={() => setLangOpen(false)}
-        onOk={onSaveLanguage}
-        width={420}
+        saveLabel="Lưu ngôn ngữ"
+        busy={saving}
+        onClose={closePanel}
+        onSave={onSaveLanguage}
       >
         <Space direction="vertical" size={12} style={{ width: '100%' }}>
           <Radio.Group value={langVal} onChange={(e) => setLangVal(e.target.value)} style={{ width: '100%' }}>
@@ -380,7 +374,7 @@ export default function UserProfileMenu() {
             message="Hệ thống chứng từ kho (01-VT, 02-VT, S12-DN) áp dụng chuẩn Tiếng Việt theo quy định doanh nghiệp."
           />
         </Space>
-      </Modal>
+      </SettingsDrawer>
     </>
   );
 }

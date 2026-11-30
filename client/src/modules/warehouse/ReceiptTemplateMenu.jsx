@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined, SettingOutlined } from '@ant-design/icons';
-import { Alert, App, Button, Checkbox, Collapse, Drawer, Dropdown, Form, Input, InputNumber, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, App, Button, Checkbox, Collapse, Dropdown, Form, Input, InputNumber, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd';
 import { apiFetch } from '../../api/client.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
+import SettingsDrawer from '../../components/SettingsDrawer.jsx';
 import { COLUMN_KINDS, columnNameKey, customColumn, receiptEditorLayout, standardColumns } from './receiptLayout.js';
 
 const key = ['receipt-form-templates'];
@@ -135,7 +136,7 @@ export default function ReceiptTemplateMenu({ titles, definitions, standard, can
         title={active?.name ? 'Mẫu đang dùng · ' + active.name : 'Cài đặt mẫu phiếu nhập'} />
     </Dropdown>
 
-    <Drawer title="Quản lý mẫu phiếu nhập" open={manage} width="min(650px, 100vw)" onClose={() => setManage(false)}
+    <SettingsDrawer title="Quản lý mẫu phiếu nhập" open={manage} closeLabel="Đóng" onClose={() => setManage(false)}
       extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => edit(null)}>Thêm mẫu</Button>}>
       {query.isError && <Alert type="error" showIcon message={query.error.message} />}
       <Table rowKey="id" pagination={false} size="small" loading={query.isLoading} dataSource={templates}
@@ -151,18 +152,15 @@ export default function ReceiptTemplateMenu({ titles, definitions, standard, can
             </Popconfirm>}
           </Space> },
         ]} />
-    </Drawer>
+    </SettingsDrawer>
 
-    <Drawer title={editor?.template?.id ? 'Tùy chỉnh mẫu phiếu nhập' : 'Thiết lập mẫu phiếu nhập'}
-      open={!!editor} width="min(1100px, 100vw)" onClose={() => !busy && setEditor(null)}
-      footer={<Space wrap style={{ display: 'flex', justifyContent: 'flex-end' }}>
-        <Button disabled={busy} onClick={() => setEditor(null)}>Hủy</Button>
-        <Button disabled={busy} onClick={() => {
-          setEditor((current) => ({ ...current, layout: receiptEditorLayout(null, [], definitions) }));
-          setSearch('');
-        }}>Lấy cấu hình mặc định</Button>
-        <Button type="primary" loading={busy} onClick={() => form.submit()}>Lưu và áp dụng</Button>
-      </Space>}>
+    <SettingsDrawer title={editor?.template?.id ? 'Tùy chỉnh mẫu phiếu nhập' : 'Thiết lập mẫu phiếu nhập'}
+      open={!!editor} width="min(1100px, 100vw)" onClose={() => setEditor(null)} busy={busy}
+      onSave={() => form.submit()} saveLabel="Lưu và áp dụng"
+      footerActions={<Button disabled={busy} onClick={() => {
+        setEditor((current) => ({ ...current, layout: receiptEditorLayout(null, [], definitions) }));
+        setSearch('');
+      }}>Lấy cấu hình mặc định</Button>}>
       <Form form={form} layout="vertical" onFinish={submit}>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 18 }}>
           <Form.Item name="name" label="Tên mẫu" style={{ flex: '1 1 240px' }}
@@ -229,6 +227,6 @@ export default function ReceiptTemplateMenu({ titles, definitions, standard, can
           <Typography.Text type="secondary">Các cột nghiệp vụ luôn hiển thị. Ghim trái đưa cột lên đầu bảng.</Typography.Text>
         </> },
       ]} />
-    </Drawer>
+    </SettingsDrawer>
   </>;
 }

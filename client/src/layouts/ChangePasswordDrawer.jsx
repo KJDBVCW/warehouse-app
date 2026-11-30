@@ -1,16 +1,15 @@
 import { useState } from 'react';
-import { App, Form, Input, Modal } from 'antd';
+import { App, Form, Input } from 'antd';
 import { authApi } from '../api/auth.js';
 import { toFormErrors } from '../api/client.js';
+import SettingsDrawer from '../components/SettingsDrawer.jsx';
 
-export default function ChangePasswordModal({ open, onClose }) {
+export default function ChangePasswordDrawer({ open, onClose }) {
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
   const { message } = App.useApp();
 
-  const submit = async () => {
-    const values = await form.validateFields().catch(() => null);
-    if (!values) return;
+  const submit = async (values) => {
     setSaving(true);
     try {
       await authApi.changePassword(values.currentPassword, values.newPassword);
@@ -27,20 +26,18 @@ export default function ChangePasswordModal({ open, onClose }) {
   };
 
   return (
-    <Modal
+    <SettingsDrawer
       title="Đổi mật khẩu"
       open={open}
-      onOk={submit}
-      okText="Lưu"
-      cancelText="Hủy"
-      confirmLoading={saving}
-      onCancel={() => {
+      onSave={() => form.submit()}
+      saveLabel="Đổi mật khẩu"
+      busy={saving}
+      onClose={() => {
         form.resetFields();
         onClose();
       }}
-      destroyOnClose
     >
-      <Form form={form} layout="vertical" requiredMark={false}>
+      <Form form={form} layout="vertical" onFinish={submit}>
         <Form.Item name="currentPassword" label="Mật khẩu hiện tại" rules={[{ required: true, message: 'Nhập mật khẩu hiện tại.' }]}>
           <Input.Password autoComplete="current-password" placeholder="Nhập mật khẩu hiện tại đang dùng" />
         </Form.Item>
@@ -62,6 +59,6 @@ export default function ChangePasswordModal({ open, onClose }) {
           <Input.Password autoComplete="new-password" placeholder="Nhập lại giống hệt mật khẩu mới ở trên" />
         </Form.Item>
       </Form>
-    </Modal>
+    </SettingsDrawer>
   );
 }
