@@ -324,7 +324,7 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 
 ## GĐ19 – Tên đăng nhập theo họ tên
 
-- Tại Quản trị → Người dùng, dùng họ tên đầy đủ làm tên đăng nhập, ví dụ Nguyễn Văn An. Có thể chọn tên khác nếu trùng.
+- Tại Quản trị → Người dùng, có thể lấy họ tên đầy đủ để đặt tên đăng nhập.
 - Đăng nhập và phân công dùng cùng quy tắc chuẩn hóa chữ hoa, chữ thường và khoảng trắng.
 
 ## GĐ20 – Kiểm thử nghiệp vụ loại kho
@@ -342,6 +342,11 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 - Người có quyền cập nhật kho dùng Chỉnh sửa sơ đồ hiện tại để tải bản Excel đã điền sơ đồ, tải lại sau khi sửa, xem trước và xác nhận áp dụng.
 - Trong Đang áp dụng, dùng Định vị cạnh kho chưa có tọa độ. Gộp một vùng trống trên sheet Khuôn viên theo kích thước và vị trí thực (1 ô = 1 m) rồi điền mã `KHO:<mã kho>` hiển thị trong hướng dẫn. Có thể khai báo văn phòng bằng `VP:<tên>`, khu nhận bằng `NHAN:<tên>` và khu xuất bằng `XUAT:<tên>`. Đọc phần xem trước để phát hiện kho bị bỏ khỏi bản đồ trước khi xác nhận.
 - Quy ước tên hiển thị là Kho <chức năng> NN, Khu <chức năng> NN và Ô <mã ô>. Mã danh mục dùng cho chứng từ và QR tiếp tục được sử dụng.
+
+## GĐ23 – Tên đăng nhập theo họ tên không dấu
+
+- Khi thêm người dùng hoặc chọn Dùng họ tên không dấu, ứng dụng gợi ý tên đăng nhập như Nguyen Van An từ họ tên Nguyễn Văn An. Tên đăng nhập trùng sau chuẩn hóa phải được chọn lại.
+- Họ tên trong hồ sơ giữ dấu. Có thể dùng tên đăng nhập đã lưu hoặc nhập có dấu khi đăng nhập.
 
 ## Ghi chú kỹ thuật
 

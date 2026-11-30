@@ -17,6 +17,12 @@ Mẫu:
 
 ---
 
+## GĐ23 – Tên đăng nhập theo họ tên không dấu (Codex)
+
+- Chuẩn hóa tên đăng nhập khi tạo hoặc sửa tài khoản, gồm dấu tiếng Việt, Đ/đ và khoảng trắng. Họ tên vẫn lưu theo cách viết trong hồ sơ. Giữ khả năng đăng nhập bằng cách gõ có dấu và ưu tiên tài khoản khớp tên đã lưu trên dữ liệu cũ.
+- Sao lưu, nạp lại API của Local 5173 và dùng API quản trị đổi tên ba tài khoản cá nhân đang hoạt động thành Nguyen Van An, Nguyen Van Anh và Nguyen Thuy Duong. Tài khoản admin mặc định và 45 tài khoản kiểm thử đã khóa giữ định danh hiện có.
+- Đối chiếu mật khẩu, trạng thái, họ tên, vai trò và quyền kho sau khi đổi. Kiểm tra gợi ý tên và tìm người dùng trên Local 5173. Build thành công và 173 ca kiểm thử máy chủ đạt.
+
 ## GĐ22 – Sơ đồ tổng quan khuôn viên nhà máy (Codex)
 
 - Thêm Định vị cạnh từng kho chưa định vị. Chỉ dẫn hiển thị đúng mã KHO cần điền vào vùng trống trong tệp Excel đang áp dụng. Kho chưa có tọa độ và kích thước đo được vẫn nằm trong danh sách chưa định vị.

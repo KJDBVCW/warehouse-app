@@ -1,5 +1,5 @@
 import { getDb } from '../../db/connection.js';
-import { normalizeUsername } from '../../core/username.js';
+import { normalizeUsername, usernameWithoutAccents } from '../../core/username.js';
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
@@ -34,8 +34,8 @@ export function listUsers({ q, status, roleCode }, { limit, offset }) {
   const where = [];
   const params = [];
   if (q) {
-    where.push('(u.username LIKE ? OR u.full_name LIKE ?)');
-    params.push(`%${normalizeUsername(q)}%`, `%${q}%`);
+    where.push('(u.username LIKE ? OR u.username LIKE ? OR u.full_name LIKE ?)');
+    params.push(`%${normalizeUsername(q)}%`, `%${normalizeUsername(usernameWithoutAccents(q))}%`, `%${q}%`);
   }
   if (status) {
     where.push('u.status = ?');
@@ -60,7 +60,11 @@ export function getUser(id) {
 }
 
 export function usernameExists(username, exceptId = 0) {
-  return !!getDb().prepare('SELECT 1 FROM users WHERE username = ? AND id <> ?').get(normalizeUsername(username), exceptId);
+  const db = getDb();
+  const key = normalizeUsername(username);
+  if (db.prepare('SELECT 1 FROM users WHERE username = ? AND id <> ?').get(key, exceptId)) return true;
+  const legacyNames = db.prepare("SELECT username FROM users WHERE id <> ? AND username GLOB '*[^ -~]*'").pluck().all(exceptId);
+  return legacyNames.some((legacy) => normalizeUsername(usernameWithoutAccents(legacy)) === key);
 }
 
 export function insertUser({ username, fullName, passwordHash, status }, actorId) {

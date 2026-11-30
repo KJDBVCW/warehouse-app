@@ -39,6 +39,7 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 | 20 | Kiểm thử vòng đời kho và các luồng kho đặc biệt | Có kết quả theo từng ca và xác định điểm lệch rủi ro cao. | [Đã kiểm thử](review/gd20-kiem-thu-kho.md) |
 | 21 | Sơ đồ kho theo mặt bằng nhìn từ trên xuống | Mở đúng kho, dùng tọa độ thực khi có và hiển thị theo khu khi thiếu tọa độ. | Đã kiểm tra trên Local 5173 |
 | 22 | Sơ đồ tổng quan khuôn viên nhà máy | Mở minh họa mặc định, chuyển sang bản đang áp dụng để vào kho thực tế. Định vị kho, khai báo khu nhận/xuất và văn phòng trên Excel theo quyền, đối chiếu bản xem trước trước khi áp dụng. | Đã kiểm tra trên Local 5173 và kiểm thử vòng tải lên, áp dụng, tải về trên cơ sở dữ liệu kiểm thử |
+| 23 | Tên đăng nhập theo họ tên không dấu | Gợi ý và lưu tên đăng nhập không dấu, bảo toàn mật khẩu và họ tên, chặn trùng sau chuẩn hóa. | Đã kiểm tra trên Local 5173 |
 
 ## GĐ12 – Điều hành soạn hàng và bàn giao
 

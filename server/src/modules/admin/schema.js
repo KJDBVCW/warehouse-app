@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ROLES } from '../../db/seed.js';
 import { isValidPermission } from '../../core/permissions/catalog.js';
-import { cleanUsername } from '../../core/username.js';
+import { usernameWithoutAccents } from '../../core/username.js';
 
 const roleCodes = z
   .array(z.enum(ROLES.map((r) => r.code)))
@@ -11,11 +11,11 @@ const roleCodes = z
 
 // Chính sách mật khẩu đang để trống (SRS mục 10): chỉ yêu cầu không rỗng.
 const password = z.string().min(1, 'Nhập mật khẩu.').max(200);
-const username = z.string().transform(cleanUsername).pipe(z.string()
+const username = z.string().transform(usernameWithoutAccents).pipe(z.string()
   .min(1, 'Nhập tên đăng nhập.')
   .max(50, 'Tối đa 50 ký tự.')
-  .regex(/^[\p{L}\p{M}\p{N}._-]+(?: [\p{L}\p{M}\p{N}._-]+)*$/u,
-    'Dùng chữ, số, khoảng trắng, dấu chấm, gạch ngang hoặc gạch dưới.'));
+  .regex(/^[A-Za-z0-9._-]+(?: [A-Za-z0-9._-]+)*$/,
+    'Dùng chữ không dấu, số, khoảng trắng, dấu chấm, gạch ngang hoặc gạch dưới.'));
 
 export const listUsersQuery = z.object({
   q: z.string().trim().optional(),
