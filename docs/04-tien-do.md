@@ -17,6 +17,10 @@ Mẫu:
 
 ---
 
+## GĐ27 – Vị trí nút Sửa vai trò (Codex)
+
+- Chuyển nút Sửa vai trò về khung danh sách Vai trò. Chọn vai trò rồi mở ngăn sửa tên và mô tả. Ma trận quyền có nút Lưu quyền.
+
 ## GĐ26 – Hồ sơ kiểm thử kho và điều hướng (Codex)
 
 - Lưu ca KT26-1201 trên Local 5173. Có phiếu chờ duyệt, ô POG, lô QC chờ kiểm, lượt giữ hàng và lịch kiểm kê. Đối chiếu truy xuất lô, nhu cầu mua và thẻ kho. [Mã chứng từ và số liệu](review/gd26-kiem-thu-du-lieu-kho.md).

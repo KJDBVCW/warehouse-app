@@ -350,7 +350,7 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 
 ## GĐ24 – Chỉnh sửa thông tin vai trò
 
-- Vào Quản trị hệ thống → Vai trò và quyền, chọn vai trò và bấm Sửa vai trò để đổi tên hiển thị và mô tả. Mã vai trò dùng để liên kết người dùng, ma trận quyền và cấu hình duyệt.
+- Vào Quản trị hệ thống → Vai trò và quyền, chọn vai trò rồi bấm Sửa vai trò ngay trong khung Vai trò bên trái. Mã vai trò dùng để liên kết người dùng, ma trận quyền và cấu hình duyệt.
 - Lưu quyền áp dụng riêng các thay đổi ở ma trận. Vai trò quản trị vẫn được cấp toàn quyền khi đổi tên hiển thị.
 
 ## GĐ25 – Cấu hình cấp duyệt theo loại chứng từ

@@ -130,7 +130,12 @@ export default function RolesTab() {
   return (
     <Row gutter={16}>
       <Col xs={24} lg={6}>
-        <Card title="Vai trò">
+        <Card
+          title="Vai trò"
+          extra={can('SYS_ROLE', 'update') && role.data && (
+            <Button size="small" icon={<EditOutlined />} onClick={() => setEditing(role.data)}>Sửa vai trò</Button>
+          )}
+        >
           <List
             loading={roles.isLoading}
             dataSource={roles.data ?? []}
@@ -161,16 +166,11 @@ export default function RolesTab() {
               {role.data?.fullAccess && <Tag color="gold">Toàn quyền</Tag>}
             </Space>
           }
-          extra={<Space wrap>
-            {can('SYS_ROLE', 'update') && role.data && (
-              <Button icon={<EditOutlined />} onClick={() => setEditing(role.data)}>Sửa vai trò</Button>
-            )}
-            {!readOnly && role.data && (
-              <Button type="primary" icon={<SaveOutlined />} disabled={!dirty} loading={saving} onClick={save}>
-                Lưu quyền
-              </Button>
-            )}
-          </Space>}
+          extra={!readOnly && role.data && (
+            <Button type="primary" icon={<SaveOutlined />} disabled={!dirty} loading={saving} onClick={save}>
+              Lưu quyền
+            </Button>
+          )}
         >
           {role.data?.description && <Typography.Paragraph type="secondary" style={{ whiteSpace: 'pre-wrap' }}>
             {role.data.description}
