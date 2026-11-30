@@ -250,7 +250,7 @@ export default function InventoryDocModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing, receiptTemplate]);
   useEffect(() => {
-    if (!open || (doc?.docType ?? docType) !== 'NK') return undefined;
+    if (!open) return undefined;
     const onShortcut = (event) => {
       if (event.altKey && event.shiftKey && event.code === 'KeyD') {
         event.preventDefault();
@@ -260,7 +260,7 @@ export default function InventoryDocModal({
     };
     window.addEventListener('keydown', onShortcut);
     return () => window.removeEventListener('keydown', onShortcut);
-  }, [open, doc?.docType, docType]);
+  }, [open]);
   const loadedDocId = doc?.id;
 
   useEffect(() => {
@@ -1148,7 +1148,7 @@ export default function InventoryDocModal({
     }
   }
 
-  const receiptLayout = effectiveType === 'NK' && receiptTemplate
+  const receiptLayout = receiptTemplate
     ? receiptEditorLayout(receiptTemplate, receiptTemplate.columns, documentFields.definitions) : null;
   const customSettings = receiptLayout && new Map(receiptLayout.lines.filter((column) => column.source === 'custom')
     .map((column) => [columnNameKey(column.field), column]));
@@ -1499,7 +1499,7 @@ export default function InventoryDocModal({
           fmtMoney(r.unitCost)
         ),
     },
-    ...(isReceipt && standardReceipt ? [] : renderDocumentLineColumns(lineTable, editing, customSettings ?? undefined, !isReceipt)),
+    ...(standardReceipt ? [] : renderDocumentLineColumns(lineTable, editing, customSettings ?? undefined, !isReceipt)),
     {
       title: 'Thành tiền',
       receiptField: 'amount',
@@ -1661,15 +1661,7 @@ export default function InventoryDocModal({
             </Form.Item>
             <Space wrap className="warehouse-voucher-controls">
               <span>
-                {viewMode === 'purchasing' && effectiveType === 'NK'
-                  ? 'Chứng từ mua hàng'
-                  : viewMode === 'purchasing' && effectiveType === 'XK'
-                    ? 'Chứng từ trả lại hàng mua'
-                    : viewMode === 'sales' && effectiveType === 'XK'
-                      ? 'Chứng từ xuất bán hàng'
-                      : viewMode === 'sales' && effectiveType === 'NK'
-                        ? 'Chứng từ hàng bán trả lại'
-                        : effectiveCfg.title}
+                {effectiveCfg.title}
                 {doc ? ` ${doc.docNo}` : ''}
               </span>
               <Select aria-label={isReceipt ? 'Loại nhập kho' : effectiveType === 'XK' ? 'Loại xuất kho' : 'Loại nghiệp vụ'}
@@ -1709,14 +1701,16 @@ export default function InventoryDocModal({
                 </Form.Item>
               )}
               {doc && <DocStatusTag status={doc.status} />}
-              {effectiveType === 'NK' && <ReceiptTemplateMenu key={doc?.id ?? 'new'}
+              <ReceiptTemplateMenu key={`${effectiveType}-${doc?.id ?? 'new'}`}
+                docType={effectiveType} documentLabel={isReceipt ? 'phiếu nhập' : effectiveType === 'XK' ? 'phiếu xuất' : effectiveCfg.title.toLowerCase()}
                 titles={lineTable.table.columns.map((column) => column.title)} definitions={documentFields.definitions}
                 standard={standardReceipt}
-                canPrint={isPosted && (can('REPORT', 'print') || can(effectiveCfg.fn, 'print'))}
+                canPrint={effectiveType !== 'DK' && isPosted && (can('REPORT', 'print') || can(effectiveCfg.fn, 'print'))}
+                printLabel={`In mẫu chuẩn ${isReceipt ? '01-VT' : '02-VT'}`}
                 onStandard={() => { setStandardReceipt(true); setReceiptTemplate(null); setActiveTab('detail'); }}
                 onDetail={() => { setStandardReceipt(false); setActiveTab('detail'); }}
                 onApply={(template) => { setReceiptTemplate(template); setStandardReceipt(false); setActiveTab('detail'); }}
-                onPrint={() => reportApi.printVoucher(doc.id, '01-VT', doc.docNo).catch((e) => message.error(e.message))} />}
+                onPrint={() => reportApi.printVoucher(doc.id, isReceipt ? '01-VT' : '02-VT', doc.docNo).catch((e) => message.error(e.message))} />
               {doc?.transferStatus && <TransferStatusTag status={doc.transferStatus} />}
               {doc && (
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -1727,7 +1721,7 @@ export default function InventoryDocModal({
             </Space>
             <div style={{ textAlign: 'right' }}>
               <div style={{ fontSize: 11, color: '#888', fontWeight: 400 }}>
-                {viewMode === 'purchasing' ? 'Tổng tiền hàng' : 'Tổng tiền'}
+                Tổng tiền
               </div>
               <div style={{ fontSize: 20, fontWeight: 700, color: '#1677ff', lineHeight: 1.1 }}>{fmtMoney(totalAmount)} đ</div>
             </div>
@@ -1857,7 +1851,7 @@ export default function InventoryDocModal({
                       />
                     )}
 
-                    {viewMode === 'purchasing' && doc && (
+                    {doc && ['purchase', 'supplier_return'].includes(doc.reason) && (
                       <div
                         style={{
                           background: '#f6faff',
@@ -2147,7 +2141,7 @@ export default function InventoryDocModal({
                           >
                             Thêm dòng
                           </Button>
-                          {!isReceipt && <AddDocumentLineColumn controller={lineTable} />}
+                          {!isReceipt && <AddDocumentLineColumn controller={lineTable} hideTrigger />}
                           <Button
                             size="small"
                             danger

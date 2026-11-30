@@ -27,7 +27,7 @@ export const MODULES = [
   },
   { key: 'purchasing', path: '/purchasing', label: 'Mua hàng', icon: <ShoppingCartOutlined />, phase: 'GĐ5', functions: ['PURCHASE_ORDER'] },
   { key: 'sales', path: '/sales', label: 'Bán hàng', icon: <ShopOutlined />, phase: 'GĐ5', functions: ['SALES_ORDER'] },
-  { key: 'invoices', path: '/invoices', label: 'Đối chiếu hóa đơn', icon: <FileTextOutlined />, phase: 'GĐ5', functions: ['INVOICE'] },
+  { key: 'invoices', path: '/invoices', label: 'Hóa đơn', icon: <FileTextOutlined />, phase: 'GĐ5', functions: ['INVOICE'] },
   {
     key: 'warehouse',
     path: '/warehouse',

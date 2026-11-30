@@ -17,6 +17,13 @@ Mẫu:
 
 ---
 
+## GĐ30 – Đồng nhất biểu mẫu chứng từ (Codex)
+
+- Đổi tên menu và danh sách thành Hóa đơn. Tính năng đối chiếu và các liên kết chứng từ tiếp tục dùng trong phân hệ.
+- Dùng cùng bố cục và tên phiếu kho khi mở từ Kho, Mua hàng hoặc Bán hàng. Đặt loại và số hóa đơn ở đầu biểu mẫu. Nút bánh răng mở chung các chức năng mẫu chuẩn, tùy chỉnh, thêm và quản lý mẫu.
+- Bổ sung mẫu theo từng loại cho phiếu nhập, xuất, chuyển, lắp ráp/tháo dỡ, số dư đầu kỳ, hóa đơn, đơn mua, đơn bán, lệnh sản xuất và phiếu kiểm kê. Lệnh sản xuất và kiểm kê tùy chỉnh các cột nghiệp vụ có sẵn.
+- Migration 031 giữ mẫu nhập kho đã lưu và thiết lập quyền xem mẫu theo loại chứng từ. Đã thử trên bản sao và sao lưu trước khi áp dụng. Kiểm tra 10 loại trên Chrome, build thành công và 176 ca máy chủ đạt.
+
 ## GĐ29 – Đầu phiếu kho và tra chứng từ nguồn (Codex)
 
 - Đặt ô số chứng từ cạnh loại nghiệp vụ trong biểu mẫu dùng chung cho nhập, xuất, chuyển, lắp ráp/tháo dỡ và số dư. Dùng bộ tra nguồn sẵn có theo ngữ cảnh hoặc trường tham chiếu chứng từ ngoài.

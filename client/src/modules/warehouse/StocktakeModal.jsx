@@ -1,5 +1,8 @@
 import { approvalSummary } from '../../components/approvalSummary.js';
 import { DocumentExtraFields, useDocumentExtraFields } from '../../components/DocumentExtraFields.jsx';
+import ReceiptTemplateMenu from './ReceiptTemplateMenu.jsx';
+import useVoucherTemplate from './useVoucherTemplate.js';
+import { arrangeVoucherDetails } from './receiptLayout.js';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -57,6 +60,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
 
   const [activeId, setActiveId] = useState(stocktakeId);
   const documentFields = useDocumentExtraFields('KK', activeId, open);
+  const voucher = useVoucherTemplate({ docType: 'KK', documentId: activeId, open, definitions: documentFields.definitions });
   const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState([]);
   const [approveComment, setApproveComment] = useState('');
@@ -513,10 +517,11 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
         width={1220}
         destroyOnClose
         title={
-          <Space>
+          <Space wrap className="warehouse-voucher-controls">
             <span>Phiếu kiểm kê kho</span>
             {st && <Tag color="blue">{st.docNo}</Tag>}
             {st && <DocStatusTag status={st.status} />}
+            <ReceiptTemplateMenu key={activeId ?? 'new'} {...voucher.menu} documentLabel="phiếu kiểm kê" />
             {st && (
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 v{st.version}
@@ -534,6 +539,8 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
           </div>
         ) : (
           <Tabs
+            activeKey={voucher.activeTab}
+            onChange={voucher.setActiveTab}
             items={[
               {
                 key: 'detail',
@@ -634,7 +641,8 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                       </Form.Item>
                     </Form>
 
-                    <DocumentExtraFields fields={documentFields} disabled={!isDraft || !isCreator || !can('STOCKTAKE', activeId ? 'update' : 'create')} />
+                    <DocumentExtraFields fields={documentFields} disabled={!isDraft || !isCreator || !can('STOCKTAKE', activeId ? 'update' : 'create')}
+                      presentation={voucher.layout?.info} />
                     {activeId && (
                       <div style={{ padding: '6px 10px', background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 6, marginBottom: 10 }}>
                         <DocumentReferencesBar docType="KK" docId={activeId} />
@@ -715,14 +723,15 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                         onRow={(r) => ({
                           style: r._key === highlightedRowKey ? { background: '#e6f4ff' } : undefined,
                         })}
-                        columns={[
+                        columns={arrangeVoucherDetails([
                           { title: 'Ô', dataIndex: 'binCode', width: 105 },
-                          { title: 'Mặt hàng', width: 200, render: (_, r) => `${r.itemCode} – ${r.itemName}` },
+                          { key: 'item', title: 'Mặt hàng', width: 200, render: (_, r) => `${r.itemCode} – ${r.itemName}` },
                           { title: 'Lô', dataIndex: 'lotNo', width: 105, render: (v) => v ?? '—' },
                           { title: 'ĐVT', dataIndex: 'baseUnitCode', width: 65 },
                           { title: 'Tồn sổ sách', dataIndex: 'bookQty', width: 95, align: 'right', render: fmtQty },
                           {
                             title: 'Thực tế *',
+                            key: 'countedQty',
                             width: 150,
                             render: (_, r) => {
                               const livePacks = r.packQty && r.countedQty != null ? Math.ceil(Number(r.countedQty) / Number(r.packQty)) : r.countedPacks;
@@ -773,6 +782,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                           },
                           {
                             title: 'Nguyên nhân *',
+                            key: 'reason',
                             width: 160,
                             render: (_, r) =>
                               canEditCounts ? (
@@ -788,6 +798,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                           },
                           {
                             title: 'Hướng xử lý *',
+                            key: 'resolution',
                             width: 160,
                             render: (_, r) =>
                               canEditCounts ? (
@@ -801,7 +812,7 @@ export default function StocktakeModal({ stocktakeId, open, onClose, onChanged }
                                 r.resolution
                               ),
                           },
-                        ]}
+                        ], voucher.layout)}
                       />
                     )}
                   </>

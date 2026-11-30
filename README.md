@@ -373,6 +373,12 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 - Đầu phiếu nhập, xuất, chuyển, lắp ráp/tháo dỡ và số dư đầu kỳ dùng chung vị trí cho loại nghiệp vụ và số chứng từ.
 - Với nghiệp vụ có chứng từ nguồn, gõ số để tra đơn mua, đơn bán, lệnh sản xuất hoặc phiếu gốc. Nghiệp vụ ngoài hệ thống có thể ghi số tham chiếu riêng.
 
+## GĐ30 – Đồng nhất mẫu chứng từ
+
+- Mở Hóa đơn từ menu chính. Mục Chưa đối chiếu vẫn tra hóa đơn và các phiếu kho liên quan.
+- Nút bánh răng ở đầu phiếu dùng chung cách chọn mẫu chuẩn, sửa mẫu, thêm mẫu và quản lý mẫu. Mỗi loại chứng từ có danh sách mẫu riêng.
+- Nhập kho mở từ Kho, Mua hàng và Bán hàng dùng cùng đầu phiếu và bảng dòng hàng. Hóa đơn đặt loại và số hóa đơn ở đầu biểu mẫu.
+
 ## Ghi chú kỹ thuật
 
 - Mở lại bộ dữ liệu diễn tập đã lưu bằng `npm run start:rehearsal`. Ứng dụng thử chạy ở `http://127.0.0.1:4208` và đọc SQLite cùng tệp đính kèm tại `server/data/rehearsal/`. Cần có sẵn bản dữ liệu mẫu trong thư mục này.

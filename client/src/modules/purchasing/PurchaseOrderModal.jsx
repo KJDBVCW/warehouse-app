@@ -1,6 +1,9 @@
 import { approvalSummary } from '../../components/approvalSummary.js';
 import { DocumentExtraFields, useDocumentExtraFields } from '../../components/DocumentExtraFields.jsx';
 import { AddDocumentLineColumn, renderDocumentLineColumns, useDocumentLineColumns } from '../../components/DocumentLineColumns.jsx';
+import ReceiptTemplateMenu from '../warehouse/ReceiptTemplateMenu.jsx';
+import useVoucherTemplate from '../warehouse/useVoucherTemplate.js';
+import { arrangeReceiptColumns } from '../warehouse/receiptLayout.js';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -107,6 +110,7 @@ export default function PurchaseOrderModal({ orderId, open, onClose, onChanged }
   });
   const order = activeId ? orderQ.data : null;
   const lineTable = useDocumentLineColumns(order, open);
+  const voucher = useVoucherTemplate({ docType: 'DMH', documentId: activeId, open, definitions: documentFields.definitions, editing, lineTable });
 
   const historyQ = useQuery({
     queryKey: ['purchase-order-history', activeId, order?.version],
@@ -380,10 +384,11 @@ export default function PurchaseOrderModal({ orderId, open, onClose, onChanged }
   const isApproved = order?.status === 'approved';
   const isCreator = !order || order.createdBy === user?.id;
 
-  const lineColumns = [
+  const baseLineColumns = [
     { title: '#', width: 42, render: (_, __, i) => i + 1 },
     {
       title: 'Mặt hàng *',
+      receiptField: 'item', receiptSource: 'standard',
       width: 240,
       render: (_, r) =>
         editing ? (
@@ -402,6 +407,7 @@ export default function PurchaseOrderModal({ orderId, open, onClose, onChanged }
     },
     {
       title: 'ĐVT *',
+      receiptField: 'unit', receiptSource: 'standard',
       width: 115,
       render: (_, r) =>
         editing ? (
@@ -418,6 +424,7 @@ export default function PurchaseOrderModal({ orderId, open, onClose, onChanged }
     },
     {
       title: 'SL đặt *',
+      receiptField: 'qty', receiptSource: 'standard',
       width: 105,
       align: 'right',
       render: (_, r) =>
@@ -431,6 +438,7 @@ export default function PurchaseOrderModal({ orderId, open, onClose, onChanged }
       ? [
           {
             title: 'Đã nhận (ĐVT chính)',
+            receiptField: 'progress', receiptSource: 'standard',
             width: 145,
             align: 'right',
             render: (_, r) => {
@@ -442,6 +450,7 @@ export default function PurchaseOrderModal({ orderId, open, onClose, onChanged }
       : []),
     {
       title: 'Đơn giá',
+      receiptField: 'cost', receiptSource: 'standard',
       width: 120,
       align: 'right',
       render: (_, r) =>
@@ -453,6 +462,7 @@ export default function PurchaseOrderModal({ orderId, open, onClose, onChanged }
     },
     {
       title: 'VAT (%)',
+      receiptField: 'vat', receiptSource: 'standard',
       width: 85,
       align: 'right',
       render: (_, r) =>
@@ -462,15 +472,17 @@ export default function PurchaseOrderModal({ orderId, open, onClose, onChanged }
           `${r.taxRate}%`
         ),
     },
-    ...renderDocumentLineColumns(lineTable, editing),
+    ...(voucher.standard ? [] : renderDocumentLineColumns(lineTable, editing, voucher.customSettings)),
     {
       title: 'Tiền hàng',
+      receiptField: 'amount', receiptSource: 'standard',
       width: 115,
       align: 'right',
       render: (_, r) => fmtMoney(Math.round((Number(r.qty) || 0) * (Number(r.unitPrice) || 0))),
     },
     {
       title: 'Tiền thuế',
+      receiptField: 'taxAmount', receiptSource: 'standard',
       width: 105,
       align: 'right',
       render: (_, r) => {
@@ -497,6 +509,7 @@ export default function PurchaseOrderModal({ orderId, open, onClose, onChanged }
         ]
       : []),
   ];
+  const lineColumns = voucher.layout ? arrangeReceiptColumns(baseLineColumns, voucher.layout.lines) : baseLineColumns;
 
   const footer = (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
@@ -571,12 +584,13 @@ export default function PurchaseOrderModal({ orderId, open, onClose, onChanged }
         width={1180}
         destroyOnClose
         title={
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingRight: 28 }}>
-            <Space>
+          <div className="warehouse-voucher-heading">
+            <Space wrap className="warehouse-voucher-controls">
               <span>Đơn mua hàng</span>
               {order && <Tag color="blue">{order.docNo}</Tag>}
               {order && <DocStatusTag status={order.status} />}
               {order && <ReceiptStatusTag status={order.receiptStatus} />}
+              <ReceiptTemplateMenu key={activeId ?? 'new'} {...voucher.menu} documentLabel="đơn mua hàng" />
               {order && (
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                   v{order.version}
@@ -599,6 +613,8 @@ export default function PurchaseOrderModal({ orderId, open, onClose, onChanged }
           </div>
         ) : (
           <Tabs
+            activeKey={voucher.activeTab}
+            onChange={voucher.setActiveTab}
             items={[
               {
                 key: 'detail',
@@ -653,7 +669,7 @@ export default function PurchaseOrderModal({ orderId, open, onClose, onChanged }
                       </Form.Item>
                     </Form>
 
-                    <DocumentExtraFields fields={documentFields} disabled={!editing || !isDraft || !isCreator} />
+                    <DocumentExtraFields fields={documentFields} disabled={!editing || !isDraft || !isCreator} presentation={voucher.layout?.info} />
                     {activeId && (
                       <div style={{ padding: '6px 10px', background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 6, marginBottom: 10 }}>
                         <DocumentReferencesBar docType="DMH" docId={activeId} />
@@ -665,7 +681,7 @@ export default function PurchaseOrderModal({ orderId, open, onClose, onChanged }
                         <Button icon={<PlusOutlined />} onClick={() => setLines((p) => [...p, blankLine()])}>
                           Thêm dòng
                         </Button>
-                        <AddDocumentLineColumn controller={lineTable} />
+                        <AddDocumentLineColumn controller={lineTable} hideTrigger />
                       </div>
                     )}
 
@@ -675,7 +691,7 @@ export default function PurchaseOrderModal({ orderId, open, onClose, onChanged }
                       pagination={false}
                       dataSource={lines}
                       columns={lineColumns}
-                      scroll={lineTable.table.columns.length ? { x: 'max-content' } : undefined}
+                      scroll={voucher.layout || lineTable.table.columns.length ? { x: 'max-content' } : undefined}
                       summary={() => (
                         <Table.Summary.Row>
                           <Table.Summary.Cell index={0} colSpan={lineColumns.length - (editing ? 3 : 2)}>
