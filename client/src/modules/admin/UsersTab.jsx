@@ -30,7 +30,7 @@ export default function UsersTab() {
   };
 
   const columns = [
-    { title: 'Tên đăng nhập', dataIndex: 'username', width: 160 },
+    { title: 'Tên đăng nhập', dataIndex: 'username', width: 220 },
     { title: 'Họ tên', dataIndex: 'fullName' },
     {
       title: 'Vai trò',
@@ -119,6 +119,7 @@ function UserFormModal({ user, roleOptions, onClose, onSaved }) {
   const isNew = !user.id;
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
+  const [useFullName, setUseFullName] = useState(isNew);
   const { message } = App.useApp();
 
   const warehouses = useQuery({ queryKey: ['warehouses'], queryFn: () => catalogApi.warehouses() });
@@ -175,11 +176,23 @@ function UserFormModal({ user, roleOptions, onClose, onSaved }) {
           status: user.status ?? 'active',
         }}
       >
-        <Form.Item name="username" label="Tên đăng nhập" rules={[{ required: true, message: 'Nhập tên đăng nhập.' }]}>
-          <Input disabled={user.username === 'admin'} autoComplete="off" maxLength={50} placeholder="VD: ngân, đăng, linh" />
-        </Form.Item>
         <Form.Item name="fullName" label="Họ tên" rules={[{ required: true, message: 'Nhập họ tên.' }]}>
-          <Input placeholder="VD: Nguyễn Văn An" />
+          <Input placeholder="Ví dụ: Nguyễn Văn An" onChange={(event) => {
+            if (useFullName) form.setFieldValue('username', event.target.value);
+          }} />
+        </Form.Item>
+        <Form.Item name="username" label="Tên đăng nhập"
+          extra={user.username !== 'admin' && <Button size="small" type="link" style={{ paddingInline: 0 }}
+            onClick={() => {
+              setUseFullName(true);
+              form.setFieldValue('username', form.getFieldValue('fullName') ?? '');
+            }}>Dùng họ tên làm tên đăng nhập</Button>}
+          rules={[
+            { required: true, whitespace: true, message: 'Nhập tên đăng nhập.' },
+            { max: 50, message: 'Tên đăng nhập tối đa 50 ký tự.' },
+          ]}>
+          <Input disabled={user.username === 'admin'} autoComplete="off" maxLength={50} placeholder="Ví dụ: Nguyễn Văn An"
+            onChange={() => setUseFullName(false)} />
         </Form.Item>
         {isNew && (
           <Form.Item name="password" label="Mật khẩu ban đầu" rules={[{ required: true, message: 'Nhập mật khẩu.' }]}>

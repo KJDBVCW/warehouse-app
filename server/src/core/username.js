@@ -1,3 +1,7 @@
+export function cleanUsername(value) {
+  return value.trim().replace(/\p{Zs}+/gu, ' ').normalize('NFC');
+}
+
 export function normalizeUsername(value) {
-  return value.trim().toLowerCase().normalize('NFC');
+  return cleanUsername(value).toLowerCase().normalize('NFC');
 }

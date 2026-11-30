@@ -1,4 +1,5 @@
 import { getDb } from '../../db/connection.js';
+import { normalizeUsername } from '../../core/username.js';
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
@@ -20,7 +21,7 @@ function rolesByUser(ids) {
 function mapUser(row, roles) {
   return {
     id: row.id,
-    username: row.username,
+    username: row.username_display ?? row.username,
     fullName: row.full_name,
     status: row.status,
     roles,
@@ -34,7 +35,7 @@ export function listUsers({ q, status, roleCode }, { limit, offset }) {
   const params = [];
   if (q) {
     where.push('(u.username LIKE ? OR u.full_name LIKE ?)');
-    params.push(`%${q}%`, `%${q}%`);
+    params.push(`%${normalizeUsername(q)}%`, `%${q}%`);
   }
   if (status) {
     where.push('u.status = ?');
@@ -59,21 +60,22 @@ export function getUser(id) {
 }
 
 export function usernameExists(username, exceptId = 0) {
-  return !!getDb().prepare('SELECT 1 FROM users WHERE username = ? AND id <> ?').get(username, exceptId);
+  return !!getDb().prepare('SELECT 1 FROM users WHERE username = ? AND id <> ?').get(normalizeUsername(username), exceptId);
 }
 
 export function insertUser({ username, fullName, passwordHash, status }, actorId) {
   return Number(
     getDb()
-      .prepare('INSERT INTO users (username, full_name, password_hash, status, created_by) VALUES (?, ?, ?, ?, ?)')
-      .run(username, fullName, passwordHash, status, actorId).lastInsertRowid,
+      .prepare('INSERT INTO users (username, username_display, full_name, password_hash, status, created_by) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(normalizeUsername(username), username, fullName, passwordHash, status, actorId).lastInsertRowid,
   );
 }
 
 export function updateUser(id, { username, fullName, status }, actorId) {
   getDb()
-    .prepare(`UPDATE users SET username = COALESCE(?, username), full_name = ?, status = ?, updated_at = ${NOW}, updated_by = ? WHERE id = ?`)
-    .run(username ?? null, fullName, status, actorId, id);
+    .prepare(`UPDATE users SET username = COALESCE(?, username), username_display = COALESCE(?, username_display),
+      full_name = ?, status = ?, updated_at = ${NOW}, updated_by = ? WHERE id = ?`)
+    .run(username == null ? null : normalizeUsername(username), username ?? null, fullName, status, actorId, id);
 }
 
 export function setUserPassword(id, passwordHash, actorId) {
@@ -186,7 +188,7 @@ export function listAuditLogs({ userId, action, entity, from, to }, { limit, off
   const total = db.prepare(`SELECT COUNT(*) FROM audit_logs a ${w}`).pluck().get(...params);
   const rows = db
     .prepare(
-      `SELECT a.id, a.occurred_at AS occurredAt, a.user_id AS userId, u.username, u.full_name AS fullName,
+      `SELECT a.id, a.occurred_at AS occurredAt, a.user_id AS userId, COALESCE(u.username_display, u.username) AS username, u.full_name AS fullName,
               a.action, a.entity, a.entity_id AS entityId, a.before_json AS beforeJson,
               a.after_json AS afterJson, a.ip
        FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id ${w}

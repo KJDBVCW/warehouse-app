@@ -93,28 +93,31 @@ describe('người dùng', () => {
     expect(res.body.error.code).toBe('USERNAME_TAKEN');
   });
 
-  it('tên đăng nhập có khoảng trắng bị từ chối theo trường', async () => {
-    const res = await admin.post('/api/users').send({ username: 'thủ kho', fullName: 'A', password: 'x' });
+  it('tên đăng nhập có ký tự điều khiển bị từ chối theo trường', async () => {
+    const res = await admin.post('/api/users').send({ username: 'thủ\nkho', fullName: 'A', password: 'x' });
     expect(res.status).toBe(400);
     expect(res.body.error.details[0].field).toBe('username');
   });
 
-  it('đổi tên đăng nhập sang tiếng Việt, giữ mật khẩu và chặn trùng tên sau chuẩn hóa', async () => {
+  it('đăng nhập bằng họ tên có dấu, giữ mật khẩu và chặn trùng tên sau chuẩn hóa', async () => {
     const created = await admin.post('/api/users').send({
       username: 'nhanvien-rename', fullName: 'Nhân viên thử đổi tên', password: 'Password123',
       roleCodes: ['WH_STAFF'],
     }).expect(201);
     const id = created.body.data.id;
-    const input = { fullName: 'Nhân viên thử đổi tên', roleCodes: ['WH_STAFF'], status: 'active' };
-    const renamed = await admin.put(`/api/users/${id}`).send({ ...input, username: 'ĐA\u0306NG' }).expect(200);
-    expect(renamed.body.data).toMatchObject({ id, username: 'đăng', fullName: input.fullName });
-    await request.agent(app).post('/api/auth/login').send({ username: 'ĐĂNG', password: 'Password123' }).expect(200);
+    const input = { fullName: 'Nguyễn Văn An', roleCodes: ['WH_STAFF'], status: 'active' };
+    const renamed = await admin.put(`/api/users/${id}`).send({ ...input, username: '  Nguye\u0302\u0303n  Va\u0306n An ' }).expect(200);
+    expect(renamed.body.data).toMatchObject({ id, username: input.fullName, fullName: input.fullName });
+    const login = await request.agent(app).post('/api/auth/login').send({ username: 'NGUYỄN  VĂN an', password: 'Password123' }).expect(200);
+    expect(login.body.data.username).toBe(input.fullName);
     await request.agent(app).post('/api/auth/login').send({ username: 'nhanvien-rename', password: 'Password123' }).expect(401);
-    await admin.post('/api/users').send({ username: 'Đăng', fullName: 'Tên trùng', password: 'Password123' }).expect(409);
+    await admin.post('/api/users').send({ username: 'nguyễn văn AN', fullName: 'Tên trùng', password: 'Password123' }).expect(409);
     const second = await admin.post('/api/users').send({ username: 'linh', fullName: 'Linh', password: 'Password123' }).expect(201);
-    await admin.put(`/api/users/${second.body.data.id}`).send({ ...input, username: 'đăng' }).expect(409);
+    await admin.put(`/api/users/${second.body.data.id}`).send({ ...input, username: 'NGUYỄN VĂN AN' }).expect(409);
     await admin.put(`/api/users/${id}`).send(input).expect(200);
-    expect((await admin.get(`/api/users/${id}`)).body.data.username).toBe('đăng');
+    expect((await admin.get(`/api/users/${id}`)).body.data.username).toBe(input.fullName);
+    const found = await admin.get('/api/users').query({ q: 'NGUYỄN  VĂN AN' }).expect(200);
+    expect(found.body.data.some((row) => row.id === id)).toBe(true);
   });
 
   it('không tự khóa mình, không bỏ admin cuối cùng', async () => {

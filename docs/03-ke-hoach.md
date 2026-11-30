@@ -35,6 +35,7 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 | 16 | Chuẩn hóa Excel và PDF của chứng từ và báo cáo kho | Excel và PDF của 01-VT/02-VT dùng cùng dữ liệu, báo cáo dài có tiêu đề lặp, tệp Excel có vùng in và các mẫu nhập lại đọc được. | Đã triển khai trong nhánh GĐ16 |
 | 17 | Bộ chọn loại nhập và cấu hình cột thống nhất | Bộ chọn hiển thị đúng chứng từ nguồn và có đường vào nhận chuyển kho. Cột bổ sung của NK được cấu hình ở Hàng tiền. | Đã kiểm tra trên Local 5173 |
 | 18 | Đồng nhất giao diện thiết lập tài khoản, bảo mật và mẫu phiếu | Cùng kiểu ngăn bên phải, lỗi biểu mẫu hiển thị đúng và dùng được ở chiều rộng 390 px. | Đã kiểm tra trên Local 5173 |
+| 19 | Đăng nhập bằng họ tên tiếng Việt | Chấp nhận tên có dấu và khoảng trắng, tìm và phân công theo khóa chuẩn hóa, phát hiện tên trùng. | Đã triển khai trong nhánh GĐ19 |
 
 ## GĐ12 – Điều hành soạn hàng và bàn giao
 

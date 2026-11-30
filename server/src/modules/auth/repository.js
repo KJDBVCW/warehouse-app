@@ -25,7 +25,7 @@ function toUser(row) {
   if (!row) return null;
   return {
     id: row.id,
-    username: row.username,
+    username: row.username_display ?? row.username,
     fullName: row.full_name,
     email: row.email ?? null,
     phone: row.phone ?? null,

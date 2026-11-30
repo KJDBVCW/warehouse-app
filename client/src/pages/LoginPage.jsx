@@ -45,7 +45,7 @@ export default function LoginPage() {
         {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
         <Form form={form} layout="vertical" onFinish={onFinish} requiredMark={false}>
           <Form.Item name="username" label="Tên đăng nhập" rules={[{ required: true, message: 'Nhập tên đăng nhập.' }]}>
-            <Input placeholder="Nhập tên đăng nhập" prefix={<UserOutlined />} autoFocus autoComplete="username" />
+            <Input placeholder="Ví dụ: Nguyễn Văn An" prefix={<UserOutlined />} autoFocus autoComplete="username" />
           </Form.Item>
           <Form.Item name="password" label="Mật khẩu" rules={[{ required: true, message: 'Nhập mật khẩu.' }]}>
             <Input.Password placeholder="Nhập mật khẩu" prefix={<LockOutlined />} autoComplete="current-password" />

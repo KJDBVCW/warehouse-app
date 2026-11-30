@@ -17,6 +17,13 @@ Mẫu:
 
 ---
 
+## GĐ19 – Đăng nhập bằng họ tên (Codex)
+
+- Tên đăng nhập có thể có dấu và khoảng trắng, giữ cách viết hoa khi hiển thị. Khóa tra cứu chuẩn hóa chữ hoa, chữ thường, dạng Unicode và khoảng trắng để dùng chung cho đăng nhập và phân công. Tên trùng theo khóa chuẩn bị chặn.
+- Khi thêm người dùng, tên đăng nhập mặc định lấy theo họ tên. Quản trị có thể nhập tên riêng hoặc bấm Dùng họ tên làm tên đăng nhập khi sửa. Đổi tên qua chức năng quản trị lưu nhật ký theo ID tài khoản.
+- Thử migration 028 trên bản sao SQLite và đối chiếu số lượng bản ghi. Kiểm thử API với tên tiếng Việt, nhiều khoảng trắng, chữ hoa/thường, mật khẩu cũ và trường hợp tên trùng.
+- Đã sao lưu và áp dụng migration trên Local 5173, đổi ba tài khoản cá nhân có họ tên sẵn qua API quản trị. Tài khoản quản trị mặc định và 45 tài khoản kiểm thử đã khóa giữ định danh cũ. Đã đối chiếu mật khẩu, vai trò, trạng thái, quyền kho, nhật ký đổi tên và kiểm tra hiển thị trên Chrome. Build và 170 ca máy chủ đạt.
+
 ## GĐ18 – Đồng nhất giao diện thiết lập (Codex)
 
 - Dùng chung ngăn trượt bên phải và thanh thao tác cho thiết lập tài khoản, bảo mật, đổi mật khẩu, ngôn ngữ và các ngăn mẫu phiếu nhập.
