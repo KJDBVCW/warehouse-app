@@ -26,7 +26,14 @@ export default function ReceiptTemplateMenu({ titles, definitions, standard, can
   const active = templates.find((template) => template.id === selected);
 
   function edit(template, copy = false, fromCurrent = false) {
-    const fields = template?.columns ?? (fromCurrent && !standard ? titles : []);
+    const fields = [...(template?.columns ?? [])];
+    if (fromCurrent && !standard) {
+      const names = new Set(fields.map(columnNameKey));
+      for (const title of titles) {
+        if (fields.length >= 20) break;
+        if (!names.has(columnNameKey(title))) fields.push(title);
+      }
+    }
     const layout = receiptEditorLayout(template, fields, definitions);
     setEditor({ template: copy ? null : template, layout });
     setSearch('');

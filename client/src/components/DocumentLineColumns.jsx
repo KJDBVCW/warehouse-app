@@ -67,7 +67,7 @@ export function useDocumentLineColumns(record, open) {
   };
 }
 
-export function renderDocumentLineColumns(controller, editing, settings = new Map()) {
+export function renderDocumentLineColumns(controller, editing, settings = new Map(), manageColumns = true) {
   return controller.table.columns.flatMap(({ key, title }) => {
     const option = settings.get(title.normalize('NFC').toLocaleLowerCase('vi'));
     if (option?.visible === false) return [];
@@ -77,7 +77,7 @@ export function renderDocumentLineColumns(controller, editing, settings = new Ma
     receiptField: title,
     receiptSource: 'custom',
     width: option?.width ?? 190,
-    title: editing && !option ? (
+    title: editing && manageColumns && !option ? (
       <Space size={2} wrap>
         <span>{title}</span>
         <Button type="text" size="small" icon={<EditOutlined />} aria-label={`Đổi tên cột ${title}`}

@@ -455,6 +455,7 @@ export default function TransfersTab() {
   return (
     <Card title="Chuyển kho">
       <Tabs
+        defaultActiveKey={searchParams.get('tab') === 'in-transit' ? 'in-transit' : 'docs'}
         items={[
           {
             key: 'docs',

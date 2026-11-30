@@ -4,6 +4,7 @@ import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import ReceiptTemplateMenu from './ReceiptTemplateMenu.jsx';
 import { arrangeReceiptColumns, columnNameKey, receiptEditorLayout } from './receiptLayout.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
@@ -198,7 +199,8 @@ export default function InventoryDocModal({
         warehouseId: initialValues?.warehouseId ?? undefined,
         destWarehouseId: undefined,
         partnerId: initialValues?.partnerId ?? undefined,
-        commercialSourceId: initialValues?.sourceId ?? undefined,
+        commercialSourceId: ['DMH', 'DBH', 'NK', 'XK'].includes(sourceType) ? sourceId : undefined,
+        lsxSourceId: sourceType === 'LSX' ? sourceId : undefined,
         contactPartnerId: undefined,
         contactName: '',
         attachedDocCount: 0,
@@ -286,7 +288,7 @@ export default function InventoryDocModal({
   });
 
   const selectedWarehouseId = Form.useWatch('warehouseId', form);
-  const selectedReason = Form.useWatch('reason', form) ?? effectiveCfg.defaultReason;
+  const selectedReason = Form.useWatch('reason', form) ?? doc?.reason ?? initialValues?.reason ?? effectiveCfg.defaultReason;
   const selectedLsxId = Form.useWatch('lsxSourceId', form);
   const selectedCommercialSourceId = Form.useWatch('commercialSourceId', form);
   const needsProductionOrder = ['production_finished', 'production_scrap', 'material_return', 'production_material'].includes(selectedReason);
@@ -1092,6 +1094,44 @@ export default function InventoryDocModal({
     .filter(([k]) => !SYSTEM_ONLY_REASONS.has(k) || doc?.reason === k)
     .map(([value, label]) => ({ value, label }));
 
+  const isReceipt = effectiveType === 'NK';
+  const receiptReasonLocked = !editing || !!effectiveSourceType || viewMode !== 'warehouse';
+
+  function changeReceiptReason(next) {
+    const hasSuggestedLines = lines.some((line) => line.sourceLineId != null);
+    const apply = () => {
+      const partnerChanged = partnerMeta.role !== partnerRoleForReason('NK', next).role;
+      form.setFieldsValue({
+        reason: next,
+        commercialSourceId: undefined,
+        lsxSourceId: undefined,
+        ...(partnerChanged ? { partnerId: undefined } : {}),
+      });
+      setSelectedSourceOption(null);
+      setSourceSearch('');
+      setSourceQueryText('');
+      setWarnings([]);
+      if (hasSuggestedLines) {
+        setLines((current) => {
+          const manualLines = current.filter((line) => line.sourceLineId == null);
+          return manualLines.length ? manualLines : [blankLine()];
+        });
+        setLinePage(1);
+      }
+    };
+    if (hasSuggestedLines) {
+      modal.confirm({
+        title: 'Đổi loại nhập kho?',
+        content: 'Các dòng lấy từ chứng từ gốc cùng dữ liệu đã nhập trên các dòng đó sẽ được xóa khỏi bản đang soạn.',
+        okText: 'Đổi loại nhập',
+        cancelText: 'Giữ nguyên',
+        onOk: apply,
+      });
+    } else {
+      apply();
+    }
+  }
+
   const receiptLayout = effectiveType === 'NK' && receiptTemplate
     ? receiptEditorLayout(receiptTemplate, receiptTemplate.columns, documentFields.definitions) : null;
   const customSettings = receiptLayout && new Map(receiptLayout.lines.filter((column) => column.source === 'custom')
@@ -1443,7 +1483,7 @@ export default function InventoryDocModal({
           fmtMoney(r.unitCost)
         ),
     },
-    ...((effectiveType === 'NK' && standardReceipt) ? [] : renderDocumentLineColumns(lineTable, editing, customSettings ?? undefined)),
+    ...(isReceipt && standardReceipt ? [] : renderDocumentLineColumns(lineTable, editing, customSettings ?? undefined, !isReceipt)),
     {
       title: 'Thành tiền',
       receiptField: 'amount',
@@ -1612,6 +1652,17 @@ export default function InventoryDocModal({
                         : effectiveCfg.title}
                 {doc ? ` ${doc.docNo}` : ''}
               </span>
+              {isReceipt && <Select aria-label="Loại nhập kho" placeholder="Chọn loại nhập kho"
+                style={{ width: 244, maxWidth: '75vw' }} value={selectedReason} options={reasonOptions}
+                disabled={receiptReasonLocked || busy} onChange={changeReceiptReason}
+                popupRender={can('INV_TRANSFER', 'view') ? (menu) => <>
+                  {menu}
+                  <div style={{ borderTop: '1px solid #f0f0f0', padding: '8px 12px' }}>
+                    <Link to="/warehouse/transfers?tab=in-transit" target="_blank" rel="noopener">
+                      Nhận từ kho hoặc chi nhánh khác
+                    </Link>
+                  </div>
+                </> : undefined} />}
               {doc && <DocStatusTag status={doc.status} />}
               {effectiveType === 'NK' && <ReceiptTemplateMenu key={doc?.id ?? 'new'}
                 titles={lineTable.table.columns.map((column) => column.title)} definitions={documentFields.definitions}
@@ -1819,11 +1870,15 @@ export default function InventoryDocModal({
                             <DatePicker placeholder="Chọn ngày hạch toán (dd/mm/yyyy)" format="DD/MM/YYYY" style={{ width: '100%' }} />
                           </Form.Item>
                         </Col>
-                        <Col span={5}>
+                        {isReceipt ? (
+                          <Form.Item name="reason" hidden rules={[{ required: true, message: 'Chọn loại nhập kho.' }]}>
+                            <Input />
+                          </Form.Item>
+                        ) : <Col span={5}>
                           <Form.Item name="reason" label="Lý do" rules={[{ required: true }]}>
                             <Select placeholder="Chọn lý do" options={reasonOptions} />
                           </Form.Item>
-                        </Col>
+                        </Col>}
                         <Col span={5}>
                           <Form.Item
                             name="warehouseId"
@@ -2092,7 +2147,7 @@ export default function InventoryDocModal({
                           >
                             Thêm dòng
                           </Button>
-                          <AddDocumentLineColumn controller={lineTable} />
+                          {!isReceipt && <AddDocumentLineColumn controller={lineTable} />}
                           <Button
                             size="small"
                             danger

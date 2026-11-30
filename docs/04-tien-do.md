@@ -17,6 +17,13 @@ Mẫu:
 
 ---
 
+## GĐ17 – Chọn loại nhập và quản lý cột trên mẫu (Codex)
+
+- Đưa bộ chọn loại nhập lên tiêu đề các phiếu NK dùng khung chung. Mua hàng yêu cầu đơn mua, nhóm nhập từ sản xuất yêu cầu lệnh sản xuất, hàng bán trả lại yêu cầu phiếu xuất gốc. Phiếu gắn nguồn khi mở từ nghiệp vụ hoặc từ chứng từ đã liên kết hiển thị loại nhập theo nguồn. Nhập thừa vẫn do nghiệp vụ kiểm kê lập.
+- Mục Nhận từ kho hoặc chi nhánh khác mở tab Hàng đang vận chuyển của Chuyển kho. Người dùng giữ được bản nháp đang soạn ở tab hiện tại.
+- Phiếu NK chỉnh cấu hình cột trong Cài đặt mẫu, mục Hàng tiền. Giá trị trong các cột đã lưu vẫn nhập hoặc xem được theo quyền sửa phiếu. Cột trực tiếp của loại phiếu khác dùng thao tác hiện hành.
+- Đã kiểm tra trên Local 5173 các điểm vào Kho, Mua, Bán, phiếu đã ghi sổ, tab Chuyển kho và thao tác cột của phiếu xuất. Khi đổi loại nhập trên bản đang soạn có dòng lấy từ chứng từ gốc, hộp xác nhận yêu cầu đồng ý trước khi bỏ các dòng nguồn.
+
 ## GĐ16 – Chuẩn hóa biểu mẫu Excel và PDF (Codex)
 
 - Phiếu kho đã ghi sổ tải được cả Excel và PDF theo 01-VT hoặc 02-VT. Hai bản dùng một nguồn dữ liệu và thứ tự cột, có nhóm Số lượng, các dòng tổng, tiền bằng chữ, chứng từ kèm theo và khối chữ ký. Bố cục tham chiếu Phụ lục I Thông tư 99/2025/TT-BTC. Các ô nghiệp vụ chưa có nguồn dữ liệu như tài khoản Nợ/Có hoặc số lượng yêu cầu vẫn để trống.
