@@ -9,6 +9,7 @@ import {
   Card,
   Checkbox,
   DatePicker,
+  Dropdown,
   Select,
   Space,
   Table,
@@ -298,9 +299,10 @@ function VoucherPrintTab() {
   };
 
   const canPrint = can('REPORT', 'print') || can(DOC_CONFIG[docType]?.fn, 'print');
+  const canExport = can('REPORT', 'export') || can(DOC_CONFIG[docType]?.fn, 'export');
 
   return (
-    <Card title="In mẫu chứng từ kho 01-VT / 02-VT (phiếu đã ghi sổ)">
+    <Card title="Xuất mẫu chứng từ kho 01-VT / 02-VT (phiếu đã ghi sổ)">
       <Space wrap style={{ marginBottom: 14 }}>
         <Select placeholder="Chọn kho để in phiếu"
           style={{ width: 200 }}
@@ -345,32 +347,36 @@ function VoucherPrintTab() {
           { title: 'Lý do', render: (_, r) => DOC_CONFIG[r.docType]?.reasons?.[r.reason] ?? r.reason },
           { title: 'Tổng tiền', dataIndex: 'totalAmount', width: 130, align: 'right', render: fmtMoney },
           {
-            title: 'In mẫu biểu',
-            width: 190,
+            title: 'Xuất mẫu biểu',
+            width: 265,
             render: (_, r) => (
-              <Space>
-                {['NK', 'DK', 'LR'].includes(r.docType) && (
+              <Space wrap>
+                {canPrint && ['NK', 'DK', 'LR'].includes(r.docType) && (
                   <Button
                     size="small"
                     icon={<PrinterOutlined />}
-                    disabled={!canPrint}
                     loading={printingId === `${r.id}-01-VT`}
                     onClick={() => onPrint(r, '01-VT')}
                   >
                     In 01-VT
                   </Button>
                 )}
-                {['XK', 'CK', 'LR'].includes(r.docType) && (
+                {canPrint && ['XK', 'CK', 'LR'].includes(r.docType) && (
                   <Button
                     size="small"
                     icon={<PrinterOutlined />}
-                    disabled={!canPrint}
                     loading={printingId === `${r.id}-02-VT`}
                     onClick={() => onPrint(r, '02-VT')}
                   >
                     In 02-VT
                   </Button>
                 )}
+                {canExport && <Dropdown trigger={['click']} menu={{ items: [
+                  ...(['NK', 'DK', 'LR'].includes(r.docType) ? [{ key: '01-VT', label: 'Phiếu nhập 01-VT' }] : []),
+                  ...(['XK', 'CK', 'LR'].includes(r.docType) ? [{ key: '02-VT', label: 'Phiếu xuất 02-VT' }] : []),
+                ], onClick: ({ key }) => reportApi.exportVoucher(r.id, key, r.docNo).catch((err) => message.error(err.message)) }}>
+                  <Button size="small" icon={<FileExcelOutlined />}>Excel</Button>
+                </Dropdown>}
               </Space>
             ),
           },

@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { excelDate, excelFormats, formatWorksheet } from '../../core/exportWorkbook.js';
 import { getDb } from '../../db/connection.js';
 import { fromMilli } from '../../core/qty.js';
 import { allowedWarehouseIds } from '../../core/warehouseScope.js';
@@ -220,12 +221,12 @@ export async function buildStockAgingExcel(report) {
       r.unitCode,
       r.qty,
       r.valueVnd,
-      r.firstInDate ?? '',
-      r.lastOutDate ?? 'Chưa từng xuất',
+      excelDate(r.firstInDate ?? ''),
+      excelDate(r.lastOutDate ?? 'Chưa từng xuất'),
       r.ageDays,
       `${r.bucket} ngày`,
       r.daysWithoutOut,
-      r.expDate ?? '',
+      excelDate(r.expDate ?? ''),
       r.recommendation,
     ]);
   }
@@ -233,5 +234,8 @@ export async function buildStockAgingExcel(report) {
   ws.columns.forEach((col, i) => {
     col.width = i === 2 || i === 13 ? 34 : i === 0 ? 22 : 16;
   });
+  ws.getColumn(6).numFmt = excelFormats.quantity;
+  ws.getColumn(7).numFmt = excelFormats.money;
+  formatWorksheet(ws, { header: header.number, filter: true, mergeIntro: true });
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

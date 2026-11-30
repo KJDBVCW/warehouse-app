@@ -950,6 +950,25 @@ describe('GĐ6-5: Báo cáo 01-VT, 02-VT, S12-DN, Nhập-Xuất-Tồn (JSON / Ex
     expect(pdf01.body.subarray(0, 5).toString('ascii')).toBe('%PDF-');
     expect(pdf01.body.length).toBeGreaterThan(2000);
 
+    for (const [id, form, quantityLabel] of [[ids.nkA1, '01-VT', 'Thực nhập'], [ids.xkAJun, '02-VT', 'Thực xuất']]) {
+      const file = await admin.get(`/api/documents/${id}/print?form=${form}&format=xlsx`)
+        .buffer(true).parse(binaryParser).expect(200);
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(file.body);
+      const sheet = workbook.getWorksheet(form);
+      let labels;
+      sheet.eachRow((row) => { if (row.getCell(6).value === quantityLabel) labels = row.number; });
+      expect(labels).toBeGreaterThan(0);
+      expect(sheet.getCell(labels - 1, 5).value).toBe('Số lượng');
+      expect(sheet.getCell(labels - 1, 6).master.address).toBe(sheet.getCell(labels - 1, 5).address);
+      expect(sheet.getCell(labels + 1, 5).value).toBeNull();
+      expect(typeof sheet.getCell(labels + 1, 6).value).toBe('number');
+      expect(sheet.getCell(labels + 1, 6).numFmt).toBe('#,##0.###');
+      expect(sheet.getCell('H1').master.address).toBe('A1');
+      expect(sheet.pageSetup.printTitlesRow).toBe(`${labels - 1}:${labels}`);
+      expect(sheet.pageSetup.orientation).toBe('portrait');
+    }
+
     // 02-VT cho XK, CK và LR (phần xuất)
     for (const docId of [ids.xkD, ids.ckA1, ids.lrDoc]) {
       const pdf02 = await accountant

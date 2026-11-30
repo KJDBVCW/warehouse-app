@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import ExcelJS from 'exceljs';
+import { excelDate, excelFormats, formatWorksheet } from '../../core/exportWorkbook.js';
 import { getDb } from '../../db/connection.js';
 import { requireAuth } from '../../middlewares/auth.js';
 import { asyncHandler, requirePermission } from '../../middlewares/permission.js';
@@ -457,12 +458,17 @@ export function buildDocumentListWorkbook(input, actor) {
     };
   });
 
+  const moneyKeys = new Set([amountKey, 'unitCost', 'totalAmount', 'totalValue', 'subtotal', 'taxAmount']);
+  const dateKeys = new Set(['docDate', 'postingDate', 'dueDate', 'receivedDate', 'orderDate', 'invoiceDate', 'date']);
+  const quantityKeys = new Set(['qty', 'quantity', 'receivedQty', 'orderedQty', 'deliveredQty', 'totalQty']);
+  const fieldTypes = new Map(listFieldDefinitions(type).map((field) => [`extra_${field.id}`, field.kind]));
   let totalAmount = 0;
   rows.forEach((r, idx) => {
     if (amountKey && typeof r[amountKey] === 'number') totalAmount += r[amountKey];
-    const vals = [idx + 1, ...cols.map((c) => customLabels.has(c.key)
-      ? extraValues[r.id]?.[c.key.slice(6)] ?? ''
-      : cellValue(r, c.key))];
+    const vals = [idx + 1, ...cols.map((c) => {
+      const value = customLabels.has(c.key) ? extraValues[r.id]?.[c.key.slice(6)] ?? '' : cellValue(r, c.key);
+      return dateKeys.has(c.key) || fieldTypes.get(c.key) === 'date' ? excelDate(value) : value;
+    })];
     const dataRow = ws.addRow(vals);
     dataRow.eachCell((cell) => {
       cell.border = {
@@ -474,20 +480,28 @@ export function buildDocumentListWorkbook(input, actor) {
     });
   });
 
+  let totalRow;
   if (amountKey) {
     const amountColIdx = cols.findIndex((c) => c.key === amountKey);
     const summaryVals = ['', 'Tổng', ...cols.slice(1).map(() => '')];
     if (amountColIdx >= 0) summaryVals[amountColIdx + 1] = Math.round(totalAmount);
     const sumRow = ws.addRow(summaryVals);
+    totalRow = sumRow.number;
     sumRow.font = { bold: true };
     sumRow.eachCell((cell) => {
       cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFAFAFA' } };
     });
   }
 
-  ws.columns.forEach((col, i) => {
-    col.width = i === 0 ? 7 : 20;
+  ws.getColumn(1).width = 7;
+  cols.forEach(({ key, title }, index) => {
+    const col = ws.getColumn(index + 2);
+    col.width = /note|description|reason|address|name/i.test(key) ? 32 : Math.min(30, Math.max(14, title.length + 3));
+    if (moneyKeys.has(key)) col.numFmt = key === 'unitCost' ? excelFormats.unitCost : excelFormats.money;
+    if (quantityKeys.has(key) || fieldTypes.get(key) === 'number') col.numFmt = excelFormats.quantity;
   });
+  formatWorksheet(ws, { header: headerRow.number, totals: totalRow ? [totalRow] : [], filter: true, mergeIntro: true,
+    runningTitle: title.slice(0, 80) });
   return { workbook: wb, screenKey };
 }
 

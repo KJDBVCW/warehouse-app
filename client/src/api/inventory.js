@@ -230,6 +230,8 @@ export const dashboardApi = {
 export const reportApi = {
   printVoucher: (docId, form) =>
     fetchFile(`/documents/${docId}/print${qs({ form })}`),
+  exportVoucher: (docId, form, docNo) =>
+    fetchFile(`/documents/${docId}/print${qs({ form, format: 'xlsx' })}`, { filename: `${form}-${docNo}.xlsx` }),
   stockCardExport: (params, format) =>
     fetchFile(
       `/reports/stock-card${qs({ ...params, format })}`,

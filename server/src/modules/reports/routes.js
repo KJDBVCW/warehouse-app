@@ -67,7 +67,13 @@ router.get(
   '/documents/:id/print',
   asyncHandler(async (req, res) => {
     const form = z.enum(['01-VT', '02-VT']).optional().parse(req.query.form);
-    const data = svc.getVoucherPrintData(idOf(req), form, req.user);
+    const format = z.enum(['xlsx', 'pdf']).default('pdf').parse(req.query.format);
+    const data = svc.getVoucherPrintData(idOf(req), form, req.user, format === 'xlsx' ? 'export' : 'print');
+    if (format === 'xlsx') {
+      const workbook = await exp.buildVoucherExcel(data);
+      res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      return res.attachment(`${data.form}-${data.docNo}.xlsx`).send(workbook);
+    }
     const pdf = await exp.buildVoucherPdf(data);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${data.form}-${data.docNo}.pdf"`);

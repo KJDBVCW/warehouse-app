@@ -1,7 +1,7 @@
-import path from 'node:path';
-import { createRequire } from 'node:module';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
+import { drawPdfTable, numberPdfPages, preparePdf } from '../../core/exportPdf.js';
+import { excelDate, excelFormats, formatWorksheet } from '../../core/exportWorkbook.js';
 import { getDb } from '../../db/connection.js';
 import { notFound, ruleViolation } from '../../core/errors/index.js';
 import { writeAudit } from '../../core/audit.js';
@@ -17,9 +17,6 @@ import {
 import { assertBinMeetsItemStorage } from '../../core/storageConditions.js';
 import { resolveAndValidatePogLimits } from '../../core/pog.js';
 
-const require = createRequire(import.meta.url);
-const FONT_REGULAR = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf');
-const FONT_BOLD = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf');
 
 const db = () => getDb();
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -497,16 +494,9 @@ export function buildPogWorklist(filters, actor) {
   return { generatedAt: report.generatedAt ?? new Date().toISOString(), rows: [...wrong, ...below, ...waiting] };
 }
 
-export async function buildPogComplianceExcel(report) {
-  const wb = new ExcelJS.Workbook();
-
-  const addSheet = (name, columns, rows) => {
-    const ws = wb.addWorksheet(name);
-    ws.columns = columns;
-    ws.getRow(1).font = { bold: true };
-    ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9ECEF' } };
-    rows.forEach((r) => ws.addRow(r));
-  };
+function pogTables(report) {
+  const tables = [];
+  const addSheet = (name, columns, rows) => tables.push({ name, columns, rows });
 
   addSheet(
     'Sai ô POG',
@@ -577,55 +567,50 @@ export async function buildPogComplianceExcel(report) {
     report.newItemsWaiting,
   );
 
-  return Buffer.from(await wb.xlsx.writeBuffer());
+  if (report.fillRates.byRack.length) {
+    addSheet('Lấp đầy theo kho', [
+      { header: 'Kho', key: 'warehouseCode', width: 12 },
+      { header: 'Tên kho', key: 'warehouseName', width: 32 },
+      { header: 'Đang có (kiện)', key: 'currentPacks', width: 15 },
+      { header: 'Sức chứa (kiện)', key: 'maxPacks', width: 16 },
+      { header: 'Tỷ lệ (%)', key: 'fillPct', width: 12 },
+    ], report.fillRates.byWarehouse);
+  }
+  return tables;
+}
+
+export async function buildPogComplianceExcel(report) {
+  const workbook = new ExcelJS.Workbook();
+  for (const { name, columns, rows } of pogTables(report)) {
+    const sheet = workbook.addWorksheet(name);
+    sheet.columns = columns;
+    rows.forEach((row) => sheet.addRow({ ...row, firstInDate: excelDate(row.firstInDate) }));
+    if (columns.some(({ key }) => key === 'qty')) sheet.getColumn('qty').numFmt = excelFormats.quantity;
+    formatWorksheet(sheet, { filter: true });
+  }
+  return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 
 export async function buildPogCompliancePdf(report) {
-  return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 36 });
-    const chunks = [];
-    doc.on('data', (c) => chunks.push(c));
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
-    doc.on('error', reject);
-
-    doc.registerFont('Regular', FONT_REGULAR);
-    doc.registerFont('Bold', FONT_BOLD);
-
-    doc.font('Bold').fontSize(14).text('BÁO CÁO TUÂN THỦ POG & HÀNG CHỜ XẾP POG', { align: 'center' });
-    doc.moveDown(0.5);
-    doc.font('Regular').fontSize(9).text(`Ngày lập: ${new Date().toISOString().slice(0, 10)}`, { align: 'center' });
-    doc.moveDown(1);
-
-    const section = (title, lines) => {
-      doc.font('Bold').fontSize(11).text(title);
-      doc.moveDown(0.2);
-      doc.font('Regular').fontSize(9);
-      if (!lines.length) doc.text('  (Không có dữ liệu)');
-      else lines.slice(0, 40).forEach((l) => doc.text(`  • ${l}`));
-      doc.moveDown(0.7);
-    };
-
-    section(
-      `1. Hàng đang nằm sai ô POG (${report.wrongPogStocks.length})`,
-      report.wrongPogStocks.map((r) => `${r.warehouseCode}/${r.binCode}: ${r.itemCode} – ${r.itemName} (${r.qty} ${r.unitCode})`),
-    );
-    section(
-      `2. Ô POG đang trống (${report.emptyPogBins.length})`,
-      report.emptyPogBins.map((r) => `${r.warehouseCode}/${r.binCode}: ${r.itemCode} (tối đa ${r.maxPacks ?? '—'} kiện)`),
-    );
-    section(
-      `3. Ô POG dưới mức tối thiểu (${report.belowMinBins.length})`,
-      report.belowMinBins.map((r) => `${r.warehouseCode}/${r.binCode}: ${r.itemCode} – còn ${r.currentPacks}/${r.minPacks} kiện (cần thêm ${r.neededPacks})`),
-    );
-    section(
-      `4. Tỷ lệ lấp đầy theo kho (${report.fillRates.byWarehouse.length})`,
-      report.fillRates.byWarehouse.map((r) => `${r.warehouseCode} (${r.warehouseName}): ${r.currentPacks}/${r.maxPacks} kiện (${r.fillPct}%)`),
-    );
-    section(
-      `5. Hàng chờ xếp POG tại Kho hàng mới (${report.newItemsWaiting.length})`,
-      report.newItemsWaiting.map((r) => `${r.warehouseCode}/${r.binCode}: ${r.itemCode} – ${r.qty} ${r.unitCode} (${r.daysWaiting} ngày nằm chờ)`),
-    );
-
-    doc.end();
-  });
+  const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 32, bufferPages: true });
+  const done = preparePdf(doc);
+  doc.font('bold').fontSize(14).text('BÁO CÁO TUÂN THỦ POG VÀ HÀNG CHỜ XẾP', { align: 'center' });
+  const printed = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short' }).format(new Date());
+  doc.font('regular').fontSize(9).text('Ngày lập: ' + printed, { align: 'center' });
+  const tables = pogTables(report);
+  const empty = tables.filter(({ rows }) => !rows.length).map(({ name }) => name);
+  if (empty.length) doc.font('regular').fontSize(8.5).text('Mục không có dữ liệu: ' + empty.join(' · '), { align: 'center' });
+  for (const { name, columns, rows } of tables.filter(({ rows }) => rows.length)) {
+    const caption = `${name} (${rows.length} dòng)`;
+    if (doc.y + 90 > doc.page.height - doc.page.margins.bottom) doc.addPage();
+    doc.font('bold').fontSize(10).text(caption, doc.page.margins.left, doc.y + 14);
+    drawPdfTable(doc, {
+      columns: columns.map(({ header, ...column }) => ({ ...column, title: header,
+        ...(rows.some((row) => typeof row[column.key] === 'number') && { align: 'right' }) })),
+      rows, caption, startY: doc.y + 5,
+    });
+  }
+  numberPdfPages(doc);
+  doc.end();
+  return done;
 }

@@ -1,25 +1,13 @@
-import { createRequire } from 'node:module';
 import PDFDocument from 'pdfkit';
 import ExcelJS from 'exceljs';
 
-const require = createRequire(import.meta.url);
-const FONT_REG = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf');
-const FONT_BOLD = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf');
-const FONT_OBLIQUE = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Oblique.ttf');
+import { drawPdfTable, numberPdfPages, preparePdf } from '../../core/exportPdf.js';
+import { excelFormats, formatWorksheet } from '../../core/exportWorkbook.js';
 
 function fmtDateVn(iso) {
   if (!iso) return '';
   const parts = String(iso).slice(0, 10).split('-');
   return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : iso;
-}
-
-function collectPdf(doc) {
-  const chunks = [];
-  doc.on('data', (c) => chunks.push(c));
-  return new Promise((resolve, reject) => {
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
-    doc.on('error', reject);
-  });
 }
 
 /**
@@ -29,13 +17,11 @@ export async function buildStocktakeSheetPdf(data) {
   const doc = new PDFDocument({
     size: 'A4',
     layout: 'landscape',
+    bufferPages: true,
     margin: 28,
     info: { Title: `Danh sách kiểm kê - ${data.header.scopeLabel}` },
   });
-  doc.registerFont('regular', FONT_REG);
-  doc.registerFont('bold', FONT_BOLD);
-  doc.registerFont('italic', FONT_OBLIQUE);
-  const done = collectPdf(doc);
+  const done = preparePdf(doc);
 
   const left = doc.page.margins.left;
   const usableW = doc.page.width - left * 2; // ~786pt
@@ -47,7 +33,7 @@ export async function buildStocktakeSheetPdf(data) {
     doc.font('regular').fontSize(8).text(`Địa chỉ: ${data.company.address}`, left, doc.y + 1, { width: 420 });
   }
 
-  doc.font('bold').fontSize(13).text('DANH SÁCH KIỂM KÊ HÀNG HÓA (THEO ĐƯỜNG ĐI)', left, topY + 22, { width: usableW, align: 'center' });
+  doc.font('bold').fontSize(13).text('DANH SÁCH KIỂM KÊ HÀNG HÓA (THEO ĐƯỜNG ĐI)', left, doc.y + 8, { width: usableW, align: 'center' });
   doc.font('regular').fontSize(8.5).text(
     `Phạm vi: ${data.header.scopeLabel}   |   Ngày: ${fmtDateVn(data.header.postingDate)}   |   Chế độ: ${data.header.bookQtyNotice}`,
     left,
@@ -75,53 +61,17 @@ export async function buildStocktakeSheetPdf(data) {
     doc.font('regular').fontSize(8.5).text(`Nhóm đếm: ${data.header.countingGroup}   |   Kho làm việc: ${data.header.workplace}`,
       left, doc.y + 4, { width: usableW });
   }
-  let y = Math.max(doc.y + 12, topY + 60);
-  const pageBottom = doc.page.height - doc.page.margins.bottom - 20;
-
-  const drawHeader = () => {
-    const h = 24;
-    let x = left;
-    cols.forEach((c) => {
-      doc.save().fillColor('#f0f2f5').rect(x, y, c.width, h).fill().restore();
-      doc.strokeColor('#555').lineWidth(0.5).rect(x, y, c.width, h).stroke();
-      doc.fillColor('#000').font('bold').fontSize(7.5).text(c.title, x + 2, y + 4, { width: c.width - 4, align: 'center' });
-      x += c.width;
-    });
-    y += h;
-  };
-
-  drawHeader();
-
-  for (const r of data.rows) {
-    const rowH = 22;
-    if (y + rowH > pageBottom) {
-      doc.addPage();
-      y = doc.page.margins.top;
-      drawHeader();
-    }
-    let x = left;
-    cols.forEach((c) => {
-      doc.strokeColor('#777').lineWidth(0.4).rect(x, y, c.width, rowH).stroke();
-      let val = '';
-      if (c.key === 'expDate') val = fmtDateVn(r.expDate);
-      else if (c.key === 'countedQty') val = '';
-      else if (c.key === 'bookQty') val = r.bookQty !== undefined ? String(r.bookQty) : '';
-      else val = String(r[c.key] ?? '');
-      doc.fillColor('#000').font('regular').fontSize(7.5).text(val, x + 3, y + 5, {
-        width: c.width - 6,
-        height: rowH - 6,
-        align: c.align ?? 'left',
-        ellipsis: true,
-      });
-      x += c.width;
-    });
-    y += rowH;
-  }
+  const caption = 'DANH SÁCH KIỂM KÊ · ' + (data.header.docNo ?? data.header.scopeLabel);
+  let y = drawPdfTable(doc, {
+    columns: cols, startY: doc.y + 10, minRowHeight: 25, caption,
+    rows: data.rows.map((row) => ({ ...row, expDate: fmtDateVn(row.expDate), countedQty: '' })),
+  });
 
   // Khối chữ ký cuối trang
   if (y + 78 > doc.page.height - doc.page.margins.bottom) {
     doc.addPage();
-    y = doc.page.margins.top;
+    doc.font('bold').fontSize(10).text(caption, left, doc.page.margins.top);
+    y = doc.y + 4;
   }
   const sigY = y + 14;
   doc.font('italic').fontSize(8.5).text(`Ngày kiểm kê: ...../...../..........`, left, sigY, { width: usableW, align: 'right' });
@@ -132,6 +82,7 @@ export async function buildStocktakeSheetPdf(data) {
     doc.font('italic').fontSize(7.5).text('(Ký, họ tên)', sx, sigY + 30, { width: sigW, align: 'center' });
   });
 
+  numberPdfPages(doc);
   doc.end();
   return done;
 }
@@ -195,6 +146,11 @@ export async function buildStocktakeSheetExcel(data) {
   info.addRow(['Hướng dẫn', 'Điền cột "Số lượng thực tế*" trên sheet "Dữ liệu" rồi nhập ngược vào phiếu kiểm kê bằng chức năng Nhập Excel số đếm.']);
   info.addRow([]);
   info.addRow(['Người đếm (Ký, họ tên)', 'Người kiểm tra (Ký, họ tên)']);
+
+  ws.getColumn('countedQty').numFmt = excelFormats.quantity;
+  if (incBook) ws.getColumn('bookQty').numFmt = excelFormats.quantity;
+  formatWorksheet(ws, { filter: true });
+  formatWorksheet(info, { freeze: false });
 
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

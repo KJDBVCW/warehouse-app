@@ -1,12 +1,9 @@
-import { createRequire } from 'node:module';
 import PDFDocument from 'pdfkit';
 import ExcelJS from 'exceljs';
 import QRCode from 'qrcode';
 
-const require = createRequire(import.meta.url);
-const FONT_REG = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf');
-const FONT_BOLD = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf');
-const FONT_OBLIQUE = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Oblique.ttf');
+import { drawPdfTable, numberPdfPages, preparePdf } from '../../core/exportPdf.js';
+import { excelDate, excelFormats, formatWorksheet } from '../../core/exportWorkbook.js';
 
 function fmtDateVn(iso) {
   if (!iso) return '..../..../......';
@@ -32,79 +29,6 @@ function fmtVnd(v) {
   return Math.round(Number(v)).toLocaleString('vi-VN');
 }
 
-function collectPdf(doc) {
-  const chunks = [];
-  doc.on('data', (c) => chunks.push(c));
-  return new Promise((resolve, reject) => {
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
-    doc.on('error', reject);
-  });
-}
-
-function registerFonts(doc) {
-  doc.registerFont('regular', FONT_REG);
-  doc.registerFont('bold', FONT_BOLD);
-  doc.registerFont('italic', FONT_OBLIQUE);
-}
-
-/**
- * Vẽ bảng đơn giản trên PDFKit có tự động sang trang và lặp tiêu đề bảng.
- */
-function drawPdfTable(doc, { columns, rows, startY, footerRow = null }) {
-  const marginX = doc.page.margins.left;
-  const pageBottom = doc.page.height - doc.page.margins.bottom - 20;
-  let y = startY;
-
-  const drawRow = (cells, { isHeader = false, isBold = false, bg = null } = {}) => {
-    const fontName = isHeader || isBold ? 'bold' : 'regular';
-    const fontSize = isHeader ? 8 : 8;
-    doc.font(fontName).fontSize(fontSize);
-
-    let maxH = 18;
-    cells.forEach((txt, i) => {
-      const col = columns[i];
-      const h = doc.heightOfString(String(txt ?? ''), { width: col.width - 6 }) + 8;
-      if (h > maxH) maxH = h;
-    });
-
-    if (!isHeader && y + maxH > pageBottom) {
-      doc.addPage();
-      y = doc.page.margins.top;
-      drawHeader();
-    }
-
-    let x = marginX;
-    cells.forEach((txt, i) => {
-      const col = columns[i];
-      if (bg) {
-        doc.save().fillColor(bg).rect(x, y, col.width, maxH).fill().restore();
-      }
-      doc.strokeColor('#555').lineWidth(0.5).rect(x, y, col.width, maxH).stroke();
-      doc
-        .fillColor('#000')
-        .font(fontName)
-        .fontSize(fontSize)
-        .text(String(txt ?? ''), x + 3, y + 4, {
-          width: col.width - 6,
-          align: isHeader ? 'center' : col.align ?? 'left',
-        });
-      x += col.width;
-    });
-    y += maxH;
-  };
-
-  const drawHeader = () => drawRow(columns.map((c) => c.title), { isHeader: true, bg: '#f0f2f5' });
-  drawHeader();
-
-  for (const r of rows) {
-    drawRow(columns.map((c) => (typeof c.render === 'function' ? c.render(r) : r[c.key] ?? '')));
-  }
-  if (footerRow) {
-    drawRow(footerRow, { isBold: true, bg: '#fafafa' });
-  }
-  return y;
-}
-
 // ---------- 1. PDF 01-VT / 02-VT ----------
 
 /** Tính bố cục khối chữ ký 01-VT / 02-VT để tiêu đề nhiều dòng không bao giờ chồng lên "(Ký, họ tên)". */
@@ -125,7 +49,7 @@ export function computeVoucherSignatureLayout(form, usableW = 523) {
         { title: 'Giám đốc' },
       ];
   const measureDoc = new PDFDocument({ size: 'A4', margin: 36 });
-  registerFonts(measureDoc);
+  const measureDone = preparePdf(measureDoc);
   const sigW = usableW / sigCols.length;
   const colTextW = sigW - 6;
   let maxHeaderH = 0;
@@ -142,7 +66,99 @@ export function computeVoucherSignatureLayout(form, usableW = 523) {
     return { ...col, titleH, subH, totalH };
   });
   measureDoc.end();
+  void measureDone;
   return { sigW, colTextW, maxHeaderH, hintOffsetY: maxHeaderH + 4, cols };
+}
+
+const voucherReference = 'Tham chiếu Phụ lục I, Thông tư 99/2025/TT-BTC';
+const voucherColumns = (isReceipt) => [
+  { title: 'STT', key: 'stt', width: 28, excelWidth: 6, align: 'center' },
+  { title: 'Tên, nhãn hiệu, quy cách, phẩm chất vật tư, hàng hóa', key: 'description', width: 151, excelWidth: 33 },
+  { title: 'Mã số', key: 'itemCode', width: 62, excelWidth: 16 },
+  { title: 'Đơn vị tính', key: 'unitName', width: 42, excelWidth: 11, align: 'center' },
+  { title: isReceipt ? 'Theo chứng từ' : 'Yêu cầu', key: 'docQty', width: 52, excelWidth: 13, align: 'right' },
+  { title: isReceipt ? 'Thực nhập' : 'Thực xuất', key: 'actualQty', width: 52, excelWidth: 13, align: 'right' },
+  { title: 'Đơn giá', key: 'unitCost', width: 65, excelWidth: 16, align: 'right' },
+  { title: 'Thành tiền', key: 'amount', width: 71, excelWidth: 17, align: 'right' },
+];
+const voucherRows = (data) => data.lines.map((line) => ({
+  ...line, description: line.itemName + (line.lotNo ? `\nLô: ${line.lotNo}` : ''),
+}));
+const voucherFootnotes = (data) => [
+  `Tổng số tiền (viết bằng chữ): ${data.amountInWords}`,
+  `Số chứng từ gốc kèm theo: ${data.attachedDocCount > 0 ? data.attachedDocCount : '........................'}`,
+];
+function voucherDetails(data) {
+  const inbound = data.form === '01-VT';
+  const warehouse = [data.warehouseCode, data.warehouseName].filter(Boolean).join(' - ');
+  return [
+    `Họ và tên người ${inbound ? 'giao' : 'nhận'} hàng: ${data.personName || '........................................................'}` +
+      (!inbound ? `   |   Địa chỉ (bộ phận): ${data.partnerAddress || '........................'}` : ''),
+    `Lý do ${inbound ? 'nhập' : 'xuất'} kho: ${data.reasonText}`,
+    `Theo chứng từ số: ${data.refDocNo || '....................'}   ngày ${fmtDateVn(data.refDocDate)}`,
+    `${inbound ? 'Nhập' : 'Xuất'} tại kho: ${warehouse}   |   Địa điểm: ${data.warehouseAddress || '........................'}${data.destWarehouseName ? '   |   Kho đến: ' + data.destWarehouseName : ''}`,
+  ];
+}
+
+export async function buildVoucherExcel(data) {
+  const book = new ExcelJS.Workbook();
+  const sheet = book.addWorksheet(data.form);
+  const columns = voucherColumns(data.form === '01-VT');
+  sheet.columns = columns.map(({ excelWidth }) => ({ width: excelWidth }));
+  sheet.addRow([`Đơn vị: ${data.company.name}`]).font = { bold: true };
+  if (data.company.address || data.company.taxCode) {
+    sheet.addRow([[data.company.address, data.company.taxCode && 'MST: ' + data.company.taxCode].filter(Boolean).join(' | ')]);
+  }
+  sheet.addRow(['Bộ phận: ........................']);
+  sheet.addRow([`Mẫu số ${data.form} · ${voucherReference}`]);
+  const title = sheet.addRow([data.title]);
+  title.font = { bold: true, size: 14 };
+  title.alignment = { horizontal: 'center' };
+  sheet.addRow([`${fmtLongDateVn(data.docDate ?? data.postingDate)}   |   Số: ${data.docNo}`]).alignment = { horizontal: 'center' };
+  sheet.addRow(['Nợ: ........................    Có: ........................']);
+  for (const detail of voucherDetails(data)) sheet.addRow([detail]);
+  if (data.isProvisionalCost) sheet.addRow([`Lưu ý: ${data.provisionalNote}`]).font = { bold: true, color: { argb: 'FFAD6800' } };
+
+  const group = sheet.addRow(columns.map(({ title }, i) => i === 4 ? 'Số lượng' : i === 5 ? '' : title)).number;
+  const labels = sheet.addRow(['', '', '', '', columns[4].title, columns[5].title, '', '']).number;
+  sheet.mergeCells(group, 5, group, 6);
+  for (const column of [1, 2, 3, 4, 7, 8]) sheet.mergeCells(group, column, labels, column);
+  for (const row of voucherRows(data)) sheet.addRow(columns.map(({ key }) => row[key]));
+  const total = sheet.addRow([null, 'Cộng', null, null, null, null, null, data.totalAmount]).number;
+  sheet.getColumn(3).numFmt = '@';
+  for (const [column, format] of [[5, excelFormats.quantity], [6, excelFormats.quantity], [7, excelFormats.unitCost], [8, excelFormats.money]]) {
+    sheet.getColumn(column).numFmt = format;
+  }
+  for (const text of voucherFootnotes(data)) sheet.addRow([text]);
+  sheet.addRow([fmtLongDateVn(data.postingDate)]).alignment = { horizontal: 'right' };
+  const { cols } = computeVoucherSignatureLayout(data.form);
+  const signatures = sheet.addRow([]);
+  const names = sheet.addRow([]);
+  const spans = data.form === '01-VT' ? [[1, 2], [3, 4], [5, 6], [7, 8]] : [[1, 2], [3, 4], [5, 5], [6, 7], [8, 8]];
+  spans.forEach(([first, last], index) => {
+    if (last > first) {
+      sheet.mergeCells(signatures.number, first, signatures.number, last);
+      sheet.mergeCells(names.number, first, names.number, last);
+    }
+    const role = cols[index];
+    const cell = signatures.getCell(first);
+    cell.value = [role.title, role.sub, '(Ký, họ tên)'].filter(Boolean).join('\n');
+    cell.font = { bold: true, size: 9 };
+    cell.alignment = { horizontal: 'center', vertical: 'top', wrapText: true };
+  });
+  signatures.height = 44;
+  names.height = 46;
+  names.getCell(1).value = data.createdByName || '';
+  names.getCell(1).alignment = { horizontal: 'center', vertical: 'bottom', wrapText: true };
+  for (let row = total + 1; row < signatures.number; row++) {
+    sheet.mergeCells(row, 1, row, columns.length);
+    const content = sheet.getRow(row);
+    content.height = 20 + 14 * Math.floor(String(content.getCell(1).value).length / 115);
+    content.getCell(1).alignment = { ...content.alignment, wrapText: true, vertical: 'middle' };
+  }
+  formatWorksheet(sheet, { header: group, headerEnd: labels, totals: [total], dataEnd: total, mergeIntro: true,
+    runningTitle: `${data.form} · ${data.docNo}` });
+  return Buffer.from(await book.xlsx.writeBuffer());
 }
 
 async function renderVoucherToDoc(doc, data) {
@@ -158,13 +174,14 @@ async function renderVoucherToDoc(doc, data) {
   if (data.company.taxCode) {
     doc.font('regular').fontSize(8.5).text(`MST: ${data.company.taxCode}`, left, doc.y + 1, { width: 310 });
   }
+  doc.font('regular').fontSize(8.5).text('Bộ phận: ........................', left, doc.y + 1, { width: 310 });
   const leftEndY = doc.y;
 
   doc.font('bold').fontSize(9.5).text(`Mẫu số ${data.form}`, left + 320, topY, { width: usableW - 320, align: 'center' });
   doc
     .font('italic')
     .fontSize(7.5)
-    .text('(Ban hành theo Thông tư số 200/2014/TT-BTC\nngày 22/12/2014 của Bộ Tài chính)', left + 320, doc.y + 2, {
+    .text(voucherReference, left + 320, doc.y + 2, {
       width: usableW - 320,
       align: 'center',
     });
@@ -183,8 +200,8 @@ async function renderVoucherToDoc(doc, data) {
       });
       const qrSize = 46;
       doc.image(qrPng, left, y - 2, { width: qrSize, height: qrSize });
-      doc.font('regular').fontSize(6.5).fillColor('#444').text(`DOC:${data.docNo}`, left - 4, y + qrSize - 1, {
-        width: qrSize + 8,
+      doc.font('regular').fontSize(6.5).fillColor('#444').text('QR chứng từ', left, y + qrSize + 2, {
+        width: qrSize,
         align: 'center',
         lineBreak: false,
       });
@@ -197,7 +214,7 @@ async function renderVoucherToDoc(doc, data) {
 
   doc.font('bold').fontSize(15).text(data.title, left, y, { width: usableW, align: 'center' });
   const titleY = doc.y;
-  doc.font('italic').fontSize(9.5).text(fmtLongDateVn(data.postingDate), left, titleY + 2, { width: usableW, align: 'center' });
+  doc.font('italic').fontSize(9.5).text(fmtLongDateVn(data.docDate ?? data.postingDate), left, titleY + 2, { width: usableW, align: 'center' });
   doc.font('regular').fontSize(9.5).text(`Số: ${data.docNo}`, left, doc.y + 2, { width: usableW, align: 'center' });
 
   // TK Nợ / TK Có góc phải (để trống)
@@ -223,68 +240,34 @@ async function renderVoucherToDoc(doc, data) {
     y += 26;
   }
 
-  // Thông tin chung
-  const isReceipt = data.form === '01-VT';
   doc.font('regular').fontSize(9);
-  doc.text(
-    `- Họ và tên người ${isReceipt ? 'giao hàng' : 'nhận hàng'}: ${data.personName || '........................................................'}`,
-    left,
-    y,
-    { width: usableW },
-  );
-  doc.text(
-    `- Lý do ${isReceipt ? 'nhập' : 'xuất'} kho: ${data.reasonText}`,
-    left,
-    doc.y + 3,
-    { width: usableW },
-  );
-  doc.text(
-    `- Theo chứng từ số: ${data.refDocNo || '....................'}   ngày ${data.refDocDate ? fmtDateVn(data.refDocDate) : '..../..../......'}`,
-    left,
-    doc.y + 3,
-    { width: usableW },
-  );
-  const whLine =
-    data.docType === 'CK' && data.destWarehouseName
-      ? `- Xuất tại kho: ${data.warehouseCode} – ${data.warehouseName}   →   Kho đến: ${data.destWarehouseName}`
-      : `- ${isReceipt ? 'Nhập' : 'Xuất'} tại kho: ${data.warehouseCode} – ${data.warehouseName}${data.warehouseAddress ? ` (${data.warehouseAddress})` : ''}`;
-  doc.text(whLine, left, doc.y + 3, { width: usableW });
+  for (const detail of voucherDetails(data)) {
+    doc.text(detail, left, y, { width: usableW });
+    y = doc.y + 3;
+  }
 
-  // Bảng chi tiết (tổng bề rộng = 523pt)
-  const columns = [
-    { title: 'STT', key: 'stt', width: 28, align: 'center' },
-    {
-      title: 'Tên, nhãn hiệu, quy cách,\nphẩm chất vật tư',
-      width: 155,
-      render: (r) => r.itemName + (r.lotNo ? ` [Lô: ${r.lotNo}]` : ''),
-    },
-    { title: 'Mã số', key: 'itemCode', width: 62 },
-    { title: 'ĐVT', key: 'unitName', width: 42, align: 'center' },
-    { title: 'SL theo\nchứng từ', width: 48, align: 'right', render: () => '' }, // Để trống theo SRS
-    { title: isReceipt ? 'SL thực\nnhập' : 'SL thực\nxuất', width: 52, align: 'right', render: (r) => fmtNum(r.actualQty) },
-    { title: 'Đơn giá', width: 64, align: 'right', render: (r) => fmtNum(r.unitCost, 2) },
-    { title: 'Thành tiền', width: 72, align: 'right', render: (r) => fmtVnd(r.amount) },
-  ];
-
+  const caption = data.title + ' · ' + data.docNo;
+  const columns = voucherColumns(data.form === '01-VT').map((column) => {
+    const format = { docQty: fmtNum, actualQty: fmtNum, unitCost: (value) => fmtNum(value, 2), amount: fmtVnd }[column.key];
+    return format ? { ...column, render: (row) => format(row[column.key]) } : column;
+  });
   const afterTableY = drawPdfTable(doc, {
-    columns,
-    rows: data.lines,
-    startY: doc.y + 10,
-    footerRow: ['', 'Cộng', 'x', 'x', 'x', 'x', 'x', fmtVnd(data.totalAmount)],
+    columns, rows: voucherRows(data), startY: y + 7, caption,
+    group: { title: 'Số lượng', start: 4, span: 2 },
+    footerRow: ['', 'Cộng', '', '', '', '', '', fmtVnd(data.totalAmount)], tailSpace: 150,
   });
 
-  // Tổng tiền bằng chữ & số chứng từ gốc kèm theo
   let footY = afterTableY + 10;
   if (footY > doc.page.height - 150) {
     doc.addPage();
-    footY = doc.page.margins.top;
+    doc.font('bold').fontSize(10).text(caption, left, doc.page.margins.top);
+    footY = doc.y + 10;
   }
-  doc.font('regular').fontSize(9).text(`- Tổng số tiền (viết bằng chữ): `, left, footY, { continued: true });
-  doc.font('bold').text(data.amountInWords);
-  doc
-    .font('regular')
-    .fontSize(9)
-    .text(`- Số chứng từ gốc kèm theo: ${data.attachedDocCount > 0 ? `${data.attachedDocCount} chứng từ gốc` : '................................'}`, left, doc.y + 4);
+  doc.font('regular').fontSize(9);
+  for (const note of voucherFootnotes(data)) {
+    doc.text(note, left, footY, { width: usableW });
+    footY = doc.y + 4;
+  }
 
   // Chữ ký (tính động chiều cao tiêu đề để không chồng lên "(Ký, họ tên)")
   const sigLayout = computeVoucherSignatureLayout(data.form, usableW);
@@ -293,7 +276,8 @@ async function renderVoucherToDoc(doc, data) {
   let sigTop = doc.y + 14;
   if (sigTop + 16 + maxHeaderH + 72 > doc.page.height - doc.page.margins.bottom) {
     doc.addPage();
-    sigTop = doc.page.margins.top;
+    doc.font('bold').fontSize(10).text(caption, left, doc.page.margins.top);
+    sigTop = doc.y + 10;
   }
   doc.font('italic').fontSize(8.5).text(fmtLongDateVn(data.postingDate), left, sigTop, { width: usableW, align: 'right' });
 
@@ -315,12 +299,13 @@ async function renderVoucherToDoc(doc, data) {
 export async function buildVoucherPdf(data) {
   const doc = new PDFDocument({
     size: 'A4',
+    bufferPages: true,
     margin: 36,
     info: { Title: `${data.form} - ${data.docNo}` },
   });
-  registerFonts(doc);
-  const done = collectPdf(doc);
+  const done = preparePdf(doc);
   await renderVoucherToDoc(doc, data);
+  numberPdfPages(doc);
   doc.end();
   return done;
 }
@@ -328,15 +313,16 @@ export async function buildVoucherPdf(data) {
 export async function buildBatchVouchersPdf(vouchers) {
   const doc = new PDFDocument({
     size: 'A4',
+    bufferPages: true,
     margin: 36,
     info: { Title: `In hàng loạt (${vouchers.length} chứng từ)` },
   });
-  registerFonts(doc);
-  const done = collectPdf(doc);
+  const done = preparePdf(doc);
   for (let i = 0; i < vouchers.length; i++) {
     if (i > 0) doc.addPage();
     await renderVoucherToDoc(doc, vouchers[i]);
   }
+  numberPdfPages(doc);
   doc.end();
   return done;
 }
@@ -397,7 +383,7 @@ export async function buildStockCardExcel(card, company) {
 
   for (const r of card.rows) {
     ws.addRow([
-      fmtDateVn(r.postingDate),
+      excelDate(r.postingDate),
       r.docNo,
       r.docType,
       r.binCode,
@@ -435,18 +421,20 @@ export async function buildStockCardExcel(card, company) {
     if (i >= 6) col.numFmt = i === 7 || i === 9 || i === 11 ? '#,##0.###' : '#,##0';
   });
 
+  formatWorksheet(ws, { header: header.number, totals: [header.number + 1, totalRow.number], mergeIntro: true });
+
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
 export async function buildStockCardPdf(card, company) {
   const doc = new PDFDocument({
     size: 'A4',
+    bufferPages: true,
     layout: 'landscape',
     margin: 28,
     info: { Title: `The kho S12-DN - ${card.item.code}` },
   });
-  registerFonts(doc);
-  const done = collectPdf(doc);
+  const done = preparePdf(doc);
   const left = doc.page.margins.left;
   const usableW = doc.page.width - left * 2; // ~786pt
 
@@ -473,8 +461,10 @@ export async function buildStockCardPdf(card, company) {
   const columns = [
     { title: 'Ngày HT', width: 58, align: 'center', render: (r) => (r._opening ? '' : fmtDateVn(r.postingDate)) },
     { title: 'Số CT', key: 'docNo', width: 82 },
-    { title: 'Ô / Lô', width: 72, render: (r) => (r._opening ? '' : `${r.binCode}${r.lotNo ? ` / ${r.lotNo}` : ''}`) },
-    { title: 'Diễn giải', width: 150, render: (r) => (r._opening ? 'Số dư đầu kỳ' : r.note || r.reason) },
+    { title: 'Loại', key: 'docType', width: 32, align: 'center' },
+    { title: 'Ô', key: 'binCode', width: 49 },
+    { title: 'Lô', key: 'lotNo', width: 53 },
+    { title: 'Diễn giải', width: 120, render: (r) => (r._opening ? 'Số dư đầu kỳ' : r.note || r.reason) },
     { title: 'Đơn giá', width: 64, align: 'right', render: (r) => (r._opening ? '' : fmtNum(r.unitCost, 2)) },
     { title: 'SL nhập', width: 54, align: 'right', render: (r) => (r.qtyIn > 0 ? fmtNum(r.qtyIn) : '') },
     { title: 'GT nhập', width: 68, align: 'right', render: (r) => (r.valueIn > 0 ? fmtVnd(r.valueIn) : '') },
@@ -493,7 +483,10 @@ export async function buildStockCardPdf(card, company) {
     columns,
     rows: tableRows,
     startY: doc.y + 8,
+    caption: 'THẺ KHO · ' + card.item.code + ' · ' + card.warehouse.code,
     footerRow: [
+      '',
+      '',
       '',
       '',
       '',
@@ -508,6 +501,7 @@ export async function buildStockCardPdf(card, company) {
     ],
   });
 
+  numberPdfPages(doc);
   doc.end();
   return done;
 }
@@ -565,18 +559,20 @@ export async function buildInventorySummaryExcel(summary) {
     }
   });
 
+  formatWorksheet(ws, { header: header.number, totals: [ws.rowCount], mergeIntro: true });
+
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
 export async function buildInventorySummaryPdf(summary) {
   const doc = new PDFDocument({
     size: 'A4',
+    bufferPages: true,
     layout: 'landscape',
     margin: 28,
     info: { Title: 'Bao cao Nhap Xuat Ton' },
   });
-  registerFonts(doc);
-  const done = collectPdf(doc);
+  const done = preparePdf(doc);
   const left = doc.page.margins.left;
   const usableW = doc.page.width - left * 2; // ~786pt
 
@@ -630,8 +626,9 @@ export async function buildInventorySummaryPdf(summary) {
     fmtVnd(t.closingValue),
   ];
 
-  drawPdfTable(doc, { columns, rows: summary.rows, startY: doc.y + 8, footerRow });
+  drawPdfTable(doc, { columns, rows: summary.rows, startY: doc.y + 8, footerRow, caption: 'BÁO CÁO NHẬP - XUẤT - TỒN' });
 
+  numberPdfPages(doc);
   doc.end();
   return done;
 }

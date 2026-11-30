@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { excelDate, excelFormats, formatWorksheet } from '../../core/exportWorkbook.js';
 import { getDb } from '../../db/connection.js';
 import { badRequest, notFound, ruleViolation } from '../../core/errors/index.js';
 import { writeAudit } from '../../core/audit.js';
@@ -457,7 +458,7 @@ export async function buildControlSummaryExcel(summary) {
   wsEnv.addRow(['Ngày', 'Ca', 'Kho', 'Khu', 'Nhiệt độ (°C)', 'Độ ẩm (%)', 'Trạng thái', 'Cảnh báo', 'Người kiểm tra', 'Ghi chú']).font = { bold: true };
   for (const e of summary.envChecks) {
     wsEnv.addRow([
-      e.checkDate,
+      excelDate(e.checkDate),
       e.shift,
       e.warehouseCode,
       e.zoneCode,
@@ -474,7 +475,7 @@ export async function buildControlSummaryExcel(summary) {
   wsSafe.addRow(['Ngày', 'Ca', 'Kho', 'Lối đi', 'PCCC', 'Xếp tải', '5S/Vệ sinh', 'Kết quả', 'Phát hiện', 'Khắc phục', 'Người kiểm']).font = { bold: true };
   for (const s of summary.safetyChecks) {
     wsSafe.addRow([
-      s.checkDate,
+      excelDate(s.checkDate),
       s.shift,
       s.warehouseCode,
       s.aisleClear ? 'Đạt' : 'Không đạt',
@@ -507,6 +508,15 @@ export async function buildControlSummaryExcel(summary) {
     ]);
   }
 
+  for (const [sheet, widths] of [
+    [wsEnv, [14, 12, 14, 14, 15, 14, 16, 31, 22, 33]],
+    [wsSafe, [14, 12, 14, 12, 12, 12, 13, 14, 35, 35, 22]],
+    [wsDmg, [17, 12, 13, 15, 30, 15, 12, 10, 12, 18, 15, 34]],
+  ]) {
+    widths.forEach((width, index) => { sheet.getColumn(index + 1).width = width; });
+    formatWorksheet(sheet, { filter: true });
+  }
+  wsDmg.getColumn(7).numFmt = excelFormats.quantity;
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
@@ -1089,7 +1099,7 @@ export async function buildDeliveryReportExcel(report) {
   for (const t of report.trips) {
     ws.addRow([
       t.docNo,
-      t.plannedDate,
+      excelDate(t.plannedDate),
       t.plannedTime,
       t.warehouseCode,
       t.carrierName,
@@ -1101,5 +1111,8 @@ export async function buildDeliveryReportExcel(report) {
       t.issueResolution,
     ]);
   }
+  [17, 14, 12, 12, 24, 22, 15, 24, 20, 32, 32]
+    .forEach((width, index) => { ws.getColumn(index + 1).width = width; });
+  formatWorksheet(ws, { header: 4, filter: true, mergeIntro: true });
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

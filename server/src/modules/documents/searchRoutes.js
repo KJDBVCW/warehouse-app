@@ -5,6 +5,7 @@ import { requireAuth } from '../../middlewares/auth.js';
 import { requirePermission, asyncHandler } from '../../middlewares/permission.js';
 import { parsePaging, pageResult } from '../../core/paging.js';
 import { SEARCH_TYPES, searchDocuments } from './search.js';
+import { excelDate, formatWorksheet } from '../../core/exportWorkbook.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -43,11 +44,11 @@ router.get('/documents/search/export', requirePermission('DOC_SEARCH', 'view'), 
     { header: 'Kho', key: 'warehouses', width: 24 }, { header: 'Đối tác', key: 'partnerName', width: 30 },
     { header: 'Diễn giải', key: 'note', width: 45 },
   ];
-  sheet.getRow(1).font = { bold: true };
-  sheet.autoFilter = 'A1:G1';
   sheet.addRows(rows.map((row) => ({
-    ...row, status: statusLabels[row.status], warehouses: [row.warehouseCode, row.destWarehouseCode].filter(Boolean).join(' → '),
+    ...row, postingDate: excelDate(row.postingDate), status: statusLabels[row.status],
+    warehouses: [row.warehouseCode, row.destWarehouseCode].filter(Boolean).join(' → '),
   })));
+  formatWorksheet(sheet, { filter: true });
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.attachment('tra-cuu-chung-tu.xlsx').send(Buffer.from(await workbook.xlsx.writeBuffer()));
 }));

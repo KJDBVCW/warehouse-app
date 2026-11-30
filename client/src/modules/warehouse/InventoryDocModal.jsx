@@ -13,6 +13,7 @@ import {
   Col,
   DatePicker,
   Divider,
+  Dropdown,
   Form,
   Input,
   InputNumber,
@@ -1570,6 +1571,14 @@ export default function InventoryDocModal({
           >
             In 02-VT
           </Button>
+        )}
+        {isPosted && (can('REPORT', 'export') || can(effectiveCfg.fn, 'export')) && (
+          <Dropdown trigger={['click']} menu={{ items: [
+            ...(['NK', 'DK', 'LR'].includes(effectiveType) ? [{ key: '01-VT', label: 'Phiếu nhập 01-VT' }] : []),
+            ...(['XK', 'CK', 'LR'].includes(effectiveType) ? [{ key: '02-VT', label: 'Phiếu xuất 02-VT' }] : []),
+          ], onClick: ({ key }) => reportApi.exportVoucher(doc.id, key, doc.docNo).catch((e) => message.error(e.message)) }}>
+            <Button>Excel theo mẫu</Button>
+          </Dropdown>
         )}
         {canUnpostDoc && (
           <Button danger icon={<RollbackOutlined />} onClick={() => openReasonAction('unpost')} loading={busy}>

@@ -312,13 +312,13 @@ export function getInventorySummary({ from, to, warehouseId, groupId, itemId, gr
  * - 01-VT: NK, DK, LR (phần nhập)
  * - 02-VT: XK, CK, LR (phần xuất)
  */
-export function getVoucherPrintData(docId, requestedForm, actor) {
+export function getVoucherPrintData(docId, requestedForm, actor, action = 'print') {
   const doc = db()
     .prepare(
       `SELECT d.*,
               w.code AS warehouse_code, w.name AS warehouse_name, w.address AS warehouse_address,
               dw.code AS dest_warehouse_code, dw.name AS dest_warehouse_name,
-              p.code AS partner_code, p.name AS partner_name,
+              p.code AS partner_code, p.name AS partner_name, p.address AS partner_address,
               cu.full_name AS created_by_name
        FROM inventory_documents d
        JOIN warehouses w ON w.id = d.warehouse_id
@@ -331,8 +331,8 @@ export function getVoucherPrintData(docId, requestedForm, actor) {
   if (!doc) throw notFound('Không tìm thấy chứng từ kho.');
 
   const fn = DOC_FN[doc.doc_type];
-  if (!hasPermission(actor, 'REPORT', 'print') && !(fn && hasPermission(actor, fn, 'print'))) {
-    throw forbidden('Bạn không có quyền in phiếu nhập / xuất kho.');
+  if (!hasPermission(actor, 'REPORT', action) && !(fn && hasPermission(actor, fn, action))) {
+    throw forbidden(action === 'export' ? 'Bạn không có quyền xuất Excel phiếu kho.' : 'Bạn không có quyền in phiếu nhập / xuất kho.');
   }
 
   // Quyền kho (BR17)
@@ -444,6 +444,7 @@ export function getVoucherPrintData(docId, requestedForm, actor) {
     reasonText,
     personName,
     partnerName: doc.partner_name || '',
+    partnerAddress: doc.partner_address || '',
     refDocNo,
     refDocDate,
     warehouseCode: doc.warehouse_code,

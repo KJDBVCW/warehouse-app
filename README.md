@@ -308,6 +308,11 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 - Mở bánh răng trên phiếu nhập để chỉnh bảng Hàng tiền và Thông tin bổ sung, thêm mẫu, áp dụng lại mẫu hoặc trở về mẫu chuẩn.
 - Mẫu riêng dùng theo tài khoản. Quản trị có thể chia sẻ mẫu cho người có quyền xem phiếu nhập. In phiếu 01-VT dùng mẫu nghiệp vụ riêng.
 
+## GĐ16 – Xuất và in biểu mẫu nghiệp vụ
+
+- Mở phiếu đã ghi sổ hoặc tab mẫu chứng từ ở phân hệ Báo cáo để in PDF và tải Excel 01-VT/02-VT.
+- Các tệp báo cáo và danh sách có cấu hình khổ giấy, vùng in và tiêu đề lặp. Các mẫu PDF nhiều trang ngắt bảng theo chiều cao dòng.
+
 ## Ghi chú kỹ thuật
 
 - Mở lại bộ dữ liệu diễn tập đã lưu bằng `npm run start:rehearsal`. Ứng dụng thử chạy ở `http://127.0.0.1:4208` và đọc SQLite cùng tệp đính kèm tại `server/data/rehearsal/`. Cần có sẵn bản dữ liệu mẫu trong thư mục này.

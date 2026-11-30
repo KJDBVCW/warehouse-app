@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
+import { excelDate, formatWorksheet } from '../../core/exportWorkbook.js';
 
 const require = createRequire(import.meta.url);
 const FONT_REG = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf');
@@ -133,11 +134,11 @@ export async function buildStockByLocationExcel(report) {
           itemName: r.itemName,
           unit: r.baseUnitCode,
           lot: r.lotNo || '',
-          exp: fmtDateVn(r.expDate),
+          exp: excelDate(r.expDate ?? ''),
           qty: Number(r.qty),
           packs: r.packDisplay,
           pog: r.pogLabel,
-          lastIn: fmtDateVn(r.lastInDate),
+          lastIn: excelDate(r.lastInDate ?? ''),
         });
         dataRow.getCell('qty').numFmt = '#,##0.###';
         dataRow.getCell('qty').alignment = { horizontal: 'right' };
@@ -263,12 +264,12 @@ export async function buildStockByLocationExcel(report) {
         wh: `${tr.fromWarehouseCode}`,
         zone: `${tr.toWarehouseCode} – ${tr.toWarehouseName}`,
         rack: tr.transferDocNo,
-        bin: fmtDateVn(tr.shipDate),
+        bin: excelDate(tr.shipDate ?? ''),
         itemCode: tr.itemCode,
         itemName: tr.itemName,
         unit: tr.baseUnitCode,
         lot: tr.lotNo || '',
-        exp: fmtDateVn(tr.expDate),
+        exp: excelDate(tr.expDate ?? ''),
         qty: Number(tr.qty),
         packs: tr.packDisplay,
         pog: '',
@@ -301,6 +302,7 @@ export async function buildStockByLocationExcel(report) {
     }
   }
 
+  formatWorksheet(ws, { header: hdr.number });
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
@@ -359,16 +361,19 @@ export async function buildStockByLocationPdf(report, actor) {
     { key: 'pog', title: 'Đúng\nPOG', width: 42, align: 'center' },
     { key: 'lastIn', title: 'Ngày nhập\ngần nhất', width: 66, align: 'center' },
   ];
+  const nominalWidth = cols.reduce((sum, col) => sum + col.width, 0);
+  for (const col of cols) col.width *= usableW / nominalWidth;
 
   let y = drawPageHeader();
 
+  let activeTitles = null;
   const drawTableHeader = () => {
     const h = 24;
     let x = left;
-    cols.forEach((c) => {
+    cols.forEach((c, index) => {
       doc.save().fillColor('#e6f4ff').rect(x, y, c.width, h).fill().restore();
       doc.strokeColor('#555').lineWidth(0.5).rect(x, y, c.width, h).stroke();
-      doc.fillColor('#000').font('bold').fontSize(7).text(c.title, x + 2, y + 3, { width: c.width - 4, align: 'center' });
+      doc.fillColor('#000').font('bold').fontSize(7).text(activeTitles ? activeTitles[index] : c.title, x + 2, y + 3, { width: c.width - 4, align: 'center' });
       x += c.width;
     });
     y += h;
@@ -486,10 +491,8 @@ export async function buildStockByLocationPdf(report, actor) {
     y += 8;
     ensureSpace(46, false);
     drawBannerRow('HÀNG ĐI ĐƯỜNG (ĐANG CHUYỂN KHO – KHÔNG THUỘC Ô NÀO)', '#fff7e6', '#ad4e00');
-    drawCellsRow(
-      ['Từ kho', 'Sang kho', 'Phiếu CK', 'Ngày đi', 'Mã hàng', 'Tên hàng', 'ĐVT', 'Lô', 'Hạn dùng', 'Số lượng', 'Số kiện', '', ''],
-      { bold: true, bg: '#e6f4ff' },
-    );
+    activeTitles = ['Từ kho', 'Sang kho', 'Phiếu CK', 'Ngày đi', 'Mã hàng', 'Tên hàng', 'ĐVT', 'Lô', 'Hạn dùng', 'Số lượng', 'Số kiện', '', ''];
+    drawTableHeader();
     for (const tr of report.inTransit.rows) {
       drawCellsRow([
         tr.fromWarehouseCode,

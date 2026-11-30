@@ -32,6 +32,7 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 | 11 | Gợi ý cách nhập, thêm cột ngay trong bảng vật tư, và cấu hình trường ở đầu phiếu | Thêm và đặt tên cột trên phiếu nhập, nhập giá trị riêng cho từng dòng rồi lưu và mở lại. Trường ở đầu phiếu có thể hiện trong danh sách và xuất Excel. | Đã triển khai và kiểm tra trên dữ liệu mẫu |
 | 14 | Gọn màn hình điều hành và tra cứu, giữ Tìm kiếm thông minh | Mở đúng tra cứu, biểu đồ và đối chiếu theo quyền và chứng từ nguồn. Việc hàng lỗi xuất hiện trên Điều hành ca. | Đã triển khai trong nhánh GĐ14 |
 | 15 | Bảng tùy chỉnh mẫu phiếu nhập và quản lý mẫu dùng chung | Lưu và áp dụng bố cục, khôi phục mẫu chuẩn, kiểm tra quyền dùng chung và dữ liệu mẫu phiên bản cũ. | Đã triển khai trong nhánh GĐ15 |
+| 16 | Chuẩn hóa Excel và PDF của chứng từ và báo cáo kho | Excel và PDF của 01-VT/02-VT dùng cùng dữ liệu, báo cáo dài có tiêu đề lặp, tệp Excel có vùng in và các mẫu nhập lại đọc được. | Đã triển khai trong nhánh GĐ16 |
 
 ## GĐ12 – Điều hành soạn hàng và bàn giao
 

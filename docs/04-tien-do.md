@@ -17,6 +17,14 @@ Mẫu:
 
 ---
 
+## GĐ16 – Chuẩn hóa biểu mẫu Excel và PDF (Codex)
+
+- Phiếu kho đã ghi sổ tải được cả Excel và PDF theo 01-VT hoặc 02-VT. Hai bản dùng một nguồn dữ liệu và thứ tự cột, có nhóm Số lượng, các dòng tổng, tiền bằng chữ, chứng từ kèm theo và khối chữ ký. Bố cục tham chiếu Phụ lục I Thông tư 99/2025/TT-BTC. Các ô nghiệp vụ chưa có nguồn dữ liệu như tài khoản Nợ/Có hoặc số lượng yêu cầu vẫn để trống.
+- Chuẩn hóa khổ giấy, chiều rộng, xuống dòng, định dạng số và ngày, tiêu đề lặp và vùng in cho các tệp Excel danh sách, thẻ kho, nhập xuất tồn, tồn theo vị trí, tuổi tồn, kiểm kê, POG, kiểm soát kho và giao nhận. Mẫu nhập ngược số đếm giữ cấu trúc cột.
+- PDF phiếu kho, thẻ kho, nhập xuất tồn, POG và kiểm kê dùng bảng tự co theo lề, lặp tiêu đề khi sang trang và đánh số trang. Đối chiếu kiểm kê có bảng số đếm và bảng giá trị/xác minh. Bản POG xuất đủ dòng. Báo cáo tồn theo vị trí lặp đúng tiêu đề phần hàng đi đường.
+- Kiểm tra hồi quy, mở hai tệp Excel để đối chiếu mã có số 0 đầu, đơn giá lẻ và vùng in. Kết xuất PDF với 72 dòng và trường văn bản dài, kiểm tra bằng trích xuất ký tự và xem ảnh trang đầu, trang cuối.
+- Đạt 170 ca kiểm thử máy chủ và build. Trên Local 5173 đã tải và mở Excel/PDF của phiếu `NK2026-00001`, báo cáo nhập xuất tồn và Excel tra cứu chứng từ. SQLite đã sao lưu trước khi cập nhật, số bản ghi kiểm tra trước và sau trùng khớp.
+
 ## GĐ15 – Bảng tùy chỉnh mẫu phiếu nhập (Codex)
 
 - Các màn phiếu nhập dùng chung ngăn tùy chỉnh cho sửa mẫu và thêm mẫu. Cấu hình tên hiển thị, độ rộng, thứ tự và ghim cột. Cột bổ sung có thể hiện, ẩn, đặt chỉ đọc hoặc chọn Văn bản, Số, Ngày. Phần Thông tin bổ sung lấy từ định nghĩa trường của chứng từ.
