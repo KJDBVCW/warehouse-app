@@ -120,3 +120,20 @@ Chạy các quy trình có thay đổi tồn trên bản sao SQLite tại [cổn
 - **Hồi quy máy chủ.** 168/168 ca trong 19 tệp, gồm phân quyền, mua, bán, hóa đơn, chuyển kho, sản xuất, lắp ráp, kiểm kê, tính giá và khóa sổ, báo cáo và phục hồi. Build giao diện đạt. Log tại `full-acceptance.log` và `full-acceptance-build.log`.
 - **Chrome.** Mở 46 màn hình hoặc tab, thử mở chứng từ từ liên kết, đăng nhập lại khi hết phiên và thử lại khi dịch vụ xác thực gián đoạn. Log tại `uat-browser-all.log`.
 - **Local 5173.** [Phiếu NK2026-00001](http://localhost:5173/warehouse/receipts?open=1) lưu hai dòng 2 và 3 kg và tệp `Ho-so-giao-nhan-CG2026-00001.xlsx`. Phiếu giữ trạng thái Nháp.
+
+## Kiểm thử trực tiếp trên Local 5173 — 30/11/2026
+
+Chạy qua hệ thống đang phục vụ cổng 5173, ở kho `DT-LOCAL` và kho thành phẩm `DT-TP-LOCAL`. Ghi sổ trực tiếp vào SQLite đang dùng, với dữ liệu kiểm thử. Tách quyền lập, duyệt, xác nhận và kết luận QC bằng các tài khoản cấp kho trong ca. Sau ca, khóa các tài khoản tạm, trả lại cấu hình quyền và duyệt, đối chiếu không phát sinh sổ ở kho khác. Kỳ sổ vẫn mở.
+
+| Nội dung | Chứng từ và kết quả |
+| --- | --- |
+| Ghi sổ phiếu đang có | [NK2026-00001](http://localhost:5173/warehouse/receipts?open=1) đã ghi sổ 2 kg và 3 kg theo hai lô. |
+| Bán, soạn và giao | [DBH2026-00001](http://localhost:5173/sales?open=1) → `XK2026-00001`. Lượt soạn sai lô bị từ chối. [CG2026-00001](http://localhost:5173/warehouse/delivery?open=1) bị chặn khi còn thiếu 15 USD. Sau khi đủ điều kiện, ghi nhận xuất 3 kg, khách nhận 2,5 kg và thiếu 0,5 kg. Mã bàn giao `BBGN-LOCAL-MX3BUV3K`. |
+| Mua và kiểm kê | [DMH2026-00001](http://localhost:5173/purchasing?open=1) nhận 10 kg trên `NK2026-00002`. [KK2026-00001](http://localhost:5173/warehouse/stocktake?open=1) kiểm đếm hai vòng và xử lý thiếu 1 kg qua kế toán, giám đốc. Tồn tại thời điểm đối chiếu là 9 kg. |
+| Sản xuất và truy xuất | [LSX2026-00001](http://localhost:5173/warehouse/production?open=1) cấp 3 kg, nhập 12 hộp trên `NK2026-00003`. Lô thành phẩm `LSX2026-00001-01` truy được về lô NVL `PP-LOCAL-MX3BUV3K`. |
+| QC và chuyển vị trí | [NK2026-00004](http://localhost:5173/warehouse/receipts?open=7) nhập 4 kg. Tài khoản nhận hàng bị từ chối ghi kết luận, QC mở lô sau khi xác nhận đạt. [CK2026-00001](http://localhost:5173/warehouse/transfers?open=8) chuyển 1 kg từ ô B sang ô A. Lô NVL sau sản xuất và chuyển ô còn 6 kg, chia 1 kg ở A và 5 kg ở B. Báo cáo tồn theo vị trí khớp sổ. |
+| Hóa đơn, mẫu in và sao lưu | Hồ sơ hóa đơn nội bộ `DT26/0000001` khớp `XK2026-00001`. Tải được mẫu 01-VT và lập gói sao lưu `warehouse-full-20261130T135457-0ee0bbde`. |
+
+Đã đối chiếu 8 phiếu kho đã ghi sổ, 10 dòng sổ kho, 1 biên bản kiểm kê đã xử lý và 1 dòng xác nhận thực nhận. Tệp `Ho-so-Local-5173-CG2026-00001.xlsx` trong phiếu `NK2026-00001` ghi về chuyến chạy trên Local. Các tệp kết quả theo từng lượt và PDF 01-VT nằm trong thư mục `server/data/rehearsal/`.
+
+Chrome đã mở 46 màn hình hoặc tab trực tiếp trên 5173. Đã xác nhận mở đơn mua từ liên kết, trở lại đúng trang sau khi đăng nhập lại và thử lại được khi dịch vụ xác thực gián đoạn. Log lưu trong `local-5173-browser.log`.
