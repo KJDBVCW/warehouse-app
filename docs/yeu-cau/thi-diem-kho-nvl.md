@@ -95,3 +95,12 @@ Phạm vi gồm mẫu phiếu nhập, màn điều hành ca và một chuyến g
 **Hướng dẫn thử mẫu phiếu nhập.** Mở [phiếu NK2026-00010](http://127.0.0.1:4207/warehouse/receipts?open=16). Chọn biểu tượng bánh răng, dùng **Mẫu chuẩn**, **Sửa mẫu hiện tại**, **Thêm mẫu mới**, **Quản lý mẫu** hoặc **Màn hình chi tiết**. Mẫu riêng có danh sách cột bổ sung và thuộc tài khoản tạo. **Alt+Shift+D** mở tab chi tiết phiếu nhập. Với phiếu đã ghi sổ và có quyền in, chọn **In mẫu chuẩn 01-VT**.
 
 **Số đo kỹ thuật.** Một lượt tải API Điều hành ca cho kho mẫu mất 16 ms tính từ máy diễn tập. Đây là một quan sát tham khảo. Khi thử với người dùng tại kho, ghi thời gian từ lúc phát hiện việc đến khi mở đúng chứng từ, thời gian đối chiếu kiểm kê và thời gian truy xuất lô. Ghi riêng kết quả từng lần, phạm vi, thiết bị và người xác nhận.
+
+### Bộ dữ liệu mở lại để viết báo cáo
+
+Bản phục vụ báo cáo lưu SQLite, tệp đính kèm và kết quả JSON trong `server/data/rehearsal/`. Mở [bản diễn tập cổng 4208](http://127.0.0.1:4208), có thể khởi động lại bằng `npm run start:rehearsal` từ thư mục dự án. Chứng từ trên bản này được lưu và mở lại như chứng từ nhập tay. Bản làm việc ở cổng 5173 sử dụng cơ sở dữ liệu khác. Các kiểm thử tự động bằng SQLite trong bộ nhớ kết thúc cùng tiến trình kiểm thử.
+
+| Mã ca | Chứng từ mở lại | Dữ liệu đối chiếu |
+| --- | --- | --- |
+| NK-HIENTHI-01 | [NK2026-00011](http://127.0.0.1:4208/warehouse/receipts?open=17) | Phiếu nhập nháp hai dòng 2 và 3 kg, cột “Mã ca kiểm thử” lưu trên cả hai dòng. |
+| BBGN-GD13-01 | [CG2026-00001](http://127.0.0.1:4208/warehouse/delivery?open=1) và [DBH2026-00002](http://127.0.0.1:4208/sales?open=2) | Phiếu xuất 200 kg, khách nhận 180 kg, thiếu 20 kg. |

@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
+    "start:rehearsal": "node src/rehearsal.js",
     "migrate": "node src/db/cli.js migrate",
     "seed": "node src/db/cli.js seed",
     "seed:demo": "node src/db/demo-cli.js",

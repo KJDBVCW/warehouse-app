@@ -25,6 +25,7 @@ Mẫu:
 - Chứng từ giao cũ tiếp tục xem theo lịch sử. Trạng thái thực nhận trên đơn bán chỉ lấy từ số thực nhận đã ghi. Nguồn việc thiếu người hoặc hạn hiển thị để người có quyền xử lý.
 - Đã thử nâng cấp bản sao SQLite qua migration `025` và `026`. Build đạt, 168 ca kiểm thử máy chủ đạt. Trên Chrome, đã mở menu phiếu nhập, lưu mẫu riêng, mở màn điều hành ca và đối chiếu số thực nhận ở chuyến và đơn bán. Kịch bản, chứng từ mẫu và giới hạn số đo có trong [hồ sơ diễn tập kho nguyên vật liệu](yeu-cau/thi-diem-kho-nvl.md#diễn-tập-mở-rộng-gđ13-trên-windows--30112026).
 - Đã sao lưu SQLite và cập nhật bản Windows tại `http://127.0.0.1:3001`. Vite cổng 5173 trỏ API đến địa chỉ IPv4 này để tránh gọi nhầm backend chạy trên IPv6. Đã đăng nhập và kiểm tra hai API mẫu phiếu, điều hành ca qua cả hai cổng.
+- Lưu bản diễn tập phục vụ báo cáo tại `server/data/rehearsal/`. Đã kiểm tra toàn vẹn SQLite và mở lại trên Chrome ở cổng 4208. Phiếu mẫu `NK2026-00011` lưu hai dòng và mã ca `NK-HIENTHI-01`; chuyến `CG2026-00001` giữ số thực nhận 180/200 kg.
 
 ## GĐ12 – Soạn hàng và điều kiện bàn giao (29/11/2026, Codex)
 
