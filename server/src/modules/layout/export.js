@@ -104,7 +104,7 @@ export async function buildStocktakeSheetExcel(data) {
     { header: 'Số lô', key: 'lotNo', width: 16 },
     { header: 'HSD', key: 'expDate', width: 13 },
     { header: 'ĐVT', key: 'unitCode', width: 8 },
-    ...(incBook ? [{ header: 'SL sổ sách', key: 'bookQty', width: 13 }] : []),
+    ...(incBook ? [{ header: 'SL sổ sách', key: 'bookQty', width: 14 }] : []),
     { header: 'Số lượng thực tế*', key: 'countedQty', width: 18 },
     { header: 'Nguyên nhân', key: 'reason', width: 22 },
     { header: 'Hướng xử lý', key: 'resolution', width: 22 },
