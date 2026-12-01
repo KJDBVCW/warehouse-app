@@ -99,7 +99,7 @@ describe('người dùng', () => {
     expect(res.body.error.details[0].field).toBe('username');
   });
 
-  it('đăng nhập bằng họ tên có dấu, giữ mật khẩu và chặn trùng tên sau chuẩn hóa', async () => {
+  it('lưu tên đăng nhập không dấu, giữ họ tên và mật khẩu, chặn trùng sau chuẩn hóa', async () => {
     const created = await admin.post('/api/users').send({
       username: 'nhanvien-rename', fullName: 'Nhân viên thử đổi tên', password: 'Password123',
       roleCodes: ['WH_STAFF'],
@@ -107,17 +107,27 @@ describe('người dùng', () => {
     const id = created.body.data.id;
     const input = { fullName: 'Nguyễn Văn An', roleCodes: ['WH_STAFF'], status: 'active' };
     const renamed = await admin.put(`/api/users/${id}`).send({ ...input, username: '  Nguye\u0302\u0303n  Va\u0306n An ' }).expect(200);
-    expect(renamed.body.data).toMatchObject({ id, username: input.fullName, fullName: input.fullName });
+    expect(renamed.body.data).toMatchObject({ id, username: 'Nguyen Van An', fullName: input.fullName });
+    await request.agent(app).post('/api/auth/login').send({ username: 'Nguyen Van An', password: 'Password123' }).expect(200);
     const login = await request.agent(app).post('/api/auth/login').send({ username: 'NGUYỄN  VĂN an', password: 'Password123' }).expect(200);
-    expect(login.body.data.username).toBe(input.fullName);
+    expect(login.body.data.username).toBe('Nguyen Van An');
     await request.agent(app).post('/api/auth/login').send({ username: 'nhanvien-rename', password: 'Password123' }).expect(401);
     await admin.post('/api/users').send({ username: 'nguyễn văn AN', fullName: 'Tên trùng', password: 'Password123' }).expect(409);
     const second = await admin.post('/api/users').send({ username: 'linh', fullName: 'Linh', password: 'Password123' }).expect(201);
     await admin.put(`/api/users/${second.body.data.id}`).send({ ...input, username: 'NGUYỄN VĂN AN' }).expect(409);
     await admin.put(`/api/users/${id}`).send(input).expect(200);
-    expect((await admin.get(`/api/users/${id}`)).body.data.username).toBe(input.fullName);
+    expect((await admin.get(`/api/users/${id}`)).body.data.username).toBe('Nguyen Van An');
     const found = await admin.get('/api/users').query({ q: 'NGUYỄN  VĂN AN' }).expect(200);
     expect(found.body.data.some((row) => row.id === id)).toBe(true);
+    const legacy = await admin.post('/api/users').send({ username: 'Dang Thi Mai', fullName: 'Đặng Thị Mai', password: 'Password123' }).expect(201);
+    db.prepare('UPDATE users SET username = ?, username_display = ? WHERE id = ?').run('đặng thị mai', 'Đặng Thị Mai', legacy.body.data.id);
+    await request.agent(app).post('/api/auth/login').send({ username: 'Đặng Thị Mai', password: 'Password123' }).expect(200);
+    await admin.post('/api/users').send({ username: 'Dang Thi Mai', fullName: 'Tên trùng', password: 'Password123' }).expect(409);
+    const updated = await admin.put(`/api/users/${legacy.body.data.id}`).send({
+      username: 'Đặng Thị Mai', fullName: 'Đặng Thị Mai', status: 'active',
+    }).expect(200);
+    expect(updated.body.data.username).toBe('Dang Thi Mai');
+    await request.agent(app).post('/api/auth/login').send({ username: 'Dang Thi Mai', password: 'Password123' }).expect(200);
   });
 
   it('không tự khóa mình, không bỏ admin cuối cùng', async () => {
@@ -149,6 +159,32 @@ describe('vai trò và quyền', () => {
       .put(`/api/roles/${roleId('SALES')}/permissions`)
       .send({ permissions: [{ functionCode: 'SYS_AUDIT', action: 'approve' }] });
     expect(r.status).toBe(400);
+  });
+
+  it('sửa tên và mô tả có phân quyền, giữ mã, người dùng, ma trận và cấp duyệt', async () => {
+    const id = roleId('STOREKEEPER');
+    const before = (await admin.get(`/api/roles/${id}`).expect(200)).body.data;
+    const assignments = db.prepare('SELECT * FROM user_roles WHERE role_id = ? ORDER BY user_id').all(id);
+    const approvals = db.prepare('SELECT * FROM approval_configs WHERE role_id = ? ORDER BY doc_type, level').all(id);
+    await admin.post('/api/users').send({ username: 'role-read-test', fullName: 'Nhân viên thử quyền vai trò', password: 'p1' }).expect(201);
+    const noAccess = await loginAs('role-read-test', 'p1');
+    await noAccess.put(`/api/roles/${id}`).send({ name: 'Tên trái quyền' }).expect(403);
+    await admin.put(`/api/roles/${id}`).send({ name: '   ' }).expect(400);
+    const adminRole = (await admin.get(`/api/roles/${roleId('ADMIN')}`).expect(200)).body.data;
+    const duplicate = await admin.put(`/api/roles/${id}`).send({ name: adminRole.name.toUpperCase() }).expect(409);
+    expect(duplicate.body.error.code).toBe('ROLE_NAME_TAKEN');
+
+    const details = { name: 'Điều phối kho nguyên vật liệu', description: 'Duyệt nhập kho và phân công ca.' };
+    await admin.put(`/api/roles/${id}`).send({ ...details, code: 'ADMIN' }).expect(200);
+    const updated = (await admin.get(`/api/roles/${id}`).expect(200)).body.data;
+    expect(updated).toEqual({ ...before, ...details });
+    expect(db.prepare('SELECT * FROM user_roles WHERE role_id = ? ORDER BY user_id').all(id)).toEqual(assignments);
+    expect(db.prepare('SELECT * FROM approval_configs WHERE role_id = ? ORDER BY doc_type, level').all(id)).toEqual(approvals);
+    expect((await admin.get('/api/approval-configs')).body.data.find((x) => x.docType === 'INV_RECEIPT').level1.roleName).toBe(details.name);
+    const audit = db.prepare("SELECT before_json, after_json FROM audit_logs WHERE action = 'ROLE_DETAILS_UPDATE' AND entity_id = ?").get(id);
+    expect(JSON.parse(audit.before_json).name).toBe(before.name);
+    expect(JSON.parse(audit.after_json)).toMatchObject(details);
+    await admin.put(`/api/roles/${id}`).send({ name: before.name, description: before.description }).expect(200);
   });
 });
 

@@ -4,6 +4,7 @@ import { Alert, Button, Card, Empty, Space, Table, Tag } from 'antd';
 import { CheckSquareOutlined, ReloadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { DOC_CONFIG, fmtMoney, inventoryApi } from '../../api/inventory.js';
+import { useAuth } from '../../auth/AuthContext.jsx';
 import InventoryDocModal, { DocStatusTag } from '../warehouse/InventoryDocModal.jsx';
 import ProductionOrderModal from '../warehouse/ProductionOrderModal.jsx';
 import StocktakeModal from '../warehouse/StocktakeModal.jsx';
@@ -13,11 +14,14 @@ import SalesOrderModal from '../sales/SalesOrderModal.jsx';
 /** MH25 – Danh sách chờ duyệt của tôi (hỗ trợ NK, XK, CK, LR, DK, LSX, KK, DMH, DBH). */
 export default function ApprovalsPage() {
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const isOverview = user?.isAdmin;
+  const scope = isOverview ? 'all' : 'mine';
   const [selected, setSelected] = useState(null);
 
   const q = useQuery({
-    queryKey: ['pending-approvals'],
-    queryFn: inventoryApi.pendingApprovals,
+    queryKey: ['pending-approvals', scope],
+    queryFn: () => inventoryApi.pendingApprovals(scope),
   });
 
   const rows = q.data ?? [];
@@ -25,7 +29,7 @@ export default function ApprovalsPage() {
 
   return (
     <Card
-      title={`Danh sách chờ duyệt của tôi (${rows.length})`}
+      title={`${isOverview ? 'Theo dõi chứng từ chờ duyệt' : 'Danh sách chờ duyệt của tôi'} (${rows.length})`}
       extra={
         <Button icon={<ReloadOutlined />} onClick={() => q.refetch()} loading={q.isFetching}>
           Làm mới
@@ -36,14 +40,16 @@ export default function ApprovalsPage() {
         type="info"
         showIcon
         style={{ marginBottom: 16 }}
-        message="Chỉ hiển thị các chứng từ thuộc kho bạn được phân quyền, đúng vai trò duyệt đang chờ và không vi phạm quy tắc BR-D1 (không tự duyệt, không duyệt cả 2 cấp)."
+        message={isOverview ? 'Quản trị hệ thống theo dõi trạng thái. Người được phân vai thực hiện duyệt chứng từ.' :
+          'Danh sách hiển thị chứng từ thuộc kho và vai trò bạn được phân quyền duyệt.'}
       />
+      {q.isError && <Alert type="error" showIcon message={q.error.message} />}
       <Table
         rowKey={(r) => `${r.docType}-${r.id}`}
         size="small"
         loading={q.isLoading}
         dataSource={rows}
-        locale={{ emptyText: <Empty description="Không có chứng từ nào đang chờ bạn duyệt." /> }}
+        locale={{ emptyText: <Empty description={isOverview ? 'Chưa có chứng từ chờ duyệt.' : 'Không có chứng từ nào đang chờ bạn duyệt.'} /> }}
         pagination={{ pageSize: 20 }}
         columns={[
           {
@@ -85,7 +91,7 @@ export default function ApprovalsPage() {
             render: (_, r) => (
               <Space size={4}>
                 <DocStatusTag status={r.status} />
-                <Tag color="blue">{r.requiredRoleName}</Tag>
+                <Tag color="blue">{r.requiredRoleName ?? 'Chưa phân vai'}</Tag>
               </Space>
             ),
           },
@@ -94,7 +100,7 @@ export default function ApprovalsPage() {
             width: 120,
             render: (_, r) => (
               <Button type="primary" size="small" icon={<CheckSquareOutlined />} onClick={() => setSelected(r)}>
-                Xem & duyệt
+                {isOverview ? 'Xem phiếu' : 'Xem & duyệt'}
               </Button>
             ),
           },

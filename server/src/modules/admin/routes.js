@@ -59,6 +59,11 @@ router.get('/roles/:id', requirePermission('SYS_ROLE', 'view'), (req, res) => {
   res.json({ data: service.getRoleWithPermissions(idParam(req)) });
 });
 
+router.put('/roles/:id', requirePermission('SYS_ROLE', 'update'), (req, res) => {
+  const role = service.updateRoleDetails(idParam(req), schema.roleDetailsSchema.parse(req.body), req.user, req.ip);
+  res.json({ data: role });
+});
+
 router.put('/roles/:id/permissions', requirePermission('SYS_ROLE', 'update'), (req, res) => {
   const role = service.setRolePermissions(idParam(req), schema.rolePermissionsSchema.parse(req.body), req.user, req.ip);
   res.json({ data: role });

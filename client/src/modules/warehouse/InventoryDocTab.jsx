@@ -88,7 +88,7 @@ export default function InventoryDocTab({
         message.success(`Đã gửi duyệt ${row.docNo}.`);
       } else if (action === 'approve') {
         await inventoryApi.approve(row.id, { version: row.version, comment: '' });
-        message.success(row.pendingLevel === 2 ? `Đã duyệt cấp 2 & ghi sổ ${row.docNo}.` : `Đã duyệt cấp 1 ${row.docNo}.`);
+        message.success(`Đã duyệt cấp ${row.pendingLevel}${row.isFinalApproval ? ' và ghi sổ' : ''} ${row.docNo}.`);
       }
       triggerReload();
     } catch (err) {
@@ -380,7 +380,7 @@ export default function InventoryDocTab({
         items.push({
           key: 'approve',
           icon: <CheckOutlined />,
-          label: row.pendingLevel === 2 ? 'Duyệt cấp 2 & Ghi sổ' : 'Duyệt cấp 1',
+          label: `Duyệt cấp ${row.pendingLevel}${row.isFinalApproval ? ' & ghi sổ' : ''}`,
           onClick: () => onDirectAction('approve', row),
         });
         items.push({

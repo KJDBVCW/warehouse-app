@@ -38,6 +38,16 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 | 19 | Đăng nhập bằng họ tên tiếng Việt | Chấp nhận tên có dấu và khoảng trắng, tìm và phân công theo khóa chuẩn hóa, phát hiện tên trùng. | Đã triển khai trong nhánh GĐ19 |
 | 20 | Kiểm thử vòng đời kho và các luồng kho đặc biệt | Có kết quả theo từng ca và xác định điểm lệch rủi ro cao. | [Đã kiểm thử](review/gd20-kiem-thu-kho.md) |
 | 21 | Sơ đồ kho theo mặt bằng nhìn từ trên xuống | Mở đúng kho, dùng tọa độ thực khi có và hiển thị theo khu khi thiếu tọa độ. | Đã kiểm tra trên Local 5173 |
+| 22 | Sơ đồ tổng quan khuôn viên nhà máy | Mở minh họa mặc định, chuyển sang bản đang áp dụng để vào kho thực tế. Định vị kho, khai báo khu nhận/xuất và văn phòng trên Excel theo quyền, đối chiếu bản xem trước trước khi áp dụng. | Đã kiểm tra trên Local 5173 và kiểm thử vòng tải lên, áp dụng, tải về trên cơ sở dữ liệu kiểm thử |
+| 23 | Tên đăng nhập theo họ tên không dấu | Gợi ý và lưu tên đăng nhập không dấu, bảo toàn mật khẩu và họ tên, chặn trùng sau chuẩn hóa. | Đã kiểm tra trên Local 5173 |
+| 24 | Chỉnh sửa thông tin vai trò | Người được cấp quyền đổi tên và mô tả. Bảo toàn mã, người dùng, quyền và cấp duyệt. Ghi nhật ký trước và sau. | Đã kiểm tra trên Local 5173 |
+| 25 | Cấu hình cấp duyệt theo loại chứng từ | Chọn riêng cấp 1, riêng cấp 2 hoặc cả hai. Phiếu giữ số cấp theo lần gửi duyệt. Cấp cuối ghi sổ đúng một lần. | Triển khai và kiểm thử trên Local 5173 |
+| 26 | Hồ sơ kiểm thử kho và điều hướng | Dữ liệu lưu được ở các màn vận hành. Một lối vào Thẻ kho và nút Kiểm kê luân phiên trong Kiểm kê. | [KT26-1201 trên Local 5173](review/gd26-kiem-thu-du-lieu-kho.md) |
+| 27 | Vị trí nút Sửa vai trò | Sửa vai trò từ khung danh sách. Lưu quyền từ ma trận. | Kiểm tra trên Local 5173 |
+| 28 | Thứ tự tab phân hệ Kho | Quy trình đứng đầu và mở mặc định. Điều hành ca vẫn mở được từ tab thứ hai. | Kiểm tra trên Local 5173 |
+| 29 | Đầu phiếu kho và tra chứng từ nguồn | Tra số hoặc nhập tham chiếu cạnh loại nghiệp vụ ở phiếu nhập, xuất, chuyển, lắp ráp/tháo dỡ và số dư đầu kỳ. | Kiểm tra trên Local 5173 |
+| 30 | Đồng nhất biểu mẫu chứng từ | Menu Hóa đơn, đầu phiếu nhập nhất quán, bánh răng và mẫu riêng cho từng loại chứng từ. | Đã kiểm tra trên Local 5173 |
+| 31 | Chuyển lô cách ly từ Kho xử lý sang Kho hủy | Chứng từ gốc khớp lô. Quyền nhận được kiểm tra. Nhận thiếu tạo một biên bản và không nhận lặp. | Đã triển khai |
 
 ## GĐ12 – Điều hành soạn hàng và bàn giao
 

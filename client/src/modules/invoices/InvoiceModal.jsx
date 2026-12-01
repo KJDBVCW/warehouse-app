@@ -1,5 +1,8 @@
 import { DocumentExtraFields, useDocumentExtraFields } from '../../components/DocumentExtraFields.jsx';
 import { AddDocumentLineColumn, renderDocumentLineColumns, useDocumentLineColumns } from '../../components/DocumentLineColumns.jsx';
+import ReceiptTemplateMenu from '../warehouse/ReceiptTemplateMenu.jsx';
+import useVoucherTemplate from '../warehouse/useVoucherTemplate.js';
+import { arrangeReceiptColumns } from '../warehouse/receiptLayout.js';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,6 +11,7 @@ import {
   App,
   Button,
   Col,
+  ConfigProvider,
   DatePicker,
   Divider,
   Form,
@@ -114,6 +118,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
   });
   const inv = activeId ? invQ.data : null;
   const lineTable = useDocumentLineColumns(inv, open);
+  const voucher = useVoucherTemplate({ docType: 'HD', documentId: activeId, open, definitions: documentFields.definitions, editing, lineTable });
 
   const linkableQ = useQuery({
     queryKey: ['invoice-linkable', activeId, inv?.version],
@@ -357,10 +362,11 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
   const isCreator = !inv || inv.createdBy === user?.id;
   const isActive = !inv || inv.status === 'active';
 
-  const lineColumns = [
+  const baseLineColumns = [
     { title: '#', width: 42, render: (_, __, i) => i + 1 },
     {
       title: 'Mặt hàng *',
+      receiptField: 'item', receiptSource: 'standard',
       width: 240,
       render: (_, r) =>
         editing ? (
@@ -379,6 +385,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
     },
     {
       title: 'ĐVT *',
+      receiptField: 'unit', receiptSource: 'standard',
       width: 115,
       render: (_, r) =>
         editing ? (
@@ -395,6 +402,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
     },
     {
       title: 'Số lượng *',
+      receiptField: 'qty', receiptSource: 'standard',
       width: 105,
       align: 'right',
       render: (_, r) =>
@@ -406,6 +414,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
     },
     {
       title: 'Đơn giá',
+      receiptField: 'cost', receiptSource: 'standard',
       width: 120,
       align: 'right',
       render: (_, r) =>
@@ -417,6 +426,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
     },
     {
       title: 'Thuế suất (%)',
+      receiptField: 'vat', receiptSource: 'standard',
       width: 95,
       align: 'right',
       render: (_, r) =>
@@ -426,15 +436,17 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
           `${r.taxRate}%`
         ),
     },
-    ...renderDocumentLineColumns(lineTable, editing),
+    ...(voucher.standard ? [] : renderDocumentLineColumns(lineTable, editing, voucher.customSettings)),
     {
       title: 'Tiền hàng (tự tính)',
+      receiptField: 'amount', receiptSource: 'standard',
       width: 125,
       align: 'right',
       render: (_, r) => fmtMoney(Math.round((Number(r.qty) || 0) * (Number(r.unitPrice) || 0))),
     },
     {
       title: 'Tiền thuế (tự tính)',
+      receiptField: 'taxAmount', receiptSource: 'standard',
       width: 125,
       align: 'right',
       render: (_, r) => {
@@ -461,6 +473,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
         ]
       : []),
   ];
+  const lineColumns = voucher.layout ? arrangeReceiptColumns(baseLineColumns, voucher.layout.lines) : baseLineColumns;
 
   const footer = (
     <Space>
@@ -485,17 +498,28 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
         onCancel={onClose}
         width={1180}
         destroyOnClose
+        modalRender={(content) => <Form form={form} layout="vertical" component={false}>{content}</Form>}
         title={
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingRight: 28 }}>
-            <Space>
+          <div className="warehouse-voucher-heading">
+            <Space wrap className="warehouse-voucher-controls">
               <span>Hóa đơn</span>
-              {inv && (
-                <Tag color={inv.direction === 'purchase' ? 'blue' : 'purple'}>
-                  {inv.direction === 'purchase' ? 'Mua vào' : 'Bán ra'} · {inv.serialNo}/{inv.invoiceNo}
-                </Tag>
-              )}
+              <Form.Item name="direction" className="warehouse-voucher-reference"
+                rules={[{ required: true, message: 'Chọn loại hóa đơn.' }]}>
+                <Select aria-label="Loại hóa đơn" placeholder="Chọn loại hóa đơn"
+                  disabled={!editing || (inv?.linkedDocuments?.length ?? 0) > 0}
+                  onChange={() => form.setFieldValue('partnerId', undefined)}
+                  options={[
+                    { value: 'purchase', label: 'Hóa đơn mua vào' },
+                    { value: 'sales', label: 'Hóa đơn bán ra' },
+                  ]} />
+              </Form.Item>
+              <Form.Item name="invoiceNo" className="warehouse-voucher-reference"
+                rules={[{ required: true, whitespace: true, message: 'Nhập số hóa đơn.' }]}>
+                <Input aria-label="Số hóa đơn" placeholder="Nhập số hóa đơn" readOnly={!editing} />
+              </Form.Item>
               {inv && <InvoiceStatusTag status={inv.status} />}
               {inv && <ReconciliationTag status={inv.reconciliationStatus} />}
+              <ReceiptTemplateMenu key={activeId ?? 'new'} {...voucher.menu} documentLabel="hóa đơn" />
               {inv && (
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                   v{inv.version}
@@ -518,34 +542,19 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
           </div>
         ) : (
           <Tabs
+            activeKey={voucher.activeTab}
+            onChange={voucher.setActiveTab}
             items={[
               {
                 key: 'detail',
                 label: 'Thông tin hóa đơn',
                 children: (
                   <>
-                    <Form form={form} layout="vertical" disabled={!editing}>
+                    <ConfigProvider componentDisabled={!editing}>
                       <Row gutter={12}>
-                        <Col span={4}>
-                          <Form.Item name="direction" label="Chiều *" rules={[{ required: true }]}>
-                            <Select placeholder="Chọn chiều"
-                              disabled={!editing || (inv?.linkedDocuments?.length ?? 0) > 0}
-                              onChange={() => form.setFieldValue('partnerId', undefined)}
-                              options={[
-                                { value: 'purchase', label: 'Hóa đơn mua vào' },
-                                { value: 'sales', label: 'Hóa đơn bán ra' },
-                              ]}
-                            />
-                          </Form.Item>
-                        </Col>
                         <Col span={4}>
                           <Form.Item name="serialNo" label="Ký hiệu *" rules={[{ required: true, whitespace: true, message: 'Nhập ký hiệu.' }]}>
                             <Input placeholder="VD: 1C26TAA" />
-                          </Form.Item>
-                        </Col>
-                        <Col span={4}>
-                          <Form.Item name="invoiceNo" label="Số hóa đơn *" rules={[{ required: true, whitespace: true, message: 'Nhập số HĐ.' }]}>
-                            <Input placeholder="VD: 0000123" />
                           </Form.Item>
                         </Col>
                         <Col span={4}>
@@ -595,9 +604,9 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
                           </Form.Item>
                         </Col>
                       </Row>
-                    </Form>
+                    </ConfigProvider>
 
-                    <DocumentExtraFields fields={documentFields} disabled={!editing || !isCreator} />
+                    <DocumentExtraFields fields={documentFields} disabled={!editing || !isCreator} presentation={voucher.layout?.info} />
                     {activeId && (
                       <div style={{ padding: '6px 10px', background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 6, marginBottom: 10 }}>
                         <DocumentReferencesBar docType="HD" docId={activeId} />
@@ -609,7 +618,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
                         <Button icon={<PlusOutlined />} onClick={() => setLines((p) => [...p, blankLine()])}>
                           Thêm dòng
                         </Button>
-                        <AddDocumentLineColumn controller={lineTable} />
+                        <AddDocumentLineColumn controller={lineTable} hideTrigger />
                       </div>
                     )}
 
@@ -619,7 +628,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
                       pagination={false}
                       dataSource={lines}
                       columns={lineColumns}
-                      scroll={lineTable.table.columns.length ? { x: 'max-content' } : undefined}
+                      scroll={voucher.layout || lineTable.table.columns.length ? { x: 'max-content' } : undefined}
                       summary={() => (
                         <Table.Summary.Row>
                           <Table.Summary.Cell index={0} colSpan={lineColumns.length - (editing ? 3 : 2)}>

@@ -12,6 +12,7 @@ import {
   Button,
   Checkbox,
   Col,
+  ConfigProvider,
   DatePicker,
   Divider,
   Dropdown,
@@ -48,6 +49,7 @@ import {
   PrinterOutlined,
   QrcodeOutlined,
   RollbackOutlined,
+  SearchOutlined,
   SendOutlined,
   StopOutlined,
   UploadOutlined,
@@ -82,6 +84,14 @@ const SOURCE_LISTS = {
   DBH: { api: salesOrderApi, permission: 'SALES_ORDER', filters: { status: 'approved' }, label: (row) => `${row.docNo} – ${row.customerName}` },
   NK: { api: inventoryApi, permission: 'INV_RECEIPT', filters: { type: 'NK', status: 'posted', reason: 'purchase' }, label: (row) => `${row.docNo} (${row.warehouseCode})` },
   XK: { api: inventoryApi, permission: 'INV_ISSUE', filters: { type: 'XK', status: 'posted', reason: 'sales' }, label: (row) => `${row.docNo} (${row.warehouseCode})` },
+};
+
+const SOURCE_LABELS = {
+  DMH: 'đơn mua hàng',
+  DBH: 'đơn bán hàng',
+  NK: 'phiếu nhập mua gốc',
+  XK: 'phiếu xuất bán gốc',
+  LSX: 'lệnh sản xuất',
 };
 
 let lineKeySeq = 1;
@@ -200,6 +210,7 @@ export default function InventoryDocModal({
         destWarehouseId: undefined,
         partnerId: initialValues?.partnerId ?? undefined,
         commercialSourceId: ['DMH', 'DBH', 'NK', 'XK'].includes(sourceType) ? sourceId : undefined,
+        disposalOrigin: undefined,
         lsxSourceId: sourceType === 'LSX' ? sourceId : undefined,
         contactPartnerId: undefined,
         contactName: '',
@@ -240,7 +251,7 @@ export default function InventoryDocModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing, receiptTemplate]);
   useEffect(() => {
-    if (!open || (doc?.docType ?? docType) !== 'NK') return undefined;
+    if (!open) return undefined;
     const onShortcut = (event) => {
       if (event.altKey && event.shiftKey && event.code === 'KeyD') {
         event.preventDefault();
@@ -250,7 +261,7 @@ export default function InventoryDocModal({
     };
     window.addEventListener('keydown', onShortcut);
     return () => window.removeEventListener('keydown', onShortcut);
-  }, [open, doc?.docType, docType]);
+  }, [open]);
   const loadedDocId = doc?.id;
 
   useEffect(() => {
@@ -288,6 +299,7 @@ export default function InventoryDocModal({
   });
 
   const selectedWarehouseId = Form.useWatch('warehouseId', form);
+  const selectedDestWarehouseId = Form.useWatch('destWarehouseId', form);
   const selectedReason = Form.useWatch('reason', form) ?? doc?.reason ?? initialValues?.reason ?? effectiveCfg.defaultReason;
   const selectedLsxId = Form.useWatch('lsxSourceId', form);
   const selectedCommercialSourceId = Form.useWatch('commercialSourceId', form);
@@ -307,6 +319,10 @@ export default function InventoryDocModal({
   const sourceKind = needsProductionOrder && !effectiveSourceType ? 'LSX' : commercialSourceKind;
   const sourceList = SOURCE_LISTS[sourceKind];
   const selectedSourceId = sourceKind === 'LSX' ? selectedLsxId : selectedCommercialSourceId;
+  const isDisposalTransfer = effectiveType === 'CK' && selectedReason === 'transfer'
+    && (warehousesMineQ.data ?? []).some((w) => w.id === selectedWarehouseId && w.type === 'processing')
+    && (warehousesAllQ.data ?? []).some((w) => w.id === selectedDestWarehouseId && ['disposal', 'scrap'].includes(w.type))
+    && effectiveSourceType !== 'TRANSFER_DISCREPANCY';
 
   useEffect(() => {
     const timeout = setTimeout(() => setSourceQueryText(sourceSearch.trim()), 250);
@@ -341,6 +357,28 @@ export default function InventoryDocModal({
     loading: sourceListQuery.isFetching,
     options: sourceOptions,
   };
+
+  const disposalOriginsQ = useQuery({
+    queryKey: ['disposal-origins', selectedWarehouseId, sourceQueryText],
+    enabled: open && editing && isDisposalTransfer,
+    queryFn: async () => {
+      const filters = { warehouseId: selectedWarehouseId, status: 'posted', q: sourceQueryText, pageSize: 50 };
+      const responses = await Promise.all(['NK', 'CK'].filter((type) =>
+        can(type === 'NK' ? 'INV_RECEIPT' : 'INV_TRANSFER', 'view'),
+      ).map((type) => inventoryApi.list({ ...filters, type })));
+      return responses.flatMap(({ data }) => data.filter((row) =>
+        row.docType === 'NK' || row.destWarehouseId === selectedWarehouseId,
+      ).map((row) => ({ value: `${row.docType}:${row.id}`, label: row.docNo })));
+    },
+  });
+  const selectedDisposalOrigin = Form.useWatch('disposalOrigin', form);
+  const disposalOriginOptions = [...(disposalOriginsQ.data ?? [])];
+  if (selectedDisposalOrigin && !disposalOriginOptions.some((option) => option.value === selectedDisposalOrigin)) {
+    disposalOriginOptions.unshift({
+      value: selectedDisposalOrigin,
+      label: selectedSourceOption?.value === selectedDisposalOrigin ? selectedSourceOption.label : effectiveSourceDocNo ?? selectedDisposalOrigin,
+    });
+  }
 
   const binsQ = useQuery({
     queryKey: ['bins-wh', selectedWarehouseId],
@@ -413,6 +451,7 @@ export default function InventoryDocModal({
       adjustedDocumentId: doc.adjustedDocumentId ?? undefined,
       lsxSourceId: doc.sourceType === 'LSX' ? doc.sourceId ?? undefined : undefined,
       commercialSourceId: ['DMH', 'DBH', 'NK', 'XK'].includes(doc.sourceType) ? doc.sourceId ?? undefined : undefined,
+      disposalOrigin: doc.docType === 'CK' && ['NK', 'CK'].includes(doc.sourceType) ? `${doc.sourceType}:${doc.sourceId}` : undefined,
       inspectionResult: doc.inspectionResult ?? '',
       note: doc.note,
     });
@@ -664,6 +703,7 @@ export default function InventoryDocModal({
                 lotId: l.lotId,
                 binId: commercialSourceKind === 'NK' ? l.binId : null,
                 unitCost: commercialSourceKind === 'XK' ? l.unitCost : 0,
+                fromReturnableSource: true,
               }),
             ),
           );
@@ -812,18 +852,22 @@ export default function InventoryDocModal({
       }
       return base;
     });
-    const resolvedSourceType =
-      commercialSourceKind && header.commercialSourceId
-        ? commercialSourceKind
-        : needsProductionOrder && header.lsxSourceId
-          ? 'LSX'
-          : effectiveSourceType;
-    const resolvedSourceId =
-      commercialSourceKind && header.commercialSourceId
-        ? header.commercialSourceId
-        : needsProductionOrder && header.lsxSourceId
-          ? header.lsxSourceId
-          : effectiveSourceId;
+    let resolvedSourceType = effectiveSourceType;
+    let resolvedSourceId = effectiveSourceId;
+    if (isDisposalTransfer) {
+      const [type, id] = (header.disposalOrigin ?? '').split(':');
+      resolvedSourceType = type || null;
+      resolvedSourceId = Number(id) || null;
+    } else if (commercialSourceKind && header.commercialSourceId) {
+      resolvedSourceType = commercialSourceKind;
+      resolvedSourceId = header.commercialSourceId;
+    } else if (needsProductionOrder && header.lsxSourceId) {
+      resolvedSourceType = 'LSX';
+      resolvedSourceId = header.lsxSourceId;
+    } else if (effectiveType === 'CK' && effectiveSourceType === 'NK') {
+      resolvedSourceType = null;
+      resolvedSourceId = null;
+    }
     return {
       docType: effectiveType,
       docDate: header.docDate.format('YYYY-MM-DD'),
@@ -937,7 +981,7 @@ export default function InventoryDocModal({
   const onApproveDoc = async () => {
     await runAction(
       () => inventoryApi.approve(doc.id, { version: doc.version, comment: approveComment }),
-      doc.pendingLevel === 2 ? `Đã duyệt cấp 2 và tự ghi sổ ${doc.docNo}.` : `Đã duyệt cấp 1 ${doc.docNo}.`,
+      `Đã duyệt cấp ${doc.pendingLevel}${doc.isFinalApproval ? ' và ghi sổ' : ''} ${doc.docNo}.`,
     );
     setApproveComment('');
   };
@@ -1095,25 +1139,30 @@ export default function InventoryDocModal({
     .map(([value, label]) => ({ value, label }));
 
   const isReceipt = effectiveType === 'NK';
-  const receiptReasonLocked = !editing || !!effectiveSourceType || viewMode !== 'warehouse';
+  const reasonLocked = !editing || !!effectiveSourceType || viewMode !== 'warehouse' || reasonOptions.length < 2;
+  const canChooseSource = editing && !!sourceKind;
+  const showSourceNumber = canChooseSource || !!effectiveSourceType;
 
-  function changeReceiptReason(next) {
-    const hasSuggestedLines = lines.some((line) => line.sourceLineId != null);
+  function changeVoucherReason(next) {
+    const isSuggestedLine = (line) => line.sourceLineId != null || line.fromReturnableSource;
+    const hasSuggestedLines = lines.some(isSuggestedLine);
     const apply = () => {
-      const partnerChanged = partnerMeta.role !== partnerRoleForReason('NK', next).role;
+      const partnerChanged = partnerMeta.role !== partnerRoleForReason(effectiveType, next).role;
       form.setFieldsValue({
         reason: next,
         commercialSourceId: undefined,
         lsxSourceId: undefined,
+        ...(effectiveType === 'CK' && next === 'relocate' ? { destWarehouseId: undefined } : {}),
         ...(partnerChanged ? { partnerId: undefined } : {}),
       });
+      if (effectiveType === 'CK') setLines((current) => current.map((line) => ({ ...line, destBinId: null })));
       setSelectedSourceOption(null);
       setSourceSearch('');
       setSourceQueryText('');
       setWarnings([]);
       if (hasSuggestedLines) {
         setLines((current) => {
-          const manualLines = current.filter((line) => line.sourceLineId == null);
+          const manualLines = current.filter((line) => !isSuggestedLine(line));
           return manualLines.length ? manualLines : [blankLine()];
         });
         setLinePage(1);
@@ -1121,9 +1170,9 @@ export default function InventoryDocModal({
     };
     if (hasSuggestedLines) {
       modal.confirm({
-        title: 'Đổi loại nhập kho?',
+        title: 'Đổi loại nghiệp vụ?',
         content: 'Các dòng lấy từ chứng từ gốc cùng dữ liệu đã nhập trên các dòng đó sẽ được xóa khỏi bản đang soạn.',
-        okText: 'Đổi loại nhập',
+        okText: 'Đổi loại',
         cancelText: 'Giữ nguyên',
         onOk: apply,
       });
@@ -1132,7 +1181,7 @@ export default function InventoryDocModal({
     }
   }
 
-  const receiptLayout = effectiveType === 'NK' && receiptTemplate
+  const receiptLayout = receiptTemplate
     ? receiptEditorLayout(receiptTemplate, receiptTemplate.columns, documentFields.definitions) : null;
   const customSettings = receiptLayout && new Map(receiptLayout.lines.filter((column) => column.source === 'custom')
     .map((column) => [columnNameKey(column.field), column]));
@@ -1483,7 +1532,7 @@ export default function InventoryDocModal({
           fmtMoney(r.unitCost)
         ),
     },
-    ...(isReceipt && standardReceipt ? [] : renderDocumentLineColumns(lineTable, editing, customSettings ?? undefined, !isReceipt)),
+    ...(standardReceipt ? [] : renderDocumentLineColumns(lineTable, editing, customSettings ?? undefined, !isReceipt)),
     {
       title: 'Thành tiền',
       receiptField: 'amount',
@@ -1577,7 +1626,7 @@ export default function InventoryDocModal({
               Từ chối
             </Button>
             <Button type="primary" icon={<CheckOutlined />} onClick={onApproveDoc} loading={busy}>
-              {doc.pendingLevel === 2 ? 'Duyệt cấp 2 & Ghi sổ' : 'Duyệt cấp 1'}
+              {`Duyệt cấp ${doc.pendingLevel}${doc.isFinalApproval ? ' & ghi sổ' : ''}`}
             </Button>
           </>
         )}
@@ -1637,41 +1686,76 @@ export default function InventoryDocModal({
         onCancel={onClose}
         width={1260}
         destroyOnClose
+        modalRender={(content) => <Form form={form} layout="vertical" component={false}>{content}</Form>}
         title={
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingRight: 28 }}>
-            <Space wrap>
+          <div className="warehouse-voucher-heading">
+            <Form.Item name="reason" hidden rules={[{ required: true, message: 'Chọn loại nghiệp vụ.' }]}>
+              <Input />
+            </Form.Item>
+            <Space wrap className="warehouse-voucher-controls">
               <span>
-                {viewMode === 'purchasing' && effectiveType === 'NK'
-                  ? 'Chứng từ mua hàng'
-                  : viewMode === 'purchasing' && effectiveType === 'XK'
-                    ? 'Chứng từ trả lại hàng mua'
-                    : viewMode === 'sales' && effectiveType === 'XK'
-                      ? 'Chứng từ xuất bán hàng'
-                      : viewMode === 'sales' && effectiveType === 'NK'
-                        ? 'Chứng từ hàng bán trả lại'
-                        : effectiveCfg.title}
+                {effectiveCfg.title}
                 {doc ? ` ${doc.docNo}` : ''}
               </span>
-              {isReceipt && <Select aria-label="Loại nhập kho" placeholder="Chọn loại nhập kho"
-                style={{ width: 244, maxWidth: '75vw' }} value={selectedReason} options={reasonOptions}
-                disabled={receiptReasonLocked || busy} onChange={changeReceiptReason}
-                popupRender={can('INV_TRANSFER', 'view') ? (menu) => <>
+              <Select aria-label={isReceipt ? 'Loại nhập kho' : effectiveType === 'XK' ? 'Loại xuất kho' : 'Loại nghiệp vụ'}
+                placeholder="Chọn loại nghiệp vụ" className="warehouse-voucher-reason"
+                value={selectedReason} options={reasonOptions}
+                disabled={reasonLocked || busy} onChange={changeVoucherReason}
+                popupRender={['NK', 'XK'].includes(effectiveType) && can('INV_TRANSFER', 'view') ? (menu) => <>
                   {menu}
                   <div style={{ borderTop: '1px solid #f0f0f0', padding: '8px 12px' }}>
-                    <Link to="/warehouse/transfers?tab=in-transit" target="_blank" rel="noopener">
-                      Nhận từ kho hoặc chi nhánh khác
+                    <Link to={isReceipt ? '/warehouse/transfers?tab=in-transit' : '/warehouse/transfers'} target="_blank" rel="noopener">
+                      {isReceipt ? 'Nhận từ kho hoặc chi nhánh khác' : 'Xuất chuyển kho hoặc chi nhánh'}
                     </Link>
                   </div>
-                </> : undefined} />}
+                </> : undefined} />
+              {editing && isDisposalTransfer ? (
+                <Form.Item name="disposalOrigin" className="warehouse-voucher-reference">
+                  <Select
+                    {...sourceSelectProps}
+                    options={disposalOriginOptions}
+                    loading={disposalOriginsQ.isFetching}
+                    aria-label="Phiếu gốc nhập lô vào Kho xử lý"
+                    placeholder="Tìm số phiếu nhập hoặc chuyển kho gốc"
+                    disabled={busy}
+                    allowClear
+                  />
+                </Form.Item>
+              ) : canChooseSource ? (
+                <Form.Item
+                  className="warehouse-voucher-reference"
+                  name={sourceKind === 'LSX' ? 'lsxSourceId' : 'commercialSourceId'}
+                  rules={[{ required: true, message: `Chọn ${SOURCE_LABELS[sourceKind]}.` }]}
+                >
+                  <Select
+                    {...sourceSelectProps}
+                    aria-label={`Số ${SOURCE_LABELS[sourceKind]}`}
+                    placeholder={`Nhập số ${SOURCE_LABELS[sourceKind]}`}
+                    prefix={<SearchOutlined />}
+                    disabled={busy || !can(sourceList.permission, 'view')}
+                    onChange={sourceKind === 'LSX' ? undefined : onSelectCommercialSource}
+                  />
+                </Form.Item>
+              ) : showSourceNumber ? (
+                <Input className="warehouse-voucher-reference" aria-label="Số chứng từ gốc" readOnly
+                  value={effectiveSourceDocNo ?? `${effectiveSourceType} #${effectiveSourceId}`} />
+              ) : (
+                <Form.Item name="externalDocNo" className="warehouse-voucher-reference">
+                  <Input aria-label="Số chứng từ tham chiếu" placeholder="Nhập số chứng từ tham chiếu"
+                    maxLength={100} disabled={!editing || busy} />
+                </Form.Item>
+              )}
               {doc && <DocStatusTag status={doc.status} />}
-              {effectiveType === 'NK' && <ReceiptTemplateMenu key={doc?.id ?? 'new'}
+              <ReceiptTemplateMenu key={`${effectiveType}-${doc?.id ?? 'new'}`}
+                docType={effectiveType} documentLabel={isReceipt ? 'phiếu nhập' : effectiveType === 'XK' ? 'phiếu xuất' : effectiveCfg.title.toLowerCase()}
                 titles={lineTable.table.columns.map((column) => column.title)} definitions={documentFields.definitions}
                 standard={standardReceipt}
-                canPrint={isPosted && (can('REPORT', 'print') || can(effectiveCfg.fn, 'print'))}
+                canPrint={effectiveType !== 'DK' && isPosted && (can('REPORT', 'print') || can(effectiveCfg.fn, 'print'))}
+                printLabel={`In mẫu chuẩn ${isReceipt ? '01-VT' : '02-VT'}`}
                 onStandard={() => { setStandardReceipt(true); setReceiptTemplate(null); setActiveTab('detail'); }}
                 onDetail={() => { setStandardReceipt(false); setActiveTab('detail'); }}
                 onApply={(template) => { setReceiptTemplate(template); setStandardReceipt(false); setActiveTab('detail'); }}
-                onPrint={() => reportApi.printVoucher(doc.id, '01-VT', doc.docNo).catch((e) => message.error(e.message))} />}
+                onPrint={() => reportApi.printVoucher(doc.id, isReceipt ? '01-VT' : '02-VT', doc.docNo).catch((e) => message.error(e.message))} />
               {doc?.transferStatus && <TransferStatusTag status={doc.transferStatus} />}
               {doc && (
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -1682,7 +1766,7 @@ export default function InventoryDocModal({
             </Space>
             <div style={{ textAlign: 'right' }}>
               <div style={{ fontSize: 11, color: '#888', fontWeight: 400 }}>
-                {viewMode === 'purchasing' ? 'Tổng tiền hàng' : 'Tổng tiền'}
+                Tổng tiền
               </div>
               <div style={{ fontSize: 20, fontWeight: 700, color: '#1677ff', lineHeight: 1.1 }}>{fmtMoney(totalAmount)} đ</div>
             </div>
@@ -1812,7 +1896,7 @@ export default function InventoryDocModal({
                       />
                     )}
 
-                    {viewMode === 'purchasing' && doc && (
+                    {doc && ['purchase', 'supplier_return'].includes(doc.reason) && (
                       <div
                         style={{
                           background: '#f6faff',
@@ -1849,7 +1933,7 @@ export default function InventoryDocModal({
                       </div>
                     )}
 
-                    <Form form={form} layout="vertical" disabled={!editing}>
+                    <ConfigProvider componentDisabled={!editing}>
                       <Row gutter={12}>
                         <Col span={4}>
                           <Form.Item name="docDate" label="Ngày chứng từ" rules={[{ required: true, message: 'Chọn ngày.' }]}>
@@ -1870,15 +1954,6 @@ export default function InventoryDocModal({
                             <DatePicker placeholder="Chọn ngày hạch toán (dd/mm/yyyy)" format="DD/MM/YYYY" style={{ width: '100%' }} />
                           </Form.Item>
                         </Col>
-                        {isReceipt ? (
-                          <Form.Item name="reason" hidden rules={[{ required: true, message: 'Chọn loại nhập kho.' }]}>
-                            <Input />
-                          </Form.Item>
-                        ) : <Col span={5}>
-                          <Form.Item name="reason" label="Lý do" rules={[{ required: true }]}>
-                            <Select placeholder="Chọn lý do" options={reasonOptions} />
-                          </Form.Item>
-                        </Col>}
                         <Col span={5}>
                           <Form.Item
                             name="warehouseId"
@@ -1895,6 +1970,7 @@ export default function InventoryDocModal({
                               onChange={() => {
                                 setLines((prev) => prev.map((l) => ({ ...l, binId: null, destBinId: null })));
                                 form.setFieldValue('adjustedDocumentId', undefined);
+                                form.setFieldValue('disposalOrigin', undefined);
                               }}
                             />
                           </Form.Item>
@@ -1906,6 +1982,7 @@ export default function InventoryDocModal({
                                 showSearch
                                 optionFilterProp="label"
                                 placeholder="Chọn kho đến"
+                                onChange={() => form.setFieldValue('disposalOrigin', undefined)}
                                 options={(warehousesAllQ.data ?? [])
                                   .filter((w) => w.id !== selectedWarehouseId)
                                   .map((w) => ({ value: w.id, label: `${w.code} – ${w.name}` }))}
@@ -1920,16 +1997,6 @@ export default function InventoryDocModal({
                               label="Kết quả kiểm tra chất lượng (bắt buộc nếu chuyển từ Kho xử lý về kho thường)"
                             >
                               <Input placeholder="VD: Đạt kiểm tra QC theo biên bản số BB-QC-01 (đính kèm biên bản nếu có)" />
-                            </Form.Item>
-                          </Col>
-                        )}
-                        {(effectiveType === 'NK' || effectiveType === 'XK') && needsProductionOrder && !effectiveSourceType && (
-                          <Col span={6}>
-                            <Form.Item name="lsxSourceId" label="Lệnh sản xuất (LSX) *" rules={[{ required: true, message: 'Bắt buộc chọn lệnh sản xuất.' }]}>
-                              <Select
-                                {...sourceSelectProps}
-                                placeholder="Chọn lệnh SX đã duyệt"
-                              />
                             </Form.Item>
                           </Col>
                         )}
@@ -1951,32 +2018,6 @@ export default function InventoryDocModal({
                           </Col>
                         )}
                       </Row>
-
-                      {commercialSourceKind && editing && (
-                        <Row gutter={12}>
-                          <Col span={12}>
-                            <Form.Item
-                              name="commercialSourceId"
-                              label={
-                                commercialSourceKind === 'DMH'
-                                  ? 'Đơn mua hàng (DMH) *'
-                                  : commercialSourceKind === 'DBH'
-                                    ? 'Đơn bán hàng (DBH) *'
-                                    : commercialSourceKind === 'NK'
-                                      ? 'Phiếu nhập mua gốc (NK đã ghi sổ) *'
-                                      : 'Phiếu xuất bán gốc (XK đã ghi sổ) *'
-                              }
-                              rules={[{ required: true, message: 'Bắt buộc chọn chứng từ gốc (BR-MB1).' }]}
-                            >
-                              <Select
-                                {...sourceSelectProps}
-                                placeholder="Chọn chứng từ gốc để điền số lượng còn lại"
-                                onChange={onSelectCommercialSource}
-                              />
-                            </Form.Item>
-                          </Col>
-                        </Row>
-                      )}
 
                       <Row gutter={12}>
                         {(effectiveType === 'NK' || effectiveType === 'XK' || effectiveType === 'DK') && (
@@ -2003,11 +2044,11 @@ export default function InventoryDocModal({
                             </Col>
                           </>
                         )}
-                        <Col span={4}>
+                        {showSourceNumber && <Col span={4}>
                           <Form.Item name="externalDocNo" label="Theo chứng từ số">
-                            <Input placeholder="Số HĐ / phiếu giao" />
+                            <Input placeholder="Số HĐ / phiếu giao" maxLength={100} />
                           </Form.Item>
-                        </Col>
+                        </Col>}
                         <Col span={4}>
                           <Form.Item name="externalDocDate" label="Ngày CT ngoài">
                             <DatePicker placeholder="Chọn ngày CT ngoài (dd/mm/yyyy)" format="DD/MM/YYYY" style={{ width: '100%' }} />
@@ -2042,7 +2083,7 @@ export default function InventoryDocModal({
                       >
                         <Input placeholder="Nhập diễn giải lý do lập phiếu" />
                       </Form.Item>
-                    </Form>
+                    </ConfigProvider>
 
                     <DocumentExtraFields fields={documentFields} disabled={!editing || !isDraft || !isCreator}
                       presentation={receiptLayout?.info} />
@@ -2147,7 +2188,7 @@ export default function InventoryDocModal({
                           >
                             Thêm dòng
                           </Button>
-                          {!isReceipt && <AddDocumentLineColumn controller={lineTable} />}
+                          {!isReceipt && <AddDocumentLineColumn controller={lineTable} hideTrigger />}
                           <Button
                             size="small"
                             danger

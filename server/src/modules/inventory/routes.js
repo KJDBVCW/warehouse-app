@@ -167,7 +167,8 @@ router.get('/stock/lots', (req, res) => {
 // ---------- Danh sách chờ duyệt của tôi (MH25) ----------
 
 router.get('/approvals/pending', (req, res) => {
-  res.json({ data: svc.listPendingApprovals(req.user) });
+  const { scope } = z.object({ scope: z.enum(['mine', 'all']).default('mine') }).parse(req.query);
+  res.json({ data: svc.listPendingApprovals(req.user, { overview: scope === 'all' }) });
 });
 
 export default router;

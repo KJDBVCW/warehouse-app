@@ -232,7 +232,7 @@ export async function buildStockAgingExcel(report) {
   }
 
   ws.columns.forEach((col, i) => {
-    col.width = i === 2 || i === 13 ? 34 : i === 0 ? 22 : 16;
+    col.width = i === 2 || i === 13 ? 34 : i === 0 ? 22 : i === 6 ? 18 : 16;
   });
   ws.getColumn(6).numFmt = excelFormats.quantity;
   ws.getColumn(7).numFmt = excelFormats.money;

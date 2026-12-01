@@ -26,35 +26,145 @@ export function numberPdfPages(doc) {
   }
 }
 
+export const PDF_NUMERIC_OVERFLOW = '####';
+
+/** Kiểm tra chuỗi có phải giá trị số hiển thị (số nguyên, thập phân, dấu +/-, phần trăm) hay không. */
+export function isNumericDisplayText(value) {
+  if (typeof value === 'number') return Number.isFinite(value);
+  const text = String(value ?? '').trim();
+  return text.length > 0 && /^[+-]?\d[\d.,\s]*%?$/.test(text);
+}
+
+/**
+ * Chuẩn hóa nội dung ô PDF theo độ rộng cột:
+ * - Nếu là số và quá hẹp để hiển thị trên 1 dòng → hiển thị '####' (không xuống dòng vỡ số).
+ * - Nếu là nội dung chữ → tự động xuống dòng (wrapText = true).
+ */
+export function fitPdfCellContent(doc, rawText, {
+  width, font = 'regular', fontSize = 8, isNumeric = false, padding = 7, overflowToken = PDF_NUMERIC_OVERFLOW,
+}) {
+  const text = String(rawText ?? '');
+  const innerWidth = Math.max(4, width - padding);
+  if (isNumeric && isNumericDisplayText(text)) {
+    const trimmed = text.trim();
+    const measured = doc.font(font).fontSize(fontSize).widthOfString(trimmed);
+    if (measured <= innerWidth) {
+      return { text: trimmed, fontSize, wrapText: false, overflowed: false };
+    }
+    const tokenWidth = doc.font(font).fontSize(fontSize).widthOfString(overflowToken);
+    const fittedSize = tokenWidth <= innerWidth
+      ? fontSize
+      : Math.max(4, fontSize * innerWidth / tokenWidth);
+    return { text: overflowToken, fontSize: fittedSize, wrapText: false, overflowed: true };
+  }
+  return { text, fontSize, wrapText: true, overflowed: false };
+}
+
+/**
+ * Tự động nới cột số trên PDF bằng cách mượn bớt độ rộng từ các cột chữ rộng (như Tên hàng, Diễn giải)
+ * mà vẫn giữ nguyên tổng chiều rộng bảng. Nếu sau khi mượn vẫn không đủ chỗ, fitPdfCellContent sẽ hiển thị ####.
+ */
+export function rebalancePdfColumnsForNumbers(doc, cols, sampleRows, {
+  fontSize = 8, padding = 7, minTextColWidth = 55, maxDonorRatio = 0.45,
+} = {}) {
+  const result = cols.map((col) => ({ ...col }));
+  const numericIndices = result
+    .map((col, i) => (col.numeric !== false && (col.numeric === true || col.align === 'right') ? i : -1))
+    .filter((i) => i >= 0);
+  if (!numericIndices.length || !sampleRows?.length) return result;
+
+  const deficits = new Map();
+  let totalDeficit = 0;
+  for (const idx of numericIndices) {
+    let maxNeed = 0;
+    for (const entry of sampleRows) {
+      const cells = Array.isArray(entry) ? entry : entry.values;
+      const face = !Array.isArray(entry) && entry.bold ? 'bold' : 'regular';
+      const text = String(cells?.[idx] ?? '').trim();
+      if (!isNumericDisplayText(text)) continue;
+      const w = doc.font(face).fontSize(fontSize).widthOfString(text) + padding + 1;
+      if (w > maxNeed) maxNeed = w;
+    }
+    const deficit = Math.max(0, maxNeed - result[idx].width);
+    if (deficit > 0) {
+      deficits.set(idx, deficit);
+      totalDeficit += deficit;
+    }
+  }
+  if (totalDeficit <= 0) return result;
+
+  const numericSet = new Set(numericIndices);
+  const donors = [];
+  let totalSlack = 0;
+  result.forEach((col, i) => {
+    if (numericSet.has(i)) return;
+    const minW = Math.max(minTextColWidth, col.width * (1 - maxDonorRatio));
+    const slack = Math.max(0, col.width - minW);
+    if (slack > 1) {
+      donors.push({ index: i, slack });
+      totalSlack += slack;
+    }
+  });
+  if (totalSlack <= 0) return result;
+
+  const grant = Math.min(totalDeficit, totalSlack);
+  for (const [idx, deficit] of deficits.entries()) {
+    result[idx].width += grant * (deficit / totalDeficit);
+  }
+  for (const donor of donors) {
+    result[donor.index].width -= grant * (donor.slack / totalSlack);
+  }
+  return result;
+}
+
 export function drawPdfTable(doc, {
   columns, rows, startY = doc.y, footerRow, caption, group, tailSpace = 0, fontSize = 8, minRowHeight = 18,
+  autoFitNumbers = true,
 }) {
   const { margins, width, height } = doc.page;
   const availableWidth = width - margins.left - margins.right;
   const tableWidth = columns.reduce((sum, col) => sum + col.width, 0);
-  const cols = columns.map((col) => ({ ...col, width: col.width * availableWidth / tableWidth }));
+  const scaledCols = columns.map((col) => ({ ...col, width: col.width * availableWidth / tableWidth }));
+  const renderedRows = rows.map((row) => scaledCols.map((col) => (col.render ? col.render(row) : row[col.key])));
+  const cols = autoFitNumbers
+    ? rebalancePdfColumnsForNumbers(doc, scaledCols, [
+      ...renderedRows.map((values) => ({ values, bold: false })),
+      ...(footerRow ? [{ values: footerRow, bold: true }] : []),
+    ], { fontSize })
+    : scaledCols;
   const bottom = height - margins.bottom - 6;
   const xs = [margins.left];
   for (const col of cols) xs.push(xs.at(-1) + col.width);
   const colWidth = (first, span = 1) => xs[first + span] - xs[first];
   let y = startY;
 
-  function sizeFor(text, index, face) {
-    if (cols[index].align !== 'right' || !/^[+-]?\d[\d.,\s]*$/.test(text)) return fontSize;
-    const measured = doc.font(face).fontSize(fontSize).widthOfString(text);
-    return Math.max(6, Math.min(fontSize, fontSize * (cols[index].width - 8) / measured));
+  function isNumericCol(index, text) {
+    const col = cols[index];
+    if (!col || col.numeric === false) return false;
+    if (col.numeric === true) return isNumericDisplayText(text);
+    if (col.align === 'right') return isNumericDisplayText(text);
+    return col.align === 'center' && /^\d+$/.test(String(text ?? '').trim());
   }
 
-  function cell(text, first, span, top, h, { header = false, total = false } = {}) {
+  function cell(text, first, span, top, h, { header = false, total = false, fitted = null } = {}) {
     const w = colWidth(first, span);
     const x = xs[first];
     if (header || total) doc.rect(x, top, w, h).fill(header ? '#edf2f7' : '#f6f8fb');
     doc.lineWidth(0.45).strokeColor('#8a96a4').rect(x, top, w, h).stroke();
     const face = header || total ? 'bold' : 'regular';
-    doc.font(face).fontSize(header ? fontSize : sizeFor(text, first, face)).fillColor('#1d2733');
-    const options = { width: w - 7, align: header ? 'center' : cols[first].align ?? 'left' };
-    const offset = header ? (h - doc.heightOfString(text, options)) / 2 : 4;
-    doc.text(text, x + 3.5, top + offset, options);
+    const resolved = header
+      ? { text: String(text ?? ''), fontSize, wrapText: true }
+      : (fitted ?? fitPdfCellContent(doc, text, {
+        width: w, font: face, fontSize, isNumeric: isNumericCol(first, text),
+      }));
+    doc.font(face).fontSize(resolved.fontSize).fillColor('#1d2733');
+    const options = {
+      width: w - 7,
+      align: header ? 'center' : cols[first].align ?? 'left',
+      lineBreak: resolved.wrapText,
+    };
+    const offset = header ? (h - doc.heightOfString(resolved.text, options)) / 2 : 4;
+    doc.text(resolved.text, x + 3.5, top + offset, options);
   }
 
   doc.font('bold').fontSize(fontSize);
@@ -85,41 +195,47 @@ export function drawPdfTable(doc, {
   else tableHeader();
 
   function drawRow(source, total = false, reserve = 0) {
-    let values = source.map((value) => String(value ?? ''));
+    const face = total ? 'bold' : 'regular';
+    let entries = source.map((value, i) => fitPdfCellContent(doc, value, {
+      width: cols[i].width, font: face, fontSize, isNumeric: isNumericCol(i, value),
+    }));
     do {
-      const face = total ? 'bold' : 'regular';
-      const measuredHeight = (text, i) => doc.font(face).fontSize(sizeFor(text, i, face))
-        .heightOfString(text, { width: cols[i].width - 7 });
-      const h = Math.max(minRowHeight, ...values.map((text, i) => measuredHeight(text, i) + 8));
+      const measuredHeight = (entry, i) => {
+        if (!entry.text) return 0;
+        if (!entry.wrapText) return doc.font(face).fontSize(entry.fontSize).currentLineHeight();
+        return doc.font(face).fontSize(entry.fontSize).heightOfString(entry.text, { width: cols[i].width - 7 });
+      };
+      const h = Math.max(minRowHeight, ...entries.map((entry, i) => measuredHeight(entry, i) + 8));
       if (y + h + reserve > bottom && (y > margins.top + headerHeight + 40 || y + minRowHeight > bottom)) nextPage();
       const free = Math.max(minRowHeight, bottom - y);
-      let parts = values;
+      let parts = entries;
       if (h > free) {
-        const split = values.map((text, i) => {
+        const split = entries.map((entry, i) => {
+          if (!entry.wrapText) return entry.text.length;
           let low = 0;
-          let high = text.length;
+          let high = entry.text.length;
           while (low < high) {
             const mid = Math.ceil((low + high) / 2);
-            if (measuredHeight(text.slice(0, mid), i) + 8 <= free) low = mid;
+            if (measuredHeight({ ...entry, text: entry.text.slice(0, mid) }, i) + 8 <= free) low = mid;
             else high = mid - 1;
           }
           return low;
         });
-        parts = values.map((text, i) => text.slice(0, split[i]));
-        values = values.map((text, i) => text.slice(split[i]));
+        parts = entries.map((entry, i) => ({ ...entry, text: entry.text.slice(0, split[i]) }));
+        entries = entries.map((entry, i) => ({ ...entry, text: entry.text.slice(split[i]) }));
       } else {
-        values = [];
+        entries = [];
       }
       const height = Math.min(h, free);
-      parts.forEach((text, i) => cell(text, i, 1, y, height, { total }));
+      parts.forEach((entry, i) => cell(entry.text, i, 1, y, height, { total, fitted: entry }));
       y += height;
-      if (values.some(Boolean)) nextPage();
-    } while (values.some(Boolean));
+      if (entries.some((entry) => entry.text)) nextPage();
+    } while (entries.some((entry) => entry.text));
   }
 
-  for (const [index, row] of rows.entries()) {
-    drawRow(cols.map((col) => col.render ? col.render(row) : row[col.key]), false,
-      footerRow && index === rows.length - 1 ? tailSpace + 24 : 0);
+  for (const [index, values] of renderedRows.entries()) {
+    drawRow(values, false,
+      footerRow && index === renderedRows.length - 1 ? tailSpace + 24 : 0);
   }
   if (footerRow) drawRow(footerRow, true, tailSpace);
   doc.x = margins.left;

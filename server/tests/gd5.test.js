@@ -1331,6 +1331,28 @@ it('Mẫu phiếu nhập cá nhân lưu cột, kiểm tra phiên bản và lưu 
   expect(db.prepare("SELECT COUNT(*) FROM audit_logs WHERE entity='receipt_form_templates' AND entity_id=?").pluck().get(created.id)).toBe(3);
 });
 
+it('Mẫu chứng từ tách theo loại và theo quyền xem nghiệp vụ', async () => {
+  const templates = '/api/receipt-form-templates';
+  const name = 'Mẫu theo nghiệp vụ';
+  const create = (docType, field) => admin.post(templates).query({ docType }).send({
+    name, columns: [], layout: {
+      lines: [{ source: 'standard', field, label: 'Nhãn mẫu', visible: true, readOnly: false, pinned: false, width: 150 }],
+      info: [],
+    },
+  });
+  const receipt = (await create('NK', 'bin').expect(201)).body.data;
+  const issue = (await create('XK', 'bin').expect(201)).body.data;
+  const invoice = (await create('HD', 'vat').expect(201)).body.data;
+  await create('HD', 'bin').expect(422);
+  await staff.get(templates).query({ docType: 'LSX' }).expect(403);
+  const listIds = async (docType) => (await admin.get(templates).query({ docType }).expect(200)).body.data.map((row) => row.id);
+  expect(await listIds('NK')).toContain(receipt.id);
+  expect(await listIds('XK')).toEqual([issue.id]);
+  expect(await listIds('HD')).toEqual([invoice.id]);
+  await admin.put(`${templates}/${issue.id}`).query({ docType: 'HD' }).send({ archived: true, version: issue.version }).expect(404);
+  expect(await listIds('XK')).toEqual([issue.id]);
+});
+
 it('Mẫu phiếu nhập dùng chung chỉ do quản trị quản lý và bảo vệ các cột nghiệp vụ', async () => {
   const route = '/api/receipt-form-templates';
   const column = { label: 'Vật liệu nhập', visible: true, readOnly: false, width: 210, pinned: true };

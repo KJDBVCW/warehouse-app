@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { App, Card, Input, Modal, Tag, Typography } from 'antd';
-import { CheckOutlined, CloseOutlined, EditOutlined, HistoryOutlined, StopOutlined } from '@ant-design/icons';
+import { App, Button, Card, Input, Modal, Tag, Typography } from 'antd';
+import { CalendarOutlined, CheckOutlined, CloseOutlined, EditOutlined, HistoryOutlined, StopOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { DOC_STATUS, fmtMoney, stocktakeApi } from '../../api/inventory.js';
 import { fmtQty } from '../../components/catalog.jsx';
@@ -14,7 +14,7 @@ import { DocStatusTag } from './InventoryDocModal.jsx';
 import StocktakeModal from './StocktakeModal.jsx';
 
 /** MH22 – Kiểm kê kho (KK) theo khung danh sách chung GĐ6C. */
-export default function StocktakesTab() {
+export default function StocktakesTab({ onOpenCycleCount }) {
   const { message } = App.useApp();
   const { user } = useAuth();
   const { can } = useCan();
@@ -51,7 +51,7 @@ export default function StocktakesTab() {
     try {
       setBusy(true);
       await stocktakeApi.approve(row.id, { version: row.version, comment: '' });
-      message.success(row.pendingLevel === 2 ? `Đã duyệt cấp 2 & xử lý chênh lệch ${row.docNo}.` : `Đã duyệt cấp 1 ${row.docNo}.`);
+      message.success(`Đã duyệt cấp ${row.pendingLevel}${row.isFinalApproval ? ' và xử lý chênh lệch' : ''} ${row.docNo}.`);
       triggerReload();
     } catch (err) {
       message.error(err.message);
@@ -219,7 +219,7 @@ export default function StocktakesTab() {
         items.push({
           key: 'approve',
           icon: <CheckOutlined />,
-          label: row.pendingLevel === 2 ? 'Duyệt cấp 2 & Xử lý lệch' : 'Duyệt cấp 1',
+          label: `Duyệt cấp ${row.pendingLevel}${row.isFinalApproval ? ' & xử lý lệch' : ''}`,
           onClick: () => onApprove(row),
         });
         items.push({
@@ -237,7 +237,9 @@ export default function StocktakesTab() {
   };
 
   return (
-    <Card title="Kiểm kê kho">
+    <Card title="Kiểm kê kho" extra={onOpenCycleCount && (
+      <Button icon={<CalendarOutlined />} onClick={onOpenCycleCount}>Kiểm kê luân phiên</Button>
+    )}>
       <DocumentListShell
         screenKey="KK"
         title="Phiếu kiểm kê kho"

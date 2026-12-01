@@ -72,14 +72,14 @@ export function computeVoucherSignatureLayout(form, usableW = 523) {
 
 const voucherReference = 'Tham chiếu Phụ lục I, Thông tư 99/2025/TT-BTC';
 const voucherColumns = (isReceipt) => [
-  { title: 'STT', key: 'stt', width: 28, excelWidth: 6, align: 'center' },
-  { title: 'Tên, nhãn hiệu, quy cách, phẩm chất vật tư, hàng hóa', key: 'description', width: 151, excelWidth: 33 },
+  { title: 'STT', key: 'stt', width: 26, excelWidth: 6, align: 'center' },
+  { title: 'Tên, nhãn hiệu, quy cách, phẩm chất vật tư, hàng hóa', key: 'description', width: 141, excelWidth: 33 },
   { title: 'Mã số', key: 'itemCode', width: 62, excelWidth: 16 },
-  { title: 'Đơn vị tính', key: 'unitName', width: 42, excelWidth: 11, align: 'center' },
-  { title: isReceipt ? 'Theo chứng từ' : 'Yêu cầu', key: 'docQty', width: 52, excelWidth: 13, align: 'right' },
-  { title: isReceipt ? 'Thực nhập' : 'Thực xuất', key: 'actualQty', width: 52, excelWidth: 13, align: 'right' },
-  { title: 'Đơn giá', key: 'unitCost', width: 65, excelWidth: 16, align: 'right' },
-  { title: 'Thành tiền', key: 'amount', width: 71, excelWidth: 17, align: 'right' },
+  { title: 'Đơn vị tính', key: 'unitName', width: 40, excelWidth: 11, align: 'center' },
+  { title: isReceipt ? 'Theo chứng từ' : 'Yêu cầu', key: 'docQty', width: 52, excelWidth: 14, align: 'right' },
+  { title: isReceipt ? 'Thực nhập' : 'Thực xuất', key: 'actualQty', width: 52, excelWidth: 14, align: 'right' },
+  { title: 'Đơn giá', key: 'unitCost', width: 70, excelWidth: 16, align: 'right' },
+  { title: 'Thành tiền', key: 'amount', width: 80, excelWidth: 18, align: 'right' },
 ];
 const voucherRows = (data) => data.lines.map((line) => ({
   ...line, description: line.itemName + (line.lotNo ? `\nLô: ${line.lotNo}` : ''),
@@ -417,7 +417,7 @@ export async function buildStockCardExcel(card, company) {
   totalRow.font = { bold: true };
 
   ws.columns.forEach((col, i) => {
-    col.width = [12, 16, 8, 12, 14, 28, 13, 12, 15, 12, 15, 12, 16][i] ?? 14;
+    col.width = [13, 16, 8, 12, 14, 28, 15, 13, 16, 13, 16, 13, 17][i] ?? 14;
     if (i >= 6) col.numFmt = i === 7 || i === 9 || i === 11 ? '#,##0.###' : '#,##0';
   });
 
@@ -459,19 +459,19 @@ export async function buildStockCardPdf(card, company) {
   }
 
   const columns = [
-    { title: 'Ngày HT', width: 58, align: 'center', render: (r) => (r._opening ? '' : fmtDateVn(r.postingDate)) },
-    { title: 'Số CT', key: 'docNo', width: 82 },
-    { title: 'Loại', key: 'docType', width: 32, align: 'center' },
-    { title: 'Ô', key: 'binCode', width: 49 },
-    { title: 'Lô', key: 'lotNo', width: 53 },
-    { title: 'Diễn giải', width: 120, render: (r) => (r._opening ? 'Số dư đầu kỳ' : r.note || r.reason) },
+    { title: 'Ngày HT', width: 56, align: 'center', render: (r) => (r._opening ? '' : fmtDateVn(r.postingDate)) },
+    { title: 'Số CT', key: 'docNo', width: 76 },
+    { title: 'Loại', key: 'docType', width: 30, align: 'center' },
+    { title: 'Ô', key: 'binCode', width: 46 },
+    { title: 'Lô', key: 'lotNo', width: 50 },
+    { title: 'Diễn giải', width: 102, render: (r) => (r._opening ? 'Số dư đầu kỳ' : r.note || r.reason) },
     { title: 'Đơn giá', width: 64, align: 'right', render: (r) => (r._opening ? '' : fmtNum(r.unitCost, 2)) },
-    { title: 'SL nhập', width: 54, align: 'right', render: (r) => (r.qtyIn > 0 ? fmtNum(r.qtyIn) : '') },
+    { title: 'SL nhập', width: 52, align: 'right', render: (r) => (r.qtyIn > 0 ? fmtNum(r.qtyIn) : '') },
     { title: 'GT nhập', width: 68, align: 'right', render: (r) => (r.valueIn > 0 ? fmtVnd(r.valueIn) : '') },
-    { title: 'SL xuất', width: 54, align: 'right', render: (r) => (r.qtyOut > 0 ? fmtNum(r.qtyOut) : '') },
+    { title: 'SL xuất', width: 52, align: 'right', render: (r) => (r.qtyOut > 0 ? fmtNum(r.qtyOut) : '') },
     { title: 'GT xuất', width: 68, align: 'right', render: (r) => (r.valueOut > 0 ? fmtVnd(r.valueOut) : '') },
     { title: 'SL tồn', width: 52, align: 'right', render: (r) => fmtNum(r.balanceQty) },
-    { title: 'GT tồn', width: 64, align: 'right', render: (r) => fmtVnd(r.balanceValue) },
+    { title: 'GT tồn', width: 70, align: 'right', render: (r) => fmtVnd(r.balanceValue) },
   ];
 
   const tableRows = [
@@ -553,9 +553,12 @@ export async function buildInventorySummaryExcel(summary) {
 
   const numStart = summary.groupByWarehouse ? 4 : 3;
   ws.columns.forEach((col, i) => {
-    col.width = i < numStart ? (i === numStart - 2 ? 30 : 14) : 14;
-    if (i >= numStart) {
-      col.numFmt = (i - numStart) % 2 === 0 ? '#,##0.###' : '#,##0';
+    if (i < numStart) {
+      col.width = i === numStart - 2 ? 32 : i === numStart - 1 ? 10 : 14;
+    } else {
+      const isQty = (i - numStart) % 2 === 0;
+      col.width = isQty ? 14 : 17;
+      col.numFmt = isQty ? '#,##0.###' : '#,##0';
     }
   });
 

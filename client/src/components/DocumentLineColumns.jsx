@@ -109,7 +109,7 @@ export function renderDocumentLineColumns(controller, editing, settings = new Ma
   });
 }
 
-export function AddDocumentLineColumn({ controller }) {
+export function AddDocumentLineColumn({ controller, hideTrigger = false }) {
   const { editor } = controller;
   const [form] = Form.useForm();
   const comparable = (value) => value?.trim().normalize('NFC').toLocaleLowerCase('vi');
@@ -120,7 +120,7 @@ export function AddDocumentLineColumn({ controller }) {
 
   return (
     <>
-      <Button size="small" icon={<PlusOutlined />} onClick={() => controller.setEditor({ title: '' })}>Thêm cột</Button>
+      {!hideTrigger && <Button size="small" icon={<PlusOutlined />} onClick={() => controller.setEditor({ title: '' })}>Thêm cột</Button>}
       <Modal open={!!editor} title={editor?.key ? 'Đổi tên cột' : 'Thêm cột vào bảng dòng hàng'}
         okText={editor?.key ? 'Lưu tên' : 'Thêm cột'} cancelText="Hủy" width={440}
         onCancel={() => controller.setEditor(null)} onOk={() => form.submit()}>

@@ -1,5 +1,5 @@
 import { getDb } from '../../db/connection.js';
-import { normalizeUsername } from '../../core/username.js';
+import { normalizeUsername, usernameWithoutAccents } from '../../core/username.js';
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
@@ -34,8 +34,8 @@ export function listUsers({ q, status, roleCode }, { limit, offset }) {
   const where = [];
   const params = [];
   if (q) {
-    where.push('(u.username LIKE ? OR u.full_name LIKE ?)');
-    params.push(`%${normalizeUsername(q)}%`, `%${q}%`);
+    where.push('(u.username LIKE ? OR u.username LIKE ? OR u.full_name LIKE ?)');
+    params.push(`%${normalizeUsername(q)}%`, `%${normalizeUsername(usernameWithoutAccents(q))}%`, `%${q}%`);
   }
   if (status) {
     where.push('u.status = ?');
@@ -60,7 +60,11 @@ export function getUser(id) {
 }
 
 export function usernameExists(username, exceptId = 0) {
-  return !!getDb().prepare('SELECT 1 FROM users WHERE username = ? AND id <> ?').get(normalizeUsername(username), exceptId);
+  const db = getDb();
+  const key = normalizeUsername(username);
+  if (db.prepare('SELECT 1 FROM users WHERE username = ? AND id <> ?').get(key, exceptId)) return true;
+  const legacyNames = db.prepare("SELECT username FROM users WHERE id <> ? AND username GLOB '*[^ -~]*'").pluck().all(exceptId);
+  return legacyNames.some((legacy) => normalizeUsername(usernameWithoutAccents(legacy)) === key);
 }
 
 export function insertUser({ username, fullName, passwordHash, status }, actorId) {
@@ -108,18 +112,22 @@ export function countActiveAdmins(exceptUserId = 0) {
 export function listRoles() {
   return getDb()
     .prepare(
-      `SELECT r.id, r.code, r.name,
+      `SELECT r.id, r.code, r.name, r.description,
         (SELECT COUNT(*) FROM user_roles ur JOIN users u ON u.id = ur.user_id
           WHERE ur.role_id = r.id AND u.status = 'active') AS user_count,
         (SELECT COUNT(*) FROM role_permissions rp WHERE rp.role_id = r.id) AS permission_count
        FROM roles r ORDER BY r.id`,
     )
     .all()
-    .map((r) => ({ id: r.id, code: r.code, name: r.name, userCount: r.user_count, permissionCount: r.permission_count }));
+    .map((r) => ({ id: r.id, code: r.code, name: r.name, description: r.description, userCount: r.user_count, permissionCount: r.permission_count }));
 }
 
 export function getRole(id) {
-  return getDb().prepare('SELECT id, code, name FROM roles WHERE id = ?').get(id) ?? null;
+  return getDb().prepare('SELECT id, code, name, description FROM roles WHERE id = ?').get(id) ?? null;
+}
+
+export function updateRoleDetails(id, { name, description }) {
+  getDb().prepare('UPDATE roles SET name = ?, description = ? WHERE id = ?').run(name, description, id);
 }
 
 export function getRolePermissions(roleId) {
@@ -155,6 +163,15 @@ export function setApprovalConfig(docType, level, roleId, actorId) {
          updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
     )
     .run(docType, level, roleId, actorId);
+}
+
+export function listApprovalModes() {
+  return new Map(getDb().prepare('SELECT doc_type, mode FROM approval_modes').all().map((row) => [row.doc_type, row.mode]));
+}
+
+export function setApprovalMode(docType, mode) {
+  getDb().prepare(`INSERT INTO approval_modes (doc_type, mode) VALUES (?, ?)
+    ON CONFLICT (doc_type) DO UPDATE SET mode = excluded.mode`).run(docType, mode);
 }
 
 // ---------- Nhật ký ----------

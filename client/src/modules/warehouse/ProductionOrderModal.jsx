@@ -1,4 +1,8 @@
+import { approvalSummary } from '../../components/approvalSummary.js';
 import { DocumentExtraFields, useDocumentExtraFields } from '../../components/DocumentExtraFields.jsx';
+import ReceiptTemplateMenu from './ReceiptTemplateMenu.jsx';
+import useVoucherTemplate from './useVoucherTemplate.js';
+import { arrangeVoucherDetails } from './receiptLayout.js';
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -50,6 +54,7 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
 
   const [activeId, setActiveId] = useState(orderId);
   const documentFields = useDocumentExtraFields('LSX', activeId, open);
+  const voucher = useVoucherTemplate({ docType: 'LSX', documentId: activeId, open, definitions: documentFields.definitions });
   const [editing, setEditing] = useState(!orderId);
   const [busy, setBusy] = useState(false);
   const [approveComment, setApproveComment] = useState('');
@@ -378,10 +383,11 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
         width={1120}
         destroyOnClose
         title={
-          <Space>
+          <Space wrap className="warehouse-voucher-controls">
             <span>Lệnh sản xuất</span>
             {order && <Tag color="blue">{order.docNo}</Tag>}
             {order && <DocStatusTag status={order.status} />}
+            <ReceiptTemplateMenu key={activeId ?? 'new'} {...voucher.menu} documentLabel="lệnh sản xuất" />
             {order && (
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 v{order.version}
@@ -399,6 +405,8 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
           </div>
         ) : (
           <Tabs
+            activeKey={voucher.activeTab}
+            onChange={voucher.setActiveTab}
             items={[
               {
                 key: 'detail',
@@ -500,7 +508,7 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
                       </Row>
                     </Form>
 
-                    <DocumentExtraFields fields={documentFields} disabled={!editing || !isDraft || !isCreator} />
+                    <DocumentExtraFields fields={documentFields} disabled={!editing || !isDraft || !isCreator} presentation={voucher.layout?.info} />
                     {activeId && (
                       <div style={{ padding: '6px 10px', background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 6, marginBottom: 10 }}>
                         <DocumentReferencesBar docType="LSX" docId={activeId} />
@@ -517,7 +525,7 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
                           rowKey="id"
                           pagination={false}
                           dataSource={order.materials ?? []}
-                          columns={[
+                          columns={arrangeVoucherDetails([
                             { title: 'Mã NVL', dataIndex: 'itemCode', width: 120 },
                             { title: 'Tên NVL', dataIndex: 'itemName' },
                             { title: 'ĐVT chính', dataIndex: 'baseUnitCode', width: 85 },
@@ -532,7 +540,7 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
                               align: 'right',
                               render: (v) => <Tag color={v > 0 ? 'red' : v < 0 ? 'green' : 'default'}>{v > 0 ? `+${fmtQty(v)}` : fmtQty(v)}</Tag>,
                             },
-                          ]}
+                          ], voucher.layout)}
                         />
 
                         <Divider orientation="left" style={{ margin: '14px 0 10px' }}>
@@ -625,7 +633,7 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
                       type="info"
                       showIcon
                       style={{ marginBottom: 12 }}
-                      message={`Cấu hình duyệt LSX: Cấp 1 = ${order?.approvalConfig?.level1?.roleName ?? 'Chưa cấu hình'} | Cấp 2 = ${order?.approvalConfig?.level2?.roleName ?? 'Chưa cấu hình'}`}
+                      message={`Cấu hình duyệt LSX: ${approvalSummary(order?.approvalConfig)}`}
                     />
                     <Table
                       size="small"

@@ -17,6 +17,74 @@ Mẫu:
 
 ---
 
+## GĐ31 – Chuyển lô cách ly sang Kho hủy
+
+- Chỉ cho phép phiếu chuyển từ Kho xử lý đến Kho hủy dùng lô đang cách ly trong phạm vi quy tắc hạn dùng hiện hành. Chọn phiếu nhập hoặc chuyển kho gốc đã ghi nhận đúng mã hàng, lô và Kho xử lý. Phiếu tiếp tục qua cấu hình duyệt hiện hành và người nhận phải có quyền tại Kho hủy. Ghi sổ và nhận hàng giữ cùng mã lô và trạng thái cách ly.
+- Ca API trong `gd6b.test.js` kiểm tra chặn sai tuyến, thiếu hoặc sai phiếu gốc và người nhận ngoài quyền kho. Chuyển 6 kg, nhận 5 kg tạo đúng một biên bản thiếu 1 kg. Gửi lại yêu cầu nhận bị từ chối và tồn giữ nguyên. Có thể kiểm tra thủ công tại **Kho → Chuyển kho** bằng tài khoản lập, duyệt và nhận riêng.
+- Mục cảnh báo hạn dùng áp dụng cho lô có ngày hết hạn. Báo cáo Tồn theo vị trí giữ ngưỡng mặc định 30 ngày. Vật tư không quản lý hạn dùng có thể để trống ngày này.
+- Mẫu 01-VT và 02-VT giữ trống cột số lượng theo chứng từ. Khi lập và duyệt phiếu, đối chiếu lượng nhân viên ghi với đơn hoặc phiếu nguồn và lượng đếm thực tế. Sau ghi sổ, sửa sai qua quy trình điều chỉnh có truy vết. Phạm vi vẫn là quản lý kho.
+- Với đơn giao thiếu và hai bên đồng ý dừng, phương án là lưu lý do và phần còn lại được chấp thuận không giao hoặc không nhận, giữ nguyên lượng đã ghi sổ và lượng thực nhận. Chờ chốt thẩm quyền và điều kiện kết thúc phần còn lại trước khi lập trình.
+- GĐ25 đã triển khai cấu hình số cấp. Việc chuẩn bị đưa vào doanh nghiệp là áp dụng cấu hình và cấp quyền kho theo nhân sự thực tế. Hồ sơ Local 5173 dùng làm minh chứng kiểm thử hệ thống. Ca thực địa cần khu kho và người phụ trách thực tế.
+
+## GĐ30 – Đồng nhất biểu mẫu chứng từ (Codex)
+
+- Đổi tên menu và danh sách thành Hóa đơn. Tính năng đối chiếu và các liên kết chứng từ tiếp tục dùng trong phân hệ.
+- Dùng cùng bố cục và tên phiếu kho khi mở từ Kho, Mua hàng hoặc Bán hàng. Đặt loại và số hóa đơn ở đầu biểu mẫu. Nút bánh răng mở chung các chức năng mẫu chuẩn, tùy chỉnh, thêm và quản lý mẫu.
+- Bổ sung mẫu theo từng loại cho phiếu nhập, xuất, chuyển, lắp ráp/tháo dỡ, số dư đầu kỳ, hóa đơn, đơn mua, đơn bán, lệnh sản xuất và phiếu kiểm kê. Lệnh sản xuất và kiểm kê tùy chỉnh các cột nghiệp vụ có sẵn.
+- Migration 031 giữ mẫu nhập kho đã lưu và thiết lập quyền xem mẫu theo loại chứng từ. Đã thử trên bản sao và sao lưu trước khi áp dụng. Kiểm tra 10 loại trên Chrome, build thành công và 176 ca máy chủ đạt.
+
+## GĐ29 – Đầu phiếu kho và tra chứng từ nguồn (Codex)
+
+- Đặt ô số chứng từ cạnh loại nghiệp vụ trong biểu mẫu dùng chung cho nhập, xuất, chuyển, lắp ráp/tháo dỡ và số dư. Dùng bộ tra nguồn sẵn có theo ngữ cảnh hoặc trường tham chiếu chứng từ ngoài.
+- Phiếu đã ghi sổ hiển thị số nguồn đã lưu. Ô tham chiếu riêng giữ giá trị khi đổi vị trí hiển thị. Việc đổi nghiệp vụ có dòng lấy từ nguồn vẫn yêu cầu xác nhận.
+- Dùng cùng biểu mẫu tại các tab chứng từ kho trong Mua hàng và Bán hàng.
+
+## GĐ28 – Tab Quy trình kho (Codex)
+
+- Đặt Quy trình đầu danh sách tab của phân hệ Kho. Đường dẫn phân hệ mở vào Quy trình, sau đó có thể chọn Điều hành ca ngay bên cạnh.
+
+## GĐ27 – Vị trí nút Sửa vai trò (Codex)
+
+- Chuyển nút Sửa vai trò về khung danh sách Vai trò. Chọn vai trò rồi mở ngăn sửa tên và mô tả. Ma trận quyền có nút Lưu quyền.
+
+## GĐ26 – Hồ sơ kiểm thử kho và điều hướng (Codex)
+
+- Lưu ca KT26-1201 trên Local 5173. Có phiếu chờ duyệt, ô POG, lô QC chờ kiểm, lượt giữ hàng và lịch kiểm kê. Đối chiếu truy xuất lô, nhu cầu mua và thẻ kho. [Mã chứng từ và số liệu](review/gd26-kiem-thu-du-lieu-kho.md).
+- Giữ một màn hình Thẻ kho ở Báo cáo và chuyển liên kết cũ kèm bộ lọc. Đưa nút Kiểm kê luân phiên vào Kiểm kê và giữ liên kết cũ về mục lịch.
+- Trang Chờ duyệt có chế độ theo dõi cho quản trị. Danh sách cá nhân vẫn lọc theo cấp, vai trò, kho và người lập. Kiểm thử chặn quyền xem toàn bộ đối với tài khoản thường.
+- Đã sao lưu SQLite trước khi tạo hồ sơ. Quyền tạm và cấu hình duyệt đã được trả về thiết lập trước ca. Kiểm tra đủ màn hình trên Chrome, build thành công và 175 ca máy chủ đạt.
+
+## GĐ25 – Cấu hình cấp duyệt theo loại chứng từ (Codex)
+
+- Bổ sung ba chế độ duyệt theo loại chứng từ, dùng chung cho phiếu kho, kiểm kê thường, lệnh sản xuất và đơn mua/bán. Kiểm tra vai trò ở cấp áp dụng và ghi nhật ký cấu hình trong cùng giao dịch.
+- Lưu chế độ theo mỗi lần gửi duyệt. Dữ liệu và phiếu đang duyệt trước nâng cấp tiếp tục theo hai cấp. Quy tắc tách người lập, người duyệt, kho được phân quyền và kỳ khóa tiếp tục áp dụng.
+- Ghi sổ hoặc chuyển sang đã duyệt ở cấp cuối. Biên bản kiểm kê hai vòng vẫn theo luồng riêng. Kiểm thử cả ba lựa chọn, thay đổi cấu hình giữa các lần gửi, sai vai trò và không phát sinh ghi sổ trước cấp cuối.
+- Kiểm tra migration 030 trên bản sao rồi sao lưu trước khi áp dụng lên Local 5173. Xác nhận giao diện hiện đủ ba lựa chọn và giữ nguyên cấu hình thực tế trong ca kiểm tra. Build và 175 ca kiểm thử máy chủ đạt.
+
+## GĐ24 – Chỉnh sửa thông tin vai trò (Codex)
+
+- Thêm Sửa vai trò vào màn Vai trò và quyền. Ngăn chỉnh sửa dùng mẫu cài đặt chung, hỗ trợ tên và mô tả theo cơ cấu doanh nghiệp. Mã vai trò là trường chỉ đọc. Ma trận quyền tiếp tục có thao tác lưu riêng.
+- API yêu cầu quyền cập nhật vai trò, kiểm tra trùng tên và ghi nhật ký trước/sau trong cùng giao dịch. Kiểm thử giữ nguyên người dùng, liên kết cấp duyệt, quyền đã cấp và mã quyền quản trị.
+- Kiểm tra migration 029 trên bản sao, sao lưu trước khi áp dụng lên Local 5173. Kiểm tra nút, ngăn chỉnh sửa 390 px và lưu thông tin hiện có trên Chrome. Chín vai trò Local vẫn giữ tên và quyền cho đến khi được người quản trị chỉnh sửa.
+
+## GĐ23 – Tên đăng nhập theo họ tên không dấu (Codex)
+
+- Chuẩn hóa tên đăng nhập khi tạo hoặc sửa tài khoản, gồm dấu tiếng Việt, Đ/đ và khoảng trắng. Họ tên vẫn lưu theo cách viết trong hồ sơ. Giữ khả năng đăng nhập bằng cách gõ có dấu và ưu tiên tài khoản khớp tên đã lưu trên dữ liệu cũ.
+- Sao lưu, nạp lại API của Local 5173 và dùng API quản trị đổi tên ba tài khoản cá nhân đang hoạt động thành Nguyen Van An, Nguyen Van Anh và Nguyen Thuy Duong. Tài khoản admin mặc định và 45 tài khoản kiểm thử đã khóa giữ định danh hiện có.
+- Đối chiếu mật khẩu, trạng thái, họ tên, vai trò và quyền kho sau khi đổi. Kiểm tra gợi ý tên và tìm người dùng trên Local 5173. Build thành công và 173 ca kiểm thử máy chủ đạt.
+
+## GĐ22 – Sơ đồ tổng quan khuôn viên nhà máy (Codex)
+
+- Thêm Định vị cạnh từng kho chưa định vị. Chỉ dẫn hiển thị đúng mã KHO cần điền vào vùng trống trong tệp Excel đang áp dụng. Kho chưa có tọa độ và kích thước đo được vẫn nằm trong danh sách chưa định vị.
+- Bản đang áp dụng, bản minh họa và bản xem trước dùng cùng cách vẽ. Tệp Excel đọc và xuất lại văn phòng, khu nhận, khu xuất cùng cổng, đường, kho, xưởng và bãi. Bản xem trước nêu tên kho mất vị trí nếu bỏ kho đó khỏi tệp.
+- Đổi tên 5 kho và 5 khu trên Local 5173 qua API danh mục có nhật ký. Dùng Kho <chức năng> NN, Khu <chức năng> NN và nhãn Ô <mã ô> trên sơ đồ. Đối chiếu giữ nguyên mã, các thuộc tính kho và khu, tọa độ và số liệu tổng quan. Khởi động lại API IPv4 sau khi sao lưu và đối chiếu số bản ghi kho vận.
+- Kiểm thử GĐ6D xác nhận nhập, áp dụng và xuất lại đúng loại công trình qua Excel. Trên Local 5173 xác nhận ba nút Định vị và tệp Excel có hướng dẫn mới.
+- Theo yêu cầu bổ sung, bản minh họa hiển thị ngay khi vào trang. Mục Đang áp dụng vẫn mở kho thực tế. Nút Chỉnh sửa sơ đồ hiện tại mở bản đang áp dụng cùng bảng tải xuống và tải lên Excel theo quyền cập nhật kho.
+- Vẽ mặt bằng nhìn từ trên xuống, có ranh giới khuôn viên, hướng Bắc, thước tỷ lệ và chú giải. Cổng, đường, công trình và kho dùng tọa độ khai báo.
+- Chọn tổng quan làm màn hình mặc định của tab Sơ đồ kho. Giữ lối mở theo mã kho qua liên kết và nút quay về tổng quan từ trong kho.
+- Local 5173 có hai kho đã định vị và ba kho chưa định vị. Cổng và đường chưa được khai báo. Nút Xem sơ đồ minh họa dùng dữ liệu riêng.
+- Đã kiểm tra bản đồ thật, bản minh họa, mở kho bằng bàn phím, mở kho chưa định vị, quay về tổng quan và cuộn ở 390 px. Build và 173 ca kiểm thử máy chủ đạt.
+
 ## GĐ21 – Sơ đồ mặt bằng kho nhìn từ trên xuống (Codex)
 
 - Tab Sơ đồ kho mở thẳng mặt bằng một kho, có bộ chọn kho và đường vào Tổng quan khuôn viên hoặc Luồng kho & tác vụ.

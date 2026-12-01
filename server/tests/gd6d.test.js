@@ -413,7 +413,7 @@ describe('GĐ6D Phần 1: Sơ đồ khuôn viên Excel 1 m/ô, bỏ kéo thả, 
     expect(dlBad.status).toBe(200);
     expect(dlBad.body.length).toBe(badBuf.length);
 
-    // 4. Tệp hợp lệ đủ 6 loại mã ô: KHO, CONG (mép dưới), DUONG, XUONG, BAI, KHAC
+    // 4. Tệp có cổng, đường và các loại công trình trong bản minh họa.
     const okBuf = await buildFactoryExcel({
       lenM: 40,
       widM: 25,
@@ -421,6 +421,9 @@ describe('GĐ6D Phần 1: Sơ đồ khuôn viên Excel 1 m/ô, bỏ kéo thả, 
         { x: 2, y: 2, w: 12, h: 8, text: 'KHO:K-NVL' },
         { x: 16, y: 2, w: 10, h: 8, text: 'KHO:K-TP' },
         { x: 0, y: 12, w: 40, h: 4, text: 'DUONG 4' },
+        { x: 28, y: 2, w: 8, h: 4, text: 'VP:Văn phòng' },
+        { x: 28, y: 6, w: 4, h: 4, text: 'NHAN:Khu nhận hàng' },
+        { x: 32, y: 6, w: 4, h: 4, text: 'XUAT:Khu xuất hàng' },
         { x: 2, y: 17, w: 12, h: 6, text: 'XUONG:Xưởng ép nhựa' },
         { x: 16, y: 17, w: 10, h: 6, text: 'BAI:Bãi container' },
         { x: 28, y: 17, w: 8, h: 6, text: 'KHAC:Nhà văn phòng' },
@@ -450,6 +453,19 @@ describe('GĐ6D Phần 1: Sơ đồ khuôn viên Excel 1 m/ô, bỏ kéo thả, 
     expect(ov.site.gates).toEqual([{ label: 'Cổng Nam', wall: 'bottom', offsetCm: 1800, widthCm: 600 }]);
     expect(ov.placedWarehouses.map((w) => w.code).sort()).toEqual(['K-NVL', 'K-TP']);
     expect(ov.unplacedWarehouses.some((w) => w.code === 'K-MOI')).toBe(true);
+    expect(ov.site.structures).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'office', label: 'Văn phòng', xCm: 2800, yCm: 200 }),
+      expect.objectContaining({ kind: 'staging_in', label: 'Khu nhận hàng' }),
+      expect.objectContaining({ kind: 'staging_out', label: 'Khu xuất hàng' }),
+    ]));
+    const savedTemplate = await keeper.get('/api/layout/factory/excel-template').buffer(true).parse(binaryParser);
+    expect(savedTemplate.status).toBe(200);
+    const savedWorkbook = new ExcelJS.Workbook();
+    await savedWorkbook.xlsx.load(savedTemplate.body);
+    const savedSheet = savedWorkbook.getWorksheet('Khuôn viên');
+    expect(savedSheet.getCell('AD6').value).toBe('VP:Văn phòng');
+    expect(savedSheet.getCell('AD10').value).toBe('NHAN:Khu nhận hàng');
+    expect(savedSheet.getCell('AH10').value).toBe('XUAT:Khu xuất hàng');
 
     // Nhật ký có before & after cho FACTORY_EXCEL_APPLY
     const auditRow = db.prepare("SELECT before_json, after_json FROM audit_logs WHERE action = 'FACTORY_EXCEL_APPLY' ORDER BY id DESC LIMIT 1").get();

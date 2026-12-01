@@ -6,7 +6,7 @@ import { assertWarehouseAccess } from '../warehouseScope.js';
 import { isAdmin } from '../permissions/index.js';
 
 /**
- * Máy trạng thái duyệt 2 cấp dùng chung (SRS mục 7, BR-D1…BR-D8, A2, B2, B3, TV1, TV2).
+ * Máy trạng thái duyệt chứng từ dùng chung (BR-D1…BR-D8, A2, B2, B3, TV1, TV2).
  * Dùng chung cho inventory_documents (NK, XK, CK, LR, DK), production_orders (LSX) và stocktakes (KK).
  * Từ chối / hủy / bỏ ghi sổ đều bắt buộc nhập lý do (BR-D2_REASON_REQUIRED).
  * Kỳ khóa (BR08) kiểm tra theo ngày hạch toán (`posting_date ?? doc_date`).
@@ -14,6 +14,8 @@ import { isAdmin } from '../permissions/index.js';
 
 const db = () => getDb();
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
+export const DEFAULT_APPROVAL_MODE = 'both';
+export const APPROVAL_LEVELS = Object.freeze({ level1: [1], level2: [2], both: [1, 2] });
 
 const periodDateOf = (doc) => doc.posting_date ?? doc.doc_date;
 
@@ -47,6 +49,15 @@ export function getApprovalRole(approvalDocType, level) {
     )
     .get(approvalDocType, level);
   return row ?? { roleId: null, roleCode: null, roleName: null };
+}
+
+export function getApprovalMode(approvalDocType, docId, status) {
+  if (status === 'draft' || status === 'counting') {
+    return db().prepare('SELECT mode FROM approval_modes WHERE doc_type = ?').pluck().get(approvalDocType) ?? DEFAULT_APPROVAL_MODE;
+  }
+  return db().prepare(
+    "SELECT approval_mode FROM approval_histories WHERE doc_type = ? AND doc_id = ? AND action = 'submit' ORDER BY id DESC LIMIT 1",
+  ).pluck().get(approvalDocType, docId) ?? DEFAULT_APPROVAL_MODE;
 }
 
 export function getCurrentCycleL1ApproverId(approvalDocType, docId) {
@@ -84,13 +95,13 @@ export function hasEditedDocument(approvalDocType, table, docId, userId) {
   return !!inAudit;
 }
 
-export function recordApprovalHistory({ docType, docId, level = null, action, userId, comment = '' }) {
+export function recordApprovalHistory({ docType, docId, level = null, action, userId, comment = '', approvalMode = null }) {
   db()
     .prepare(
-      `INSERT INTO approval_histories (doc_type, doc_id, level, action, user_id, comment)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO approval_histories (doc_type, doc_id, level, action, user_id, comment, approval_mode)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(docType, docId, level, action, userId, comment ?? '');
+    .run(docType, docId, level, action, userId, comment ?? '', approvalMode);
 }
 
 export function getApprovalHistory(approvalDocType, docId) {
@@ -98,7 +109,7 @@ export function getApprovalHistory(approvalDocType, docId) {
     .prepare(
       `SELECT h.id, h.doc_type AS docType, h.doc_id AS docId, h.level, h.action,
               h.user_id AS userId, u.full_name AS userName, u.username,
-              h.comment, h.acted_at AS actedAt
+              h.comment, h.acted_at AS actedAt, h.approval_mode AS approvalMode
        FROM approval_histories h
        JOIN users u ON u.id = h.user_id
        WHERE h.doc_type = ? AND h.doc_id = ?
@@ -174,21 +185,31 @@ export function submitDocument({
   validateBeforeSubmit?.();
 
   db().transaction(() => {
+    const mode = db().prepare('SELECT mode FROM approval_modes WHERE doc_type = ?').pluck().get(approvalDocType);
+    const approvalMode = mode ?? DEFAULT_APPROVAL_MODE;
+    if (mode) {
+      for (const level of APPROVAL_LEVELS[mode]) {
+        if (!getApprovalRole(approvalDocType, level).roleId) {
+          throw ruleViolation('APPROVAL_NOT_CONFIGURED', `Chưa cấu hình vai trò duyệt cấp ${level} cho loại chứng từ này.`);
+        }
+      }
+    }
+    const nextStatus = approvalMode === 'level2' ? 'pending_l2' : 'pending_l1';
     const r = db()
       .prepare(
-        `UPDATE ${table} SET status = 'pending_l1', version = version + 1, updated_at = ${NOW}, updated_by = ?
+        `UPDATE ${table} SET status = ?, version = version + 1, updated_at = ${NOW}, updated_by = ?
          WHERE id = ? AND version = ?`,
       )
-      .run(actor.id, doc.id, doc.version);
+      .run(nextStatus, actor.id, doc.id, doc.version);
     if (r.changes === 0) throw conflict('Chứng từ vừa được thay đổi. Vui lòng tải lại.', 'VERSION_CONFLICT');
-    recordApprovalHistory({ docType: approvalDocType, docId: doc.id, level: null, action: 'submit', userId: actor.id, comment });
+    recordApprovalHistory({ docType: approvalDocType, docId: doc.id, action: 'submit', userId: actor.id, comment, approvalMode });
     writeAudit({
       userId: actor.id,
       action: 'DOC_SUBMIT',
       entity: table,
       entityId: doc.id,
       before: { status: doc.status, version: doc.version },
-      after: { status: 'pending_l1', version: doc.version + 1, docNo: doc.doc_no, comment },
+      after: { status: nextStatus, version: doc.version + 1, docNo: doc.doc_no, comment, approvalMode },
       ip,
     });
   })();
@@ -215,16 +236,17 @@ export function approveDocument({
   assertPeriodOpen(periodDateOf(doc));
   assertApproverEligible({ table, doc, approvalDocType, level, actor, warehouseIds });
 
-  const nextStatus = level === 1 ? 'pending_l2' : finalStatus;
+  const finalApproval = level === 2 || getApprovalMode(approvalDocType, doc.id, doc.status) === 'level1';
+  const nextStatus = finalApproval ? finalStatus : 'pending_l2';
 
   db().transaction(() => {
     let sql;
     let params;
-    if (level === 2 && finalStatus === 'posted') {
+    if (finalApproval && finalStatus === 'posted') {
       sql = `UPDATE ${table} SET status = ?, posted_at = ${NOW}, posted_by = ?, version = version + 1, updated_at = ${NOW}, updated_by = ?
              WHERE id = ? AND version = ?`;
       params = [nextStatus, actor.id, actor.id, doc.id, doc.version];
-    } else if (level === 2 && finalStatus === 'approved') {
+    } else if (finalApproval && finalStatus === 'approved') {
       sql = `UPDATE ${table} SET status = ?, approved_at = ${NOW}, approved_by = ?, version = version + 1, updated_at = ${NOW}, updated_by = ?
              WHERE id = ? AND version = ?`;
       params = [nextStatus, actor.id, actor.id, doc.id, doc.version];
@@ -238,9 +260,9 @@ export function approveDocument({
 
     recordApprovalHistory({ docType: approvalDocType, docId: doc.id, level, action: 'approve', userId: actor.id, comment });
 
-    // Duyệt cấp 2 tự ghi sổ trong cùng transaction (BR01, BR-D4, TV1, TV4)
+    // Cấp duyệt cuối tự ghi sổ trong cùng transaction (BR01, BR-D4, TV1, TV4).
     let postMeta;
-    if (level === 2 && onFinalApprove) {
+    if (finalApproval && onFinalApprove) {
       postMeta = onFinalApprove();
     }
 

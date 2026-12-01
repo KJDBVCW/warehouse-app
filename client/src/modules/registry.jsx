@@ -27,7 +27,7 @@ export const MODULES = [
   },
   { key: 'purchasing', path: '/purchasing', label: 'Mua hàng', icon: <ShoppingCartOutlined />, phase: 'GĐ5', functions: ['PURCHASE_ORDER'] },
   { key: 'sales', path: '/sales', label: 'Bán hàng', icon: <ShopOutlined />, phase: 'GĐ5', functions: ['SALES_ORDER'] },
-  { key: 'invoices', path: '/invoices', label: 'Đối chiếu hóa đơn', icon: <FileTextOutlined />, phase: 'GĐ5', functions: ['INVOICE'] },
+  { key: 'invoices', path: '/invoices', label: 'Hóa đơn', icon: <FileTextOutlined />, phase: 'GĐ5', functions: ['INVOICE'] },
   {
     key: 'warehouse',
     path: '/warehouse',
@@ -42,8 +42,8 @@ export const MODULES = [
     icon: <DatabaseOutlined />,
     functions: ['OPENING_BALANCE'],
   },
-  { key: 'general', path: '/general', label: 'Tổng hợp', icon: <ProfileOutlined />, functions: ['DOC_SEARCH', 'STOCK_CARD', 'PERIOD_LOCK'] },
-  { key: 'reports', path: '/reports', label: 'Báo cáo', icon: <BarChartOutlined />, phase: 'GĐ6', functions: ['REPORT'] },
+  { key: 'general', path: '/general', label: 'Tổng hợp', icon: <ProfileOutlined />, functions: ['DOC_SEARCH', 'PERIOD_LOCK'] },
+  { key: 'reports', path: '/reports', label: 'Báo cáo', icon: <BarChartOutlined />, phase: 'GĐ6', functions: ['REPORT', 'STOCK_CARD'] },
   {
     key: 'admin',
     path: '/admin',
@@ -58,8 +58,8 @@ export const MODULES = [
  * Tab Quy trình là trang điều hướng: hiện khi có quyền xem bất kỳ chức năng nào của Kho.
  */
 export const WAREHOUSE_TABS = [
-  { key: 'shift-board', label: 'Điều hành ca', phase: 'GĐ13' },
   { key: 'process', label: 'Quy trình', phase: 'GĐ4', fn: null },
+  { key: 'shift-board', label: 'Điều hành ca', phase: 'GĐ13' },
   { key: 'receipts', label: 'Nhập kho', phase: 'GĐ3', fn: 'INV_RECEIPT' },
   { key: 'issues', label: 'Xuất kho', phase: 'GĐ3', fn: 'INV_ISSUE' },
   { key: 'delivery', label: 'Giao nhận hàng', phase: 'GĐ10', fn: 'INV_ISSUE' },
@@ -68,7 +68,6 @@ export const WAREHOUSE_TABS = [
   { key: 'assembly', label: 'Lắp ráp, tháo dỡ', phase: 'GĐ4', fn: 'INV_ASSEMBLY' },
   { key: 'stocktake', label: 'Kiểm kê', phase: 'GĐ4', fn: 'STOCKTAKE' },
   { key: 'tasks', label: 'Giao việc kho', fn: 'WH_TASK' },
-  { key: 'cycle-count', label: 'Kiểm kê luân phiên', fn: 'CYCLE_COUNT' },
   { key: 'recall', label: 'Phạm vi thu hồi lô', fn: 'LOT_RECALL' },
   { key: 'reservations', label: 'Giữ hàng', fn: 'STOCK_RESERVATION' },
   { key: 'material-needs', label: 'Đề nghị mua NVL', fn: 'MATERIAL_PLAN' },

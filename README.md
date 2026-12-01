@@ -324,7 +324,7 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 
 ## GĐ19 – Tên đăng nhập theo họ tên
 
-- Tại Quản trị → Người dùng, dùng họ tên đầy đủ làm tên đăng nhập, ví dụ Nguyễn Văn An. Có thể chọn tên khác nếu trùng.
+- Tại Quản trị → Người dùng, có thể lấy họ tên đầy đủ để đặt tên đăng nhập.
 - Đăng nhập và phân công dùng cùng quy tắc chuẩn hóa chữ hoa, chữ thường và khoảng trắng.
 
 ## GĐ20 – Kiểm thử nghiệp vụ loại kho
@@ -333,8 +333,55 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 
 ## GĐ21 – Mặt bằng kho nhìn từ trên xuống
 
-- Mở Hàng hóa và kho → Sơ đồ kho để chọn kho, xem khu màu, vị trí, cửa và lối đi. Mỗi kho có thể khai báo bản vẽ qua Mặt bằng & thiết lập.
+- Chọn kho trên sơ đồ tổng quan để xem khu màu, vị trí, cửa và lối đi. Mỗi kho có thể khai báo bản vẽ qua Mặt bằng & thiết lập.
 - Dữ liệu thiếu tọa độ hiển thị theo danh mục khu, kệ, ô. Nút Xem mặt bằng minh họa mở bản mẫu riêng.
+
+## GĐ22 – Sơ đồ tổng quan khuôn viên nhà máy
+
+- Hàng hóa và kho → Sơ đồ kho mở sẵn mặt bằng minh họa. Chuyển sang Đang áp dụng để xem và mở kho thực tế.
+- Người có quyền cập nhật kho dùng Chỉnh sửa sơ đồ hiện tại để tải bản Excel đã điền sơ đồ, tải lại sau khi sửa, xem trước và xác nhận áp dụng.
+- Trong Đang áp dụng, dùng Định vị cạnh kho chưa có tọa độ. Gộp một vùng trống trên sheet Khuôn viên theo kích thước và vị trí thực (1 ô = 1 m) rồi điền mã `KHO:<mã kho>` hiển thị trong hướng dẫn. Có thể khai báo văn phòng bằng `VP:<tên>`, khu nhận bằng `NHAN:<tên>` và khu xuất bằng `XUAT:<tên>`. Đọc phần xem trước để phát hiện kho bị bỏ khỏi bản đồ trước khi xác nhận.
+- Quy ước tên hiển thị là Kho <chức năng> NN, Khu <chức năng> NN và Ô <mã ô>. Mã danh mục dùng cho chứng từ và QR tiếp tục được sử dụng.
+
+## GĐ23 – Tên đăng nhập theo họ tên không dấu
+
+- Khi thêm người dùng hoặc chọn Dùng họ tên không dấu, ứng dụng gợi ý tên đăng nhập như Nguyen Van An từ họ tên Nguyễn Văn An. Tên đăng nhập trùng sau chuẩn hóa phải được chọn lại.
+- Họ tên trong hồ sơ giữ dấu. Có thể dùng tên đăng nhập đã lưu hoặc nhập có dấu khi đăng nhập.
+
+## GĐ24 – Chỉnh sửa thông tin vai trò
+
+- Vào Quản trị hệ thống → Vai trò và quyền, chọn vai trò rồi bấm Sửa vai trò ngay trong khung Vai trò bên trái. Mã vai trò dùng để liên kết người dùng, ma trận quyền và cấu hình duyệt.
+- Lưu quyền áp dụng riêng các thay đổi ở ma trận. Vai trò quản trị vẫn được cấp toàn quyền khi đổi tên hiển thị.
+
+## GĐ25 – Cấu hình cấp duyệt theo loại chứng từ
+
+- Tại Quản trị hệ thống → Cấu hình duyệt, chọn Chỉ cấp 1, Chỉ cấp 2 hoặc Cấp 1 và cấp 2 cho từng loại chứng từ. Chọn vai trò cho cấp áp dụng và lưu.
+- Mỗi lần gửi duyệt lưu lựa chọn số cấp. Cấp cuối hoàn tất phê duyệt và ghi sổ nếu chứng từ có phát sinh kho. Hai cấp yêu cầu hai người duyệt riêng.
+- Biên bản xử lý chênh lệch kiểm kê hai vòng tiếp tục dùng luồng phê duyệt riêng.
+
+## GĐ26 – Hồ sơ kiểm thử kho trên Local 5173
+
+- Xem mã chứng từ, số liệu và liên kết trực tiếp trong [hồ sơ KT26-1201](docs/review/gd26-kiem-thu-du-lieu-kho.md).
+- Thẻ kho S12-DN nằm trong Báo cáo. Mở Kho → Kiểm kê → Kiểm kê luân phiên để xem lịch theo khu.
+
+## GĐ28 – Tab Quy trình kho
+
+- Khi mở phân hệ Kho, tab Quy trình đứng đầu và được mở mặc định. Điều hành ca nằm ngay sau.
+
+## GĐ29 – Tra số chứng từ ở đầu phiếu kho
+
+- Đầu phiếu nhập, xuất, chuyển, lắp ráp/tháo dỡ và số dư đầu kỳ dùng chung vị trí cho loại nghiệp vụ và số chứng từ.
+- Với nghiệp vụ có chứng từ nguồn, gõ số để tra đơn mua, đơn bán, lệnh sản xuất hoặc phiếu gốc. Nghiệp vụ ngoài hệ thống có thể ghi số tham chiếu riêng.
+
+## GĐ30 – Đồng nhất mẫu chứng từ
+
+- Mở Hóa đơn từ menu chính. Mục Chưa đối chiếu vẫn tra hóa đơn và các phiếu kho liên quan.
+- Nút bánh răng ở đầu phiếu dùng chung cách chọn mẫu chuẩn, sửa mẫu, thêm mẫu và quản lý mẫu. Mỗi loại chứng từ có danh sách mẫu riêng.
+- Nhập kho mở từ Kho, Mua hàng và Bán hàng dùng cùng đầu phiếu và bảng dòng hàng. Hóa đơn đặt loại và số hóa đơn ở đầu biểu mẫu.
+
+## GĐ31 – Chuyển lô cách ly sang Kho hủy
+
+Trong **Kho → Chuyển kho**, chọn Kho xử lý làm kho đi và Kho hủy làm kho đến. Với lô đang cách ly, chọn phiếu nhập hoặc phiếu chuyển gốc đã ghi nhận lô vào Kho xử lý. Phiếu đi qua cấu hình duyệt đang áp dụng. Thủ kho tại Kho hủy nhập lượng nhận thực tế. Hệ thống giữ mã lô và trạng thái cách ly, đồng thời lập biên bản nếu nhận lệch.
 
 ## Ghi chú kỹ thuật
 

@@ -239,7 +239,7 @@ function WarehouseModal({ warehouse, onClose, onSaved }) {
           <Col span={10}><Form.Item name="code" label="Mã kho" rules={[{ required: true, message: 'Nhập mã kho.' }]}><Input placeholder="VD: K-NVL, K-TP" /></Form.Item></Col>
           <Col span={14}><Form.Item name="type" label="Loại kho"><Select placeholder="Chọn loại kho" options={whTypeOptions} /></Form.Item></Col>
         </Row>
-        <Form.Item name="name" label="Tên kho" rules={[{ required: true, message: 'Nhập tên kho.' }]}><Input placeholder="VD: Kho nguyên vật liệu chính" /></Form.Item>
+        <Form.Item name="name" label="Tên kho" rules={[{ required: true, message: 'Nhập tên kho.' }]}><Input placeholder="VD: Kho nguyên vật liệu 01" /></Form.Item>
         <Form.Item name="address" label="Địa chỉ"><Input placeholder="VD: Xưởng A – KCN Tân Bình" /></Form.Item>
         <Row gutter={12}>
           <Col span={12}><Form.Item name="lengthCm" label="Chiều dài mặt bằng (cm)"><InputNumber min={1} style={{ width: '100%' }} disabled={!isNew} placeholder="Cập nhật qua Excel sơ đồ" /></Form.Item></Col>
@@ -281,7 +281,7 @@ function ZoneModal({ zone, onClose, onSaved }) {
           <Col span={10}><Form.Item name="code" label="Mã khu" rules={[{ required: true, message: 'Nhập mã khu.' }]}><Input placeholder="VD: A, B, NHAN" /></Form.Item></Col>
           <Col span={14}><Form.Item name="type" label="Loại khu"><Select placeholder="Chọn loại khu" options={zoneTypeOptions} /></Form.Item></Col>
         </Row>
-        <Form.Item name="name" label="Tên khu" rules={[{ required: true, message: 'Nhập tên khu.' }]}><Input placeholder="VD: Khu lưu trữ hạt nhựa nguyên sinh" /></Form.Item>
+        <Form.Item name="name" label="Tên khu" rules={[{ required: true, message: 'Nhập tên khu.' }]}><Input placeholder="VD: Khu lưu trữ nhựa 01" /></Form.Item>
         {!isNew && (
           <Row gutter={12}>
             <Col span={6}><Form.Item name="xCm" label="X (cm)"><InputNumber disabled style={{ width: '100%' }} placeholder="Excel" /></Form.Item></Col>

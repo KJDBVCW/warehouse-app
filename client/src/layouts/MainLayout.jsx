@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Badge, Button, Layout, Menu } from 'antd';
 import { CheckSquareOutlined, HomeOutlined, QrcodeOutlined } from '@ant-design/icons';
 import { useCan } from '../auth/usePermission.js';
+import { useAuth } from '../auth/AuthContext.jsx';
 import { inventoryApi } from '../api/inventory.js';
 import { MODULES } from '../modules/registry.jsx';
 import QrScannerModal from '../components/QrScannerModal.jsx';
@@ -14,14 +15,16 @@ const { Sider, Header, Content } = Layout;
 
 export default function MainLayout() {
   const { canViewModule } = useCan();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
 
+  const approvalScope = user?.isAdmin ? 'all' : 'mine';
   const pendingQ = useQuery({
-    queryKey: ['pending-approvals'],
-    queryFn: inventoryApi.pendingApprovals,
+    queryKey: ['pending-approvals', approvalScope],
+    queryFn: () => inventoryApi.pendingApprovals(approvalScope),
     refetchInterval: 60_000,
   });
   const pendingCount = pendingQ.data?.length ?? 0;

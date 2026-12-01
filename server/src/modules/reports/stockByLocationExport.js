@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
+import { fitPdfCellContent, rebalancePdfColumnsForNumbers } from '../../core/exportPdf.js';
 import { excelDate, formatWorksheet } from '../../core/exportWorkbook.js';
 
 const require = createRequire(import.meta.url);
@@ -364,11 +365,36 @@ export async function buildStockByLocationPdf(report, actor) {
   const nominalWidth = cols.reduce((sum, col) => sum + col.width, 0);
   for (const col of cols) col.width *= usableW / nominalWidth;
 
+  // Tự động nới cột Số lượng (mượn bớt từ các cột chữ rộng) nếu có số lượng lớn
+  const qtySamples = [];
+  const pushQty = (val, bold = false) => {
+    const row = new Array(cols.length).fill('');
+    row[9] = fmtNum(val);
+    qtySamples.push({ values: row, bold });
+  };
+  for (const wh of report.warehouses) {
+    for (const grp of wh.groups) {
+      for (const r of grp.rows) pushQty(r.qty, false);
+      for (const sub of grp.subtotalsByUnit) pushQty(sub.qty, true);
+    }
+    for (const sub of wh.subtotalsByUnit) pushQty(sub.qty, true);
+    for (const rec of wh.reconciliation.byUnit) pushQty(rec.byLocationQty, true);
+  }
+  for (const gt of report.grandTotalsByUnit) pushQty(gt.qty, true);
+  for (const tr of report.inTransit?.rows ?? []) pushQty(tr.qty, false);
+  for (const tSub of report.inTransit?.totalsByUnit ?? []) pushQty(tSub.qty, true);
+  const balancedCols = rebalancePdfColumnsForNumbers(doc, cols, qtySamples, { fontSize: 7, padding: 4 });
+  cols.forEach((col, i) => { col.width = balancedCols[i].width; });
+
   let y = drawPageHeader();
 
   let activeTitles = null;
   const drawTableHeader = () => {
-    const h = 24;
+    doc.font('bold').fontSize(7);
+    const h = Math.max(
+      24,
+      ...cols.map((c, index) => doc.heightOfString(activeTitles ? activeTitles[index] : c.title, { width: c.width - 4 }) + 6),
+    );
     let x = left;
     cols.forEach((c, index) => {
       doc.save().fillColor('#e6f4ff').rect(x, y, c.width, h).fill().restore();
@@ -388,11 +414,12 @@ export async function buildStockByLocationPdf(report, actor) {
   };
 
   const drawBannerRow = (text, bg = '#f5f5f5', textColor = '#000') => {
-    const h = 16;
+    doc.font('bold').fontSize(7.5);
+    const h = Math.max(16, doc.heightOfString(String(text ?? ''), { width: usableW - 8 }) + 6);
     ensureSpace(h);
     doc.save().fillColor(bg).rect(left, y, usableW, h).fill().restore();
     doc.strokeColor('#888').lineWidth(0.4).rect(left, y, usableW, h).stroke();
-    doc.fillColor(textColor).font('bold').fontSize(7.5).text(text, left + 4, y + 4, { width: usableW - 8, ellipsis: true, lineBreak: false });
+    doc.fillColor(textColor).font('bold').fontSize(7.5).text(String(text ?? ''), left + 4, y + 3, { width: usableW - 8 });
     doc.fillColor('#000');
     y += h;
   };
@@ -400,20 +427,29 @@ export async function buildStockByLocationPdf(report, actor) {
   const drawCellsRow = (cells, { bold = false, bg = null, textColor = '#000' } = {}) => {
     const fontName = bold ? 'bold' : 'regular';
     const fontSize = 7;
-    doc.font(fontName).fontSize(fontSize);
+    const resolved = cells.map((txt, i) => fitPdfCellContent(doc, txt, {
+      width: cols[i].width,
+      font: fontName,
+      fontSize,
+      isNumeric: cols[i].align === 'right',
+      padding: 4,
+    }));
     let maxH = 16;
-    cells.forEach((txt, i) => {
-      const h = doc.heightOfString(String(txt ?? ''), { width: cols[i].width - 4 }) + 6;
+    resolved.forEach((entry, i) => {
+      const h = entry.wrapText
+        ? doc.font(fontName).fontSize(entry.fontSize).heightOfString(entry.text, { width: cols[i].width - 4 }) + 6
+        : doc.font(fontName).fontSize(entry.fontSize).currentLineHeight() + 6;
       if (h > maxH) maxH = h;
     });
     ensureSpace(maxH);
     let x = left;
-    cells.forEach((txt, i) => {
+    resolved.forEach((entry, i) => {
       if (bg) doc.save().fillColor(bg).rect(x, y, cols[i].width, maxH).fill().restore();
       doc.strokeColor('#bbb').lineWidth(0.35).rect(x, y, cols[i].width, maxH).stroke();
-      doc.fillColor(textColor).font(fontName).fontSize(fontSize).text(String(txt ?? ''), x + 2, y + 3, {
+      doc.fillColor(textColor).font(fontName).fontSize(entry.fontSize).text(entry.text, x + 2, y + 3, {
         width: cols[i].width - 4,
         align: cols[i].align ?? 'left',
+        lineBreak: entry.wrapText,
       });
       x += cols[i].width;
     });

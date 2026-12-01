@@ -16,6 +16,14 @@ const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 export const FACTORY_CELL_CM = 100; // GĐ6D Phần 1: mỗi ô Excel khuôn viên = 1 m = 100 cm
 const GRID_START_ROW = 4;
 const GRID_START_COL = 2;
+const structureKinds = {
+  XUONG: { kind: 'factory', fill: 'FFE9E1F0' },
+  BAI: { kind: 'parking', fill: 'FFE6F4FF' },
+  VP: { kind: 'office', fill: 'FFF3DDE7' },
+  NHAN: { kind: 'staging_in', fill: 'FFFFE7BA' },
+  XUAT: { kind: 'staging_out', fill: 'FFF2E4DB' },
+  KHAC: { kind: 'other', fill: 'FFF0F0F0' },
+};
 
 function colToLetter(col) {
   let c = col;
@@ -140,6 +148,8 @@ export async function exportFactoryExcelTemplate(actor) {
     ['Đường nội bộ (DUONG)', 'Gộp ô dọc/ngang theo đường đi, ghi: DUONG <bề rộng m> (ví dụ: DUONG 6).'],
     ['Xưởng (XUONG:)', 'Gộp ô vùng nhà xưởng, ghi: XUONG:<tên xưởng> (ví dụ: XUONG:Xưởng ép nhựa).'],
     ['Bãi xe / container (BAI:)', 'Gộp ô vùng bãi đỗ, ghi: BAI:<tên bãi> (ví dụ: BAI:Bãi container).'],
+    ['Văn phòng (VP:)', 'Gộp ô vùng văn phòng, ghi: VP:<tên văn phòng>.'],
+    ['Khu nhận và khu xuất (NHAN: / XUAT:)', 'Gộp ô từng khu, ghi: NHAN:<tên khu nhận> hoặc XUAT:<tên khu xuất>.'],
     ['Công trình khác (KHAC:)', 'Gộp ô vùng công trình khác, ghi: KHAC:<tên> (ví dụ: KHAC:Văn phòng).'],
     ['Kiểm tra toàn vẹn', 'Sai mã kho, chồng lấn, vượt khuôn viên hoặc cổng không nằm ở mép biên sẽ từ chối cả tệp và báo lỗi theo địa chỉ ô.'],
     ['Danh mục kho đang hoạt động', warehouses.length ? warehouses.map((w) => `${w.code} (${w.name})`).join(', ') : '(Chưa có kho nào)'],
@@ -255,8 +265,8 @@ export async function exportFactoryExcelTemplate(actor) {
     const r1 = GRID_START_ROW + Math.floor((st.yCm ?? 0) / FACTORY_CELL_CM);
     const c2 = GRID_START_COL + Math.max(Math.floor((st.xCm ?? 0) / FACTORY_CELL_CM), Math.ceil(((st.xCm ?? 0) + (st.lengthCm ?? 400)) / FACTORY_CELL_CM) - 1);
     const r2 = GRID_START_ROW + Math.max(Math.floor((st.yCm ?? 0) / FACTORY_CELL_CM), Math.ceil(((st.yCm ?? 0) + (st.widthCm ?? 400)) / FACTORY_CELL_CM) - 1);
-    const prefix = st.kind === 'factory' ? 'XUONG' : st.kind === 'parking' ? 'BAI' : 'KHAC';
-    const fill = st.kind === 'factory' ? 'FFFFE7BA' : st.kind === 'parking' ? 'FFE6F4FF' : 'FFF0F0F0';
+    const prefix = Object.keys(structureKinds).find((key) => structureKinds[key].kind === st.kind) ?? 'KHAC';
+    const { fill } = structureKinds[prefix];
     placeBlock(r1, c1, r2, c2, `${prefix}:${st.label || 'Công trình'}`, fill, 'FF262626');
   }
 
@@ -470,7 +480,7 @@ async function parseAndValidateFactoryWorkbook(buffer, actor) {
         rect,
         addr: b.addr,
       });
-    } else if (upper.startsWith('XUONG:') || upper.startsWith('BAI:') || upper.startsWith('KHAC:')) {
+    } else if (Object.hasOwn(structureKinds, upper.split(':', 1)[0]) && t.includes(':')) {
       const colonIdx = t.indexOf(':');
       const prefix = t.slice(0, colonIdx).toUpperCase();
       const label = t.slice(colonIdx + 1).trim();
@@ -481,13 +491,13 @@ async function parseAndValidateFactoryWorkbook(buffer, actor) {
       if (!rectInside(rect, siteBounds)) {
         addErr('Khuôn viên', b.addr, `Công trình "${label}" nằm ngoài khuôn viên (${safeLenM}×${safeWidM} m).`, 'BR-LY1_OUT_OF_BOUNDS');
       }
-      const kind = prefix === 'XUONG' ? 'factory' : prefix === 'BAI' ? 'parking' : 'other';
+      const { kind } = structureKinds[prefix];
       parsedStructures.push({ kind, label, xCm, yCm, lengthCm: wCm, widthCm: hCm, rect, addr: b.addr });
     } else {
       addErr(
         'Khuôn viên',
         b.addr,
-        `Mã ô "${t}" không đúng quy ước. Dùng KHO:<mã kho>, CONG:<tên>, DUONG <bề rộng m>, XUONG:<tên>, BAI:<tên>, KHAC:<tên>.`,
+        `Mã ô "${t}" không đúng quy ước. Dùng KHO:<mã kho>, CONG:<tên>, DUONG <bề rộng m>, ${Object.keys(structureKinds).map((prefix) => `${prefix}:<tên>`).join(', ')}.`,
       );
     }
   }

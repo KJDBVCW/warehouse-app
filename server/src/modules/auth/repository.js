@@ -1,5 +1,5 @@
 import { getDb } from '../../db/connection.js';
-import { normalizeUsername } from '../../core/username.js';
+import { normalizeUsername, usernameWithoutAccents } from '../../core/username.js';
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
@@ -40,7 +40,10 @@ function toUser(row) {
 }
 
 export function findUserForLogin(username) {
-  return getDb().prepare('SELECT * FROM users WHERE username = ?').get(normalizeUsername(username)) ?? null;
+  const lookup = getDb().prepare('SELECT * FROM users WHERE username = ?');
+  const key = normalizeUsername(username);
+  const plainKey = normalizeUsername(usernameWithoutAccents(username));
+  return lookup.get(key) ?? (plainKey !== key ? lookup.get(plainKey) : null) ?? null;
 }
 
 export function findActiveUserById(id) {

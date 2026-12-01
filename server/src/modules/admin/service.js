@@ -4,6 +4,7 @@ import { conflict, notFound, ruleViolation } from '../../core/errors/index.js';
 import { writeAudit } from '../../core/audit.js';
 import { APPROVAL_DOC_TYPES } from '../../core/permissions/catalog.js';
 import { ADMIN_ROLE } from '../../core/permissions/index.js';
+import { APPROVAL_LEVELS, DEFAULT_APPROVAL_MODE } from '../../core/approval/index.js';
 import * as repo from './repository.js';
 
 const tx = (fn) => getDb().transaction(fn)();
@@ -68,11 +69,28 @@ export function getRoleWithPermissions(id) {
   return { ...role, fullAccess: role.code === ADMIN_ROLE, permissions: repo.getRolePermissions(id) };
 }
 
+export function updateRoleDetails(id, input, actor, ip) {
+  return tx(() => {
+    const before = repo.getRole(id);
+    if (!before) throw notFound('Không tìm thấy vai trò.');
+    const roleNameKey = (name) => name.trim().replace(/\p{Zs}+/gu, ' ').toLowerCase().normalize('NFC');
+    const nameKey = roleNameKey(input.name);
+    if (repo.listRoles().some((role) => role.id !== id && roleNameKey(role.name) === nameKey)) {
+      throw conflict(`Tên vai trò "${input.name}" đã tồn tại.`, 'ROLE_NAME_TAKEN');
+    }
+    if (before.name === input.name && before.description === input.description) return before;
+    repo.updateRoleDetails(id, input);
+    const after = repo.getRole(id);
+    writeAudit({ userId: actor.id, action: 'ROLE_DETAILS_UPDATE', entity: 'roles', entityId: id, before, after, ip });
+    return after;
+  });
+}
+
 export function setRolePermissions(id, { permissions }, actor, ip) {
   const role = repo.getRole(id);
   if (!role) throw notFound('Không tìm thấy vai trò.');
   if (role.code === ADMIN_ROLE) {
-    throw ruleViolation('ADMIN_FULL_ACCESS', 'Vai trò Quản trị hệ thống luôn có toàn quyền, không chỉnh được.');
+    throw ruleViolation('ADMIN_FULL_ACCESS', 'Vai trò quản trị hệ thống luôn được cấp toàn quyền.');
   }
   const before = repo.getRolePermissions(id);
   tx(() => repo.replaceRolePermissions(id, permissions));
@@ -85,29 +103,47 @@ export function setRolePermissions(id, { permissions }, actor, ip) {
 
 export function getApprovalConfigs() {
   const rows = repo.listApprovalConfigs();
+  const modes = repo.listApprovalModes();
   return APPROVAL_DOC_TYPES.map((t) => {
     const level = (n) => {
       const r = rows.find((x) => x.docType === t.code && x.level === n);
       return { roleId: r?.roleId ?? null, roleName: r?.roleName ?? null };
     };
-    return { docType: t.code, name: t.name, level1: level(1), level2: level(2) };
+    return { docType: t.code, name: t.name, mode: modes.get(t.code) ?? DEFAULT_APPROVAL_MODE, level1: level(1), level2: level(2) };
   });
 }
 
-export function setApprovalConfigs({ items }, actor, ip) {
+export function setApprovalConfigs({ items, modes }, actor, ip) {
   const validTypes = new Set(APPROVAL_DOC_TYPES.map((t) => t.code));
   const details = [];
   items.forEach((it, i) => {
     if (!validTypes.has(it.docType)) details.push({ field: `items.${i}.docType`, message: 'Loại chứng từ không hợp lệ.' });
     if (it.roleId && !repo.getRole(it.roleId)) details.push({ field: `items.${i}.roleId`, message: 'Vai trò không tồn tại.' });
   });
+  modes.forEach(({ docType }, i) => {
+    if (!validTypes.has(docType)) details.push({ field: `modes.${i}.docType`, message: 'Loại chứng từ không hợp lệ.' });
+  });
   if (details.length) throw ruleViolation('INVALID_APPROVAL_CONFIG', 'Cấu hình duyệt không hợp lệ.', details);
 
-  const before = getApprovalConfigs();
-  tx(() => items.forEach((it) => repo.setApprovalConfig(it.docType, it.level, it.roleId, actor.id)));
-  const after = getApprovalConfigs();
-  writeAudit({ userId: actor.id, action: 'APPROVAL_CONFIG_UPDATE', entity: 'approval_configs', before, after, ip });
-  return after;
+  return tx(() => {
+    const before = getApprovalConfigs();
+    items.forEach((it) => repo.setApprovalConfig(it.docType, it.level, it.roleId, actor.id));
+    modes.forEach(({ docType, mode }) => repo.setApprovalMode(docType, mode));
+    const after = getApprovalConfigs();
+    const savedModes = repo.listApprovalModes();
+    const changedTypes = new Set([...items, ...modes].map(({ docType }) => docType));
+    for (const row of after) {
+      if (!changedTypes.has(row.docType) || !savedModes.has(row.docType)) continue;
+      for (const level of APPROVAL_LEVELS[row.mode]) {
+        const role = row[`level${level}`];
+        if (!role.roleId || repo.getRole(role.roleId)?.code === ADMIN_ROLE) {
+          throw ruleViolation('INVALID_APPROVAL_CONFIG', `${row.name}: chọn vai trò có thể duyệt ở cấp ${level}.`);
+        }
+      }
+    }
+    writeAudit({ userId: actor.id, action: 'APPROVAL_CONFIG_UPDATE', entity: 'approval_configs', before, after, ip });
+    return after;
+  });
 }
 
 // ---------- Thông tin doanh nghiệp ----------

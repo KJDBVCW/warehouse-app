@@ -1,3 +1,4 @@
+import { approvalSummary } from '../../components/approvalSummary.js';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, App, Button, Col, Collapse, Empty, Modal, Row, Spin, Table, Tag, Typography } from 'antd';
@@ -33,7 +34,7 @@ export default function DocumentHistoryTab({ doc }) {
         type="info"
         showIcon
         style={{ marginBottom: 12 }}
-        message={`Cấu hình duyệt: Cấp 1 = ${doc.approvalConfig?.level1?.roleName ?? 'Chưa cấu hình'} | Cấp 2 = ${doc.approvalConfig?.level2?.roleName ?? 'Chưa cấu hình'} | Số lần ghi sổ: ${doc.postingCount ?? 0}`}
+        message={`Cấu hình duyệt: ${approvalSummary(doc?.approvalConfig)} | Số lần ghi sổ: ${doc.postingCount ?? 0}`}
       />
 
       <Typography.Title level={5} style={{ marginTop: 8 }}>

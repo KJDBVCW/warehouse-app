@@ -45,6 +45,13 @@ function ModuleGuard({ moduleKey, children }) {
   return canViewModule(moduleKey) ? children : <Forbidden />;
 }
 
+function StockCardRedirect() {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  params.set('tab', 's12');
+  return <Navigate to={{ pathname: '/reports', search: params.toString() }} replace />;
+}
+
 /** Trang chính: ưu tiên phân hệ Kho (trung tâm), nếu không thì phân hệ đầu tiên được xem. */
 function Home() {
   const { canViewModule } = useCan();
@@ -85,6 +92,7 @@ export default function App() {
       >
         <Route index element={<Home />} />
         <Route path="/approvals" element={<ApprovalsPage />} />
+        <Route path="/general/stock-card" element={<StockCardRedirect />} />
         {MODULES.map((m) => {
           const page = PAGES[m.key];
           return (

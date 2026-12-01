@@ -61,13 +61,13 @@ export function comparisonPdf(data, showValue, minutes = null) {
     if (minutes.documents.length) doc.text(`Chứng từ kho: ${minutes.documents.map((entry) => entry.docNo).join(', ')}`);
   }
   const detail = data.comparison.map((row, index) => ({ ...row, stt: index + 1 }));
-  const numeric = (title, render, width = 48) => ({ title, render, width, align: 'right' });
+  const numeric = (title, render, width = 52) => ({ title, render, width, align: 'right' });
   drawPdfTable(doc, {
     caption, startY: doc.y + 12, rows: detail,
     columns: [
       { title: 'STT', key: 'stt', width: 30, align: 'center' },
       { title: 'Khu / Kệ / Tầng / Ô', width: 110, render: (r) => [r.zoneCode, r.rackCode ?? 'Sàn', r.levelNo, r.binCode].filter(Boolean).join(' / ') },
-      { title: 'Mã và tên hàng', width: 175, render: (r) => r.itemCode + '\n' + r.itemName },
+      { title: 'Mã và tên hàng', width: 155, render: (r) => r.itemCode + '\n' + r.itemName },
       { title: 'Lô / Hạn dùng', width: 87, render: (r) => [r.lotNo, r.expDate].filter(Boolean).join('\n') },
       { title: 'ĐVT', key: 'baseUnitCode', width: 40, align: 'center' },
       numeric('Sổ sách', (r) => fmt(r.bookQty)),

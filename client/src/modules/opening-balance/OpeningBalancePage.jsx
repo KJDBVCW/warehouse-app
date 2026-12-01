@@ -21,7 +21,7 @@ export default function OpeningBalancePage() {
             type="info"
             showIcon
             style={{ marginBottom: 16 }}
-            message="Số dư đầu kỳ theo kho, ô, mặt hàng, lô. Lưu ý: người duyệt cấp 1 và cấp 2 của Số dư đầu kỳ đang để trống theo SRS; vào Quản trị hệ thống → Cấu hình duyệt để thiết lập vai trò duyệt trước khi duyệt ghi sổ."
+            message="Số dư đầu kỳ theo kho, ô, mặt hàng và lô. Thiết lập cấp duyệt và vai trò tại Quản trị hệ thống → Cấu hình duyệt."
           />
         }
         extraActions={

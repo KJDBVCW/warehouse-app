@@ -5,13 +5,15 @@ import { Alert, App, Button, Checkbox, Collapse, Dropdown, Form, Input, InputNum
 import { apiFetch } from '../../api/client.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import SettingsDrawer from '../../components/SettingsDrawer.jsx';
-import { COLUMN_KINDS, columnNameKey, customColumn, receiptEditorLayout, standardColumns } from './receiptLayout.js';
+import { COLUMN_KINDS, columnNameKey, customColumn, isTotalColumn, receiptEditorLayout, standardColumns } from './receiptLayout.js';
 
-const key = ['receipt-form-templates'];
 const kindOptions = ['text', 'number', 'date'].map((value) => ({ value, label: COLUMN_KINDS[value] }));
 const fieldKey = (row) => row.source + ':' + (row.localKey ?? row.field);
 
-export default function ReceiptTemplateMenu({ titles, definitions, standard, canPrint, onStandard, onPrint, onApply, onDetail }) {
+export default function ReceiptTemplateMenu({
+  docType = 'NK', documentLabel = 'phiếu nhập', columns = standardColumns, titles, definitions, standard,
+  allowCustomColumns = true, canPrint, printLabel = 'In mẫu chuẩn 01-VT', onStandard, onPrint, onApply, onDetail,
+}) {
   const { message } = App.useApp();
   const { user } = useAuth();
   const client = useQueryClient();
@@ -22,7 +24,9 @@ export default function ReceiptTemplateMenu({ titles, definitions, standard, can
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
   const nextColumn = useRef(0);
-  const query = useQuery({ queryKey: key, queryFn: () => apiFetch('/receipt-form-templates') });
+  const key = ['receipt-form-templates', docType];
+  const url = (id) => '/receipt-form-templates' + (id ? '/' + id : '') + '?docType=' + docType;
+  const query = useQuery({ queryKey: key, queryFn: () => apiFetch(url()) });
   const templates = query.data ?? [];
   const active = templates.find((template) => template.id === selected);
 
@@ -35,10 +39,10 @@ export default function ReceiptTemplateMenu({ titles, definitions, standard, can
         if (!names.has(columnNameKey(title))) fields.push(title);
       }
     }
-    const layout = receiptEditorLayout(template, fields, definitions);
+    const layout = receiptEditorLayout(template, fields, definitions, columns);
     setEditor({ template: copy ? null : template, layout });
     setSearch('');
-    form.setFieldsValue({ name: copy ? '' : template?.name ?? (fromCurrent ? 'Mẫu phiếu nhập của tôi' : ''),
+    form.setFieldsValue({ name: copy ? '' : template?.name ?? (fromCurrent ? `Mẫu ${documentLabel} của tôi` : ''),
       shared: !copy && !!template?.shared });
   }
 
@@ -50,7 +54,7 @@ export default function ReceiptTemplateMenu({ titles, definitions, standard, can
   async function save(template, values) {
     setBusy(true);
     try {
-      const result = await apiFetch('/receipt-form-templates' + (template?.id ? '/' + template.id : ''), {
+      const result = await apiFetch(url(template?.id), {
         method: template?.id ? 'PUT' : 'POST', body: { ...values, version: template?.version },
       });
       await client.invalidateQueries({ queryKey: key });
@@ -64,7 +68,7 @@ export default function ReceiptTemplateMenu({ titles, definitions, standard, can
         setManage(false);
         apply(result);
       }
-      message.success(result.archived ? 'Đã lưu trữ mẫu.' : 'Đã lưu và áp dụng mẫu phiếu nhập.');
+      message.success(result.archived ? 'Đã lưu trữ mẫu.' : 'Đã lưu và áp dụng mẫu.');
     } catch (error) {
       message.error(error.message);
     } finally {
@@ -121,8 +125,9 @@ export default function ReceiptTemplateMenu({ titles, definitions, standard, can
     { key: 'manage', label: 'Quản lý mẫu' },
     { type: 'divider' },
     { key: 'detail', label: 'Màn hình chi tiết · Alt+Shift+D' },
-    ...(canPrint ? [{ key: 'print', label: 'In mẫu chuẩn 01-VT' }] : []),
+    ...(canPrint ? [{ key: 'print', label: printLabel }] : []),
   ];
+  const settingsLabel = `Cài đặt mẫu ${documentLabel}`;
   return <>
     <Dropdown menu={{ items, onClick: ({ key: action }) => {
       if (action === 'standard') { setSelected(null); onStandard(); }
@@ -132,11 +137,11 @@ export default function ReceiptTemplateMenu({ titles, definitions, standard, can
       if (action === 'detail') onDetail();
       if (action === 'print') onPrint();
     } }} trigger={['click']}>
-      <Button type="text" icon={<SettingOutlined />} aria-label="Cài đặt mẫu phiếu nhập"
-        title={active?.name ? 'Mẫu đang dùng · ' + active.name : 'Cài đặt mẫu phiếu nhập'} />
+      <Button type="text" icon={<SettingOutlined />} aria-label={settingsLabel}
+        title={active?.name ? 'Mẫu đang dùng · ' + active.name : settingsLabel} />
     </Dropdown>
 
-    <SettingsDrawer title="Quản lý mẫu phiếu nhập" open={manage} closeLabel="Đóng" onClose={() => setManage(false)}
+    <SettingsDrawer title={`Quản lý mẫu ${documentLabel}`} open={manage} closeLabel="Đóng" onClose={() => setManage(false)}
       extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => edit(null)}>Thêm mẫu</Button>}>
       {query.isError && <Alert type="error" showIcon message={query.error.message} />}
       <Table rowKey="id" pagination={false} size="small" loading={query.isLoading} dataSource={templates}
@@ -154,21 +159,21 @@ export default function ReceiptTemplateMenu({ titles, definitions, standard, can
         ]} />
     </SettingsDrawer>
 
-    <SettingsDrawer title={editor?.template?.id ? 'Tùy chỉnh mẫu phiếu nhập' : 'Thiết lập mẫu phiếu nhập'}
+    <SettingsDrawer title={`${editor?.template?.id ? 'Tùy chỉnh' : 'Thiết lập'} mẫu ${documentLabel}`}
       open={!!editor} width="min(1100px, 100vw)" onClose={() => setEditor(null)} busy={busy}
       onSave={() => form.submit()} saveLabel="Lưu và áp dụng"
       footerActions={<Button disabled={busy} onClick={() => {
-        setEditor((current) => ({ ...current, layout: receiptEditorLayout(null, [], definitions) }));
+        setEditor((current) => ({ ...current, layout: receiptEditorLayout(null, [], definitions, columns) }));
         setSearch('');
       }}>Lấy cấu hình mặc định</Button>}>
       <Form form={form} layout="vertical" onFinish={submit}>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 18 }}>
           <Form.Item name="name" label="Tên mẫu" style={{ flex: '1 1 240px' }}
             rules={[{ required: true, whitespace: true, message: 'Nhập tên mẫu.' }]}>
-            <Input maxLength={80} placeholder="Ví dụ: Nhập hạt nhựa" />
+            <Input maxLength={80} placeholder={`Ví dụ: Mẫu ${documentLabel} theo ca`} />
           </Form.Item>
           {user?.isAdmin && <Form.Item name="shared" valuePropName="checked">
-            <Checkbox>Dùng chung cho người có quyền xem phiếu nhập</Checkbox>
+            <Checkbox>Dùng chung cho người có quyền xem chứng từ</Checkbox>
           </Form.Item>}
         </div>
       </Form>
@@ -184,28 +189,28 @@ export default function ReceiptTemplateMenu({ titles, definitions, standard, can
             { title: 'Chỉ đọc', render: (_, row, index) => <Checkbox aria-label={'Chỉ đọc ' + row.label}
               checked={row.readOnly} onChange={(e) => patch('info', index, { readOnly: e.target.checked })} /> },
           ]} /> },
-        { key: 'lines', label: 'Hàng tiền', children: <>
+        { key: 'lines', label: allowCustomColumns ? 'Hàng tiền' : 'Bảng nghiệp vụ', children: <>
           <Space wrap style={{ marginBottom: 10 }}>
             <Input.Search allowClear placeholder="Tìm cột theo tên" value={search} onChange={(event) => setSearch(event.target.value)} />
-            <Button icon={<PlusOutlined />} disabled={numberOfCustom >= 20} onClick={() => {
+            {allowCustomColumns && <Button icon={<PlusOutlined />} disabled={numberOfCustom >= 20} onClick={() => {
               nextColumn.current += 1;
               const localKey = 'new-' + nextColumn.current;
               changeRows('lines', (rows) => [...rows, { ...customColumn(''), localKey }]);
               setSearch('');
-            }}>Thêm cột bổ sung</Button>
+            }}>Thêm cột bổ sung</Button>}
           </Space>
           <Table rowKey={fieldKey} size="small" pagination={false} scroll={{ x: 940 }} dataSource={lineRows}
             columns={[
               { title: 'Vị trí', width: 76, render: (_, row) => <Space size={0}>
                 <Button size="small" type="text" icon={<ArrowUpOutlined />} aria-label={'Đưa lên ' + row.label}
-                  disabled={!row.index || row.field === 'amount'} onClick={() => move(row.index, -1)} />
+                  disabled={!row.index || isTotalColumn(row)} onClick={() => move(row.index, -1)} />
                 <Button size="small" type="text" icon={<ArrowDownOutlined />} aria-label={'Đưa xuống ' + row.label}
-                  disabled={row.index === lines.length - 1 || row.field === 'amount'} onClick={() => move(row.index, 1)} />
+                  disabled={row.index === lines.length - 1 || isTotalColumn(row)} onClick={() => move(row.index, 1)} />
               </Space> },
               { title: 'Hiện', width: 50, render: (_, row) => <Checkbox checked={row.visible} disabled={row.source === 'standard'}
                 aria-label={'Hiện cột ' + row.label} onChange={(e) => patch('lines', row.index, { visible: e.target.checked })} /> },
               { title: 'Tên dữ liệu', width: 160, render: (_, row) => row.source === 'standard'
-                ? standardColumns.find((column) => column.field === row.field)?.label
+                ? columns.find((column) => column.field === row.field)?.label
                 : row.localKey ? <Input value={row.field} maxLength={60} placeholder="Ví dụ: Mã pallet" aria-label="Tên dữ liệu cột bổ sung"
                   onChange={(e) => patch('lines', row.index, { field: e.target.value,
                     label: row.label === row.field ? e.target.value : row.label })} /> : row.field },
@@ -215,7 +220,7 @@ export default function ReceiptTemplateMenu({ titles, definitions, standard, can
                 value={row.width} min={80} max={600} precision={0} onChange={(width) => patch('lines', row.index, { width })} /> },
               { title: 'Chỉ đọc', width: 75, render: (_, row) => <Checkbox checked={row.readOnly} disabled={row.source === 'standard'}
                 aria-label={'Chỉ đọc cột ' + row.label} onChange={(e) => patch('lines', row.index, { readOnly: e.target.checked })} /> },
-              { title: 'Ghim trái', width: 80, render: (_, row) => <Checkbox checked={row.pinned} disabled={row.source === 'standard' && row.field === 'amount'}
+              { title: 'Ghim trái', width: 80, render: (_, row) => <Checkbox checked={row.pinned} disabled={isTotalColumn(row)}
                 aria-label={'Ghim cột ' + row.label} onChange={(e) => patch('lines', row.index, { pinned: e.target.checked })} /> },
               { title: 'Kiểu dữ liệu', width: 125, render: (_, row) => row.source === 'standard' ? COLUMN_KINDS[row.kind]
                 : <Select aria-label={'Kiểu dữ liệu ' + row.label} value={row.kind} options={kindOptions} style={{ width: '100%' }}

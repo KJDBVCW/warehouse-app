@@ -13,6 +13,9 @@ const STATUS = {
   locked: <Tag color="red">Đã khóa</Tag>,
 };
 
+const usernameFromName = (name) => name.trim().replace(/\p{Zs}+/gu, ' ')
+  .normalize('NFD').replace(/\p{M}+/gu, '').replace(/Đ/g, 'D').replace(/đ/g, 'd');
+
 export default function UsersTab() {
   const { can } = useCan();
   const queryClient = useQueryClient();
@@ -178,20 +181,20 @@ function UserFormModal({ user, roleOptions, onClose, onSaved }) {
       >
         <Form.Item name="fullName" label="Họ tên" rules={[{ required: true, message: 'Nhập họ tên.' }]}>
           <Input placeholder="Ví dụ: Nguyễn Văn An" onChange={(event) => {
-            if (useFullName) form.setFieldValue('username', event.target.value);
+            if (useFullName) form.setFieldValue('username', usernameFromName(event.target.value));
           }} />
         </Form.Item>
         <Form.Item name="username" label="Tên đăng nhập"
           extra={user.username !== 'admin' && <Button size="small" type="link" style={{ paddingInline: 0 }}
             onClick={() => {
               setUseFullName(true);
-              form.setFieldValue('username', form.getFieldValue('fullName') ?? '');
-            }}>Dùng họ tên làm tên đăng nhập</Button>}
+              form.setFieldValue('username', usernameFromName(form.getFieldValue('fullName') ?? ''));
+            }}>Dùng họ tên không dấu</Button>}
           rules={[
             { required: true, whitespace: true, message: 'Nhập tên đăng nhập.' },
             { max: 50, message: 'Tên đăng nhập tối đa 50 ký tự.' },
           ]}>
-          <Input disabled={user.username === 'admin'} autoComplete="off" maxLength={50} placeholder="Ví dụ: Nguyễn Văn An"
+          <Input disabled={user.username === 'admin'} autoComplete="off" maxLength={50} placeholder="Ví dụ: Nguyen Van An"
             onChange={() => setUseFullName(false)} />
         </Form.Item>
         {isNew && (

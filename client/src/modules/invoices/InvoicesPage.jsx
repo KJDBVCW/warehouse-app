@@ -206,7 +206,7 @@ export default function InvoicesPage() {
               <DocumentListShell
                 key={direction ?? 'all'}
                 screenKey="HD"
-                title="Đối chiếu hóa đơn"
+                title="Hóa đơn"
                 defaultExtraFilters={direction ? { direction } : undefined}
                 queryKeyBase="invoices"
                 fetchList={(params) => {

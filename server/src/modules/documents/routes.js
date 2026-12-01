@@ -496,7 +496,11 @@ export function buildDocumentListWorkbook(input, actor) {
   ws.getColumn(1).width = 7;
   cols.forEach(({ key, title }, index) => {
     const col = ws.getColumn(index + 2);
-    col.width = /note|description|reason|address|name/i.test(key) ? 32 : Math.min(30, Math.max(14, title.length + 3));
+    col.width = /note|description|reason|address|name/i.test(key)
+      ? 32
+      : moneyKeys.has(key)
+        ? Math.min(30, Math.max(17, title.length + 3))
+        : Math.min(30, Math.max(14, title.length + 3));
     if (moneyKeys.has(key)) col.numFmt = key === 'unitCost' ? excelFormats.unitCost : excelFormats.money;
     if (quantityKeys.has(key) || fieldTypes.get(key) === 'number') col.numFmt = excelFormats.quantity;
   });

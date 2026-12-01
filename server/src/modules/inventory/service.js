@@ -25,6 +25,7 @@ import {
   cancelDocument,
   getApprovalHistory,
   getApprovalRole,
+  getApprovalMode,
   getCurrentCycleL1ApproverId,
   hasEditedDocument,
   recordDocumentEditor,
@@ -37,7 +38,9 @@ import { checkBinCapacityWarnings } from './suggestions.js';
 import { listAttachmentsForDoc, listRemovedAttachmentsForDoc } from './attachments.js';
 import {
   assertBinMeetsItemStorage,
+  assertDisposalOrigin,
   assertWarehouseTypeDocRules,
+  isDisposalTransfer,
   isNewItemsWarehouse,
   isRecyclingWarehouse,
 } from '../../core/storageConditions.js';
@@ -339,6 +342,7 @@ function getImportRunMeta(importRunId) {
 function computeApprovalUiMeta(doc, actor) {
   const meta = docMeta(doc.doc_type);
   const level = doc.status === 'pending_l1' ? 1 : doc.status === 'pending_l2' ? 2 : null;
+  const approvalMode = getApprovalMode(meta.approvalDocType, doc.id, doc.status);
   const level1Cfg = getApprovalRole(meta.approvalDocType, 1);
   const level2Cfg = getApprovalRole(meta.approvalDocType, 2);
   const roleCodes = new Set((actor.roles ?? []).map((r) => r.code));
@@ -386,11 +390,12 @@ function computeApprovalUiMeta(doc, actor) {
 
   return {
     pendingLevel: level,
+    isFinalApproval: level === 2 || (level === 1 && approvalMode === 'level1'),
     canApproveNow,
     cannotApproveReason,
     canReceiveNow,
     cannotReceiveReason,
-    approvalConfig: { level1: level1Cfg, level2: level2Cfg },
+    approvalConfig: { mode: approvalMode, level1: level1Cfg, level2: level2Cfg },
   };
 }
 
@@ -556,6 +561,7 @@ export function listDocuments(filters, paging, actor) {
     return {
       ...mapDocHeader(r),
       pendingLevel: uiMeta.pendingLevel,
+      isFinalApproval: uiMeta.isFinalApproval,
       canApproveNow: uiMeta.canApproveNow,
       canReceiveNow: uiMeta.canReceiveNow,
     };
@@ -565,7 +571,7 @@ export function listDocuments(filters, paging, actor) {
 }
 
 /** Kiểm tra chứng từ gốc thật & hợp lệ ở GĐ4 (LSX, CK, KK, TRANSFER_DISCREPANCY). */
-function validateSourceReference(input, wh, { currentDocId = null, allowSystemReason = false } = {}) {
+function validateSourceReference(input, wh, { currentDocId = null, allowSystemReason = false, disposalTransfer = false } = {}) {
   if (!input.sourceType) return null;
 
   if (input.sourceType === 'LSX') {
@@ -710,6 +716,17 @@ function validateSourceReference(input, wh, { currentDocId = null, allowSystemRe
   }
 
   // GĐ5: Phiếu nhập mua gốc (NK) cho XK lý do trả hàng nhà cung cấp (`supplier_return`)
+  if (input.sourceType === 'NK' && disposalTransfer) {
+    const origin = db().prepare("SELECT id FROM inventory_documents WHERE id = ? AND doc_type = 'NK' AND status = 'posted' AND warehouse_id = ?")
+      .get(input.sourceId, input.warehouseId);
+    if (!origin) {
+      throw ruleViolation('INVALID_SOURCE_DOC', 'Chọn phiếu nhập gốc đã ghi sổ tại Kho xử lý.', [
+        { field: 'sourceId', message: 'Phiếu nhập gốc không hợp lệ.' },
+      ]);
+    }
+    return { type: 'disposalOrigin' };
+  }
+
   if (input.sourceType === 'NK') {
     if (input.docType !== 'XK' || input.reason !== 'supplier_return') {
       throw ruleViolation('INVALID_SOURCE_DOC', 'Chứng từ gốc NK chỉ dùng cho Phiếu xuất trả hàng nhà cung cấp.');
@@ -1170,7 +1187,8 @@ function prepareHeaderAndLines(input, { currentDocId = null, allowSystemReason =
     allowSystemReason,
   });
 
-  const sourceCtx = validateSourceReference(input, wh, { currentDocId, allowSystemReason });
+  const disposalTransfer = isDisposalTransfer(input.docType, input.reason, wh, destWh);
+  const sourceCtx = validateSourceReference(input, wh, { currentDocId, allowSystemReason, disposalTransfer });
   const isShortageReturnTransfer =
     input.docType === 'CK' &&
     sourceCtx?.type === 'TRANSFER_DISCREPANCY' &&
@@ -1410,7 +1428,12 @@ function prepareHeaderAndLines(input, { currentDocId = null, allowSystemReason =
               [{ field: `lines.${idx}.lotId`, message: 'Lô đã hết hạn, không được xuất.' }],
             );
           }
-          if (lot.status === 'quarantine' || lot.status === 'locked') {
+          if (lot.status === 'quarantine' && disposalTransfer) {
+            assertDisposalOrigin({
+              sourceType: input.sourceType, sourceId: input.sourceId, warehouseId: input.warehouseId,
+              itemId: item.id, lotId, postingDate,
+            });
+          } else if (lot.status === 'quarantine' || lot.status === 'locked') {
             throw ruleViolation(
               'BR-L2_LOT_NOT_AVAILABLE',
               `Dòng ${idx + 1} (${item.code}, lô ${lot.lot_no}): Lô đang ở trạng thái ${lot.status === 'quarantine' ? 'chờ kiểm tra (cách ly)' : 'khóa'}, không được xuất.`,
@@ -1727,6 +1750,11 @@ function validateBeforeSubmitDoc(doc) {
     assertMaterialPurchaseWarehouse(doc.source_id, doc.warehouse_id);
   }
   const effectivePostingDate = doc.posting_date ?? doc.doc_date;
+  const srcWh = db().prepare('SELECT id, code, name, type FROM warehouses WHERE id = ?').get(doc.warehouse_id);
+  const dstWh = doc.dest_warehouse_id
+    ? db().prepare('SELECT id, code, name, type FROM warehouses WHERE id = ?').get(doc.dest_warehouse_id)
+    : null;
+  const disposalTransfer = isDisposalTransfer(doc.doc_type, doc.reason, srcWh, dstWh);
   if (effectivePostingDate < doc.doc_date) {
     throw ruleViolation('BR-D8_POSTING_BEFORE_DOC_DATE', 'Ngày hạch toán không được nhỏ hơn ngày chứng từ.');
   }
@@ -1762,7 +1790,7 @@ function validateBeforeSubmitDoc(doc) {
         sourceId: doc.source_id,
       },
       wh,
-      { currentDocId: doc.id },
+      { currentDocId: doc.id, disposalTransfer },
     );
     const docLinesForCheck = db()
       .prepare(
@@ -1823,10 +1851,6 @@ function validateBeforeSubmitDoc(doc) {
       ((doc.reason === 'assembly' && r.line_role === 'component') || (doc.reason === 'disassembly' && r.line_role === 'finished')));
 
   // Phần D & E: Kiểm tra lại quy tắc loại kho và điều kiện bảo quản trước khi gửi duyệt
-  const srcWh = db().prepare('SELECT id, code, name, type FROM warehouses WHERE id = ?').get(doc.warehouse_id);
-  const dstWh = doc.dest_warehouse_id
-    ? db().prepare('SELECT id, code, name, type FROM warehouses WHERE id = ?').get(doc.dest_warehouse_id)
-    : null;
   assertWarehouseTypeDocRules({
     docType: doc.doc_type,
     reason: doc.reason,
@@ -1901,7 +1925,12 @@ function validateBeforeSubmitDoc(doc) {
             `Dòng ${r.line_no} (${r.item_code}, lô ${r.lot_no}): Lô đã hết hạn tính đến ngày hạch toán ${effectivePostingDate}, không được xuất.`,
           );
         }
-        if (r.lot_status === 'quarantine' || r.lot_status === 'locked') {
+        if (r.lot_status === 'quarantine' && disposalTransfer) {
+          assertDisposalOrigin({
+            sourceType: doc.source_type, sourceId: doc.source_id, warehouseId: doc.warehouse_id,
+            itemId: r.item_id, lotId: r.lot_id, postingDate: effectivePostingDate,
+          });
+        } else if (r.lot_status === 'quarantine' || r.lot_status === 'locked') {
           throw ruleViolation(
             'BR-L2_LOT_NOT_AVAILABLE',
             `Dòng ${r.line_no} (${r.item_code}, lô ${r.lot_no}): Lô không ở trạng thái khả dụng, không được xuất.`,
@@ -2190,15 +2219,24 @@ export function getDocumentHistory(id, actor) {
 
 /**
  * MH25 – Danh sách chứng từ chờ duyệt của người dùng hiện tại (gồm cả NK/XK/CK/LR/DK, LSX và KK).
- * B2: ADMIN không được duyệt → luôn rỗng.
+ * B2: danh sách cá nhân của ADMIN luôn rỗng. Chế độ theo dõi dành riêng cho ADMIN.
  * B3: Người lập hoặc từng sửa phiếu không thấy phiếu trong danh sách chờ duyệt.
  */
-export function listPendingApprovals(actor) {
-  if (isAdmin(actor)) return [];
+export function listPendingApprovals(actor, { overview = false } = {}) {
+  if (overview && !isAdmin(actor)) throw forbidden('Chỉ quản trị hệ thống được xem toàn bộ chứng từ chờ duyệt.');
+  if (!overview && isAdmin(actor)) return [];
 
   const allowedWh = allowedWarehouseIds(actor);
   const roleCodes = new Set((actor.roles ?? []).map((r) => r.code));
   const items = [];
+  const visibleRole = (row, approvalDocType, table, level) => {
+    const config = getApprovalRole(approvalDocType, level);
+    if (overview) return config;
+    if (!config.roleCode || !roleCodes.has(config.roleCode)) return null;
+    if (row.created_by === actor.id || hasEditedDocument(approvalDocType, table, row.id, actor.id)) return null;
+    if (level === 2 && getCurrentCycleL1ApproverId(approvalDocType, row.id) === actor.id) return null;
+    return config;
+  };
 
   // 1) Chứng từ kho (NK, XK, CK, LR, DK)
   const where = ["d.status IN ('pending_l1', 'pending_l2')"];
@@ -2214,11 +2252,9 @@ export function listPendingApprovals(actor) {
   for (const r of candidates) {
     const meta = docMeta(r.doc_type);
     if (!hasPermission(actor, meta.fn, 'approve')) continue;
-    if (r.created_by === actor.id || hasEditedDocument(meta.approvalDocType, 'inventory_documents', r.id, actor.id)) continue;
     const level = r.status === 'pending_l1' ? 1 : 2;
-    const cfg = getApprovalRole(meta.approvalDocType, level);
-    if (!cfg.roleId || !cfg.roleCode || !roleCodes.has(cfg.roleCode)) continue;
-    if (level === 2 && getCurrentCycleL1ApproverId(meta.approvalDocType, r.id) === actor.id) continue;
+    const cfg = visibleRole(r, meta.approvalDocType, 'inventory_documents', level);
+    if (!cfg) continue;
 
     items.push({
       ...mapDocHeader(r),
@@ -2248,11 +2284,9 @@ export function listPendingApprovals(actor) {
       .all();
     for (const p of poRows) {
       if (!canUseWarehouse(actor, p.material_warehouse_id) || !canUseWarehouse(actor, p.finished_warehouse_id)) continue;
-      if (p.created_by === actor.id || hasEditedDocument('PRODUCTION_ORDER', 'production_orders', p.id, actor.id)) continue;
       const level = p.status === 'pending_l1' ? 1 : 2;
-      const cfg = getApprovalRole('PRODUCTION_ORDER', level);
-      if (!cfg.roleId || !cfg.roleCode || !roleCodes.has(cfg.roleCode)) continue;
-      if (level === 2 && getCurrentCycleL1ApproverId('PRODUCTION_ORDER', p.id) === actor.id) continue;
+      const cfg = visibleRole(p, 'PRODUCTION_ORDER', 'production_orders', level);
+      if (!cfg) continue;
 
       items.push({
         id: p.id,
@@ -2293,11 +2327,9 @@ export function listPendingApprovals(actor) {
       .all();
     for (const s of stRows) {
       if (!canUseWarehouse(actor, s.warehouse_id)) continue;
-      if (s.created_by === actor.id || hasEditedDocument('STOCKTAKE', 'stocktakes', s.id, actor.id)) continue;
       const level = s.status === 'pending_l1' ? 1 : 2;
-      const cfg = getApprovalRole('STOCKTAKE', level);
-      if (!cfg.roleId || !cfg.roleCode || !roleCodes.has(cfg.roleCode)) continue;
-      if (level === 2 && getCurrentCycleL1ApproverId('STOCKTAKE', s.id) === actor.id) continue;
+      const cfg = visibleRole(s, 'STOCKTAKE', 'stocktakes', level);
+      if (!cfg) continue;
 
       items.push({
         id: s.id,
@@ -2336,11 +2368,9 @@ export function listPendingApprovals(actor) {
       )
       .all();
     for (const po of poRows) {
-      if (po.created_by === actor.id || hasEditedDocument('PURCHASE_ORDER', 'purchase_orders', po.id, actor.id)) continue;
       const level = po.status === 'pending_l1' ? 1 : 2;
-      const cfg = getApprovalRole('PURCHASE_ORDER', level);
-      if (!cfg.roleId || !cfg.roleCode || !roleCodes.has(cfg.roleCode)) continue;
-      if (level === 2 && getCurrentCycleL1ApproverId('PURCHASE_ORDER', po.id) === actor.id) continue;
+      const cfg = visibleRole(po, 'PURCHASE_ORDER', 'purchase_orders', level);
+      if (!cfg) continue;
 
       items.push({
         id: po.id,
@@ -2379,11 +2409,9 @@ export function listPendingApprovals(actor) {
       )
       .all();
     for (const so of soRows) {
-      if (so.created_by === actor.id || hasEditedDocument('SALES_ORDER', 'sales_orders', so.id, actor.id)) continue;
       const level = so.status === 'pending_l1' ? 1 : 2;
-      const cfg = getApprovalRole('SALES_ORDER', level);
-      if (!cfg.roleId || !cfg.roleCode || !roleCodes.has(cfg.roleCode)) continue;
-      if (level === 2 && getCurrentCycleL1ApproverId('SALES_ORDER', so.id) === actor.id) continue;
+      const cfg = visibleRole(so, 'SALES_ORDER', 'sales_orders', level);
+      if (!cfg) continue;
 
       items.push({
         id: so.id,

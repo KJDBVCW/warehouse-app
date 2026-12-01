@@ -23,11 +23,11 @@ export function hasWarehouseGeometry(plan) {
 }
 
 const demoZones = [
-  { id: 1, code: 'NH', name: 'Tiếp nhận và QC', xCm: 0, yCm: 0, lengthCm: 880, widthCm: 520, displayColor: '#d68c28' },
-  { id: 2, code: 'NVL', name: 'Nguyên vật liệu', xCm: 0, yCm: 720, lengthCm: 1230, widthCm: 700, displayColor: '#26757e' },
-  { id: 3, code: 'TP', name: 'Thành phẩm', xCm: 1490, yCm: 720, lengthCm: 910, widthCm: 700, displayColor: '#527945' },
-  { id: 4, code: 'XL', name: 'Khu chờ xử lý', xCm: 1120, yCm: 0, lengthCm: 590, widthCm: 520, displayColor: '#a36b94' },
-  { id: 5, code: 'XH', name: 'Chờ xuất hàng', xCm: 1830, yCm: 0, lengthCm: 570, widthCm: 520, displayColor: '#6865a8' },
+  { id: 1, code: 'NH', name: 'Khu tiếp nhận và QC 01', xCm: 0, yCm: 0, lengthCm: 880, widthCm: 520, displayColor: '#d68c28' },
+  { id: 2, code: 'NVL', name: 'Khu nguyên vật liệu 01', xCm: 0, yCm: 720, lengthCm: 1230, widthCm: 700, displayColor: '#26757e' },
+  { id: 3, code: 'TP', name: 'Khu thành phẩm 01', xCm: 1490, yCm: 720, lengthCm: 910, widthCm: 700, displayColor: '#527945' },
+  { id: 4, code: 'XL', name: 'Khu chờ xử lý 01', xCm: 1120, yCm: 0, lengthCm: 590, widthCm: 520, displayColor: '#a36b94' },
+  { id: 5, code: 'XH', name: 'Khu chờ xuất hàng 01', xCm: 1830, yCm: 0, lengthCm: 570, widthCm: 520, displayColor: '#6865a8' },
 ];
 export const warehouseMapExample = {
   warehouse: { lengthCm: 2400, widthCm: 1420,
@@ -58,7 +58,7 @@ function ZoneGroups({ zones, racks, bins, onSelectRack, onSelectBin }) {
           </button>)}
           {zoneBins.map((b) => <button type="button" key={b.id} onClick={() => onSelectBin(b.id)} data-highlighted={b.highlighted || undefined}>
             <span className="stock-map-mini-bin" aria-hidden="true" />
-            <span><strong>{b.code}</strong><small>{b.stocks?.length ? 'Có hàng' : 'Trống'}</small></span>
+            <span><strong>Ô {b.code}</strong><small>{b.stocks?.length ? 'Có hàng' : 'Trống'}</small></span>
           </button>)}
           {!zoneRacks.length && !zoneBins.length && <small>Chưa có kệ hoặc ô.</small>}
         </div>
@@ -140,12 +140,12 @@ function FloorDrawing({ plan, onSelectRack, onSelectBin, selectedRackId, zoom })
       {floorBins.filter(hasBinRect).map((b) => {
         const box = rect(b.xCm, b.yCm, b.widthCm, b.depthCm);
         return <g key={b.id} {...actionable('Ô ' + b.code, onSelectBin && (() => onSelectBin(b.id)))}>
-          <title>{b.code}</title>
+          <title>Ô {b.code}</title>
           <rect {...box} rx="3" fill={colorOf(b.zoneId)} fillOpacity={b.stocks?.length ? '.95' : '.56'}
             stroke={b.highlighted ? '#1f5598' : b.hasExpiredLot || b.hasWrongCondition || b.hasQuarantineLot ? '#b42e24' : '#fffdf8'}
             strokeWidth={b.highlighted || b.hasExpiredLot || b.hasWrongCondition || b.hasQuarantineLot ? 3 : 1.4} />
           {box.width > 35 && box.height > 20 && <text x={box.x + box.width / 2} y={box.y + box.height / 2 + 4}
-            fill="white" stroke="#29312e" strokeWidth="2.5" paintOrder="stroke" textAnchor="middle" fontSize="11" fontWeight="700">{b.code}</text>}
+            fill="white" stroke="#29312e" strokeWidth="2.5" paintOrder="stroke" textAnchor="middle" fontSize="11" fontWeight="700">Ô {b.code}</text>}
         </g>;
       })}
       {(warehouse.doors ?? []).map((door, index) => {

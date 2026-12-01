@@ -511,7 +511,7 @@ export async function buildControlSummaryExcel(summary) {
   for (const [sheet, widths] of [
     [wsEnv, [14, 12, 14, 14, 15, 14, 16, 31, 22, 33]],
     [wsSafe, [14, 12, 14, 12, 12, 12, 13, 14, 35, 35, 22]],
-    [wsDmg, [17, 12, 13, 15, 30, 15, 12, 10, 12, 18, 15, 34]],
+    [wsDmg, [17, 12, 13, 15, 30, 15, 14, 10, 12, 18, 15, 34]],
   ]) {
     widths.forEach((width, index) => { sheet.getColumn(index + 1).width = width; });
     formatWorksheet(sheet, { filter: true });

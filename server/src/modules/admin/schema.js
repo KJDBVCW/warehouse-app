@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ROLES } from '../../db/seed.js';
 import { isValidPermission } from '../../core/permissions/catalog.js';
-import { cleanUsername } from '../../core/username.js';
+import { usernameWithoutAccents } from '../../core/username.js';
 
 const roleCodes = z
   .array(z.enum(ROLES.map((r) => r.code)))
@@ -11,11 +11,11 @@ const roleCodes = z
 
 // Chính sách mật khẩu đang để trống (SRS mục 10): chỉ yêu cầu không rỗng.
 const password = z.string().min(1, 'Nhập mật khẩu.').max(200);
-const username = z.string().transform(cleanUsername).pipe(z.string()
+const username = z.string().transform(usernameWithoutAccents).pipe(z.string()
   .min(1, 'Nhập tên đăng nhập.')
   .max(50, 'Tối đa 50 ký tự.')
-  .regex(/^[\p{L}\p{M}\p{N}._-]+(?: [\p{L}\p{M}\p{N}._-]+)*$/u,
-    'Dùng chữ, số, khoảng trắng, dấu chấm, gạch ngang hoặc gạch dưới.'));
+  .regex(/^[A-Za-z0-9._-]+(?: [A-Za-z0-9._-]+)*$/,
+    'Dùng chữ không dấu, số, khoảng trắng, dấu chấm, gạch ngang hoặc gạch dưới.'));
 
 export const listUsersQuery = z.object({
   q: z.string().trim().optional(),
@@ -40,6 +40,13 @@ export const updateUserSchema = z.object({
 
 export const resetPasswordSchema = z.object({ newPassword: password });
 
+export const roleDetailsSchema = z.object({
+  name: z.string().transform((value) => value.trim().replace(/\p{Zs}+/gu, ' ').normalize('NFC'))
+    .pipe(z.string().min(1, 'Nhập tên vai trò.').max(120, 'Tên vai trò tối đa 120 ký tự.')
+      .regex(/^[^\p{Cc}\p{Zl}\p{Zp}]+$/u, 'Tên vai trò chỉ dùng một dòng.')),
+  description: z.string().trim().max(500, 'Mô tả tối đa 500 ký tự.').default(''),
+});
+
 export const rolePermissionsSchema = z.object({
   permissions: z
     .array(z.object({ functionCode: z.string(), action: z.string() }))
@@ -62,9 +69,13 @@ export const approvalConfigSchema = z.object({
         roleId: z.number().int().positive().nullable(),
       }),
     )
-    .min(1)
-    .max(100),
-});
+    .max(100)
+    .default([]),
+  modes: z.array(z.object({
+    docType: z.string(),
+    mode: z.enum(['level1', 'level2', 'both']),
+  })).max(100).default([]),
+}).refine(({ items, modes }) => items.length > 0 || modes.length > 0, 'Chọn ít nhất một loại chứng từ để cập nhật.');
 
 export const auditQuery = z.object({
   userId: z.coerce.number().int().positive().optional(),

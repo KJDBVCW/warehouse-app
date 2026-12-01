@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth } from '../../middlewares/auth.js';
 import { requirePermission } from '../../middlewares/permission.js';
+import { hasPermission } from '../../core/permissions/index.js';
+import { forbidden } from '../../core/errors/index.js';
 import { pageResult, parsePaging } from '../../core/paging.js';
 import * as svc from './service.js';
 import { listReservations, releaseStock, reservationStock, reserveStock } from './reservations.js';
@@ -28,19 +30,31 @@ const receiptTemplate = z.object({
     lines: z.array(receiptColumnOptions.extend({
       source: z.enum(['standard', 'custom']), field: text(60),
       kind: z.enum(['text', 'number', 'date']).optional(),
-    })).max(27),
+    })).max(30),
     info: z.array(receiptLayoutOptions.extend({ fieldId: id })).max(100),
   }).optional(),
 });
-router.get('/receipt-form-templates', requirePermission('INV_RECEIPT', 'view'), (req, res) => {
-  res.json({ data: listReceiptTemplates(req.user) });
+const templatePermissions = {
+  NK: 'INV_RECEIPT', XK: 'INV_ISSUE', CK: 'INV_TRANSFER', LR: 'INV_ASSEMBLY', DK: 'OPENING_BALANCE',
+  HD: 'INVOICE', DMH: 'PURCHASE_ORDER', DBH: 'SALES_ORDER', LSX: 'PRODUCTION_ORDER', KK: 'STOCKTAKE',
+};
+const templateQuery = z.object({ docType: z.enum(Object.keys(templatePermissions)).default('NK') });
+function requireTemplateAccess(req) {
+  const { docType } = templateQuery.parse(req.query);
+  if (!hasPermission(req.user, templatePermissions[docType], 'view')) throw forbidden('Bạn không có quyền xem mẫu của loại chứng từ này.');
+  return docType;
+}
+router.get('/receipt-form-templates', (req, res) => {
+  res.json({ data: listReceiptTemplates(req.user, requireTemplateAccess(req)) });
 });
-router.post('/receipt-form-templates', requirePermission('INV_RECEIPT', 'view'), (req, res) => {
-  res.status(201).json({ data: saveReceiptTemplate(null, receiptTemplate.parse(req.body), req.user, req.ip) });
+router.post('/receipt-form-templates', (req, res) => {
+  const docType = requireTemplateAccess(req);
+  res.status(201).json({ data: saveReceiptTemplate(null, receiptTemplate.parse(req.body), req.user, req.ip, docType) });
 });
-router.put('/receipt-form-templates/:id', requirePermission('INV_RECEIPT', 'view'), (req, res) => {
+router.put('/receipt-form-templates/:id', (req, res) => {
+  const docType = requireTemplateAccess(req);
   const input = z.union([receiptTemplate.extend({ version: id }), z.object({ archived: z.literal(true), version: id })]).parse(req.body);
-  res.json({ data: saveReceiptTemplate(idOf(req), input, req.user, req.ip) });
+  res.json({ data: saveReceiptTemplate(idOf(req), input, req.user, req.ip, docType) });
 });
 const statuses = z.enum(['assigned', 'in_progress', 'done', 'exception', 'cancelled']);
 const taskInput = z.object({
