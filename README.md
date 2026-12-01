@@ -379,6 +379,10 @@ Mở `http://localhost:3001` sau khi đã chạy `npm run build`. Nếu bỏ qua
 - Nút bánh răng ở đầu phiếu dùng chung cách chọn mẫu chuẩn, sửa mẫu, thêm mẫu và quản lý mẫu. Mỗi loại chứng từ có danh sách mẫu riêng.
 - Nhập kho mở từ Kho, Mua hàng và Bán hàng dùng cùng đầu phiếu và bảng dòng hàng. Hóa đơn đặt loại và số hóa đơn ở đầu biểu mẫu.
 
+## GĐ31 – Chuyển lô cách ly sang Kho hủy
+
+Trong **Kho → Chuyển kho**, chọn Kho xử lý làm kho đi và Kho hủy làm kho đến. Với lô đang cách ly, chọn phiếu nhập hoặc phiếu chuyển gốc đã ghi nhận lô vào Kho xử lý. Phiếu đi qua cấu hình duyệt đang áp dụng. Thủ kho tại Kho hủy nhập lượng nhận thực tế. Hệ thống giữ mã lô và trạng thái cách ly, đồng thời lập biên bản nếu nhận lệch.
+
 ## Ghi chú kỹ thuật
 
 - Mở lại bộ dữ liệu diễn tập đã lưu bằng `npm run start:rehearsal`. Ứng dụng thử chạy ở `http://127.0.0.1:4208` và đọc SQLite cùng tệp đính kèm tại `server/data/rehearsal/`. Cần có sẵn bản dữ liệu mẫu trong thư mục này.

@@ -174,6 +174,23 @@ export function assertBinMeetsItemStorage(itemId, binId, { field = 'binId', pref
 
 export const isProcessingWarehouse = (wh) => wh?.type === 'processing';
 export const isDisposalWarehouse = (wh) => wh?.type === 'disposal' || wh?.type === 'scrap';
+
+export const isDisposalTransfer = (docType, reason, from, to) =>
+  docType === 'CK' && reason === 'transfer' && isProcessingWarehouse(from) && isDisposalWarehouse(to);
+
+export function assertDisposalOrigin({ sourceType, sourceId, warehouseId, itemId, lotId, postingDate }) {
+  const origin = ['NK', 'CK'].includes(sourceType) && db().prepare(
+    `SELECT 1 FROM stock_ledger s JOIN inventory_documents d ON d.id = s.document_id
+      WHERE d.id = ? AND d.doc_type = ? AND d.status = 'posted'
+        AND s.warehouse_id = ? AND s.item_id = ? AND s.lot_id = ?
+        AND s.qty_in_milli > 0 AND s.posting_date <= ? LIMIT 1`,
+  ).get(sourceId, sourceType, warehouseId, itemId, lotId, postingDate);
+  if (!origin) {
+    throw ruleViolation('BR-WH5_DISPOSAL_ORIGIN_REQUIRED',
+      'Chọn phiếu nhập hoặc phiếu chuyển kho gốc đã ghi nhận lô này vào Kho xử lý trước hoặc trong ngày hạch toán.',
+      [{ field: 'sourceId', message: 'Chứng từ gốc phải có phát sinh nhập của đúng lô tại Kho xử lý.' }]);
+  }
+}
 export const isRecyclingWarehouse = (wh) => wh?.type === 'recycling';
 export const isNewItemsWarehouse = (wh) => wh?.type === 'new_items';
 export const isNormalStorageWarehouse = (wh) => ['raw', 'finished', 'goods', 'recycling'].includes(wh?.type);

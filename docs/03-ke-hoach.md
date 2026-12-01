@@ -47,6 +47,7 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 | 28 | Thứ tự tab phân hệ Kho | Quy trình đứng đầu và mở mặc định. Điều hành ca vẫn mở được từ tab thứ hai. | Kiểm tra trên Local 5173 |
 | 29 | Đầu phiếu kho và tra chứng từ nguồn | Tra số hoặc nhập tham chiếu cạnh loại nghiệp vụ ở phiếu nhập, xuất, chuyển, lắp ráp/tháo dỡ và số dư đầu kỳ. | Kiểm tra trên Local 5173 |
 | 30 | Đồng nhất biểu mẫu chứng từ | Menu Hóa đơn, đầu phiếu nhập nhất quán, bánh răng và mẫu riêng cho từng loại chứng từ. | Đã kiểm tra trên Local 5173 |
+| 31 | Chuyển lô cách ly từ Kho xử lý sang Kho hủy | Chứng từ gốc khớp lô. Quyền nhận được kiểm tra. Nhận thiếu tạo một biên bản và không nhận lặp. | Đã triển khai |
 
 ## GĐ12 – Điều hành soạn hàng và bàn giao
 

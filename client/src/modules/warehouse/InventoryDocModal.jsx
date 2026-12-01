@@ -210,6 +210,7 @@ export default function InventoryDocModal({
         destWarehouseId: undefined,
         partnerId: initialValues?.partnerId ?? undefined,
         commercialSourceId: ['DMH', 'DBH', 'NK', 'XK'].includes(sourceType) ? sourceId : undefined,
+        disposalOrigin: undefined,
         lsxSourceId: sourceType === 'LSX' ? sourceId : undefined,
         contactPartnerId: undefined,
         contactName: '',
@@ -298,6 +299,7 @@ export default function InventoryDocModal({
   });
 
   const selectedWarehouseId = Form.useWatch('warehouseId', form);
+  const selectedDestWarehouseId = Form.useWatch('destWarehouseId', form);
   const selectedReason = Form.useWatch('reason', form) ?? doc?.reason ?? initialValues?.reason ?? effectiveCfg.defaultReason;
   const selectedLsxId = Form.useWatch('lsxSourceId', form);
   const selectedCommercialSourceId = Form.useWatch('commercialSourceId', form);
@@ -317,6 +319,10 @@ export default function InventoryDocModal({
   const sourceKind = needsProductionOrder && !effectiveSourceType ? 'LSX' : commercialSourceKind;
   const sourceList = SOURCE_LISTS[sourceKind];
   const selectedSourceId = sourceKind === 'LSX' ? selectedLsxId : selectedCommercialSourceId;
+  const isDisposalTransfer = effectiveType === 'CK' && selectedReason === 'transfer'
+    && (warehousesMineQ.data ?? []).some((w) => w.id === selectedWarehouseId && w.type === 'processing')
+    && (warehousesAllQ.data ?? []).some((w) => w.id === selectedDestWarehouseId && ['disposal', 'scrap'].includes(w.type))
+    && effectiveSourceType !== 'TRANSFER_DISCREPANCY';
 
   useEffect(() => {
     const timeout = setTimeout(() => setSourceQueryText(sourceSearch.trim()), 250);
@@ -351,6 +357,28 @@ export default function InventoryDocModal({
     loading: sourceListQuery.isFetching,
     options: sourceOptions,
   };
+
+  const disposalOriginsQ = useQuery({
+    queryKey: ['disposal-origins', selectedWarehouseId, sourceQueryText],
+    enabled: open && editing && isDisposalTransfer,
+    queryFn: async () => {
+      const filters = { warehouseId: selectedWarehouseId, status: 'posted', q: sourceQueryText, pageSize: 50 };
+      const responses = await Promise.all(['NK', 'CK'].filter((type) =>
+        can(type === 'NK' ? 'INV_RECEIPT' : 'INV_TRANSFER', 'view'),
+      ).map((type) => inventoryApi.list({ ...filters, type })));
+      return responses.flatMap(({ data }) => data.filter((row) =>
+        row.docType === 'NK' || row.destWarehouseId === selectedWarehouseId,
+      ).map((row) => ({ value: `${row.docType}:${row.id}`, label: row.docNo })));
+    },
+  });
+  const selectedDisposalOrigin = Form.useWatch('disposalOrigin', form);
+  const disposalOriginOptions = [...(disposalOriginsQ.data ?? [])];
+  if (selectedDisposalOrigin && !disposalOriginOptions.some((option) => option.value === selectedDisposalOrigin)) {
+    disposalOriginOptions.unshift({
+      value: selectedDisposalOrigin,
+      label: selectedSourceOption?.value === selectedDisposalOrigin ? selectedSourceOption.label : effectiveSourceDocNo ?? selectedDisposalOrigin,
+    });
+  }
 
   const binsQ = useQuery({
     queryKey: ['bins-wh', selectedWarehouseId],
@@ -423,6 +451,7 @@ export default function InventoryDocModal({
       adjustedDocumentId: doc.adjustedDocumentId ?? undefined,
       lsxSourceId: doc.sourceType === 'LSX' ? doc.sourceId ?? undefined : undefined,
       commercialSourceId: ['DMH', 'DBH', 'NK', 'XK'].includes(doc.sourceType) ? doc.sourceId ?? undefined : undefined,
+      disposalOrigin: doc.docType === 'CK' && ['NK', 'CK'].includes(doc.sourceType) ? `${doc.sourceType}:${doc.sourceId}` : undefined,
       inspectionResult: doc.inspectionResult ?? '',
       note: doc.note,
     });
@@ -823,18 +852,22 @@ export default function InventoryDocModal({
       }
       return base;
     });
-    const resolvedSourceType =
-      commercialSourceKind && header.commercialSourceId
-        ? commercialSourceKind
-        : needsProductionOrder && header.lsxSourceId
-          ? 'LSX'
-          : effectiveSourceType;
-    const resolvedSourceId =
-      commercialSourceKind && header.commercialSourceId
-        ? header.commercialSourceId
-        : needsProductionOrder && header.lsxSourceId
-          ? header.lsxSourceId
-          : effectiveSourceId;
+    let resolvedSourceType = effectiveSourceType;
+    let resolvedSourceId = effectiveSourceId;
+    if (isDisposalTransfer) {
+      const [type, id] = (header.disposalOrigin ?? '').split(':');
+      resolvedSourceType = type || null;
+      resolvedSourceId = Number(id) || null;
+    } else if (commercialSourceKind && header.commercialSourceId) {
+      resolvedSourceType = commercialSourceKind;
+      resolvedSourceId = header.commercialSourceId;
+    } else if (needsProductionOrder && header.lsxSourceId) {
+      resolvedSourceType = 'LSX';
+      resolvedSourceId = header.lsxSourceId;
+    } else if (effectiveType === 'CK' && effectiveSourceType === 'NK') {
+      resolvedSourceType = null;
+      resolvedSourceId = null;
+    }
     return {
       docType: effectiveType,
       docDate: header.docDate.format('YYYY-MM-DD'),
@@ -1676,7 +1709,19 @@ export default function InventoryDocModal({
                     </Link>
                   </div>
                 </> : undefined} />
-              {canChooseSource ? (
+              {editing && isDisposalTransfer ? (
+                <Form.Item name="disposalOrigin" className="warehouse-voucher-reference">
+                  <Select
+                    {...sourceSelectProps}
+                    options={disposalOriginOptions}
+                    loading={disposalOriginsQ.isFetching}
+                    aria-label="Phiếu gốc nhập lô vào Kho xử lý"
+                    placeholder="Tìm số phiếu nhập hoặc chuyển kho gốc"
+                    disabled={busy}
+                    allowClear
+                  />
+                </Form.Item>
+              ) : canChooseSource ? (
                 <Form.Item
                   className="warehouse-voucher-reference"
                   name={sourceKind === 'LSX' ? 'lsxSourceId' : 'commercialSourceId'}
@@ -1925,6 +1970,7 @@ export default function InventoryDocModal({
                               onChange={() => {
                                 setLines((prev) => prev.map((l) => ({ ...l, binId: null, destBinId: null })));
                                 form.setFieldValue('adjustedDocumentId', undefined);
+                                form.setFieldValue('disposalOrigin', undefined);
                               }}
                             />
                           </Form.Item>
@@ -1936,6 +1982,7 @@ export default function InventoryDocModal({
                                 showSearch
                                 optionFilterProp="label"
                                 placeholder="Chọn kho đến"
+                                onChange={() => form.setFieldValue('disposalOrigin', undefined)}
                                 options={(warehousesAllQ.data ?? [])
                                   .filter((w) => w.id !== selectedWarehouseId)
                                   .map((w) => ({ value: w.id, label: `${w.code} – ${w.name}` }))}

@@ -38,7 +38,9 @@ import { checkBinCapacityWarnings } from './suggestions.js';
 import { listAttachmentsForDoc, listRemovedAttachmentsForDoc } from './attachments.js';
 import {
   assertBinMeetsItemStorage,
+  assertDisposalOrigin,
   assertWarehouseTypeDocRules,
+  isDisposalTransfer,
   isNewItemsWarehouse,
   isRecyclingWarehouse,
 } from '../../core/storageConditions.js';
@@ -569,7 +571,7 @@ export function listDocuments(filters, paging, actor) {
 }
 
 /** Kiểm tra chứng từ gốc thật & hợp lệ ở GĐ4 (LSX, CK, KK, TRANSFER_DISCREPANCY). */
-function validateSourceReference(input, wh, { currentDocId = null, allowSystemReason = false } = {}) {
+function validateSourceReference(input, wh, { currentDocId = null, allowSystemReason = false, disposalTransfer = false } = {}) {
   if (!input.sourceType) return null;
 
   if (input.sourceType === 'LSX') {
@@ -714,6 +716,17 @@ function validateSourceReference(input, wh, { currentDocId = null, allowSystemRe
   }
 
   // GĐ5: Phiếu nhập mua gốc (NK) cho XK lý do trả hàng nhà cung cấp (`supplier_return`)
+  if (input.sourceType === 'NK' && disposalTransfer) {
+    const origin = db().prepare("SELECT id FROM inventory_documents WHERE id = ? AND doc_type = 'NK' AND status = 'posted' AND warehouse_id = ?")
+      .get(input.sourceId, input.warehouseId);
+    if (!origin) {
+      throw ruleViolation('INVALID_SOURCE_DOC', 'Chọn phiếu nhập gốc đã ghi sổ tại Kho xử lý.', [
+        { field: 'sourceId', message: 'Phiếu nhập gốc không hợp lệ.' },
+      ]);
+    }
+    return { type: 'disposalOrigin' };
+  }
+
   if (input.sourceType === 'NK') {
     if (input.docType !== 'XK' || input.reason !== 'supplier_return') {
       throw ruleViolation('INVALID_SOURCE_DOC', 'Chứng từ gốc NK chỉ dùng cho Phiếu xuất trả hàng nhà cung cấp.');
@@ -1174,7 +1187,8 @@ function prepareHeaderAndLines(input, { currentDocId = null, allowSystemReason =
     allowSystemReason,
   });
 
-  const sourceCtx = validateSourceReference(input, wh, { currentDocId, allowSystemReason });
+  const disposalTransfer = isDisposalTransfer(input.docType, input.reason, wh, destWh);
+  const sourceCtx = validateSourceReference(input, wh, { currentDocId, allowSystemReason, disposalTransfer });
   const isShortageReturnTransfer =
     input.docType === 'CK' &&
     sourceCtx?.type === 'TRANSFER_DISCREPANCY' &&
@@ -1414,7 +1428,12 @@ function prepareHeaderAndLines(input, { currentDocId = null, allowSystemReason =
               [{ field: `lines.${idx}.lotId`, message: 'Lô đã hết hạn, không được xuất.' }],
             );
           }
-          if (lot.status === 'quarantine' || lot.status === 'locked') {
+          if (lot.status === 'quarantine' && disposalTransfer) {
+            assertDisposalOrigin({
+              sourceType: input.sourceType, sourceId: input.sourceId, warehouseId: input.warehouseId,
+              itemId: item.id, lotId, postingDate,
+            });
+          } else if (lot.status === 'quarantine' || lot.status === 'locked') {
             throw ruleViolation(
               'BR-L2_LOT_NOT_AVAILABLE',
               `Dòng ${idx + 1} (${item.code}, lô ${lot.lot_no}): Lô đang ở trạng thái ${lot.status === 'quarantine' ? 'chờ kiểm tra (cách ly)' : 'khóa'}, không được xuất.`,
@@ -1731,6 +1750,11 @@ function validateBeforeSubmitDoc(doc) {
     assertMaterialPurchaseWarehouse(doc.source_id, doc.warehouse_id);
   }
   const effectivePostingDate = doc.posting_date ?? doc.doc_date;
+  const srcWh = db().prepare('SELECT id, code, name, type FROM warehouses WHERE id = ?').get(doc.warehouse_id);
+  const dstWh = doc.dest_warehouse_id
+    ? db().prepare('SELECT id, code, name, type FROM warehouses WHERE id = ?').get(doc.dest_warehouse_id)
+    : null;
+  const disposalTransfer = isDisposalTransfer(doc.doc_type, doc.reason, srcWh, dstWh);
   if (effectivePostingDate < doc.doc_date) {
     throw ruleViolation('BR-D8_POSTING_BEFORE_DOC_DATE', 'Ngày hạch toán không được nhỏ hơn ngày chứng từ.');
   }
@@ -1766,7 +1790,7 @@ function validateBeforeSubmitDoc(doc) {
         sourceId: doc.source_id,
       },
       wh,
-      { currentDocId: doc.id },
+      { currentDocId: doc.id, disposalTransfer },
     );
     const docLinesForCheck = db()
       .prepare(
@@ -1827,10 +1851,6 @@ function validateBeforeSubmitDoc(doc) {
       ((doc.reason === 'assembly' && r.line_role === 'component') || (doc.reason === 'disassembly' && r.line_role === 'finished')));
 
   // Phần D & E: Kiểm tra lại quy tắc loại kho và điều kiện bảo quản trước khi gửi duyệt
-  const srcWh = db().prepare('SELECT id, code, name, type FROM warehouses WHERE id = ?').get(doc.warehouse_id);
-  const dstWh = doc.dest_warehouse_id
-    ? db().prepare('SELECT id, code, name, type FROM warehouses WHERE id = ?').get(doc.dest_warehouse_id)
-    : null;
   assertWarehouseTypeDocRules({
     docType: doc.doc_type,
     reason: doc.reason,
@@ -1905,7 +1925,12 @@ function validateBeforeSubmitDoc(doc) {
             `Dòng ${r.line_no} (${r.item_code}, lô ${r.lot_no}): Lô đã hết hạn tính đến ngày hạch toán ${effectivePostingDate}, không được xuất.`,
           );
         }
-        if (r.lot_status === 'quarantine' || r.lot_status === 'locked') {
+        if (r.lot_status === 'quarantine' && disposalTransfer) {
+          assertDisposalOrigin({
+            sourceType: doc.source_type, sourceId: doc.source_id, warehouseId: doc.warehouse_id,
+            itemId: r.item_id, lotId: r.lot_id, postingDate: effectivePostingDate,
+          });
+        } else if (r.lot_status === 'quarantine' || r.lot_status === 'locked') {
           throw ruleViolation(
             'BR-L2_LOT_NOT_AVAILABLE',
             `Dòng ${r.line_no} (${r.item_code}, lô ${r.lot_no}): Lô không ở trạng thái khả dụng, không được xuất.`,

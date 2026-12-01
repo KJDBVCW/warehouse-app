@@ -5,7 +5,7 @@ import { writeAudit } from '../audit.js';
 import { assertNewPurchaseLot } from '../incomingQuality.js';
 import { heldByOtherDemand, localDay } from '../reservations.js';
 import { assertMaterialPurchaseWarehouse } from '../materialPurchaseScope.js';
-import { assertBinMeetsItemStorage, assertWarehouseTypeDocRules, isNewItemsWarehouse } from '../storageConditions.js';
+import { assertBinMeetsItemStorage, assertDisposalOrigin, assertWarehouseTypeDocRules, isDisposalTransfer, isNewItemsWarehouse } from '../storageConditions.js';
 import {
   assertInboundPogAndCapacity,
   assertNewItemsTransferDestinationHasPog,
@@ -474,6 +474,7 @@ function validateLinesAtPosting(doc, lines, effectivePostingDate) {
   });
 
   const shortageReturn = isShortageReturnTransfer(doc);
+  const disposalTransfer = isDisposalTransfer(doc.doc_type, doc.reason, srcWh, dstWh);
   const isLineInbound = (l) =>
     doc.doc_type === 'NK' ||
     doc.doc_type === 'DK' ||
@@ -562,6 +563,11 @@ function validateLinesAtPosting(doc, lines, effectivePostingDate) {
           code: 'BR-L2_LOT_EXPIRED',
           field: `lines.${idx}.lotId`,
           message: `Dòng ${idx + 1} (${l.item_code}, lô ${l.lot_no}): Lô đã hết hạn (${l.lot_exp_date ?? 'trạng thái hết hạn'}) tính đến ngày hạch toán ${effectivePostingDate}, không được xuất.`,
+        });
+      } else if (l.lot_status === 'quarantine' && disposalTransfer) {
+        assertDisposalOrigin({
+          sourceType: doc.source_type, sourceId: doc.source_id, warehouseId: doc.warehouse_id,
+          itemId: l.item_id, lotId: l.lot_id, postingDate: effectivePostingDate,
         });
       } else if (l.lot_status === 'locked' || l.lot_status === 'quarantine') {
         lotErrors.push({
@@ -1881,6 +1887,18 @@ export function unpostInventoryDocument(docId, { userId, reason = '' } = {}) {
         `Phiếu đang có chứng từ trả hàng liên kết (${retDoc.doc_no}), không thể bỏ ghi sổ.`,
       );
     }
+  }
+
+  const disposalTransfer = db().prepare(
+    `SELECT d.doc_no FROM inventory_documents d
+      JOIN warehouses src ON src.id = d.warehouse_id JOIN warehouses dst ON dst.id = d.dest_warehouse_id
+      WHERE d.source_type = ? AND d.source_id = ? AND d.doc_type = 'CK' AND d.reason = 'transfer'
+        AND src.type = 'processing' AND dst.type IN ('disposal', 'scrap')
+        AND d.id <> ? AND d.status <> 'cancelled' LIMIT 1`,
+  ).get(doc.doc_type, docId, docId);
+  if (disposalTransfer) {
+    throw ruleViolation('BR-WH5_DISPOSAL_ORIGIN_IN_USE',
+      `Chứng từ đang được phiếu chuyển sang Kho hủy ${disposalTransfer.doc_no} tham chiếu.`);
   }
 
   const entries = db().prepare('SELECT * FROM stock_ledger WHERE document_id = ? ORDER BY id').all(docId);

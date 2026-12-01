@@ -17,6 +17,15 @@ Mẫu:
 
 ---
 
+## GĐ31 – Chuyển lô cách ly sang Kho hủy
+
+- Chỉ cho phép phiếu chuyển từ Kho xử lý đến Kho hủy dùng lô đang cách ly trong phạm vi quy tắc hạn dùng hiện hành. Chọn phiếu nhập hoặc chuyển kho gốc đã ghi nhận đúng mã hàng, lô và Kho xử lý. Phiếu tiếp tục qua cấu hình duyệt hiện hành và người nhận phải có quyền tại Kho hủy. Ghi sổ và nhận hàng giữ cùng mã lô và trạng thái cách ly.
+- Ca API trong `gd6b.test.js` kiểm tra chặn sai tuyến, thiếu hoặc sai phiếu gốc và người nhận ngoài quyền kho. Chuyển 6 kg, nhận 5 kg tạo đúng một biên bản thiếu 1 kg. Gửi lại yêu cầu nhận bị từ chối và tồn giữ nguyên. Có thể kiểm tra thủ công tại **Kho → Chuyển kho** bằng tài khoản lập, duyệt và nhận riêng.
+- Mục cảnh báo hạn dùng áp dụng cho lô có ngày hết hạn. Báo cáo Tồn theo vị trí giữ ngưỡng mặc định 30 ngày. Vật tư không quản lý hạn dùng có thể để trống ngày này.
+- Mẫu 01-VT và 02-VT giữ trống cột số lượng theo chứng từ. Khi lập và duyệt phiếu, đối chiếu lượng nhân viên ghi với đơn hoặc phiếu nguồn và lượng đếm thực tế. Sau ghi sổ, sửa sai qua quy trình điều chỉnh có truy vết. Phạm vi vẫn là quản lý kho.
+- Với đơn giao thiếu và hai bên đồng ý dừng, phương án là lưu lý do và phần còn lại được chấp thuận không giao hoặc không nhận, giữ nguyên lượng đã ghi sổ và lượng thực nhận. Chờ chốt thẩm quyền và điều kiện kết thúc phần còn lại trước khi lập trình.
+- GĐ25 đã triển khai cấu hình số cấp. Việc chuẩn bị đưa vào doanh nghiệp là áp dụng cấu hình và cấp quyền kho theo nhân sự thực tế. Hồ sơ Local 5173 dùng làm minh chứng kiểm thử hệ thống. Ca thực địa cần khu kho và người phụ trách thực tế.
+
 ## GĐ30 – Đồng nhất biểu mẫu chứng từ (Codex)
 
 - Đổi tên menu và danh sách thành Hóa đơn. Tính năng đối chiếu và các liên kết chứng từ tiếp tục dùng trong phân hệ.

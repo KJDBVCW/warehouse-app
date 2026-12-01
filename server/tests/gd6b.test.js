@@ -965,4 +965,40 @@ describe('Kiểm thử bổ sung quản lý kho và xử lý hàng', () => {
     expect(stock(ids.binDisp)).toBe(0);
     expect(db.prepare('SELECT SUM(qty_out_milli) FROM stock_ledger WHERE document_id=?').pluck().get(disposed.id)).toBe(2000);
   });
+
+  it('chuyển lô cách ly đúng tuyến, giữ chứng từ nguồn và ghi nhận thiếu đúng một lần', async () => {
+    const item = (await admin.post('/api/items').send({
+      code: 'NVL-CACH-LY-HUY', name: 'Nguyên liệu xử lý', itemType: 'raw', baseUnitId: ids.kg, lotTracked: true,
+    }).expect(201)).body.data;
+    const receivedLine = { ...line(ids.binProc, 10), itemId: item.id, newLot: { lotNo: 'LO-CACH-LY-HUY' } };
+    const origin = await postDoc(staff, keeper, accountant, payload('NK', 'other', ids.whProc, ids.binProc, { lines: [receivedLine] }));
+    const lotId = origin.lines[0].lotId;
+    await admin.post(`/api/lots/${lotId}/status`).send({ status: 'quarantine' }).expect(200);
+    const move = payload('CK', 'transfer', ids.whProc, ids.binProc, {
+      destWarehouseId: ids.whDisp,
+      lines: [{ ...line(ids.binProc, 6), itemId: item.id, lotId }],
+    });
+    await error(move, 'BR-WH5_DISPOSAL_ORIGIN_REQUIRED');
+    await error({ ...move, destWarehouseId: ids.whRaw, inspectionResult: 'Kiểm thử tuyến sai' }, 'BR-L2_LOT_NOT_AVAILABLE');
+    const unrelatedOrigin = await postDoc(staff, keeper, accountant, payload('NK', 'other', ids.whProc, ids.binProc));
+    await error({ ...move, sourceType: 'NK', sourceId: unrelatedOrigin.id }, 'BR-WH5_DISPOSAL_ORIGIN_REQUIRED');
+    const approved = await postDoc(staff, keeper, accountant, { ...move, sourceType: 'NK', sourceId: origin.id });
+    expect(approved).toMatchObject({ sourceId: origin.id, sourceDocNo: origin.docNo, transferStatus: 'in_transit' });
+
+    const getLotStock = (binId) => db.prepare('SELECT COALESCE(SUM(qty_milli), 0) FROM stock_balances WHERE bin_id = ? AND lot_id = ?')
+      .pluck().get(binId, lotId);
+    const keeperOutside = await mkUser('keep6b-huy-ngoai', 'Thủ kho ngoài kho hủy', ['STOREKEEPER'], [ids.whProc]);
+    await receive(approved, ids.binDisp, 5, keeperOutside).expect(403);
+    expect(getLotStock(ids.binDisp)).toBe(0);
+    const result = (await receive(approved, ids.binDisp, 5).expect(200)).body.data;
+    expect(result.transferStatus).toBe('discrepancy');
+    await receive(approved, ids.binDisp, 5).expect(422);
+    expect(getLotStock(ids.binProc)).toBe(4000);
+    expect(getLotStock(ids.binDisp)).toBe(5000);
+    expect(db.prepare('SELECT status FROM lots WHERE id = ?').pluck().get(lotId)).toBe('quarantine');
+    expect(db.prepare('SELECT lot_id, diff_base_qty_milli FROM transfer_discrepancies WHERE document_id = ?').all(approved.id))
+      .toEqual([{ lot_id: lotId, diff_base_qty_milli: -1000 }]);
+    expect(db.prepare('SELECT COUNT(*) FROM stock_ledger WHERE document_id = ? AND warehouse_id = ? AND qty_in_milli > 0').pluck()
+      .get(approved.id, ids.whDisp)).toBe(1);
+  });
 });
