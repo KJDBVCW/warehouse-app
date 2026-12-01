@@ -1,8 +1,9 @@
-import { Card, Tooltip } from 'antd';
+import { Card, Tooltip, Typography } from 'antd';
 import { useNavigate } from 'react-router-dom';
 
-const GREEN = '#27500a';
-const MUTED = '#888780';
+// Cùng bảng màu với tab Quy trình của phân hệ Kho (ProcessTab.jsx): ô nền trắng, viền + biểu tượng xanh.
+const GREEN = '#3b6d11';
+const MUTED = '#bfbfbf';
 
 function DiagramNode({ node, onSelect }) {
   const { Icon } = node;
@@ -25,8 +26,8 @@ function DiagramNode({ node, onSelect }) {
           transform: 'translate(-50%, -50%)',
           width: 146,
           textAlign: 'center',
-          cursor: active ? 'pointer' : 'default',
-          opacity: active ? 1 : 0.48,
+          cursor: active ? 'pointer' : 'not-allowed',
+          opacity: active ? 1 : 0.5,
           userSelect: 'none',
         }}
       >
@@ -37,21 +38,19 @@ function DiagramNode({ node, onSelect }) {
             height: 56,
             margin: '0 auto 6px',
             borderRadius: 12,
-            background: active ? '#f2f7ec' : '#f4f4f2',
-            border: `1px solid ${active ? '#c0dd97' : '#e0dfd9'}`,
+            background: '#fff',
+            border: `1.5px solid ${active ? GREEN : MUTED}`,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            fontSize: 25,
+            fontSize: 26,
             color: active ? GREEN : MUTED,
-            transition: 'background 0.15s',
+            transition: 'background .15s',
           }}
         >
           <Icon />
         </div>
-        <div style={{ fontSize: 13, fontWeight: 500, lineHeight: 1.3, color: active ? '#1f2d30' : MUTED }}>
-          {node.label}
-        </div>
+        <Typography.Text style={{ textAlign: 'center', lineHeight: 1.3 }}>{node.label}</Typography.Text>
       </div>
     </Tooltip>
   );
@@ -138,13 +137,13 @@ export default function ProcessDiagram({
                       padding: '14px 8px',
                       textAlign: 'center',
                       borderLeft: i ? '1px solid #f0f0f0' : 'none',
-                      cursor: allowed ? 'pointer' : 'default',
-                      opacity: allowed ? 1 : 0.45,
+                      cursor: allowed ? 'pointer' : 'not-allowed',
+                      opacity: allowed ? 1 : 0.4,
                       userSelect: 'none',
                     }}
                   >
                     <Icon style={{ fontSize: 22, color: allowed ? GREEN : MUTED }} />
-                    <div style={{ marginTop: 6, fontSize: 13, color: allowed ? '#222' : MUTED }}>{s.label}</div>
+                    <div style={{ marginTop: 4 }}>{s.label}</div>
                   </div>
                 </Tooltip>
               );
