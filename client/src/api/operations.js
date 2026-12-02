@@ -50,6 +50,7 @@ export const operationsApi = {
 
   listSafetyChecks: (params) => apiFetch(`/ops/safety-checks${qs(params)}`),
   createSafetyCheck: (body) => apiFetch('/ops/safety-checks', { method: 'POST', body }),
+  updateSafetyAction: (id, body) => apiFetch(`/ops/safety-checks/${id}/action`, { method: 'POST', body }),
 
   listDamageReports: (params) => apiFetch(`/ops/damage-reports${qs(params)}`),
   createDamageReport: (body) => apiFetch('/ops/damage-reports', { method: 'POST', body }),

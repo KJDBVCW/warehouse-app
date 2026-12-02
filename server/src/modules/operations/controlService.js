@@ -186,6 +186,12 @@ export function listSafetyChecks(filters, actor) {
       overallStatus: r.overall_status,
       findings: r.findings,
       actionPlan: r.action_plan,
+      actionStatus: r.action_status,
+      actionOwner: r.action_owner,
+      actionDueDate: r.action_due_date,
+      closureNote: r.closure_note,
+      closedBy: r.closed_by,
+      closedAt: r.closed_at,
       checkedBy: r.checked_by,
       checkedByName: r.checked_by_name,
       checkedAt: r.checked_at,
@@ -201,8 +207,9 @@ export function createSafetyCheck(input, actor, ip) {
     const res = db()
       .prepare(
         `INSERT INTO warehouse_safety_checks
-           (warehouse_id, check_date, shift, aisle_clear, fire_safety_ok, stacking_ok, housekeeping_ok, overall_status, findings, action_plan, checked_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (warehouse_id, check_date, shift, aisle_clear, fire_safety_ok, stacking_ok, housekeeping_ok, overall_status,
+            findings, action_plan, action_status, action_owner, action_due_date, checked_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         input.warehouseId,
@@ -215,6 +222,9 @@ export function createSafetyCheck(input, actor, ip) {
         overallStatus,
         input.findings,
         input.actionPlan,
+        overallStatus === 'fail' ? 'open' : 'not_required',
+        input.actionOwner,
+        input.actionDueDate ?? null,
         actor.id,
       );
     const createdId = Number(res.lastInsertRowid);
@@ -230,6 +240,42 @@ export function createSafetyCheck(input, actor, ip) {
   })();
 
   return listSafetyChecks({ warehouseId: input.warehouseId }, actor).find((r) => r.id === id);
+}
+
+export function updateSafetyAction(id, input, actor, ip) {
+  const cur = db().prepare('SELECT * FROM warehouse_safety_checks WHERE id = ?').get(id);
+  if (!cur) throw notFound('Không tìm thấy phiếu kiểm tra an toàn.');
+  assertWarehouseAccess(actor, cur.warehouse_id);
+  if (cur.overall_status !== 'fail' || cur.action_status === 'not_required') {
+    throw ruleViolation('BR-OPS_SAFETY_ACTION', 'Phiếu đạt không có hành động khắc phục cần cập nhật.');
+  }
+  if (cur.action_status === 'closed') {
+    throw ruleViolation('BR-OPS_SAFETY_ACTION_CLOSED', 'Hành động đã đóng; cần lập phiếu kiểm tra mới nếu phát sinh lại.');
+  }
+  if (input.status === 'in_progress' && cur.action_status !== 'open' && cur.action_status !== 'in_progress') {
+    throw ruleViolation('BR-OPS_SAFETY_ACTION', 'Trạng thái hành động không hợp lệ.');
+  }
+
+  db().transaction(() => {
+    db().prepare(`UPDATE warehouse_safety_checks SET action_status = ?, closure_note = ?,
+      closed_by = ?, closed_at = ? WHERE id = ?`).run(
+      input.status,
+      input.status === 'closed' ? input.closureNote : '',
+      input.status === 'closed' ? actor.id : null,
+      input.status === 'closed' ? new Date().toISOString() : null,
+      id,
+    );
+    writeAudit({
+      userId: actor.id,
+      action: input.status === 'closed' ? 'OPS_SAFETY_ACTION_CLOSE' : 'OPS_SAFETY_ACTION_PROGRESS',
+      entity: 'warehouse_safety_checks',
+      entityId: id,
+      before: { actionStatus: cur.action_status, closureNote: cur.closure_note },
+      after: { actionStatus: input.status, closureNote: input.status === 'closed' ? input.closureNote : '' },
+      ip,
+    });
+  })();
+  return listSafetyChecks({ warehouseId: cur.warehouse_id }, actor).find((row) => row.id === id);
 }
 
 // =========================================================================
@@ -472,7 +518,7 @@ export async function buildControlSummaryExcel(summary) {
   }
 
   const wsSafe = wb.addWorksheet('An toàn & PCCC');
-  wsSafe.addRow(['Ngày', 'Ca', 'Kho', 'Lối đi', 'PCCC', 'Xếp tải', '5S/Vệ sinh', 'Kết quả', 'Phát hiện', 'Khắc phục', 'Người kiểm']).font = { bold: true };
+  wsSafe.addRow(['Ngày', 'Ca', 'Kho', 'Lối đi', 'PCCC', 'Xếp tải', '5S/Vệ sinh', 'Kết quả', 'Phát hiện', 'Biện pháp', 'Trạng thái khắc phục', 'Người phụ trách', 'Hạn xử lý', 'Kết quả đóng', 'Người kiểm']).font = { bold: true };
   for (const s of summary.safetyChecks) {
     wsSafe.addRow([
       excelDate(s.checkDate),
@@ -485,6 +531,10 @@ export async function buildControlSummaryExcel(summary) {
       s.overallStatus === 'pass' ? 'Đạt' : 'Không đạt',
       s.findings,
       s.actionPlan,
+      s.actionStatus,
+      s.actionOwner,
+      s.actionDueDate ? excelDate(s.actionDueDate) : '',
+      s.closureNote,
       s.checkedByName,
     ]);
   }
@@ -510,7 +560,7 @@ export async function buildControlSummaryExcel(summary) {
 
   for (const [sheet, widths] of [
     [wsEnv, [14, 12, 14, 14, 15, 14, 16, 31, 22, 33]],
-    [wsSafe, [14, 12, 14, 12, 12, 12, 13, 14, 35, 35, 22]],
+    [wsSafe, [14, 12, 14, 12, 12, 12, 13, 14, 35, 35, 20, 22, 14, 35, 22]],
     [wsDmg, [17, 12, 13, 15, 30, 15, 14, 10, 12, 18, 15, 34]],
   ]) {
     widths.forEach((width, index) => { sheet.getColumn(index + 1).width = width; });

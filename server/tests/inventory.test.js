@@ -1613,32 +1613,41 @@ describe('gợi ý Putaway 4 bước và FEFO', () => {
   });
 
   it('FEFO ưu tiên lô hạn dùng sớm hơn và loại lô hết hạn / cách ly khi bán hàng', async () => {
+    const fefoItem = (await admin.post('/api/items').send({
+      code: 'FEFO-ISOLATED', name: 'Mặt hàng riêng kiểm tra FEFO', itemType: 'raw', baseUnitId: ids.kg, lotTracked: true,
+    }).expect(201)).body.data;
     await postDocFlow(staff, keeper, accountant, {
       docType: 'NK',
       docDate: '2026-06-02',
       reason: 'other',
       warehouseId: ids.wh1,
-      note: 'Nhập lô hạn sớm hơn để kiểm thử FEFO',
+      note: 'Nhập bộ lô độc lập để kiểm thử FEFO',
       lines: [
         {
-          itemId: ids.itemLot,
+          itemId: fefoItem.id,
           unitId: ids.kg,
           qty: 80,
-          newLot: { lotNo: 'LO-SOM-HON', expDate: '2026-12-01' },
+          newLot: { lotNo: 'FEFO-EARLY', expDate: '2090-12-01' },
           binId: ids.binGrp,
           unitCost: 31000,
         },
+        { itemId: fefoItem.id, unitId: ids.kg, qty: 15, newLot: { lotNo: 'FEFO-MIDDLE', expDate: '2091-01-10' }, binId: ids.binGrp, unitCost: 31000 },
+        { itemId: fefoItem.id, unitId: ids.kg, qty: 5, newLot: { lotNo: 'FEFO-LATE', expDate: '2092-05-01' }, binId: ids.binGrp, unitCost: 31000 },
+        { itemId: fefoItem.id, unitId: ids.kg, qty: 20, newLot: { lotNo: 'FEFO-EXPIRED', expDate: '2025-01-01' }, binId: ids.binGrp, unitCost: 31000 },
+        { itemId: fefoItem.id, unitId: ids.kg, qty: 10, newLot: { lotNo: 'FEFO-QUARANTINE', expDate: '2090-11-01' }, binId: ids.binGrp, unitCost: 31000 },
       ],
     });
+    const quarantinedLotId = db.prepare("SELECT id FROM lots WHERE lot_no = 'FEFO-QUARANTINE'").pluck().get();
+    await admin.post(`/api/lots/${quarantinedLotId}/status`).send({ status: 'quarantine' }).expect(200);
 
     const pick = (
-      await staff.get(`/api/suggestions/picking?itemId=${ids.itemLot}&warehouseId=${ids.wh1}&qty=100&reason=sales`)
+      await staff.get(`/api/suggestions/picking?itemId=${fefoItem.id}&warehouseId=${ids.wh1}&qty=100&reason=sales`)
     ).body.data;
-    expect(pick.allocations.some((a) => a.lotNo === 'LO-HET-HAN')).toBe(false);
-    expect(pick.allocations.some((a) => a.lotNo === 'LO-CACH-LY')).toBe(false);
-    expect(pick.allocations[0]).toMatchObject({ lotNo: 'LO-SOM-HON', suggestedQty: 80 });
-    expect(pick.allocations[1]).toMatchObject({ lotNo: 'LO-B8', suggestedQty: 15 });
-    expect(pick.allocations[2]).toMatchObject({ lotNo: 'LO-2026-A', suggestedQty: 5 });
+    expect(pick.allocations.some((a) => a.lotNo === 'FEFO-EXPIRED')).toBe(false);
+    expect(pick.allocations.some((a) => a.lotNo === 'FEFO-QUARANTINE')).toBe(false);
+    expect(pick.allocations[0]).toMatchObject({ lotNo: 'FEFO-EARLY', suggestedQty: 80 });
+    expect(pick.allocations[1]).toMatchObject({ lotNo: 'FEFO-MIDDLE', suggestedQty: 15 });
+    expect(pick.allocations[2]).toMatchObject({ lotNo: 'FEFO-LATE', suggestedQty: 5 });
     expect(pick.shortage).toBe(0);
   });
 });

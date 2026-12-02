@@ -281,6 +281,17 @@ describe('Gói 1 + Gói 2: Tuổi tồn kho, Kiểm soát an toàn & hàng lỗi
     });
     expect(failSafety.status).toBe(201);
     expect(failSafety.body.data.overallStatus).toBe('fail');
+    expect(failSafety.body.data.actionStatus).toBe('open');
+    await staff1.post(`/api/ops/safety-checks/${failSafety.body.data.id}/action`)
+      .send({ status: 'closed', closureNote: 'Đã khắc phục' }).expect(403);
+    await admin.post(`/api/ops/safety-checks/${failSafety.body.data.id}/action`)
+      .send({ status: 'closed', closureNote: '' }).expect(400);
+    const safetyClosed = await admin.post(`/api/ops/safety-checks/${failSafety.body.data.id}/action`)
+      .send({ status: 'closed', closureNote: 'Đã dời pallet, kiểm tra lại lối đi thông thoáng' }).expect(200);
+    expect(safetyClosed.body.data.actionStatus).toBe('closed');
+    expect(safetyClosed.body.data.closureNote).toContain('kiểm tra lại');
+    expect(db.prepare("SELECT COUNT(*) FROM audit_logs WHERE action = 'OPS_SAFETY_ACTION_CLOSE' AND entity_id = ?")
+      .pluck().get(failSafety.body.data.id)).toBe(1);
 
     // 3. Báo cáo hàng hư hỏng có quarantineLot = true → tự chuyển lô sang quarantine
     const dmg = await staff1.post('/api/ops/damage-reports').send({

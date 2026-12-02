@@ -85,7 +85,12 @@ export default function WarehouseControlTab() {
     housekeepingOk: true,
     findings: '',
     actionPlan: '',
+    actionOwner: '',
+    actionDueDate: null,
   });
+  const [safetyActionTarget, setSafetyActionTarget] = useState(null);
+  const [safetyActionStatus, setSafetyActionStatus] = useState('in_progress');
+  const [safetyClosureNote, setSafetyClosureNote] = useState('');
   // Modal báo cáo hàng hư hỏng
   const [damageModal, setDamageModal] = useState({
     open: false,
@@ -199,9 +204,33 @@ export default function WarehouseControlTab() {
         housekeepingOk: safetyModal.housekeepingOk,
         findings: safetyModal.findings,
         actionPlan: safetyModal.actionPlan,
+        actionOwner: safetyModal.actionOwner,
+        actionDueDate: safetyModal.actionDueDate?.format('YYYY-MM-DD') ?? null,
       });
       message.success('Đã lưu phiếu kiểm tra an toàn kho & PCCC.');
-      setSafetyModal((p) => ({ ...p, open: false, findings: '', actionPlan: '' }));
+      setSafetyModal((p) => ({ ...p, open: false, findings: '', actionPlan: '', actionOwner: '', actionDueDate: null }));
+      refreshAll();
+    } catch (err) {
+      message.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onSaveSafetyAction = async () => {
+    if (!safetyActionTarget) return;
+    if (safetyActionStatus === 'closed' && !safetyClosureNote.trim()) {
+      return message.warning('Nhập kết quả khắc phục trước khi đóng hành động.');
+    }
+    setBusy(true);
+    try {
+      await operationsApi.updateSafetyAction(safetyActionTarget.id, {
+        status: safetyActionStatus,
+        closureNote: safetyClosureNote,
+      });
+      message.success(safetyActionStatus === 'closed' ? 'Đã đóng hành động khắc phục.' : 'Đã cập nhật trạng thái khắc phục.');
+      setSafetyActionTarget(null);
+      setSafetyClosureNote('');
       refreshAll();
     } catch (err) {
       message.error(err.message);
@@ -389,7 +418,20 @@ export default function WarehouseControlTab() {
                       { title: 'Xếp tải', dataIndex: 'stackingOk', width: 80, render: (v) => (v ? <Tag color="green">Đạt</Tag> : <Tag color="red">Chưa</Tag>) },
                       { title: '5S', dataIndex: 'housekeepingOk', width: 80, render: (v) => (v ? <Tag color="green">Đạt</Tag> : <Tag color="red">Chưa</Tag>) },
                       { title: 'Kết quả', dataIndex: 'overallStatus', width: 100, render: (v) => (v === 'pass' ? <Tag color="green">Đạt</Tag> : <Tag color="red">Không đạt</Tag>) },
-                      { title: 'Phát hiện / Khắc phục', render: (_, r) => [r.findings, r.actionPlan].filter(Boolean).join(' → ') || '—' },
+                      { title: 'Phát hiện / Khắc phục', render: (_, r) => <Space direction="vertical" size={0}>
+                        <span>{r.findings || '—'}</span><Typography.Text type="secondary">{r.actionPlan || 'Chưa ghi biện pháp'}</Typography.Text>
+                        {r.closureNote && <Typography.Text type="success">Kết quả đóng: {r.closureNote}</Typography.Text>}
+                      </Space> },
+                      { title: 'Phụ trách / Hạn', width: 170, render: (_, r) => <>{r.actionOwner || 'Chưa phân công'}<br />{r.actionDueDate || 'Chưa đặt hạn'}</> },
+                      { title: 'Theo dõi', width: 170, render: (_, r) => <Space direction="vertical" size={3}>
+                        <Tag color={r.actionStatus === 'closed' ? 'green' : r.actionStatus === 'in_progress' ? 'blue' : r.actionStatus === 'open' ? 'orange' : 'default'}>
+                          {{ open: 'Chờ khắc phục', in_progress: 'Đang khắc phục', closed: 'Đã đóng', not_required: 'Không cần xử lý' }[r.actionStatus] || r.actionStatus}
+                        </Tag>
+                        {r.overallStatus === 'fail' && r.actionStatus !== 'closed' && can('CAT_WAREHOUSE', 'update') &&
+                          <Button size="small" onClick={() => { setSafetyActionTarget(r); setSafetyActionStatus('in_progress'); setSafetyClosureNote(''); }}>
+                            Cập nhật / đóng
+                          </Button>}
+                      </Space> },
                       { title: 'Người kiểm', dataIndex: 'checkedByName', width: 135 },
                     ]}
                   />
@@ -593,7 +635,21 @@ export default function WarehouseControlTab() {
           </Card>
           <Input.TextArea rows={2} placeholder="Mô tả vấn đề phát hiện (bắt buộc nếu có tiêu chí chưa đạt)" value={safetyModal.findings} onChange={(e) => setSafetyModal((p) => ({ ...p, findings: e.target.value }))} />
           <Input.TextArea rows={2} placeholder="Biện pháp khắc phục / đề xuất cải thiện" value={safetyModal.actionPlan} onChange={(e) => setSafetyModal((p) => ({ ...p, actionPlan: e.target.value }))} />
+          <Row gutter={10}>
+            <Col span={14}><Input placeholder="Người phụ trách khắc phục" value={safetyModal.actionOwner} onChange={(e) => setSafetyModal((p) => ({ ...p, actionOwner: e.target.value }))} maxLength={160} /></Col>
+            <Col span={10}><DatePicker placeholder="Hạn khắc phục" format="DD/MM/YYYY" style={{ width: '100%' }} value={safetyModal.actionDueDate} onChange={(d) => setSafetyModal((p) => ({ ...p, actionDueDate: d }))} /></Col>
+          </Row>
         </Space>
+      </Modal>
+
+      <Modal open={!!safetyActionTarget} title="Theo dõi khắc phục an toàn" onCancel={() => setSafetyActionTarget(null)} onOk={onSaveSafetyAction} confirmLoading={busy} okText="Lưu cập nhật">
+        {safetyActionTarget && <Space direction="vertical" style={{ width: '100%' }}>
+          <Typography.Text>{safetyActionTarget.warehouseCode} · {safetyActionTarget.checkDate} · {safetyActionTarget.findings}</Typography.Text>
+          <Select value={safetyActionStatus} onChange={setSafetyActionStatus} style={{ width: '100%' }} options={[
+            { value: 'in_progress', label: 'Đang khắc phục' }, { value: 'closed', label: 'Đã khắc phục và kiểm tra đóng' },
+          ]} />
+          <Input.TextArea rows={3} maxLength={1000} placeholder="Ghi kết quả, bằng chứng hoặc xác nhận kiểm tra đóng (bắt buộc khi đóng)" value={safetyClosureNote} onChange={(e) => setSafetyClosureNote(e.target.value)} />
+        </Space>}
       </Modal>
 
       {/* Modal 3: Báo cáo hàng hư hỏng */}

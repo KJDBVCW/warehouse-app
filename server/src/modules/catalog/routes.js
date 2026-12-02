@@ -243,6 +243,16 @@ router.get('/incoming-quality', requirePermission('LOT_QUALITY', 'view'), (req, 
   const { rows, total } = quality.listIncomingChecks(filters, paging, req.user);
   res.json(pageResult(rows, total, paging));
 });
+router.get('/incoming-quality/supplier-performance', requirePermission('LOT_QUALITY', 'view'), (req, res) => {
+  const filters = z.object({
+    warehouseId: optId,
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  }).refine((v) => !v.from || !v.to || v.from <= v.to, {
+    path: ['to'], message: 'Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.',
+  }).parse(req.query);
+  res.json({ data: quality.listSupplierQualityPerformance(filters, req.user) });
+});
 router.post('/incoming-quality/:id/result', requirePermission('LOT_QUALITY', 'approve'), (req, res) => {
   const input = z.object({
     status: z.enum(['passed', 'failed']), criteria: z.string().trim().min(1).max(500),

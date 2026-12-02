@@ -394,7 +394,7 @@ describe('GĐ5-2: Nhập kho từ đơn mua (2 lần nhận, BR09, BR-MB1, BR-MB
           itemId: ids.itemLot,
           unitId: ids.bao,
           qty: 16,
-          newLot: { lotNo: 'LO-G5-EARLY', mfgDate: '2026-07-01', expDate: '2026-12-01' },
+          newLot: { lotNo: 'LO-G5-EARLY', mfgDate: '2026-07-01', expDate: '2090-12-01' },
           binId: ids.bin1,
           unitCost: 750000,
           sourceLineId: ids.po1Line1,
@@ -426,7 +426,7 @@ describe('GĐ5-2: Nhập kho từ đơn mua (2 lần nhận, BR09, BR-MB1, BR-MB
           itemId: ids.itemLot,
           unitId: ids.bao,
           qty: 25,
-          newLot: { lotNo: 'LO-G5-LATE', mfgDate: '2026-07-02', expDate: '2027-06-01' },
+          newLot: { lotNo: 'LO-G5-LATE', mfgDate: '2026-07-02', expDate: '2091-06-01' },
           binId: ids.bin1,
           unitCost: 750000,
           sourceLineId: ids.po1Line1,
@@ -471,7 +471,7 @@ describe('GĐ5-2: Nhập kho từ đơn mua (2 lần nhận, BR09, BR-MB1, BR-MB
           itemId: ids.itemLot,
           unitId: ids.bao,
           qty: 24,
-          newLot: { lotNo: 'LO-G5-LATE', mfgDate: '2026-07-02', expDate: '2027-06-01' },
+          newLot: { lotNo: 'LO-G5-LATE', mfgDate: '2026-07-02', expDate: '2091-06-01' },
           binId: ids.bin1,
           unitCost: 750000,
           sourceLineId: ids.po1Line1,
@@ -710,7 +710,7 @@ describe('GĐ5-3: Đơn bán (DBH – BR05 cảnh báo tồn), Xuất bán (FEFO
     expect(xkMissingSrcLine.status).toBe(422);
     expect(xkMissingSrcLine.body.error.code).toBe('INVALID_SOURCE_ITEM');
 
-    // Gợi ý FEFO: 300 kg từ LO-G5-EARLY (HSD 2026-12-01) rồi 200 kg từ LO-G5-LATE (HSD 2027-06-01)
+    // Gợi ý FEFO: 300 kg từ LO-G5-EARLY rồi 200 kg từ LO-G5-LATE; HSD xa để ca không phụ thuộc ngày chạy test.
     const pick = (
       await staff.get(`/api/suggestions/picking?itemId=${ids.itemLot}&warehouseId=${ids.wh1}&qty=500&reason=sales`)
     ).body.data;
@@ -1169,6 +1169,11 @@ it('GĐ9 QC giữ riêng từng lô nhập mua, tách quyền và chỉ mở lô
   await qc.post(`/api/incoming-quality/${good.lotId}/result`).send(result('passed')).expect(200);
   await qc.post(`/api/incoming-quality/${good.lotId}/result`).send(result('failed')).expect(422);
   await qc.post(`/api/incoming-quality/${bad.lotId}/result`).send(result('failed')).expect(200);
+  const supplierMetrics = (await qc.get('/api/incoming-quality/supplier-performance?from=2026-11-01&to=2026-11-30').expect(200)).body.data;
+  expect(supplierMetrics).toContainEqual(expect.objectContaining({
+    supplierId: ids.ncc1, checkedLots: 2, passedLots: 1, failedLots: 1, pendingLots: 0, failedRate: 50,
+  }));
+  expect((await other.get('/api/incoming-quality/supplier-performance?from=2026-11-01&to=2026-11-30').expect(200)).body.data).toEqual([]);
   expect(ledgerRows.get()).toBe(before);
   await staff.post('/api/inventory-documents').send(issue(bad.lotId)).expect(422);
   await createAndPostInvDoc(staff, keeper, accountant, issue(good.lotId));

@@ -48,6 +48,8 @@ export const createSafetyCheckSchema = z
     housekeepingOk: z.boolean().default(true),
     findings: z.string().trim().max(1000).optional().default(''),
     actionPlan: z.string().trim().max(1000).optional().default(''),
+    actionOwner: z.string().trim().max(160).optional().default(''),
+    actionDueDate: isoDate.nullable().optional(),
   })
   .refine(
     (v) => (v.aisleClear && v.fireSafetyOk && v.stackingOk && v.housekeepingOk) || v.findings.length > 0,
@@ -56,6 +58,13 @@ export const createSafetyCheckSchema = z
       message: 'Khi có tiêu chí không đạt an toàn/PCCC, bắt buộc mô tả vấn đề phát hiện.',
     },
   );
+
+export const updateSafetyActionSchema = z.object({
+  status: z.enum(['in_progress', 'closed']),
+  closureNote: z.string().trim().max(1000).optional().default(''),
+}).refine((v) => v.status !== 'closed' || v.closureNote.length > 0, {
+  path: ['closureNote'], message: 'Nhập kết quả xử lý trước khi đóng hành động khắc phục.',
+});
 
 export const listSafetyChecksQuery = z.object({
   warehouseId: optId,

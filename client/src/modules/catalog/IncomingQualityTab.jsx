@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Card, Form, Input, Modal, Radio, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, DatePicker, Form, Input, Modal, Radio, Select, Space, Table, Tag, Typography } from 'antd';
 import { catalogApi } from '../../api/catalog.js';
 import { useCan } from '../../auth/usePermission.js';
+import dayjs from 'dayjs';
 
 const statuses = {
   pending: { label: 'Chờ kiểm', color: 'gold' },
@@ -19,7 +20,14 @@ export default function IncomingQualityTab() {
   const [params] = useSearchParams();
   const [filters, setFilters] = useState({ page: 1, pageSize: 20, status: 'pending', q: params.get('q') ?? '' });
   const [selected, setSelected] = useState(null);
+  const [qualityRange, setQualityRange] = useState([dayjs().startOf('year'), dayjs()]);
   const query = useQuery({ queryKey: ['incoming-quality', filters], queryFn: () => catalogApi.incomingQuality(filters) });
+  const supplierQuality = useQuery({
+    queryKey: ['supplier-quality-performance', qualityRange],
+    queryFn: () => catalogApi.supplierQualityPerformance({
+      from: qualityRange?.[0]?.format('YYYY-MM-DD'), to: qualityRange?.[1]?.format('YYYY-MM-DD'),
+    }),
+  });
   const save = useMutation({
     mutationFn: (values) => catalogApi.recordIncomingQuality(selected.lotId, values),
     onSuccess: () => {
@@ -32,6 +40,27 @@ export default function IncomingQualityTab() {
     onError: (error) => message.error(error.message),
   });
   return <Card title="Kiểm tra chất lượng lô đầu vào">
+    <Card size="small" title="Kết quả QC theo nhà cung cấp" style={{ marginBottom: 14 }}
+      extra={<DatePicker.RangePicker format="DD/MM/YYYY" value={qualityRange}
+        onChange={(range) => setQualityRange(range || [dayjs().startOf('year'), dayjs()])} />}
+    >
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
+        Tỷ lệ lỗi = số lô không đạt / số lô đã có kết luận. Lô chờ kiểm được hiển thị riêng; đây là chỉ số theo hồ sơ QC đã nhập, chưa chuẩn hóa theo kế hoạch lấy mẫu.
+      </Typography.Paragraph>
+      <Table rowKey={(row) => `${row.supplierId}-${row.month}`} size="small" loading={supplierQuality.isFetching}
+        dataSource={supplierQuality.data?.data ?? []} pagination={{ pageSize: 6 }} scroll={{ x: 760 }}
+        locale={{ emptyText: 'Chưa có hồ sơ QC trong khoảng ngày này.' }}
+        columns={[
+          { title: 'Tháng nhận', dataIndex: 'month', width: 105 },
+          { title: 'Mã NCC', dataIndex: 'supplierCode', width: 100 },
+          { title: 'Nhà cung cấp', dataIndex: 'supplierName', width: 220 },
+          { title: 'Hồ sơ QC', dataIndex: 'checkedLots', width: 100, align: 'right' },
+          { title: 'Đạt', dataIndex: 'passedLots', width: 75, align: 'right' },
+          { title: 'Không đạt', dataIndex: 'failedLots', width: 95, align: 'right', render: (v) => v ? <Tag color="red">{v}</Tag> : v },
+          { title: 'Tỷ lệ lỗi', dataIndex: 'failedRate', width: 100, align: 'right', render: (v) => v == null ? '—' : `${v}%` },
+          { title: 'Chờ kiểm', dataIndex: 'pendingLots', width: 95, align: 'right' },
+        ]} />
+    </Card>
     <Space wrap style={{ marginBottom: 12 }}>
       <Input.Search allowClear defaultValue={filters.q} maxLength={120} placeholder="Tìm mã hàng, lô hoặc phiếu nhập" style={{ width: 280 }}
         onSearch={(q) => setFilters((current) => ({ ...current, q, page: 1 }))} />

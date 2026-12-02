@@ -28,6 +28,10 @@ router.post('/ops/safety-checks', requirePermission('CAT_WAREHOUSE', 'view'), (r
   res.status(201).json({ data: svc.createSafetyCheck(s.createSafetyCheckSchema.parse(req.body), req.user, req.ip) });
 });
 
+router.post('/ops/safety-checks/:id/action', requirePermission('CAT_WAREHOUSE', 'update'), (req, res) => {
+  res.json({ data: svc.updateSafetyAction(idOf(req), s.updateSafetyActionSchema.parse(req.body), req.user, req.ip) });
+});
+
 // ---------- 3. Ghi nhận & phân loại hàng hư hỏng ----------
 router.get('/ops/damage-reports', requirePermission('CAT_WAREHOUSE', 'view'), (req, res) => {
   res.json({ data: svc.listDamageReports(s.listDamageReportsQuery.parse(req.query), req.user) });

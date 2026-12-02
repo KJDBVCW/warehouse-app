@@ -89,6 +89,7 @@ export const catalogApi = {
 
   lots: (params) => listFetch(`/lots${qs(params)}`),
   incomingQuality: (params) => listFetch(`/incoming-quality${qs(params)}`),
+  supplierQualityPerformance: (params) => listFetch(`/incoming-quality/supplier-performance${qs(params)}`),
   recordIncomingQuality: (lotId, body) => apiFetch(`/incoming-quality/${lotId}/result`, { method: 'POST', body }),
   setLotStatus: (id, status) => apiFetch(`/lots/${id}/status`, { method: 'POST', body: { status } }),
 

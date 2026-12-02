@@ -41,6 +41,55 @@ export function listIncomingChecks({ status, q }, { limit, offset }, actor) {
   return { rows, total };
 }
 
+/** Roll up QC results using only posted receipts and warehouse-scoped data. */
+export function listSupplierQualityPerformance({ from, to, warehouseId }, actor) {
+  const allowed = allowedWarehouseIds(actor);
+  if (warehouseId) assertWarehouseAccess(actor, warehouseId);
+  if (allowed?.length === 0) return [];
+  const where = ["d.status = 'posted'", 'd.partner_id IS NOT NULL'];
+  const params = [];
+  if (allowed) {
+    where.push(`d.warehouse_id IN (${allowed.map(() => '?').join(',')})`);
+    params.push(...allowed);
+  }
+  if (warehouseId) {
+    where.push('d.warehouse_id = ?');
+    params.push(warehouseId);
+  }
+  if (from) {
+    where.push('date(d.posting_date) >= date(?)');
+    params.push(from);
+  }
+  if (to) {
+    where.push('date(d.posting_date) <= date(?)');
+    params.push(to);
+  }
+  return db().prepare(`
+    SELECT p.id AS supplierId, p.code AS supplierCode, p.name AS supplierName,
+      strftime('%Y-%m', d.posting_date) AS month,
+      COUNT(*) AS checkedLots,
+      SUM(CASE WHEN q.status = 'passed' THEN 1 ELSE 0 END) AS passedLots,
+      SUM(CASE WHEN q.status = 'failed' THEN 1 ELSE 0 END) AS failedLots,
+      SUM(CASE WHEN q.status = 'pending' THEN 1 ELSE 0 END) AS pendingLots
+    FROM incoming_quality_checks q
+    JOIN inventory_documents d ON d.id = q.document_id
+    JOIN partners p ON p.id = d.partner_id
+    WHERE ${where.join(' AND ')}
+    GROUP BY p.id, strftime('%Y-%m', d.posting_date)
+    ORDER BY month DESC, p.code ASC
+  `).all(...params).map((row) => ({
+    ...row,
+    checkedLots: Number(row.checkedLots),
+    passedLots: Number(row.passedLots),
+    failedLots: Number(row.failedLots),
+    pendingLots: Number(row.pendingLots),
+    decidedLots: Number(row.passedLots + row.failedLots),
+    failedRate: row.passedLots + row.failedLots > 0
+      ? Math.round((row.failedLots / (row.passedLots + row.failedLots)) * 10000) / 100
+      : null,
+  }));
+}
+
 export function recordIncomingCheck(id, { status, criteria, resultNote, evidenceRef }, actor, ip) {
   return db().transaction(() => {
     const before = read(id);

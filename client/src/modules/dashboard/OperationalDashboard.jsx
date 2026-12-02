@@ -183,7 +183,7 @@ export default function DashboardPage() {
       <Row gutter={[14, 14]}>
         <Col xs={24} lg={12}>
           <Card
-            title="Tỷ lệ lấp đầy & tồn kho theo từng kho"
+            title="Tỷ lệ ô có hàng theo từng kho (đếm ô, không phải tải trọng)"
             extra={
               <Button size="small" onClick={() => navigate('/catalog/layout')}>
                 Mở Sơ đồ kho
