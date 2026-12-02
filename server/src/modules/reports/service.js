@@ -388,13 +388,74 @@ export function getVoucherPrintData(docId, requestedForm, actor, action = 'print
     }
   }
 
+  // GĐ34 (Khâu 7): Tự điền cột "SL theo chứng từ" khi phiếu liên kết DMH / DBH / LSX; phiếu độc lập để trống.
+  const resolveDocQty = (l) => {
+    if (!doc.source_type || !doc.source_id) return null;
+    const ratio = l.ratio && l.ratio > 0 ? l.ratio : 1;
+    if (doc.source_type === 'DMH') {
+      const poLine = l.source_line_id
+        ? db().prepare('SELECT qty_milli, unit_id, base_qty_milli FROM purchase_order_lines WHERE id = ?').get(l.source_line_id)
+        : db()
+            .prepare(
+              `SELECT qty_milli, unit_id, base_qty_milli FROM purchase_order_lines
+               WHERE order_id = ? AND item_id = ?
+               HAVING COUNT(*) = 1`,
+            )
+            .get(doc.source_id, l.item_id);
+      if (!poLine) return null;
+      return poLine.unit_id === l.unit_id
+        ? fromMilli(poLine.qty_milli)
+        : Number((fromMilli(poLine.base_qty_milli) / ratio).toFixed(3));
+    }
+    if (doc.source_type === 'DBH') {
+      const soLine = l.source_line_id
+        ? db().prepare('SELECT qty_milli, unit_id, base_qty_milli FROM sales_order_lines WHERE id = ?').get(l.source_line_id)
+        : db()
+            .prepare(
+              `SELECT qty_milli, unit_id, base_qty_milli FROM sales_order_lines
+               WHERE order_id = ? AND item_id = ?
+               HAVING COUNT(*) = 1`,
+            )
+            .get(doc.source_id, l.item_id);
+      if (!soLine) return null;
+      return soLine.unit_id === l.unit_id
+        ? fromMilli(soLine.qty_milli)
+        : Number((fromMilli(soLine.base_qty_milli) / ratio).toFixed(3));
+    }
+    if (doc.source_type === 'LSX') {
+      if (doc.doc_type === 'XK' && doc.reason === 'production_material') {
+        const mat = db()
+          .prepare(
+            `SELECT m.bom_qty_milli, m.unit_id, i.base_unit_id,
+                    COALESCE((SELECT iu.ratio FROM item_units iu WHERE iu.item_id = m.item_id AND iu.unit_id = m.unit_id), 1) AS mat_ratio
+             FROM production_order_materials m
+             JOIN items i ON i.id = m.item_id
+             WHERE m.order_id = ? AND m.item_id = ?`,
+          )
+          .get(doc.source_id, l.item_id);
+        if (!mat) return null;
+        if (mat.unit_id === l.unit_id) return fromMilli(mat.bom_qty_milli);
+        const matBase = fromMilli(mat.bom_qty_milli) * (mat.unit_id === mat.base_unit_id ? 1 : mat.mat_ratio);
+        return Number((matBase / ratio).toFixed(3));
+      }
+      if (doc.doc_type === 'NK' && doc.reason === 'production_finished') {
+        const po = db()
+          .prepare('SELECT item_id, planned_qty_milli FROM production_orders WHERE id = ?')
+          .get(doc.source_id);
+        if (!po || po.item_id !== l.item_id) return null;
+        return Number((fromMilli(po.planned_qty_milli) / ratio).toFixed(3));
+      }
+    }
+    return null;
+  };
+
   const lines = filteredLines.map((l, idx) => ({
     stt: idx + 1,
     itemCode: l.item_code,
     itemName: l.item_name + (l.spec ? ` (${l.spec})` : ''),
     unitName: l.unit_name || l.unit_code,
     unitCode: l.unit_code,
-    docQty: null, // Cột "SL theo chứng từ" để trống theo SRS / GEMINI.md
+    docQty: resolveDocQty(l),
     actualQty: fromMilli(l.qty_milli),
     unitCost: l.unit_cost,
     amount: l.amount,

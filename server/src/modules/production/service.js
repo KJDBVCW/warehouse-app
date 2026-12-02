@@ -1,4 +1,5 @@
 import { getDb } from '../../db/connection.js';
+import { getNumberSetting } from '../../core/settings.js';
 import { forbidden, notFound, ruleViolation } from '../../core/errors/index.js';
 import { writeAudit } from '../../core/audit.js';
 import { nextDocNumber } from '../../core/numbering.js';
@@ -688,6 +689,17 @@ export function getProductionOrderVariance(id, actor) {
     if (entry) entry.overBomReasons.push({ docNo: rr.doc_no, reason: rr.over_bom_reason });
   }
 
+  const tolerancePct = getNumberSetting('production_over_issue_tolerance_pct', 5);
+  const materials = [...byItem.values()].map((m) => ({
+    ...m,
+    tolerancePct,
+    exceedsTolerance: m.inBom && m.variancePct != null && m.variancePct > tolerancePct,
+  }));
+  const overToleranceCount = materials.filter((m) => m.exceedsTolerance).length;
+  const totalOutput = order.finishedQty + order.scrapQty;
+  const completionPct = order.plannedQty > 0 ? Number(((order.finishedQty / order.plannedQty) * 100).toFixed(2)) : null;
+  const scrapPct = totalOutput > 0 ? Number(((order.scrapQty / totalOutput) * 100).toFixed(2)) : 0;
+
   return {
     order: {
       id: order.id,
@@ -703,7 +715,16 @@ export function getProductionOrderVariance(id, actor) {
       scrapQty: order.scrapQty,
       status: order.status,
     },
-    materials: [...byItem.values()],
+    summary: {
+      plannedQty: order.plannedQty,
+      finishedQty: order.finishedQty,
+      scrapQty: order.scrapQty,
+      completionPct,
+      scrapPct,
+      tolerancePct,
+      overToleranceCount,
+    },
+    materials,
   };
 }
 

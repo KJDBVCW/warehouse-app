@@ -164,6 +164,22 @@ router.get('/stock/lots', (req, res) => {
   res.json({ data: sug.listLotsForSelect(itemId) });
 });
 
+router.get('/stock/lots/suggest-code', (req, res) => {
+  const { date } = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).parse(req.query);
+  res.json({ data: sug.suggestLotCode(date) });
+});
+
+router.get('/stock/lots/expiring', (req, res) => {
+  const q = z
+    .object({
+      warehouseId: z.coerce.number().int().positive().optional(),
+      days: z.coerce.number().int().min(0).max(3650).optional(),
+      asOfDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    })
+    .parse(req.query);
+  res.json({ data: sug.listExpiringLots(q, req.user) });
+});
+
 // ---------- Danh sách chờ duyệt của tôi (MH25) ----------
 
 router.get('/approvals/pending', (req, res) => {

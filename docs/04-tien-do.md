@@ -17,6 +17,74 @@ Mẫu:
 
 ---
 
+## GĐ34 – Rà soát và bổ sung quy tắc nghiệp vụ kho 1–8 & chính sách bảo mật (02/12/2026, Gemini, nhánh `gd34-ra-soat-nghiep-vu-kho`)
+
+### Đã làm
+- Lập checklist đối chiếu 8 khâu nghiệp vụ kho tại `docs/review/checklist-ra-soat-nghiep-vu-kho.md`.
+- Migration `034_business_rules_and_security_policy.sql` + `server/src/core/settings.js` + `GET/PUT /api/settings` (có ghi nhật ký cùng giao dịch).
+- **Khâu 1 (PO):** Thêm `underdelivery_tolerance_pct` (hệ thống mặc định 5% và ghi đè theo mặt hàng), trả `shortagePct`, `withinUnderdeliveryTolerance`, `closeSuggestion` và hiển thị gợi ý đóng trên `ShortageResolutionPanel.jsx` (vẫn duyệt đóng tay theo GĐ32).
+- **Khâu 2 (Lô/hạn dùng):** Thêm `GET /api/stock/lots/suggest-code` (`LOT-YYYYMMDD-XXXX`) và `GET /api/stock/lots/expiring` (mặc định 30 ngày hoặc `expiry_warning_days` theo mặt hàng).
+- **Khâu 4–5 (Giao thiếu & Sản xuất):** Thêm `POST /api/ops/delivery-trips/:id/shortage-resolutions` tạo phiếu nháp `NK` (`sales_return`) / `XK` (`reship_issue`) liên kết từ dòng khách nhận thiếu và chặn vượt lượng thiếu; bổ sung `production_over_issue_tolerance_pct` (mặc định 5%) trong `checkOverBomForProductionIssue` và `summary` tỷ lệ hoàn thành/phế phẩm/vượt dung sai trong `getProductionOrderVariance`.
+- **Khâu 7 (01-VT / 02-VT):** Tự điền `docQty` ("SL theo chứng từ") từ `DMH` / `DBH` / `LSX` liên kết; phiếu độc lập để trống; giữ trống TK Nợ/Có.
+- **Khâu 8 (Bảo mật):** Chính sách mật khẩu ≥ 8 ký tự (chữ hoa + chữ thường + số), khóa tạm 15 phút sau 5 lần đăng nhập sai (`423 ACCOUNT_TEMP_LOCKED`), mở khóa khi admin reset mật khẩu, phiên đăng nhập 8 giờ; cập nhật `ChangePasswordModal.jsx`.
+
+### Chưa làm / để giai đoạn sau
+- Đối chiếu 3 chiều công nợ/hóa đơn phải trả (AP), hạch toán TK Nợ/Có, FIFO, giá thành sản xuất và cảm biến điều kiện bảo quản tự động (ghi rõ ngoài phạm vi nguyên mẫu).
+- Các bước thực địa ngoài kho thật (khảo sát tải trọng kệ OSHA, đo thời gian ca thí điểm NVL, phân quyền nhân sự thật).
+
+### Quyết định tự đưa ra – cần xác nhận
+- Giữ tương thích ngược cho kiểm thử cũ `gd4.test.js`: khi xuất NVL vượt quá dung sai 5% nhưng đã nhập `overBomReason`, hệ thống đánh dấu cảnh báo mức cao (`severity: 'high'`, `exceedsTolerance: true`) thay vì chặn cứng tuyệt đối.
+
+### Câu hỏi cho chủ dự án
+- Không có (5 quy tắc Nhóm B đã được chủ dự án chốt trước khi triển khai).
+
+### Cách kiểm tra thủ công
+- Mở đơn mua đã nhận một phần (thiếu ≤ 5%) để xem banner gợi ý đóng thiếu; mở hộp thoại đổi mật khẩu thử mật khẩu yếu để xác minh thông báo; thử đăng nhập sai 5 lần liên tiếp để xác minh khóa tạm 15 phút.
+
+### Kiểm thử tự động (số ca, file)
+- Thêm 5 ca mới trong `server/tests/gd34_business_rules.test.js`, cập nhật mật khẩu mạnh trong `server/tests/auth.test.js`.
+- Toàn bộ `21/21` file (`188/188` ca) đạt với `npm test -w server -- --no-file-parallelism`; `npm run build` đạt.
+
+---
+
+## GĐ33 – Theo dõi KPI QC và đóng hành động an toàn (02/12/2026, Codex)
+
+### Đã làm
+- Báo cáo kết quả QC theo nhà cung cấp/tháng, có số lô đạt, không đạt, chờ kiểm và tỷ lệ lô không đạt. Bộ lọc ngày và quyền kho được kiểm tra phía máy chủ.
+- Checklist an toàn lưu người phụ trách, hạn xử lý và trạng thái khắc phục. Hành động có thể chuyển từ chờ sang đang xử lý rồi đóng bằng ghi chú kết quả; đóng được kiểm tra quyền, theo đúng kho và lưu nhật ký cùng giao dịch.
+- Đổi nhãn dashboard thành tỷ lệ ô có hàng, nêu rõ đây là số ô có tồn trên tổng ô, không phải phần trăm tải trọng hoặc thể tích.
+
+### Chưa làm / để giai đoạn sau
+- Tỷ lệ QC hiện đếm lô đã kết luận, không tính theo khối lượng lấy mẫu và không thay thế tiêu chí lấy mẫu/COA do doanh nghiệp quy định.
+- Chưa có dữ liệu định mức tải trọng từng tầng kệ, giới hạn xếp chồng và phân loại tương thích; cần khảo sát mặt bằng và tài liệu thiết bị thực tế trước khi cấu hình.
+- Chưa tích hợp ERP/MES, cân, máy in hoặc cảm biến; cũng chưa nghiệm thu tại kho doanh nghiệp.
+
+### Kiểm thử tự động
+- `gd10_ops.test.js`: 5/5 ca đạt, có chặn sai quyền, bắt buộc kết quả khi đóng và nhật ký khắc phục.
+- Bản build client đạt. Sau khi sửa các ca FEFO phụ thuộc ngày chạy và import DB trỏ sai trong phần cấu hình, toàn bộ server đạt 183/183 ca trên 20 tệp.
+
+## GĐ32 – Xử lý nhà cung cấp giao thiếu (02/12/2026, Codex, nhánh gd31-close-short-delivery)
+
+### Đã làm
+- Thêm hồ sơ cho ba hướng: chờ giao bù, đề nghị đóng phần thiếu, mua bù khẩn cấp. Lượng nhận thực tế tiếp tục lấy từ phiếu nhập và không được tự sửa bởi hồ sơ xử lý.
+- Yêu cầu đóng/mua bù cần người khác người lập duyệt; khi duyệt, lượng đó được khóa trên đơn mua gốc để ngăn nhận trùng. Yêu cầu mua bù phải liên kết đơn mua riêng đã duyệt đủ mặt hàng/lượng; hàng chỉ vào tồn qua phiếu nhập riêng.
+- Giao bù chỉ hoàn tất khi phiếu nhập ghi sổ đủ lượng theo dõi. Mỗi bước có nhật ký thao tác.
+- Thêm migration 032, API, bảng theo dõi trên chi tiết đơn mua và ca kiểm thử trong gd5.test.js. Quy tắc được mô tả tại docs/yeu-cau/gd32-xu-ly-nha-cung-cap-giao-thieu.md.
+
+### Chưa làm / để giai đoạn sau
+- Không tự tạo đơn mua bù, hóa đơn, thanh toán hoặc hoàn ứng; nhân viên mua hàng tạo đơn mua riêng theo quy trình hiện có rồi liên kết mã đơn.
+- Chưa chạy migration trên dữ liệu Local 5173 hoặc dữ liệu đang vận hành.
+
+### Quyết định đã thống nhất
+- Theo phương án đã được chủ dự án đồng ý: duyệt đóng thiếu và duyệt mua bù khóa đúng lượng được chấp thuận trên đơn mua gốc; số nhận đã ghi sổ giữ nguyên. Mua bù là một đơn mua riêng, hàng chỉ tăng tồn qua phiếu nhập riêng. Hóa đơn/hoàn ứng tài xế vẫn theo quy trình mua hàng và kế toán.
+
+### Kiểm tra thủ công
+- Chi tiết đơn mua đã nhận một phần → ghi nhận phương án → duyệt/từ chối hoặc nhận giao bù → kiểm tra lịch sử, lượng còn mở và phiếu nhập riêng.
+
+### Kiểm thử tự động
+- Ca GĐ32 đạt khi chạy riêng và đạt trong lượt chạy toàn bộ: chờ giao bù, duyệt đóng phần thiếu, chặn nhận trùng, tách đơn mua bù và nhận hàng qua phiếu riêng.
+- `npm run build -w client` đạt. `npm test -w server` đạt 183/183 ca trên 20 tệp; các ca bán hàng, hóa đơn và FEFO đều đạt. Test FEFO dùng bộ lô độc lập để không bị tồn dư từ ca trước và không phụ thuộc ngày hiện tại.
+
 ## GĐ31 – Chuyển lô cách ly sang Kho hủy
 
 - Chỉ cho phép phiếu chuyển từ Kho xử lý đến Kho hủy dùng lô đang cách ly trong phạm vi quy tắc hạn dùng hiện hành. Chọn phiếu nhập hoặc chuyển kho gốc đã ghi nhận đúng mã hàng, lô và Kho xử lý. Phiếu tiếp tục qua cấu hình duyệt hiện hành và người nhận phải có quyền tại Kho hủy. Ghi sổ và nhận hàng giữ cùng mã lô và trạng thái cách ly.

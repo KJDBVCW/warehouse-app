@@ -1,4 +1,5 @@
 import { getDb } from '../../db/connection.js';
+import { getNumberSetting } from '../../core/settings.js';
 import { notFound } from '../../core/errors/index.js';
 import { fromMilli, toMilli } from '../../core/qty.js';
 import { allowedWarehouseIds, assertWarehouseAccess } from '../../core/warehouseScope.js';
@@ -689,4 +690,91 @@ export function suggestAssemblyBom({ itemId, qty = 1 }) {
       qty: Number((fromMilli(l.qty_milli) * factor).toFixed(3)),
     })),
   };
+}
+
+/** GĐ34 (Khâu 2): Gợi ý mã lô nội bộ dạng LOT-YYYYMMDD-XXXX (cho phép người dùng sửa tay). */
+export function suggestLotCode(dateStr) {
+  const ymd = (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : new Date().toISOString().slice(0, 10)).replace(/-/g, '');
+  const prefix = `LOT-${ymd}-`;
+  const rows = db()
+    .prepare('SELECT lot_no FROM lots WHERE lot_no LIKE ?')
+    .pluck()
+    .all(`${prefix}%`);
+  let maxSeq = 0;
+  for (const code of rows) {
+    const tail = code.slice(prefix.length);
+    if (/^\d+$/.test(tail)) {
+      const n = Number(tail);
+      if (n > maxSeq) maxSeq = n;
+    }
+  }
+  return { lotNo: `${prefix}${String(maxSeq + 1).padStart(4, '0')}`, prefix };
+}
+
+/** GĐ34 (Khâu 2): Danh sách lô còn tồn đã hết hạn hoặc sắp hết hạn theo ngưỡng cảnh báo (mặt hàng hoặc cấu hình hệ thống). */
+export function listExpiringLots({ warehouseId, days, asOfDate } = {}, actor) {
+  const allowed = allowedWarehouseIds(actor);
+  if (allowed?.length === 0) return { warningDaysDefault: getNumberSetting('lot_expiry_warning_days', 30), rows: [] };
+  if (warehouseId) assertWarehouseAccess(actor, warehouseId);
+
+  const defaultWarningDays = days ?? getNumberSetting('lot_expiry_warning_days', 30);
+  const today = asOfDate && /^\d{4}-\d{2}-\d{2}$/.test(asOfDate) ? asOfDate : new Date().toISOString().slice(0, 10);
+
+  const where = ["sb.qty_milli > 0", "l.exp_date IS NOT NULL", "l.exp_date != ''"];
+  const params = [];
+  if (warehouseId) {
+    where.push('sb.warehouse_id = ?');
+    params.push(warehouseId);
+  } else if (allowed) {
+    where.push(`sb.warehouse_id IN (${allowed.map(() => '?').join(',')})`);
+    params.push(...allowed);
+  }
+
+  const rawRows = db()
+    .prepare(
+      `SELECT sb.warehouse_id, w.code AS warehouse_code, w.name AS warehouse_name,
+              sb.bin_id, b.code AS bin_code,
+              sb.item_id, i.code AS item_code, i.name AS item_name, i.expiry_warning_days,
+              u.code AS base_unit_code,
+              sb.lot_id, l.lot_no, l.mfg_date, l.exp_date, l.status AS lot_status,
+              sb.qty_milli,
+              CAST(julianday(l.exp_date) - julianday(?) AS INTEGER) AS days_to_expiry
+       FROM stock_balances sb
+       JOIN warehouses w ON w.id = sb.warehouse_id
+       JOIN bins b ON b.id = sb.bin_id
+       JOIN items i ON i.id = sb.item_id
+       JOIN units u ON u.id = i.base_unit_id
+       JOIN lots l ON l.id = sb.lot_id
+       WHERE ${where.join(' AND ')}
+       ORDER BY l.exp_date ASC, w.code ASC, i.code ASC`,
+    )
+    .all(today, ...params);
+
+  const rows = [];
+  for (const r of rawRows) {
+    const warningDays = days ?? r.expiry_warning_days ?? defaultWarningDays;
+    if (r.days_to_expiry <= warningDays) {
+      rows.push({
+        warehouseId: r.warehouse_id,
+        warehouseCode: r.warehouse_code,
+        warehouseName: r.warehouse_name,
+        binId: r.bin_id,
+        binCode: r.bin_code,
+        itemId: r.item_id,
+        itemCode: r.item_code,
+        itemName: r.item_name,
+        baseUnitCode: r.base_unit_code,
+        lotId: r.lot_id,
+        lotNo: r.lot_no,
+        mfgDate: r.mfg_date,
+        expDate: r.exp_date,
+        lotStatus: r.lot_status,
+        qty: fromMilli(r.qty_milli),
+        daysToExpiry: r.days_to_expiry,
+        warningDays,
+        severity: r.days_to_expiry < 0 ? 'expired' : 'expiring_soon',
+      });
+    }
+  }
+  return { asOfDate: today, warningDaysDefault: defaultWarningDays, rows };
 }

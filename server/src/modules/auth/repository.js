@@ -55,7 +55,27 @@ export function getPasswordHash(id) {
 }
 
 export function updateLastLogin(id) {
-  getDb().prepare(`UPDATE users SET last_login_at = ${NOW} WHERE id = ?`).run(id);
+  getDb()
+    .prepare(`UPDATE users SET last_login_at = ${NOW}, failed_login_attempts = 0, locked_until = NULL WHERE id = ?`)
+    .run(id);
+}
+
+export function recordFailedLogin(id, maxAttempts, lockoutMinutes) {
+  const row = getDb().prepare('SELECT failed_login_attempts FROM users WHERE id = ?').get(id);
+  const nextAttempts = (row?.failed_login_attempts ?? 0) + 1;
+  if (nextAttempts >= maxAttempts) {
+    const lockedUntil = new Date(Date.now() + lockoutMinutes * 60 * 1000).toISOString();
+    getDb()
+      .prepare('UPDATE users SET failed_login_attempts = ?, locked_until = ? WHERE id = ?')
+      .run(nextAttempts, lockedUntil, id);
+    return { attempts: nextAttempts, lockedUntil };
+  }
+  getDb().prepare('UPDATE users SET failed_login_attempts = ? WHERE id = ?').run(nextAttempts, id);
+  return { attempts: nextAttempts, lockedUntil: null };
+}
+
+export function resetLoginFailures(id) {
+  getDb().prepare('UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = ?').run(id);
 }
 
 export function updatePassword(id, hash) {

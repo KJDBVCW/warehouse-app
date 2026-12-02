@@ -75,6 +75,8 @@ export const operationsApi = {
   createDeliveryTrip: (body) => apiFetch('/ops/delivery-trips', { method: 'POST', body }),
   updateDeliveryTripStatus: (id, body) => apiFetch(`/ops/delivery-trips/${id}/status`, { method: 'POST', body }),
   cancelDeliveryTrip: (id, reason) => apiFetch(`/ops/delivery-trips/${id}/cancel`, { method: 'POST', body: { reason } }),
+  createDeliveryShortageResolution: (tripId, body) =>
+    apiFetch(`/ops/delivery-trips/${tripId}/shortage-resolutions`, { method: 'POST', body }),
   deliveryReport: (params) => apiFetch(`/ops/delivery-trips/report${qs(params)}`),
   deliveryReportExcel: (params) =>
     fetchFile(`/ops/delivery-trips/report${qs({ ...params, format: 'xlsx' })}`, { filename: 'Bao-cao-giao-nhan.xlsx' }),

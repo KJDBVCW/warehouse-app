@@ -137,6 +137,8 @@ const mapItem = (r) => ({
   packOrientation: r.pack_orientation ?? null,
   hasPackaging: hasPackagingSpec(r),
   hasImage: !!r.image_file,
+  underdeliveryTolerancePct: r.underdelivery_tolerance_pct ?? null,
+  expiryWarningDays: r.expiry_warning_days ?? null,
   status: r.status,
 });
 
@@ -217,6 +219,8 @@ const itemParams = (i) => [
   i.packWeightKg ?? null,
   i.packMaxStack ?? null,
   i.packOrientation ?? null,
+  i.underdeliveryTolerancePct ?? null,
+  i.expiryWarningDays ?? null,
 ];
 
 /** Thêm vật tư (không ghi nhật ký; dùng chung cho nhập Excel). */
@@ -226,8 +230,9 @@ export function insertItem(input, actorId) {
       .prepare(
         `INSERT INTO items (code, name, item_type, group_id, base_unit_id, lot_tracked, incoming_quality, default_warehouse_id, min_stock_milli,
            max_stock_milli, planned_cost, costing_by_warehouse, spec, color, storage_conditions_json, max_temp, max_humidity,
-           pack_type, pack_qty_milli, pack_length_cm, pack_width_cm, pack_height_cm, pack_weight_kg, pack_max_stack, pack_orientation, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           pack_type, pack_qty_milli, pack_length_cm, pack_width_cm, pack_height_cm, pack_weight_kg, pack_max_stack, pack_orientation,
+           underdelivery_tolerance_pct, expiry_warning_days, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(...itemParams(input), actorId).lastInsertRowid,
   );
@@ -289,6 +294,7 @@ export function updateItem(id, input, actor, ip) {
          storage_conditions_json = ?, max_temp = ?, max_humidity = ?,
          pack_type = ?, pack_qty_milli = ?, pack_length_cm = ?, pack_width_cm = ?, pack_height_cm = ?,
          pack_weight_kg = ?, pack_max_stack = ?, pack_orientation = ?,
+         underdelivery_tolerance_pct = ?, expiry_warning_days = ?,
          updated_at = ${NOW}, updated_by = ? WHERE id = ?`,
     )
     .run(...itemParams(input), actor.id, id);

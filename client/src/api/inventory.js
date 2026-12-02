@@ -58,6 +58,8 @@ export const inventoryApi = {
   available: (params) => apiFetch(`/stock/available${qs(params)}`),
   inTransit: (params) => apiFetch(`/stock/in-transit${qs(params)}`),
   lotsForItem: (itemId) => apiFetch(`/stock/lots${qs({ itemId })}`),
+  suggestLotCode: (date) => apiFetch(`/stock/lots/suggest-code${qs(date ? { date } : {})}`),
+  expiringLots: (params) => apiFetch(`/stock/lots/expiring${qs(params)}`),
 
   pendingApprovals: (scope = 'mine') => apiFetch(`/approvals/pending${qs({ scope })}`),
   stockCard: (params) => apiFetch(`/reports/stock-card${qs(params)}`),
@@ -113,6 +115,10 @@ export const purchaseOrderApi = {
   list: (params) => listFetch(`/purchase-orders${qs(params)}`),
   get: (id) => apiFetch(`/purchase-orders/${id}`),
   remaining: (id) => apiFetch(`/purchase-orders/${id}/remaining`),
+  shortageCases: (id) => apiFetch(`/purchase-orders/${id}/shortage-cases`),
+  createShortageCase: (id, body) => apiFetch(`/purchase-orders/${id}/shortage-cases`, { method: 'POST', body }),
+  reviewShortageCase: (id, caseId, body) => apiFetch(`/purchase-orders/${id}/shortage-cases/${caseId}/review`, { method: 'POST', body }),
+  completeShortageCase: (id, caseId, body) => apiFetch(`/purchase-orders/${id}/shortage-cases/${caseId}/complete`, { method: 'POST', body }),
   create: (body) => apiFetch('/purchase-orders', { method: 'POST', body }),
   update: (id, body) => apiFetch(`/purchase-orders/${id}`, { method: 'PUT', body }),
   submit: (id, body) => apiFetch(`/purchase-orders/${id}/submit`, { method: 'POST', body }),
@@ -256,6 +262,7 @@ export const RECEIPT_STATUS = {
   not_received: { label: 'Chưa nhận', color: 'default' },
   partial: { label: 'Nhận một phần', color: 'orange' },
   received: { label: 'Đã nhận đủ', color: 'green' },
+  closed_short: { label: 'Kết thúc, có phần không nhận', color: 'blue' },
 };
 
 export const DELIVERY_STATUS = {

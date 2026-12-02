@@ -63,19 +63,19 @@ describe('đăng nhập', () => {
     expect(bad.status).toBe(400);
     expect(bad.body.error.code).toBe('WRONG_PASSWORD');
 
-    const ok = await agent.post('/api/auth/change-password').send({ currentPassword: PASSWORD, newPassword: 'moi' });
+    const ok = await agent.post('/api/auth/change-password').send({ currentPassword: PASSWORD, newPassword: 'MatKhauMoi123' });
     expect(ok.status).toBe(200);
 
     const out = await agent.post('/api/auth/logout');
     expect(out.status).toBe(200);
 
-    const relogin = await request(app).post('/api/auth/login').send({ username: 'admin', password: 'moi' });
+    const relogin = await request(app).post('/api/auth/login').send({ username: 'admin', password: 'MatKhauMoi123' });
     expect(relogin.status).toBe(200);
   });
 
   it('API không tồn tại trả 404 định dạng chuẩn', async () => {
     const agent = request.agent(app);
-    await agent.post('/api/auth/login').send({ username: 'admin', password: 'moi' });
+    await agent.post('/api/auth/login').send({ username: 'admin', password: 'MatKhauMoi123' });
     const res = await agent.get('/api/khong-co');
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('NOT_FOUND');

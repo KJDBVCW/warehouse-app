@@ -4,14 +4,16 @@ import { requireAuth } from '../../middlewares/auth.js';
 import { loginSchema, changePasswordSchema, updateProfileSchema } from './schema.js';
 import * as service from './service.js';
 import { getUserPermissions, isAdmin } from '../../core/permissions/index.js';
+import { getNumberSetting } from '../../core/settings.js';
 
 const router = Router();
 
-const cookieOptions = () => ({
+const cookieOptions = (withMaxAge = false) => ({
   httpOnly: true,
   sameSite: 'lax',
   secure: config.cookieSecure,
   path: '/',
+  ...(withMaxAge ? { maxAge: getNumberSetting('session_ttl_hours', 8) * 3600 * 1000 } : {}),
 });
 
 const serializeUser = (user) => ({
@@ -23,7 +25,7 @@ const serializeUser = (user) => ({
 router.post('/login', (req, res) => {
   const input = loginSchema.parse(req.body);
   const { token, user } = service.login(input, req.ip);
-  res.cookie(config.cookieName, token, cookieOptions());
+  res.cookie(config.cookieName, token, cookieOptions(true));
   res.json({ data: serializeUser(user) });
 });
 
@@ -49,7 +51,7 @@ router.get('/security', requireAuth, (req, res) => {
 
 router.post('/logout-all', requireAuth, (req, res) => {
   const { token, user } = service.logoutAllOtherSessions(req.user, req.ip);
-  res.cookie(config.cookieName, token, cookieOptions());
+  res.cookie(config.cookieName, token, cookieOptions(true));
   res.json({ data: serializeUser(user) });
 });
 

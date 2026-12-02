@@ -206,6 +206,8 @@ export const itemSchema = z
     packWeightKg: z.number().positive('Trọng lượng kiện phải > 0.').max(1e6).nullable().optional().transform((v) => v ?? null),
     packMaxStack: z.number().int('Số lớp tối đa phải là số nguyên.').min(1, 'Tối thiểu 1 lớp.').max(100).nullable().optional().transform((v) => v ?? null),
     packOrientation: z.enum(['flat', 'upright']).nullable().optional().transform((v) => v ?? null),
+    underdeliveryTolerancePct: z.number().min(0, 'Dung sai ≥ 0%.').max(100, 'Dung sai ≤ 100%.').nullable().optional().transform((v) => v ?? null),
+    expiryWarningDays: z.number().int('Số ngày phải là số nguyên.').min(0).max(3650).nullable().optional().transform((v) => v ?? null),
   })
   .refine((v) => v.minStock === null || v.maxStock === null || v.minStock <= v.maxStock, {
     path: ['maxStock'],

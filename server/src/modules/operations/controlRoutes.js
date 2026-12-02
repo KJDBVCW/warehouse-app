@@ -145,4 +145,19 @@ router.post('/ops/delivery-trips/:id/cancel', requirePermission('INV_ISSUE', 'vi
   res.json({ data: svc.cancelDeliveryTrip(idOf(req), reason, req.user, req.ip) });
 });
 
+const deliveryShortageResSchema = z.object({
+  tripDocId: z.coerce.number().int().positive(),
+  lineId: z.coerce.number().int().positive(),
+  actionType: z.enum(['sales_return', 'reship_issue']),
+  qty: z.coerce.number().positive('Số lượng xử lý phải > 0.'),
+  docDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  binId: z.coerce.number().int().positive().optional(),
+  note: z.string().trim().max(500).optional(),
+});
+
+router.post('/ops/delivery-trips/:id/shortage-resolutions', requirePermission('INV_ISSUE', 'view'), (req, res) => {
+  const body = deliveryShortageResSchema.parse(req.body);
+  res.status(201).json({ data: svc.resolveDeliveryShortage(idOf(req), body, req.user, req.ip) });
+});
+
 export default router;

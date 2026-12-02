@@ -8,6 +8,7 @@ import { ACTIONS, FUNCTIONS } from '../../core/permissions/catalog.js';
 import * as backups from '../../core/backup.js';
 import { createCompleteBackup, listCompleteBackups, rehearseCompleteBackup } from '../../core/completeBackup.js';
 import { writeAudit } from '../../core/audit.js';
+import * as settings from '../../core/settings.js';
 import * as schema from './schema.js';
 import * as repo from './repository.js';
 import * as service from './service.js';
@@ -142,5 +143,25 @@ router.post(
     res.json({ data: result });
   }),
 );
+
+// ---------- Cấu hình quy tắc nghiệp vụ & bảo mật (GĐ34) ----------
+const updateSettingsSchema = z.object({
+  po_underdelivery_tolerance_pct: z.coerce.number().min(0).max(100).optional(),
+  lot_expiry_warning_days: z.coerce.number().int().min(0).max(3650).optional(),
+  production_over_issue_tolerance_pct: z.coerce.number().min(0).max(100).optional(),
+  password_min_length: z.coerce.number().int().min(6).max(64).optional(),
+  login_max_attempts: z.coerce.number().int().min(1).max(20).optional(),
+  login_lockout_minutes: z.coerce.number().int().min(1).max(1440).optional(),
+  session_ttl_hours: z.coerce.number().int().min(1).max(168).optional(),
+});
+
+router.get('/settings', requirePermission('SYS_COMPANY', 'view'), (req, res) => {
+  res.json({ data: settings.getAllSettings() });
+});
+
+router.put('/settings', requirePermission('SYS_COMPANY', 'update'), (req, res) => {
+  const parsed = updateSettingsSchema.parse(req.body);
+  res.json({ data: settings.updateSettings(parsed, req.user, req.ip) });
+});
 
 export default router;

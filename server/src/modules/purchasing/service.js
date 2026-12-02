@@ -1,4 +1,5 @@
 import { getDb } from '../../db/connection.js';
+import { getNumberSetting } from '../../core/settings.js';
 import { forbidden, notFound, ruleViolation } from '../../core/errors/index.js';
 import { writeAudit } from '../../core/audit.js';
 import { nextDocNumber } from '../../core/numbering.js';
@@ -32,7 +33,10 @@ const PO_SELECT = `
          p.code AS supplier_code, p.name AS supplier_name,
          cu.full_name AS created_by_name,
          au.full_name AS approved_by_name,
-         (SELECT COUNT(*) FROM purchase_order_lines l WHERE l.order_id = po.id) AS line_count
+         (SELECT COUNT(*) FROM purchase_order_lines l WHERE l.order_id = po.id) AS line_count,
+         (SELECT COUNT(*) FROM purchase_order_lines l WHERE l.order_id = po.id
+           AND l.received_base_qty_milli + l.closed_base_qty_milli >= l.base_qty_milli) AS resolved_line_count,
+         (SELECT SUM(l.closed_base_qty_milli) FROM purchase_order_lines l WHERE l.order_id = po.id) AS closed_shortage_total
   FROM purchase_orders po
   JOIN partners p ON p.id = po.supplier_id
   JOIN users cu ON cu.id = po.created_by
@@ -55,7 +59,8 @@ function mapPoHeader(r) {
     supplierCode: r.supplier_code,
     supplierName: r.supplier_name,
     status: r.status,
-    receiptStatus: r.receipt_status,
+    receiptStatus: r.receipt_status === 'partial' && (r.closed_shortage_total ?? 0) > 0 && r.resolved_line_count === r.line_count
+      ? 'closed_short' : r.receipt_status,
     subtotal: r.subtotal ?? 0,
     taxTotal: r.tax_total ?? 0,
     grandTotal: r.grand_total ?? 0,
@@ -73,10 +78,11 @@ function mapPoHeader(r) {
 }
 
 function getPoLines(orderId) {
+  const defaultTolerancePct = getNumberSetting('po_underdelivery_tolerance_pct', 5);
   return db()
     .prepare(
       `SELECT l.*,
-              i.code AS item_code, i.name AS item_name, i.lot_tracked, i.base_unit_id,
+              i.code AS item_code, i.name AS item_name, i.lot_tracked, i.base_unit_id, i.underdelivery_tolerance_pct,
               u.code AS unit_code, u.name AS unit_name,
               bu.code AS base_unit_code
        FROM purchase_order_lines l
@@ -87,28 +93,51 @@ function getPoLines(orderId) {
        ORDER BY l.line_no, l.id`,
     )
     .all(orderId)
-    .map((r) => ({
-      id: r.id,
-      lineNo: r.line_no,
-      itemId: r.item_id,
-      itemCode: r.item_code,
-      itemName: r.item_name,
-      lotTracked: !!r.lot_tracked,
-      unitId: r.unit_id,
-      unitCode: r.unit_code,
-      unitName: r.unit_name,
-      baseUnitId: r.base_unit_id,
-      baseUnitCode: r.base_unit_code,
-      qty: fromMilli(r.qty_milli),
-      ratio: r.ratio,
-      baseQty: fromMilli(r.base_qty_milli),
-      unitPrice: r.unit_price,
-      taxRate: r.tax_rate,
-      lineAmount: r.line_amount,
-      taxAmount: r.tax_amount,
-      receivedBaseQty: fromMilli(r.received_base_qty_milli),
-      note: r.note,
-    }));
+    .map((r) => {
+      const baseQty = fromMilli(r.base_qty_milli);
+      const receivedBaseQty = fromMilli(r.received_base_qty_milli);
+      const closedBaseQty = fromMilli(r.closed_base_qty_milli ?? 0);
+      const openRemainingMilli = Math.max(0, r.base_qty_milli - r.received_base_qty_milli - (r.closed_base_qty_milli ?? 0));
+      const openRemainingBaseQty = fromMilli(openRemainingMilli);
+      const underdeliveryTolerancePct = r.underdelivery_tolerance_pct ?? defaultTolerancePct;
+      const shortagePct =
+        r.base_qty_milli > 0 && r.received_base_qty_milli > 0 && openRemainingMilli > 0
+          ? Math.round((openRemainingMilli / r.base_qty_milli) * 10000) / 100
+          : 0;
+      const withinUnderdeliveryTolerance =
+        r.received_base_qty_milli > 0 && openRemainingMilli > 0 && shortagePct <= underdeliveryTolerancePct;
+      const closeSuggestion = withinUnderdeliveryTolerance
+        ? `Phần thiếu (${shortagePct}%) nằm trong dung sai cho phép (${underdeliveryTolerancePct}%). Có thể lập đề nghị đóng phần còn thiếu để duyệt.`
+        : null;
+      return {
+        id: r.id,
+        lineNo: r.line_no,
+        itemId: r.item_id,
+        itemCode: r.item_code,
+        itemName: r.item_name,
+        lotTracked: !!r.lot_tracked,
+        unitId: r.unit_id,
+        unitCode: r.unit_code,
+        unitName: r.unit_name,
+        baseUnitId: r.base_unit_id,
+        baseUnitCode: r.base_unit_code,
+        qty: fromMilli(r.qty_milli),
+        ratio: r.ratio,
+        baseQty,
+        unitPrice: r.unit_price,
+        taxRate: r.tax_rate,
+        lineAmount: r.line_amount,
+        taxAmount: r.tax_amount,
+        receivedBaseQty,
+        closedBaseQty,
+        openRemainingBaseQty,
+        underdeliveryTolerancePct,
+        shortagePct,
+        withinUnderdeliveryTolerance,
+        closeSuggestion,
+        note: r.note,
+      };
+    });
 }
 
 function getLinkedReceipts(orderId) {
@@ -530,7 +559,8 @@ export function getPurchaseOrderRemaining(id, actor) {
     const availDeduct = leftToDeduct.get(l.itemId) ?? 0;
     const committedHereMilli = Math.min(orderedBaseMilli, availDeduct);
     leftToDeduct.set(l.itemId, Math.max(0, availDeduct - committedHereMilli));
-    const remainingBaseMilli = Math.max(0, orderedBaseMilli - committedHereMilli);
+    const closedBaseMilli = toMilli(l.closedBaseQty ?? 0);
+    const remainingBaseMilli = Math.max(0, orderedBaseMilli - committedHereMilli - closedBaseMilli);
     const remainingQty = l.ratio > 0 ? Number((fromMilli(remainingBaseMilli) / l.ratio).toFixed(3)) : 0;
     return {
       sourceLineId: l.id,
@@ -547,6 +577,7 @@ export function getPurchaseOrderRemaining(id, actor) {
       orderedQty: l.qty,
       orderedBaseQty: l.baseQty,
       receivedBaseQty: l.receivedBaseQty,
+      closedBaseQty: fromMilli(closedBaseMilli),
       committedBaseQty: fromMilli(committedHereMilli),
       remainingBaseQty: fromMilli(remainingBaseMilli),
       remainingQty,

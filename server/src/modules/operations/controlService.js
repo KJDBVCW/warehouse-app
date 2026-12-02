@@ -7,7 +7,7 @@ import { fromMilli, toMilli } from '../../core/qty.js';
 import { nextDocNumber } from '../../core/numbering.js';
 import { allowedWarehouseIds, assertWarehouseAccess } from '../../core/warehouseScope.js';
 import { assertTripDeliveryClearance, getDeliveryClearance } from './deliveryPayments.js';
-import { recordDeliveryReceipt, tripLinesSql } from './deliveryReceipts.js';
+import { recordDeliveryReceipt, tripLinesSql, listShortageResolutionsByTripIds, createDeliveryShortageResolution } from './deliveryReceipts.js';
 
 const db = () => getDb();
 const NOW_SQL = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -883,12 +883,34 @@ export function listDeliveryTrips(filters, actor) {
 
   const docsByTrip = new Map();
   const linesByDoc = new Map();
+  const resByLine = listShortageResolutionsByTripIds(tripIds);
   const tripMarks = tripIds.map(() => '?').join(',');
   for (const line of db().prepare(tripLinesSql + ` WHERE td.trip_id IN (${tripMarks}) ORDER BY l.line_no,l.id`).all(...tripIds)) {
     if (!linesByDoc.has(line.tripDocId)) linesByDoc.set(line.tripDocId, []);
-    linesByDoc.get(line.tripDocId).push({ id: line.id, itemCode: line.itemCode, itemName: line.itemName,
-      unitCode: line.unitCode, lotNo: line.lotNo, issuedQty: fromMilli(line.issuedMilli),
-      receivedQty: line.receivedMilli == null ? null : fromMilli(line.receivedMilli) });
+    const issuedQty = fromMilli(line.issuedMilli);
+    const receivedQty = line.receivedMilli == null ? null : fromMilli(line.receivedMilli);
+    const shortageQty = receivedQty == null ? 0 : Math.max(0, Number((issuedQty - receivedQty).toFixed(3)));
+    const resolutions = resByLine.get(`${line.tripDocId}:${line.id}`) ?? [];
+    const resolvedShortageQty = Number(
+      resolutions
+        .filter((r) => r.followUpStatus !== 'cancelled')
+        .reduce((sum, r) => sum + r.qty, 0)
+        .toFixed(3),
+    );
+    const unresolvedShortageQty = Math.max(0, Number((shortageQty - resolvedShortageQty).toFixed(3)));
+    linesByDoc.get(line.tripDocId).push({
+      id: line.id,
+      itemCode: line.itemCode,
+      itemName: line.itemName,
+      unitCode: line.unitCode,
+      lotNo: line.lotNo,
+      issuedQty,
+      receivedQty,
+      shortageQty,
+      resolvedShortageQty,
+      unresolvedShortageQty,
+      resolutions,
+    });
   }
   for (const d of docs) {
     if (!docsByTrip.has(d.trip_id)) docsByTrip.set(d.trip_id, []);
@@ -1165,4 +1187,8 @@ export async function buildDeliveryReportExcel(report) {
     .forEach((width, index) => { ws.getColumn(index + 1).width = width; });
   formatWorksheet(ws, { header: 4, filter: true, mergeIntro: true });
   return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+export function resolveDeliveryShortage(tripId, input, actor, ip) {
+  return createDeliveryShortageResolution(tripId, input, actor, ip);
 }

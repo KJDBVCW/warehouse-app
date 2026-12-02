@@ -1,5 +1,6 @@
 import { assertPickingReady } from '../operations/picking.js';
 import { getDb } from '../../db/connection.js';
+import { getNumberSetting } from '../../core/settings.js';
 import { forbidden, notFound, ruleViolation } from '../../core/errors/index.js';
 import { writeAudit } from '../../core/audit.js';
 import { assertNewPurchaseLot } from '../../core/incomingQuality.js';
@@ -781,11 +782,15 @@ function assertCommercialSourceRemaining(sourceCtx, prepared, currentDocId = nul
 
   if (sourceCtx.type === 'DMH') {
     const po = sourceCtx.order;
-    const poLines = db().prepare('SELECT id, item_id, base_qty_milli FROM purchase_order_lines WHERE order_id = ?').all(po.id);
+    const poLines = db().prepare('SELECT id, item_id, base_qty_milli, closed_base_qty_milli FROM purchase_order_lines WHERE order_id = ?').all(po.id);
     const orderedByItem = new Map();
     const poLineMap = new Map();
+    const pendingShortageByLine = new Map(db().prepare(`SELECT cl.purchase_order_line_id AS lineId,SUM(cl.qty_milli) AS qty
+      FROM purchase_shortage_case_lines cl JOIN purchase_shortage_cases c ON c.id=cl.case_id
+      WHERE c.purchase_order_id=? AND c.status='awaiting_approval' GROUP BY cl.purchase_order_line_id`)
+      .all(po.id).map((row) => [row.lineId, row.qty]));
     for (const pl of poLines) {
-      orderedByItem.set(pl.item_id, (orderedByItem.get(pl.item_id) ?? 0) + pl.base_qty_milli);
+      orderedByItem.set(pl.item_id, (orderedByItem.get(pl.item_id) ?? 0) + pl.base_qty_milli - pl.closed_base_qty_milli - (pendingShortageByLine.get(pl.id) ?? 0));
       poLineMap.set(pl.id, pl);
     }
     const params = currentDocId ? [po.id, currentDocId] : [po.id];
@@ -841,7 +846,8 @@ function assertCommercialSourceRemaining(sourceCtx, prepared, currentDocId = nul
     );
     for (const [srcLineId, curMilli] of curByLine.entries()) {
       const pl = poLineMap.get(srcLineId);
-      const remaining = (pl?.base_qty_milli ?? 0) - (otherByLine.get(srcLineId) ?? 0);
+      const remaining = (pl?.base_qty_milli ?? 0) - (pl?.closed_base_qty_milli ?? 0) -
+        (pendingShortageByLine.get(srcLineId) ?? 0) - (otherByLine.get(srcLineId) ?? 0);
       if (curMilli > remaining) {
         const l = prepared.find((x) => x.sourceLineId === srcLineId);
         throw ruleViolation(
@@ -1057,6 +1063,7 @@ function checkOverBomForProductionIssue(orderId, lines, currentDocId = null) {
       .map((r) => [r.item_id, r.q]),
   );
 
+  const tolerancePct = getNumberSetting('production_over_issue_tolerance_pct', 5);
   const runningAdded = new Map();
   const warnings = [];
   const missingReasonErrors = [];
@@ -1070,20 +1077,30 @@ function checkOverBomForProductionIssue(orderId, lines, currentDocId = null) {
 
     if (projectedMilli > bomBaseMilli) {
       const overMilli = projectedMilli - bomBaseMilli;
+      const overPct = bomBaseMilli > 0 ? Number(((overMilli / bomBaseMilli) * 100).toFixed(2)) : null;
+      const exceedsTolerance = bomBaseMilli > 0 && overPct > tolerancePct;
       warnings.push({
         code: 'BR-SX1_OVER_BOM',
+        severity: exceedsTolerance ? 'high' : 'warning',
         lineNo: idx + 1,
         itemId: l.itemId,
         itemCode: l.itemCode,
         bomQty: fromMilli(bomBaseMilli),
         projectedQty: fromMilli(projectedMilli),
         overQty: fromMilli(overMilli),
-        message: `Dòng ${idx + 1} (${l.itemCode}): Tổng xuất dự kiến ${fromMilli(projectedMilli)} ${l.baseUnitCode}, vượt định mức ${fromMilli(bomBaseMilli)} ${l.baseUnitCode} (+${fromMilli(overMilli)}).`,
+        overPct,
+        tolerancePct,
+        exceedsTolerance,
+        message: exceedsTolerance
+          ? `Dòng ${idx + 1} (${l.itemCode}): Tổng xuất dự kiến ${fromMilli(projectedMilli)} ${l.baseUnitCode}, VƯỢT DUNG SAI định mức ${fromMilli(bomBaseMilli)} ${l.baseUnitCode} (+${fromMilli(overMilli)}, +${overPct}% > dung sai ${tolerancePct}%).`
+          : `Dòng ${idx + 1} (${l.itemCode}): Tổng xuất dự kiến ${fromMilli(projectedMilli)} ${l.baseUnitCode}, vượt định mức ${fromMilli(bomBaseMilli)} ${l.baseUnitCode} (+${fromMilli(overMilli)}${overPct != null ? `, +${overPct}% ≤ dung sai ${tolerancePct}%` : ''}).`,
       });
       if (!String(l.overBomReason ?? '').trim()) {
         missingReasonErrors.push({
           field: `lines.${idx}.overBomReason`,
-          message: `Dòng ${idx + 1} (${l.itemCode}): Xuất vượt định mức bắt buộc nhập lý do vượt.`,
+          message: exceedsTolerance
+            ? `Dòng ${idx + 1} (${l.itemCode}): Xuất vượt quá dung sai định mức (+${overPct}% > ${tolerancePct}%), bắt buộc nhập lý do vượt.`
+            : `Dòng ${idx + 1} (${l.itemCode}): Xuất vượt định mức bắt buộc nhập lý do vượt.`,
         });
       }
     }
