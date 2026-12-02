@@ -57,6 +57,7 @@ import { useAuth } from '../../auth/AuthContext.jsx';
 import { useCan } from '../../auth/usePermission.js';
 import { DocumentReferencesBar } from '../../components/ReferenceLinks.jsx';
 import InventoryDocModal, { DocStatusTag } from '../warehouse/InventoryDocModal.jsx';
+import ShortageResolutionPanel from './ShortageResolutionPanel.jsx';
 
 let lineSeq = 1;
 const blankLine = (o = {}) => ({
@@ -621,7 +622,7 @@ export default function PurchaseOrderModal({ orderId, open, onClose, onChanged }
                 label: 'Nội dung đơn mua',
                 children: (
                   <>
-                    {isApproved && order.receiptStatus !== 'received' && can('INV_RECEIPT', 'create') && (
+                    {isApproved && !['received', 'closed_short'].includes(order.receiptStatus) && can('INV_RECEIPT', 'create') && (
                       <Alert
                         type="success"
                         showIcon
@@ -634,6 +635,7 @@ export default function PurchaseOrderModal({ orderId, open, onClose, onChanged }
                         }
                       />
                     )}
+                    {order && <ShortageResolutionPanel order={order} user={user} />}
                     <Form form={form} layout="vertical" disabled={!editing}>
                       <Row gutter={12}>
                         <Col span={4}>

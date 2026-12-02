@@ -391,3 +391,12 @@ Trong **Kho → Chuyển kho**, chọn Kho xử lý làm kho đi và Kho hủy l
 - Server chạy dev bằng `node --watch`, không cần nodemon.
 - PDF dùng font DejaVu Sans (gói `dejavu-fonts-ttf`) để hiển thị đủ dấu tiếng Việt.
 - Ảnh vật tư lưu ở `server/data/uploads/items/` (không đưa vào git).
+
+
+## Phạm vi GĐ32 – Theo dõi nhà cung cấp giao thiếu
+
+Theo dõi phương án giao bù, đề nghị đóng phần còn thiếu và mua bù khẩn cấp trên đơn mua. Lượng thực nhận vẫn lấy từ phiếu nhập; yêu cầu đóng/mua bù phải được người có quyền duyệt. Hàng mua bù đi qua đơn mua và phiếu nhập riêng. Chi tiết: docs/yeu-cau/gd32-xu-ly-nha-cung-cap-giao-thieu.md.
+
+## Phạm vi GĐ33 – Chỉ số QC và khắc phục an toàn
+
+Màn Kiểm tra chất lượng có bảng tổng hợp lô đạt/không đạt/chờ kiểm theo nhà cung cấp và tháng, giới hạn theo quyền kho. Checklist an toàn có người phụ trách, hạn và trạng thái xử lý đến khi đóng; kết quả đóng được ghi nhật ký. Chỉ số QC đang đếm theo số lô đã kết luận, chưa phải tỷ lệ theo lượng lấy mẫu hay đánh giá nhà cung cấp đã chuẩn hóa. Dashboard phân biệt rõ tỷ lệ ô có hàng với mức sử dụng tải trọng kho.

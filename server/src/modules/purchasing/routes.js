@@ -14,6 +14,8 @@ import {
 } from '../../core/attachments.js';
 import * as s from './schema.js';
 import * as svc from './service.js';
+import * as shortage from './shortageCases.js';
+import { calendarDate } from '../../core/calendarDate.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -34,6 +36,32 @@ router.get('/purchase-orders/:id', (req, res) => {
 
 router.get('/purchase-orders/:id/remaining', (req, res) => {
   res.json({ data: svc.getPurchaseOrderRemaining(idOf(req), req.user) });
+});
+
+const shortageInput = z.object({
+  resolutionType: z.enum(['supplier_backorder', 'close_shortage', 'emergency_purchase']),
+  dueDate: calendarDate,
+  responsibleName: z.string().trim().min(2).max(160),
+  reason: z.string().trim().min(3).max(800),
+  evidenceReference: z.string().trim().max(250).optional().default(''),
+  supplierCommitmentDate: calendarDate.optional(),
+  estimatedTotal: z.number().positive().max(10000000000).optional(),
+  lines: z.array(z.object({ lineId: z.number().int().positive(), qty: z.number().positive().max(1000000000)
+    .refine((value) => Math.abs(value * 1000 - Math.round(value * 1000)) < 0.0001) })).min(1).max(500),
+});
+router.get('/purchase-orders/:id/shortage-cases', (req, res) => {
+  res.json({ data: shortage.getShortageCases(idOf(req), req.user) });
+});
+router.post('/purchase-orders/:id/shortage-cases', (req, res) => {
+  res.status(201).json({ data: shortage.createShortageCase(idOf(req), shortageInput.parse(req.body), req.user, req.ip) });
+});
+router.post('/purchase-orders/:id/shortage-cases/:caseId/review', (req, res) => {
+  const input = z.object({ decision: z.enum(['approve', 'reject']), decisionNote: z.string().trim().min(3).max(500) }).parse(req.body);
+  res.json({ data: shortage.reviewShortageCase(idOf(req), idOf(req, 'caseId'), input, req.user, req.ip) });
+});
+router.post('/purchase-orders/:id/shortage-cases/:caseId/complete', (req, res) => {
+  const input = z.object({ note: z.string().trim().min(3).max(500), replacementOrderNo: z.string().trim().max(40).optional() }).parse(req.body);
+  res.json({ data: shortage.completeShortageCase(idOf(req), idOf(req, 'caseId'), input, req.user, req.ip) });
 });
 
 router.post('/purchase-orders', (req, res) => {

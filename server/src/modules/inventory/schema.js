@@ -74,6 +74,7 @@ const newLotSchema = z.object({
   lotNo: z.string().trim().min(1, 'Số lô không được trống.').max(80),
   mfgDate: optDate,
   expDate: optDate,
+  status: z.enum(['available', 'quarantine', 'locked']).optional().default('available'),
 });
 
 const lineSchema = z.object({
@@ -150,6 +151,13 @@ export const createDocSchema = z
     }
     if (val.docType === 'DK' && val.adjustedDocumentId) {
       ctx.addIssue({ code: 'custom', path: ['adjustedDocumentId'], message: 'Chỉ phiếu kho nghiệp vụ mới được liên kết chứng từ điều chỉnh.' });
+    }
+    if (val.docType !== 'DK') {
+      val.lines.forEach((line, i) => {
+        if (line.newLot && line.newLot.status !== 'available') {
+          ctx.addIssue({ code: 'custom', path: ['lines', i, 'newLot', 'status'], message: 'Chỉ phiếu số dư đầu kỳ mới được khai báo trạng thái tồn ban đầu.' });
+        }
+      });
     }
     if (val.docType === 'CK') {
       if (val.reason === 'transfer' && !val.destWarehouseId) {

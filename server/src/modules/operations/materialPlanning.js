@@ -31,7 +31,7 @@ export function materialNeeds(warehouseId, needBy, actor) {
     ), 0)))), 0) FROM stock_balances s JOIN bins b ON b.id = s.bin_id LEFT JOIN lots l ON l.id=s.lot_id
     WHERE s.warehouse_id=? AND s.item_id=? AND b.status='active'
       AND (s.lot_id IS NULL OR (l.status='available' AND (l.exp_date IS NULL OR l.exp_date >= ?)))`).pluck();
-  const expected = db().prepare(`SELECT COALESCE(SUM(MAX(0,l.base_qty_milli-l.received_base_qty_milli)),0)
+  const expected = db().prepare(`SELECT COALESCE(SUM(MAX(0,l.base_qty_milli-l.received_base_qty_milli-l.closed_base_qty_milli)),0)
     FROM material_purchase_drafts a JOIN purchase_orders p ON p.id=a.order_id
     JOIN purchase_order_lines l ON l.order_id=p.id AND l.item_id=a.item_id
     WHERE a.warehouse_id=? AND a.item_id=? AND p.status='approved' AND p.expected_date IS NOT NULL AND p.expected_date <= ?`).pluck();

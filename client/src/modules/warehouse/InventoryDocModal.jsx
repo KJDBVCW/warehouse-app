@@ -106,6 +106,7 @@ const blankLine = (overrides = {}) => ({
   newLotNo: '',
   newMfgDate: null,
   newExpDate: null,
+  newLotStatus: 'available',
   binId: null,
   destBinId: null,
   unitCost: undefined,
@@ -467,6 +468,7 @@ export default function InventoryDocModal({
         newLotNo: l.newLot?.lotNo ?? '',
         newMfgDate: l.newLot?.mfgDate ? dayjs(l.newLot.mfgDate) : null,
         newExpDate: l.newLot?.expDate ? dayjs(l.newLot.expDate) : null,
+        newLotStatus: l.newLot?.status ?? 'available',
         binId: l.binId,
         destBinId: l.destBinId ?? null,
         unitCost: l.unitCost,
@@ -845,6 +847,7 @@ export default function InventoryDocModal({
             lotNo: l.newLotNo,
             mfgDate: l.newMfgDate ? l.newMfgDate.format('YYYY-MM-DD') : null,
             expDate: l.newExpDate ? l.newExpDate.format('YYYY-MM-DD') : null,
+            ...(effectiveType === 'DK' ? { status: l.newLotStatus ?? 'available' } : {}),
           };
         } else if (l.lotId) {
           base.lotId = l.lotId;
@@ -1300,6 +1303,10 @@ export default function InventoryDocModal({
             <div>
               <Tag>{docLine.lotNo}</Tag>
               {docLine.isPendingNewLot && <Tag color="cyan">Tạo khi ghi sổ</Tag>}
+              {docType === 'DK' && docLine.newLot?.status && docLine.newLot.status !== 'available' &&
+                <Tag color={docLine.newLot.status === 'quarantine' ? 'gold' : 'orange'}>
+                  {{ quarantine: 'Chờ QC', locked: 'Đang khóa' }[docLine.newLot.status]}
+                </Tag>}
               {docLine.expDate && <div style={{ fontSize: 11, color: '#888' }}>HSD: {docLine.expDate}</div>}
             </div>
           ) : isAutoLsxLot ? (
@@ -1328,6 +1335,13 @@ export default function InventoryDocModal({
                   <DatePicker size="small" placeholder="NSX" style={{ width: 90 }} value={r.newMfgDate} onChange={(d) => updateLine(r._key, { newMfgDate: d })} />
                   <DatePicker size="small" placeholder="HSD" style={{ width: 90 }} value={r.newExpDate} onChange={(d) => updateLine(r._key, { newExpDate: d })} />
                 </Space>
+                {effectiveType === 'DK' && <Select size="small" value={r.newLotStatus ?? 'available'} style={{ width: '100%' }}
+                  onChange={(status) => updateLine(r._key, { newLotStatus: status })}
+                  options={[
+                    { value: 'available', label: 'Khả dụng' },
+                    { value: 'quarantine', label: 'Chờ kiểm tra chất lượng' },
+                    { value: 'locked', label: 'Khóa / chưa cho phép sử dụng' },
+                  ]} />}
               </Space>
             ) : (
               <Select

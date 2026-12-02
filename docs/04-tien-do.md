@@ -1,5 +1,18 @@
 # Nhật ký tiến độ
 
+## GĐ35 – Khởi tạo tồn đầu kỳ theo nguyên tắc cutover WMS (02/12/2026, Codex)
+
+### Đã làm
+- Phiếu DK được giới hạn thành một lần nạp đang hiệu lực cho mỗi kho; kiểm tra lại khi tạo, sửa, gửi duyệt và ghi sổ.
+- Trước khi nạp, chặn nếu kho đã có phát sinh kho ghi sổ, chứng từ kho đang mở/chờ duyệt hoặc hàng đang vận chuyển đến.
+- Dòng lô mới trên phiếu DK và mẫu Excel cho chọn Khả dụng, Chờ kiểm tra chất lượng hoặc Khóa. Trạng thái QC tạo hồ sơ chờ kiểm tra hiện có.
+- Mỗi kho trong một lần nhập Excel phải dùng cùng ngày chốt tồn; dữ liệu nền kho/ô/mặt hàng/lô và số lượng/giá trị tiếp tục qua luồng hiện hữu.
+
+### Giới hạn
+- Tồn không theo lô chỉ khởi tạo ở trạng thái khả dụng; các trạng thái chờ QC/khóa hiện được biểu diễn qua trạng thái lô, không phải chiều tồn độc lập theo từng ô.
+- Chưa xây riêng biên bản kiểm đếm/đối chiếu có chữ ký. Có thể đính kèm hồ sơ vào chứng từ DK và dùng cấp duyệt hiện có; xác nhận số liệu tại kho vẫn là bước nghiệm thu thực tế.
+- Chưa chạy kiểm thử tự động hoặc nghiệm thu dữ liệu Local sau thay đổi.
+
 Mỗi giai đoạn thêm một mục ở đầu file (mới nhất trên cùng). Người làm (Claude, Gemini hoặc người) ghi rõ tên.
 
 Mẫu:
@@ -70,6 +83,7 @@ Mẫu:
 - Yêu cầu đóng/mua bù cần người khác người lập duyệt; khi duyệt, lượng đó được khóa trên đơn mua gốc để ngăn nhận trùng. Yêu cầu mua bù phải liên kết đơn mua riêng đã duyệt đủ mặt hàng/lượng; hàng chỉ vào tồn qua phiếu nhập riêng.
 - Giao bù chỉ hoàn tất khi phiếu nhập ghi sổ đủ lượng theo dõi. Mỗi bước có nhật ký thao tác.
 - Thêm migration 032, API, bảng theo dõi trên chi tiết đơn mua và ca kiểm thử trong gd5.test.js. Quy tắc được mô tả tại docs/yeu-cau/gd32-xu-ly-nha-cung-cap-giao-thieu.md.
+- Cập nhật hiển thị sau khi mở web: thẻ theo dõi nay xuất hiện trong chi tiết mọi đơn mua, kể cả đơn chưa duyệt hoặc đã đóng, để lịch sử xử lý luôn truy cập được. Nút tạo hồ sơ hiển thị nhưng chỉ mở khi đơn đã duyệt và đã ghi sổ nhận một phần; trạng thái chưa đủ điều kiện được giải thích ngay trên thẻ. Lịch sử không có thao tác xóa.
 
 ### Chưa làm / để giai đoạn sau
 - Không tự tạo đơn mua bù, hóa đơn, thanh toán hoặc hoàn ứng; nhân viên mua hàng tạo đơn mua riêng theo quy trình hiện có rồi liên kết mã đơn.
@@ -79,7 +93,7 @@ Mẫu:
 - Theo phương án đã được chủ dự án đồng ý: duyệt đóng thiếu và duyệt mua bù khóa đúng lượng được chấp thuận trên đơn mua gốc; số nhận đã ghi sổ giữ nguyên. Mua bù là một đơn mua riêng, hàng chỉ tăng tồn qua phiếu nhập riêng. Hóa đơn/hoàn ứng tài xế vẫn theo quy trình mua hàng và kế toán.
 
 ### Kiểm tra thủ công
-- Chi tiết đơn mua đã nhận một phần → ghi nhận phương án → duyệt/từ chối hoặc nhận giao bù → kiểm tra lịch sử, lượng còn mở và phiếu nhập riêng.
+- Mở chi tiết đơn mua ở các trạng thái Nháp/Chờ duyệt/Đã duyệt/Đã nhận/Đã đóng → xác nhận thẻ luôn có mặt, lý do khóa nút rõ ràng và lịch sử cũ vẫn xem được. Với đơn đã duyệt, ghi sổ phiếu nhập thực nhận một phần → ghi nhận phương án → duyệt/từ chối hoặc nhận giao bù → kiểm tra lịch sử, lượng còn mở và phiếu nhập riêng.
 
 ### Kiểm thử tự động
 - Ca GĐ32 đạt khi chạy riêng và đạt trong lượt chạy toàn bộ: chờ giao bù, duyệt đóng phần thiếu, chặn nhận trùng, tách đơn mua bù và nhận hàng qua phiếu riêng.

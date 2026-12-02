@@ -1382,3 +1382,73 @@ it('Mẫu phiếu nhập dùng chung chỉ do quản trị quản lý và bảo 
   expect(updated).toMatchObject({ shared: false, version: 2, layout: input.layout });
   expect((await staff.get(route).expect(200)).body.data).toEqual([]);
 });
+
+it('Ghi nhận thiếu hàng mua: chờ giao bù, duyệt đóng phần còn thiếu và mua bù bằng đơn riêng', async () => {
+  const day = '2026-12-01';
+  await admin.put('/api/approval-configs').send({ items: [
+    { docType: 'PURCHASE_ORDER', level: 1, roleId: ids.roleBuyer },
+    { docType: 'PURCHASE_ORDER', level: 2, roleId: ids.roleBod },
+  ] }).expect(200);
+  const createApprovedOrder = async (qty, note) => {
+    const order = (await buyer.post('/api/purchase-orders').send({ docDate: day, supplierId: ids.ncc1, note,
+      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty, unitPrice: 1000, taxRate: 0 }] }).expect(201)).body.data;
+    const url = `/api/purchase-orders/${order.id}`;
+    const submitted = (await buyer.post(url + '/submit').send({ version: order.version }).expect(200)).body.data;
+    const level1 = (await buyer2.post(url + '/approve').send({ version: submitted.version }).expect(200)).body.data;
+    const approved = (await bod.post(url + '/approve').send({ version: level1.version }).expect(200)).body.data;
+    return { ...approved, url };
+  };
+  const receive = (order, qty, note) => createAndPostInvDoc(staff, keeper, accountant, {
+    docType: 'NK', docDate: day, reason: 'purchase', warehouseId: ids.wh1, partnerId: ids.ncc1,
+    sourceType: 'DMH', sourceId: order.id, note,
+    lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty, binId: ids.bin1, unitCost: 1000, sourceLineId: order.lines[0].id }],
+  });
+
+  const closeOrder = await createApprovedOrder(10, 'Đơn thử đề nghị đóng phần giao thiếu');
+  await receive(closeOrder, 4, 'Nhận lần đầu 4/10');
+  const closeCase = (await staff.post(closeOrder.url + '/shortage-cases').send({
+    resolutionType: 'close_shortage', dueDate: day, responsibleName: 'Ngân', reason: 'Nhà cung cấp xác nhận dừng giao phần còn lại.',
+    evidenceReference: 'BB-THIEU-01', lines: [{ lineId: closeOrder.lines[0].id, qty: 6 }],
+  }).expect(201)).body.data;
+  expect(closeCase.status).toBe('awaiting_approval');
+  const blockedReceipt = await staff.post('/api/inventory-documents').send({
+    docType: 'NK', docDate: day, reason: 'purchase', warehouseId: ids.wh1, partnerId: ids.ncc1,
+    sourceType: 'DMH', sourceId: closeOrder.id, lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 6,
+      binId: ids.bin1, unitCost: 1000, sourceLineId: closeOrder.lines[0].id }],
+  }).expect(422);
+  expect(blockedReceipt.body.error.code).toBe('BR09_EXCEED_SOURCE_REMAINING');
+  await staff.post(`${closeOrder.url}/shortage-cases/${closeCase.id}/review`).send({ decision: 'approve', decisionNote: 'Đã đối chiếu biên bản hai bên.' }).expect(403);
+  const closed = (await buyer2.post(`${closeOrder.url}/shortage-cases/${closeCase.id}/review`)
+    .send({ decision: 'approve', decisionNote: 'Đã xác minh biên bản đồng ý dừng.' }).expect(200)).body.data.case;
+  expect(closed.status).toBe('approved');
+  const closedOrder = (await buyer.get(closeOrder.url).expect(200)).body.data;
+  expect(closedOrder.receiptStatus).toBe('closed_short');
+  expect(closedOrder.lines[0]).toMatchObject({ receivedBaseQty: 4, closedBaseQty: 6 });
+  expect((await buyer.get(closeOrder.url + '/remaining').expect(200)).body.data.lines).toHaveLength(0);
+
+  const backorder = await createApprovedOrder(10, 'Đơn thử chờ giao bù');
+  await receive(backorder, 4, 'Nhận lần đầu 4/10');
+  const waiting = (await staff.post(backorder.url + '/shortage-cases').send({
+    resolutionType: 'supplier_backorder', dueDate: day, supplierCommitmentDate: '2026-12-05',
+    responsibleName: 'Đăng', reason: 'Nhà cung cấp hẹn giao bù.', evidenceReference: 'CAM-KET-05/12',
+    lines: [{ lineId: backorder.lines[0].id, qty: 6 }],
+  }).expect(201)).body.data;
+  expect(waiting.status).toBe('waiting_supplier');
+  await staff.post(`${backorder.url}/shortage-cases/${waiting.id}/complete`).send({ note: 'Chưa nhận bù.' }).expect(422);
+  await receive(backorder, 6, 'Giao bù theo cam kết');
+  const done = (await staff.post(`${backorder.url}/shortage-cases/${waiting.id}/complete`).send({ note: 'Đã đối chiếu phiếu nhập giao bù.' }).expect(200)).body.data;
+  expect(done.status).toBe('completed');
+
+  const emergency = await createApprovedOrder(5, 'Đơn thử mua bù khẩn cấp');
+  await receive(emergency, 2, 'Nhận lần đầu 2/5');
+  const urgent = (await staff.post(emergency.url + '/shortage-cases').send({
+    resolutionType: 'emergency_purchase', dueDate: day, responsibleName: 'Linh', reason: 'Cần hàng cho kế hoạch sản xuất.',
+    evidenceReference: 'BAO-GIA-MUA-BU-02', estimatedTotal: 3000,
+    lines: [{ lineId: emergency.lines[0].id, qty: 3 }],
+  }).expect(201)).body.data;
+  await buyer2.post(`${emergency.url}/shortage-cases/${urgent.id}/review`).send({ decision: 'approve', decisionNote: 'Duyệt hạn mức mua bù.' }).expect(200);
+  const replacement = await createApprovedOrder(3, 'Đơn mua bù theo hồ sơ ' + urgent.id);
+  const completed = (await staff.post(`${emergency.url}/shortage-cases/${urgent.id}/complete`)
+    .send({ note: 'Đã tạo đơn mua riêng.', replacementOrderNo: replacement.docNo }).expect(200)).body.data;
+  expect(completed).toMatchObject({ status: 'completed', replacementOrderId: replacement.id });
+});

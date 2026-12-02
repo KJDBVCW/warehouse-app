@@ -387,7 +387,9 @@ function resolvePendingLotsAtPosting(doc, lines, userId, ip) {
 
     const existing = assertPendingLotNoMismatch(l.item_id, l.item_code, lotNo, mfg, exp, `lines.${idx}.newLot.lotNo`);
     let lotId;
-    const status = existing?.status ?? (purchase && l.incoming_quality ? 'quarantine' : 'available');
+    const status = existing?.status ?? (doc.doc_type === 'DK'
+      ? (l.new_lot_status ?? 'available')
+      : purchase && l.incoming_quality ? 'quarantine' : 'available');
     if (existing) {
       lotId = existing.id;
       if (prodOrderId) {

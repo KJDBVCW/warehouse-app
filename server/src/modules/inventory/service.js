@@ -69,18 +69,57 @@ export function docMeta(docType) {
 export function warehouseHasPostedMovements(warehouseId) {
   return !!db()
     .prepare(
-      "SELECT 1 FROM inventory_documents WHERE warehouse_id = ? AND doc_type IN ('NK', 'XK') AND status = 'posted' LIMIT 1",
+      "SELECT 1 FROM inventory_documents WHERE (warehouse_id = ? OR dest_warehouse_id = ?) AND doc_type <> 'DK' AND status = 'posted' LIMIT 1",
     )
-    .get(warehouseId);
+    .get(warehouseId, warehouseId);
 }
 
 export function assertWarehouseNoPostedMovements(warehouseId) {
   if (warehouseHasPostedMovements(warehouseId)) {
     throw ruleViolation(
       'BR-OB1_WAREHOUSE_HAS_TRANSACTIONS',
-      'Kho đã có phiếu nhập/xuất đã ghi sổ, không thể thao tác số dư đầu kỳ. Hãy lập phiếu nhập/xuất lý do Khác để điều chỉnh.',
-      [{ field: 'warehouseId', message: 'Kho đã có phát sinh nhập/xuất.' }],
+      'Kho đã có phát sinh kho đã ghi sổ, không thể nạp số dư đầu kỳ. Hãy dùng chứng từ kho nghiệp vụ để điều chỉnh.',
+      [{ field: 'warehouseId', message: 'Kho đã có phát sinh kho.' }],
     );
+  }
+}
+
+/** Enforce a clean, one-time stock cutover for a warehouse. */
+export function assertOpeningBalancePreconditions(warehouseId, currentDocumentId = null) {
+  assertWarehouseNoPostedMovements(warehouseId);
+  const activeOpening = db().prepare(`
+    SELECT doc_no FROM inventory_documents
+    WHERE warehouse_id = ? AND doc_type = 'DK' AND status <> 'cancelled'
+      AND (? IS NULL OR id <> ?)
+    LIMIT 1
+  `).get(warehouseId, currentDocumentId, currentDocumentId);
+  if (activeOpening) {
+    throw ruleViolation('BR-OB2_OPENING_BALANCE_EXISTS',
+      `Kho đã có phiếu số dư đầu kỳ ${activeOpening.doc_no}. Hãy sửa phiếu đó hoặc hủy phiếu nháp trước khi tạo phiếu khác.`);
+  }
+
+  const openMovement = db().prepare(`
+    SELECT doc_no FROM inventory_documents
+    WHERE doc_type <> 'DK' AND status IN ('draft', 'pending_l1', 'pending_l2')
+      AND (warehouse_id = ? OR dest_warehouse_id = ?)
+      AND (? IS NULL OR id <> ?)
+    LIMIT 1
+  `).get(warehouseId, warehouseId, currentDocumentId, currentDocumentId);
+  if (openMovement) {
+    throw ruleViolation('BR-OB3_OPEN_MOVEMENT_EXISTS',
+      `Kho còn chứng từ ${openMovement.doc_no} đang mở hoặc chờ duyệt. Hãy hoàn tất hoặc hủy chứng từ đó trước khi nạp tồn đầu kỳ.`);
+  }
+
+  const inTransit = db().prepare(`
+    SELECT 1 FROM in_transit_ledger
+    WHERE to_warehouse_id = ?
+    GROUP BY transfer_line_id
+    HAVING SUM(qty_in_milli - qty_out_milli) > 0
+    LIMIT 1
+  `).get(warehouseId);
+  if (inTransit) {
+    throw ruleViolation('BR-OB4_STOCK_IN_TRANSIT',
+      'Kho còn hàng đang vận chuyển đến. Hãy xác nhận nhận hàng hoặc xử lý chênh lệch trước khi nạp tồn đầu kỳ.');
   }
 }
 
@@ -282,7 +321,7 @@ function getDocLines(docId) {
       expDate: r.exp_date ?? r.new_lot_exp_date ?? null,
       lotStatus: r.lot_status ?? null,
       isPendingNewLot: !r.lot_id && !!r.new_lot_no,
-      newLot: !r.lot_id && r.new_lot_no ? { lotNo: r.new_lot_no, mfgDate: r.new_lot_mfg_date, expDate: r.new_lot_exp_date } : null,
+      newLot: !r.lot_id && r.new_lot_no ? { lotNo: r.new_lot_no, mfgDate: r.new_lot_mfg_date, expDate: r.new_lot_exp_date, status: r.new_lot_status } : null,
       binId: r.bin_id,
       binCode: r.bin_code,
       zoneCode: r.zone_code,
@@ -1519,6 +1558,7 @@ function prepareHeaderAndLines(input, { currentDocId = null, allowSystemReason =
       newLotNo,
       newLotMfgDate,
       newLotExpDate,
+      newLotStatus: l.newLot?.status ?? 'available',
       binId: bin.id,
       binCode: bin.code,
       destBinId,
@@ -1587,8 +1627,8 @@ function saveLines(docId, lines) {
   const ins = db().prepare(
     `INSERT INTO inventory_document_lines
       (document_id, line_no, line_role, item_id, unit_id, qty_milli, ratio, base_qty_milli, lot_id,
-       new_lot_no, new_lot_mfg_date, new_lot_exp_date, bin_id, dest_bin_id, unit_cost, amount, keep_manual_cost, source_line_id, over_bom_reason, note)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       new_lot_no, new_lot_mfg_date, new_lot_exp_date, new_lot_status, bin_id, dest_bin_id, unit_cost, amount, keep_manual_cost, source_line_id, over_bom_reason, note)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const l of lines) {
     ins.run(
@@ -1604,6 +1644,7 @@ function saveLines(docId, lines) {
       l.newLotNo,
       l.newLotMfgDate,
       l.newLotExpDate,
+      l.newLotStatus,
       l.binId,
       l.destBinId,
       l.unitCost,
@@ -1629,11 +1670,12 @@ export function createDocument(input, actor, ip) {
     ]);
   }
   assertPeriodOpen(postingDate);
-  if (input.docType === 'DK') assertWarehouseNoPostedMovements(input.warehouseId);
+  if (input.docType === 'DK') assertOpeningBalancePreconditions(input.warehouseId);
 
   let docId;
   let warnings = [];
   db().transaction(() => {
+    if (input.docType === 'DK') assertOpeningBalancePreconditions(input.warehouseId);
     const prep = prepareHeaderAndLines(input);
     warnings = prep.warnings;
     const docNo = nextDocNumber(meta.prefix, input.docDate);
@@ -1713,12 +1755,16 @@ export function updateDocument(id, input, actor, ip) {
   assertPeriodOpen(existing.posting_date ?? existing.doc_date);
   assertPeriodOpen(newPostingDate);
   if (existing.doc_type === 'DK') {
-    assertWarehouseNoPostedMovements(existing.warehouse_id);
-    assertWarehouseNoPostedMovements(input.warehouseId);
+    assertOpeningBalancePreconditions(existing.warehouse_id, existing.id);
+    assertOpeningBalancePreconditions(input.warehouseId, existing.id);
   }
 
   let warnings = [];
   db().transaction(() => {
+    if (existing.doc_type === 'DK') {
+      assertOpeningBalancePreconditions(existing.warehouse_id, existing.id);
+      assertOpeningBalancePreconditions(input.warehouseId, existing.id);
+    }
     const before = buildAuditSnapshot(id);
     const prep = prepareHeaderAndLines(input, { currentDocId: id });
     warnings = prep.warnings;
@@ -1994,7 +2040,7 @@ export function submitInventoryDoc(id, { version, comment }, actor, ip) {
   if (!hasPermission(actor, meta.fn, 'create') && !hasPermission(actor, meta.fn, 'update')) {
     throw forbidden(`Bạn không có quyền gửi duyệt ${meta.name}.`);
   }
-  if (doc.doc_type === 'DK') assertWarehouseNoPostedMovements(doc.warehouse_id);
+  if (doc.doc_type === 'DK') assertOpeningBalancePreconditions(doc.warehouse_id, doc.id);
   submitDocument({
     table: 'inventory_documents',
     doc,
@@ -2004,6 +2050,7 @@ export function submitInventoryDoc(id, { version, comment }, actor, ip) {
     comment,
     ip,
     validateBeforeSubmit: () => {
+      if (doc.doc_type === 'DK') assertOpeningBalancePreconditions(doc.warehouse_id, doc.id);
       assertPickingReady(doc);
       validateBeforeSubmitDoc(doc);
     },
@@ -2017,7 +2064,7 @@ export function approveInventoryDoc(id, { version, comment }, actor, ip) {
   if (!hasPermission(actor, meta.fn, 'approve')) {
     throw forbidden(`Bạn không có quyền duyệt ${meta.name}.`);
   }
-  if (doc.doc_type === 'DK') assertWarehouseNoPostedMovements(doc.warehouse_id);
+  if (doc.doc_type === 'DK') assertOpeningBalancePreconditions(doc.warehouse_id, doc.id);
   approveDocument({
     table: 'inventory_documents',
     doc,
@@ -2028,6 +2075,7 @@ export function approveInventoryDoc(id, { version, comment }, actor, ip) {
     ip,
     finalStatus: 'posted',
     onFinalApprove: () => {
+      if (doc.doc_type === 'DK') assertOpeningBalancePreconditions(doc.warehouse_id, doc.id);
       assertPickingReady(doc);
       if (doc.source_type === 'LSX' && doc.source_id) {
         const order = db().prepare('SELECT status, doc_no FROM production_orders WHERE id = ?').get(doc.source_id);
@@ -2127,7 +2175,7 @@ export function unpostInventoryDoc(id, { version, comment }, actor, ip) {
       'Phiếu xử lý biên bản chênh lệch chuyển kho đã ghi sổ không được bỏ ghi sổ riêng lẻ.',
     );
   }
-  if (doc.doc_type === 'DK') assertWarehouseNoPostedMovements(doc.warehouse_id);
+  if (doc.doc_type === 'DK') assertOpeningBalancePreconditions(doc.warehouse_id, doc.id);
   unpostDocumentWithAudit({
     table: 'inventory_documents',
     doc,

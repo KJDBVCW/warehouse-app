@@ -21,7 +21,7 @@ export default function OpeningBalancePage() {
             type="info"
             showIcon
             style={{ marginBottom: 16 }}
-            message="Số dư đầu kỳ theo kho, ô, mặt hàng và lô. Thiết lập cấp duyệt và vai trò tại Quản trị hệ thống → Cấu hình duyệt."
+            message="Nạp tồn đầu kỳ một lần theo kho, ô, mặt hàng, lô, số lượng và giá trị. Chốt tồn sau khi hoàn tất chứng từ kho và hàng đang vận chuyển. Với mặt hàng theo lô, chọn Khả dụng, Chờ kiểm tra chất lượng hoặc Khóa ngay trên dòng lô mới."
           />
         }
         extraActions={

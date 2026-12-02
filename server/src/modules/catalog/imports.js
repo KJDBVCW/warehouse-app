@@ -10,7 +10,7 @@ import { nextDocNumber } from '../../core/numbering.js';
 import { getPeriodByDate } from '../../core/periods.js';
 import { canUseWarehouse } from '../../core/warehouseScope.js';
 import { recordDocumentEditor } from '../../core/approval/index.js';
-import { warehouseHasPostedMovements } from '../inventory/service.js';
+import { assertOpeningBalancePreconditions } from '../inventory/service.js';
 import { importsUploadDir } from '../inventory/attachments.js';
 import { applyStocktakeCounts, isEntryInStocktakeScope } from '../stocktake/service.js';
 import { db, tx } from './common.js';
@@ -112,6 +112,7 @@ export const TEMPLATES = {
       { key: 'lotNo', header: 'Số lô', example: 'LO-DK-01', note: 'Bắt buộc nếu mặt hàng quản lý lô; nếu chưa có hệ thống tự tạo' },
       { key: 'mfgDate', header: 'Ngày SX', example: '2025-12-01', note: 'YYYY-MM-DD (dùng khi tạo lô mới)' },
       { key: 'expDate', header: 'Hạn dùng', example: '2027-12-01', note: 'YYYY-MM-DD (dùng khi tạo lô mới)' },
+      { key: 'initialStatus', header: 'Trạng thái tồn đầu', example: 'available', note: 'available / quarantine / locked; áp dụng cho lô mới, để trống = available' },
       { key: 'qty', header: 'Số lượng', required: true, example: 1000, note: 'Phải lớn hơn 0' },
       { key: 'unitCost', header: 'Đơn giá', example: 32000, note: 'Đơn giá theo ĐVT trên dòng' },
       { key: 'amount', header: 'Thành tiền', example: 32000000, note: 'Nếu bỏ trống sẽ tự tính = SL × Đơn giá' },
@@ -400,7 +401,9 @@ function validateOpeningBalance(rows, actor) {
   const itemBy = lookup('SELECT id, code, base_unit_id, lot_tracked, status FROM items WHERE code = ?');
   const unitBy = lookup('SELECT id, status FROM units WHERE code = ?');
   const altUnitBy = lookup('SELECT ratio FROM item_units WHERE item_id = ? AND unit_id = ?');
-  const lotBy = lookup('SELECT id, mfg_date, exp_date FROM lots WHERE item_id = ? AND lot_no = ?');
+  const lotBy = lookup('SELECT id, mfg_date, exp_date, status FROM lots WHERE item_id = ? AND lot_no = ?');
+  const cutoverChecked = new Set();
+  const snapshotDateByWarehouse = new Map();
 
   for (const r of rows) {
     const err = (field, message, code) => errors.push({ row: r._row, field, message, ...(code ? { code } : {}) });
@@ -429,12 +432,22 @@ function validateOpeningBalance(rows, actor) {
     else if (!wh) err('Mã kho', `Kho "${r.warehouse}" không tồn tại.`);
     else if (wh.status !== 'active') err('Mã kho', `Kho "${r.warehouse}" đã ngừng theo dõi.`);
     else if (actor && !canUseWarehouse(actor, wh.id)) err('Mã kho', `Bạn không được phân quyền trên kho "${r.warehouse}".`);
-    else if (warehouseHasPostedMovements(wh.id)) {
-      err(
-        'Mã kho',
-        `Kho "${r.warehouse}" đã có phiếu nhập/xuất đã ghi sổ, không thể nhập số dư đầu kỳ (BR-OB1).`,
-        'BR-OB1_WAREHOUSE_HAS_TRANSACTIONS',
-      );
+    else if (wh) {
+      const snapshotDate = `${docDate}|${postingDate}`;
+      const priorSnapshot = snapshotDateByWarehouse.get(wh.id);
+      if (priorSnapshot && priorSnapshot !== snapshotDate) {
+        err('Ngày chứng từ', 'Mỗi kho chỉ được nạp một ngày chốt tồn đầu kỳ trong một lần nhập.', 'BR-OB5_MIXED_CUTOVER_DATE');
+      } else {
+        snapshotDateByWarehouse.set(wh.id, snapshotDate);
+      }
+      if (!cutoverChecked.has(wh.id)) {
+        cutoverChecked.add(wh.id);
+        try {
+          assertOpeningBalancePreconditions(wh.id);
+        } catch (error) {
+          err('Mã kho', error.message, error.code);
+        }
+      }
     }
 
     const bin = wh && r.bin ? binBy(wh.id, String(r.bin)) : null;
@@ -468,6 +481,19 @@ function validateOpeningBalance(rows, actor) {
     const lotNo = String(r.lotNo ?? '').trim();
     const mfgDate = String(r.mfgDate ?? '').trim() || null;
     const expDate = String(r.expDate ?? '').trim() || null;
+    const rawInitialStatus = String(r.initialStatus ?? '').trim().toLowerCase();
+    const initialStatusAliases = {
+      '': 'available', available: 'available', 'khả dụng': 'available',
+      quarantine: 'quarantine', 'chờ kiểm tra': 'quarantine', 'chờ kiểm tra chất lượng': 'quarantine',
+      locked: 'locked', khóa: 'locked', 'khóa sử dụng': 'locked',
+    };
+    const initialStatus = initialStatusAliases[rawInitialStatus] ?? rawInitialStatus;
+    if (!['available', 'quarantine', 'locked'].includes(initialStatus)) {
+      err('Trạng thái tồn đầu', 'Chỉ nhận available, quarantine hoặc locked.');
+    }
+    if (item && !item.lot_tracked && initialStatus !== 'available') {
+      err('Trạng thái tồn đầu', 'Chỉ mặt hàng theo dõi lô mới có thể nạp trạng thái chờ kiểm tra hoặc khóa.');
+    }
     if (item) {
       if (item.lot_tracked && !lotNo) err('Số lô', 'Mặt hàng quản lý theo lô bắt buộc nhập số lô (BR-L1).');
       if (!item.lot_tracked && lotNo) err('Số lô', 'Mặt hàng không quản lý theo lô, để trống cột này.');
@@ -484,6 +510,9 @@ function validateOpeningBalance(rows, actor) {
       const existingLot = lotBy(item.id, lotNo);
       if (existingLot && ((existingLot.mfg_date ?? null) !== mfgDate || (existingLot.exp_date ?? null) !== expDate)) {
         err('Số lô', `Lô "${lotNo}" đã tồn tại nhưng khác ngày SX hoặc hạn dùng (BR-L1).`, 'BR-L1_LOT_MISMATCH');
+      }
+      if (existingLot && existingLot.status !== initialStatus) {
+        err('Trạng thái tồn đầu', `Lô "${lotNo}" đã tồn tại với trạng thái ${existingLot.status}; không thể nạp lại cùng lô bằng trạng thái khác.`);
       }
     }
 
@@ -519,6 +548,7 @@ function validateOpeningBalance(rows, actor) {
       lotNo: lotNo || null,
       mfgDate,
       expDate,
+      initialStatus,
       unitCost,
       amount,
       note: String(r.note ?? '').slice(0, 300),
@@ -694,11 +724,12 @@ export async function commitImport(name, buffer, actor, ip, fileMeta = null, opt
         const insLine = db().prepare(
           `INSERT INTO inventory_document_lines
             (document_id, line_no, item_id, unit_id, qty_milli, ratio, base_qty_milli, lot_id,
-             new_lot_no, new_lot_mfg_date, new_lot_exp_date, bin_id, unit_cost, amount, keep_manual_cost, note)
-           VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, 0, ?)`,
+             new_lot_no, new_lot_mfg_date, new_lot_exp_date, new_lot_status, bin_id, unit_cost, amount, keep_manual_cost, note)
+           VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
         );
         createdDocs = [];
         for (const g of groups.values()) {
+          assertOpeningBalancePreconditions(g.warehouseId);
           const docNo = nextDocNumber('DK', g.docDate);
           const docId = Number(
             insDoc.run(docNo, g.docDate, g.postingDate, g.warehouseId, importRunId, `Nhập số dư đầu kỳ từ Excel (${originalName})`, actor.id)
@@ -716,6 +747,7 @@ export async function commitImport(name, buffer, actor, ip, fileMeta = null, opt
               r.lotTracked ? r.lotNo : null,
               r.lotTracked ? r.mfgDate : null,
               r.lotTracked ? r.expDate : null,
+              r.lotTracked ? r.initialStatus : 'available',
               r.binId,
               r.unitCost,
               r.amount,

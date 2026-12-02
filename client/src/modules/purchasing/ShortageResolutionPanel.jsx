@@ -28,6 +28,14 @@ export default function ShortageResolutionPanel({ order, user }) {
   const [lineQty, setLineQty] = useState({});
   const [busy, setBusy] = useState(false);
   const canCreate = can('INV_RECEIPT', 'create') || can('PURCHASE_ORDER', 'update') || can('PURCHASE_ORDER', 'create');
+  const canStart = canCreate && order.status === 'approved' && order.receiptStatus === 'partial';
+  const startBlockedReason = order.status !== 'approved'
+    ? 'Chỉ có thể ghi nhận thiếu trên đơn mua đã duyệt.'
+    : ['received', 'closed_short'].includes(order.receiptStatus)
+      ? 'Đơn mua đã kết thúc nhận hàng; xem các phương án và lịch sử xử lý bên dưới.'
+    : order.receiptStatus !== 'partial'
+      ? 'Hãy ghi sổ phiếu nhập với đúng số lượng thực nhận; khi đơn ở trạng thái nhận một phần, nút ghi nhận sẽ được mở.'
+      : 'Bạn không có quyền ghi nhận hướng xử lý hàng giao thiếu.';
   const canApprove = can('PURCHASE_ORDER', 'approve');
   const casesQ = useQuery({ queryKey: ['purchase-shortages', order.id], queryFn: () => purchaseOrderApi.shortageCases(order.id), enabled: !!order.id });
   const remainingQ = useQuery({ queryKey: ['purchase-order-remaining', order.id], queryFn: () => purchaseOrderApi.remaining(order.id), enabled: !!order.id && order.status === 'approved' });
@@ -95,8 +103,10 @@ export default function ShortageResolutionPanel({ order, user }) {
 
   return <>
     <Card size="small" title="Theo dõi hàng nhà cung cấp giao thiếu" style={{ marginBottom: 12 }}
-      extra={canCreate && order.status === 'approved' && order.receiptStatus === 'partial' && <Button size="small" onClick={() => { form.setFieldsValue({ resolutionType: 'supplier_backorder', dueDate: dayjs(), responsibleName: user?.fullName ?? '' }); setLineQty({}); setOpen(true); }}>Ghi nhận hướng xử lý</Button>}>
-      <Alert type="info" showIcon message="Lượng trên phiếu nhập vẫn là số thực nhận. Duyệt đóng phần thiếu sẽ khóa lượng đó trên đơn mua; mua bù cần lập đơn mua riêng và nhập kho theo chứng từ riêng." style={{ marginBottom: 10 }} />
+      extra={<Button size="small" disabled={!canStart} title={!canStart ? startBlockedReason : undefined} onClick={() => { form.setFieldsValue({ resolutionType: 'supplier_backorder', dueDate: dayjs(), responsibleName: user?.fullName ?? '' }); setLineQty({}); setOpen(true); }}>Ghi nhận hướng xử lý</Button>}>
+      <Alert type={canStart ? 'info' : 'warning'} showIcon message={canStart
+        ? 'Lượng trên phiếu nhập vẫn là số thực nhận. Có thể ghi nhận giao bù, đề nghị đóng phần thiếu hoặc mua bù có phê duyệt.'
+        : startBlockedReason} description="Lịch sử các đề nghị, quyết định và hoàn tất được giữ lại tại đây. Không xóa hoặc sửa mất dấu vết xử lý." style={{ marginBottom: 10 }} />
       {(order.lines ?? []).some((l) => l.withinUnderdeliveryTolerance) && (
         <Alert
           type="warning"
