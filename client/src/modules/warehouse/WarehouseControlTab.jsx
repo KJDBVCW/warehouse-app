@@ -632,6 +632,12 @@ export default function WarehouseControlTab() {
               <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>3. Xếp chồng hàng đúng tải trọng & chiều cao an toàn</span><Switch title="Bật hoặc tắt 3. Xếp chồng hàng đúng tải trọng & chiều cao an toàn" checked={safetyModal.stackingOk} onChange={(v) => setSafetyModal((p) => ({ ...p, stackingOk: v }))} checkedChildren="Đạt" unCheckedChildren="Chưa" /></div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>4. Vệ sinh kho 5S, không rò rỉ ẩm mốc / hạt nhựa rơi vãi</span><Switch title="Bật hoặc tắt 4. Vệ sinh kho 5S, không rò rỉ ẩm mốc / hạt nhựa rơi vãi" checked={safetyModal.housekeepingOk} onChange={(v) => setSafetyModal((p) => ({ ...p, housekeepingOk: v }))} checkedChildren="Đạt" unCheckedChildren="Chưa" /></div>
             </Space>
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginTop: 10 }}
+              message="Ngưỡng tải trọng từng tầng kệ, chiều cao xếp tối đa và khoảng trống lối xe nâng đang để trống — chỉ cấu hình sau khi có hồ sơ kỹ thuật kệ và khảo sát mặt bằng (tham chiếu OSHA)."
+            />
           </Card>
           <Input.TextArea rows={2} placeholder="Mô tả vấn đề phát hiện (bắt buộc nếu có tiêu chí chưa đạt)" value={safetyModal.findings} onChange={(e) => setSafetyModal((p) => ({ ...p, findings: e.target.value }))} />
           <Input.TextArea rows={2} placeholder="Biện pháp khắc phục / đề xuất cải thiện" value={safetyModal.actionPlan} onChange={(e) => setSafetyModal((p) => ({ ...p, actionPlan: e.target.value }))} />

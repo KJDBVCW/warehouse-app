@@ -315,7 +315,7 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
   const onConfirmReason = async () => {
     const txt = reasonModal.text.trim();
     if (!txt) {
-      message.error('Bắt buộc nhập lý do (BR-D2).');
+      message.error('Bắt buộc nhập lý do.');
       return;
     }
     let res;
@@ -641,7 +641,7 @@ export default function SalesOrderModal({ orderId, open, onClose, onChanged }) {
                         type="warning"
                         showIcon
                         style={{ marginBottom: 12 }}
-                        message="Cảnh báo tồn kho khả dụng (BR05 – không chặn lưu, không giữ hàng)"
+                        message="Cảnh báo tồn kho khả dụng (đơn bán không tự động giữ hàng; nếu cần giữ hàng, thao tác tại Kho → Giữ hàng)"
                         description={
                           <ul style={{ margin: 0, paddingLeft: 18 }}>
                             {warnings.map((w, idx) => (

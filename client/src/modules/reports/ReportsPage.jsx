@@ -1,6 +1,6 @@
 import CatalogItemSelect from '../../components/CatalogItemSelect.jsx';
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Alert,
@@ -25,6 +25,15 @@ import StockCardTab from '../general/StockCardTab.jsx';
 import StockByLocationTab from './StockByLocationTab.jsx';
 import StockAgingTab from './StockAgingTab.jsx';
 import ScrollableModuleTabs from '../../components/ScrollableModuleTabs.jsx';
+import {
+  EquipmentReport, ProductionMaterialsReport, RegisterReportDirectory, TradeDetailPage,
+} from '../registers/RegisterPages.jsx';
+import { toolReports } from '../registers/ToolCostPanels.jsx';
+import { canViewTradeReport, reportPath } from './reportLinks.js';
+
+const registerGroups = [
+  { key: 'tools', label: 'Công cụ dụng cụ', permission: 'TOOL_REGISTER', reports: toolReports, Component: EquipmentReport },
+];
 
 /** MH30 – Phân hệ Báo cáo: Nhập – Xuất – Tồn, Tồn theo vị trí, Tuổi tồn & Chậm luân chuyển, Thẻ kho S12-DN, In phiếu 01-VT / 02-VT. */
 export default function ReportsPage() {
@@ -36,8 +45,19 @@ export default function ReportsPage() {
     { key: 'aging', label: 'Tuổi tồn & Chậm luân chuyển', children: <StockAgingTab /> },
     { key: 's12', label: 'Thẻ kho (S12-DN)', children: <StockCardTab /> },
     { key: 'vouchers', label: 'In phiếu 01-VT / 02-VT', children: <VoucherPrintTab /> },
-  ].filter((item) => can('REPORT', 'view') || item.key === 's12');
-  const activeTab = items.find((item) => item.key === searchParams.get('tab'))?.key ?? items[0].key;
+  ].filter((item) => can('REPORT') || (item.key === 's12' && can('STOCK_CARD')));
+  for (const { key, label, permission, reports, Component } of registerGroups) {
+    if (!can(permission)) continue;
+    const selected = reports.find(([id]) => id === searchParams.get('report'));
+    items.push({ key, label, children: selected ? <>
+      <Link to={reportPath(key)} style={{ display: 'inline-block', marginBottom: 12 }}>← Báo cáo {label.toLowerCase()}</Link>
+      <Component key={selected[0]} kind={key} report={selected[0]} title={selected[1]} />
+    </> : <RegisterReportDirectory group={key} reports={reports} /> });
+  }
+  if (canViewTradeReport(can, 'PURCHASE_ORDER')) items.push({ key: 'purchasing', label: 'Mua hàng', children: <TradeDetailPage direction="purchase" /> });
+  if (canViewTradeReport(can, 'SALES_ORDER')) items.push({ key: 'sales', label: 'Bán hàng', children: <TradeDetailPage direction="sales" /> });
+  if (can('PRODUCTION_COST')) items.push({ key: 'production-cost', label: 'Chi phí NVL theo lệnh SX', children: <ProductionMaterialsReport /> });
+  const activeTab = items.find((item) => item.key === searchParams.get('tab'))?.key ?? items[0]?.key;
 
   return (
     <ScrollableModuleTabs

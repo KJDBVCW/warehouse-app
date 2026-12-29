@@ -32,7 +32,7 @@ Chứng từ nguồn ──sinh──► Phiếu kho (duyệt 2 cấp) ──ghi
  stocktakes)              approval_histories)  ◄──cập nhật đơn giá xuất──    costing_runs)
 Hóa đơn (invoices, invoice_lines, invoice_document_links) ──liên kết──► Phiếu kho
 Danh mục: warehouses · zones · zone_item_groups · bins · item_bin_assignments · item_groups · items · units · item_units · lots · boms · bom_lines · partners
-Hệ thống: users · roles · user_roles · role_permissions · user_warehouses · approval_configs · periods · doc_sequences · audit_logs · company_info
+Hệ thống: users · roles · user_roles · role_permissions · user_warehouses · approval_configs · approval_modes · periods · doc_sequences · audit_logs · company_info
 ```
 
 ## 3. Nhóm Hệ thống *(đã làm ở GĐ1)*
@@ -45,6 +45,7 @@ Hệ thống: users · roles · user_roles · role_permissions · user_warehouse
 | `role_permissions` | Quyền vai trò theo chức năng | role_id, function_code, action |
 | `user_warehouses` | Kho được thao tác *(GĐ2)* | user_id, warehouse_id |
 | `approval_configs` | Ai duyệt cấp nào | doc_type, level (1/2), role_id (NULL = để trống) |
+| `approval_modes` | Số cấp duyệt theo loại chứng từ | doc_type, mode (`level1`, `level2`, `both`); vai trò cấp chưa chốt được lưu `NULL` trong `approval_configs` |
 | `periods` | Kỳ tháng | year, month, lock_status, costing_status (not_costed/costed/needs_recost), last_costed_at |
 | `doc_sequences` | Bộ đếm số chứng từ | prefix, year, current_value |
 | `audit_logs` | Nhật ký (BR18) | occurred_at, user_id, action, entity, entity_id, before_json, after_json, ip |

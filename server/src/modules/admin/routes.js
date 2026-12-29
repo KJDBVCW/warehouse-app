@@ -8,6 +8,13 @@ import { ACTIONS, FUNCTIONS } from '../../core/permissions/catalog.js';
 import * as backups from '../../core/backup.js';
 import { createCompleteBackup, listCompleteBackups, rehearseCompleteBackup } from '../../core/completeBackup.js';
 import { writeAudit } from '../../core/audit.js';
+import { verifyStockLedgerHashChain } from '../../core/ledgerHashChain.js';
+import {
+  createLedgerCheckpoint,
+  listLedgerCheckpoints,
+  loadLedgerCheckpoint,
+  verifyAgainstCheckpoint,
+} from '../../core/ledgerCheckpoints.js';
 import * as settings from '../../core/settings.js';
 import * as schema from './schema.js';
 import * as repo from './repository.js';
@@ -88,6 +95,67 @@ router.get('/audit-logs', requirePermission('SYS_AUDIT', 'view'), (req, res) => 
 
 router.get('/audit-logs/actions', requirePermission('SYS_AUDIT', 'view'), (req, res) => {
   res.json({ data: repo.listAuditActions() });
+});
+
+router.get('/audit-logs/stock-ledger-integrity', requirePermission('SYS_AUDIT', 'view'), (req, res) => {
+  const query = z
+    .object({
+      expectedHeadHash: z.string().trim().min(1).max(128).optional(),
+      expectedRowCount: z.coerce.number().int().min(0).optional(),
+    })
+    .parse(req.query);
+  const result = verifyStockLedgerHashChain(undefined, query);
+  writeAudit({
+    userId: req.user.id,
+    action: 'LEDGER_INTEGRITY_VERIFY',
+    entity: 'stock_ledger_events',
+    entityId: null,
+    before: null,
+    after: {
+      valid: result.valid,
+      totalEvents: result.totalEvents,
+      headSeq: result.headSeq,
+      headHash: result.headHash,
+      issueTypes: result.issues.map((i) => i.type),
+    },
+    ip: req.ip,
+  });
+  res.json({ data: result });
+});
+
+router.get('/audit-logs/ledger-checkpoints', requirePermission('SYS_AUDIT', 'view'), (req, res) => {
+  res.json({ data: listLedgerCheckpoints() });
+});
+
+router.post('/audit-logs/ledger-checkpoints', requirePermission('SYS_AUDIT', 'view'), (req, res) => {
+  const input = z
+    .object({
+      checkpointType: z.enum(['shift_end', 'day_end', 'period_lock', 'manual']).default('shift_end'),
+      label: z.string().trim().max(200).optional(),
+      periodYm: z.string().trim().regex(/^\d{4}-\d{2}$/).optional(),
+      reason: z.string().trim().min(1, 'Nhập lý do xuất checkpoint.').max(300),
+    })
+    .parse(req.body);
+  const created = createLedgerCheckpoint(input, req.user, req.ip);
+  res.status(201).json({ data: created.checkpoint });
+});
+
+router.post('/audit-logs/ledger-checkpoints/verify', requirePermission('SYS_AUDIT', 'view'), (req, res) => {
+  const input = z
+    .object({
+      checkpointId: z.string().trim().min(1).max(120).optional(),
+      checkpoint: z.record(z.any()).optional(),
+    })
+    .refine((v) => v.checkpointId || v.checkpoint, { message: 'Chọn checkpoint hoặc gửi nội dung tệp checkpoint.' })
+    .parse(req.body);
+  const cp = input.checkpoint ?? loadLedgerCheckpoint(input.checkpointId);
+  const result = verifyAgainstCheckpoint(cp, req.user, req.ip);
+  res.json({ data: result });
+});
+
+router.post('/text-encoding-corrections', requirePermission('SYS_AUDIT', 'view'), (req, res) => {
+  const input = schema.textEncodingCorrectionSchema.parse(req.body);
+  res.json({ data: service.correctTextEncoding(input, req.user, req.ip) });
 });
 
 // ---------- Thông tin doanh nghiệp ----------

@@ -7,7 +7,7 @@ import { getPurchaseOrder, getPurchaseOrderRemaining } from './service.js';
 
 const db = getDb;
 const now = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
-const ACTIONS = new Set(['supplier_backorder', 'close_shortage', 'emergency_purchase']);
+const ACTIONS = new Set(['supplier_backorder', 'driver_purchase_invoice']);
 
 const caseSelect = `SELECT c.*, creator.full_name AS created_by_name,
   reviewer.full_name AS reviewed_by_name
@@ -28,10 +28,14 @@ function mapCase(row) {
     status: row.status, dueDate: row.due_date, responsibleName: row.responsible_name, reason: row.reason,
     evidenceReference: row.evidence_reference, supplierCommitmentDate: row.supplier_commitment_date,
     estimatedTotal: row.estimated_total_minor == null ? null : row.estimated_total_minor / 100,
+    driverName: row.driver_name || null, invoiceNumber: row.invoice_number || null, invoiceDate: row.invoice_date || null,
     decisionNote: row.decision_note, createdBy: row.created_by, createdByName: row.created_by_name,
     createdAt: row.created_at, reviewedBy: row.reviewed_by, reviewedByName: row.reviewed_by_name,
     reviewedAt: row.reviewed_at, replacementOrderId: row.replacement_order_id ?? null,
-    replacementOrderNo: row.replacement_order_id ? db().prepare('SELECT doc_no FROM purchase_orders WHERE id=?').pluck().get(row.replacement_order_id) : null, lines };
+    replacementOrderNo: row.replacement_order_id ? db().prepare('SELECT doc_no FROM purchase_orders WHERE id=?').pluck().get(row.replacement_order_id) : null,
+    receiptDocumentId: row.receipt_document_id ?? null,
+    receiptDocumentNo: row.receipt_document_id ? db().prepare('SELECT doc_no FROM inventory_documents WHERE id=?').pluck().get(row.receipt_document_id) : null,
+    lines };
 }
 
 function remainingLines(orderId, actor, excludeCaseId = null) {
@@ -61,11 +65,8 @@ export function createShortageCase(orderId, input, actor, ip) {
   if (type === 'supplier_backorder' && (!input.supplierCommitmentDate || !input.evidenceReference?.trim())) {
     throw ruleViolation('SHORTAGE_COMMITMENT', 'Chờ giao bù cần ngày cam kết và mã tham chiếu xác nhận của nhà cung cấp.');
   }
-  if (type !== 'supplier_backorder' && !input.evidenceReference?.trim()) {
-    throw ruleViolation('SHORTAGE_EVIDENCE', 'Đề nghị đóng phần thiếu hoặc mua bù cần tham chiếu thỏa thuận, đề nghị giá hoặc hóa đơn.');
-  }
-  if (type === 'emergency_purchase' && !(input.estimatedTotal > 0)) {
-    throw ruleViolation('SHORTAGE_ESTIMATE', 'Mua bù khẩn cấp cần ghi giá dự kiến hoặc tổng tiền trên chứng từ.');
+  if (type === 'driver_purchase_invoice' && (!input.driverName?.trim() || !input.invoiceNumber?.trim() || !input.invoiceDate || !(input.invoiceTotal > 0))) {
+    throw ruleViolation('SHORTAGE_INVOICE_REQUIRED', 'Mua trực tiếp cần tên lái xe, số/ngày hóa đơn và tổng tiền thực thanh toán.');
   }
   if (input.lines.length === 0) throw ruleViolation('SHORTAGE_LINES', 'Chọn ít nhất một dòng hàng còn thiếu.');
   return db().transaction(() => {
@@ -87,10 +88,14 @@ export function createShortageCase(orderId, input, actor, ip) {
     const status = type === 'supplier_backorder' ? 'waiting_supplier' : 'awaiting_approval';
     const created = db().prepare(`INSERT INTO purchase_shortage_cases
       (purchase_order_id,resolution_type,status,due_date,responsible_name,reason,evidence_reference,
-       supplier_commitment_date,estimated_total_minor,created_by)
-      VALUES (?,?,?,?,?,?,?,?,?,?)`).run(orderId, type, status, input.dueDate, input.responsibleName,
-      input.reason, input.evidenceReference.trim(), type === 'supplier_backorder' ? input.supplierCommitmentDate : null,
-      type === 'emergency_purchase' ? Math.round(input.estimatedTotal * 100) : null, actor.id);
+       supplier_commitment_date,estimated_total_minor,driver_name,invoice_number,invoice_date,created_by)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(orderId, type, status, input.dueDate, input.responsibleName,
+      input.reason, type === 'supplier_backorder' ? input.evidenceReference.trim() : input.invoiceNumber.trim(),
+      type === 'supplier_backorder' ? input.supplierCommitmentDate : null,
+      type === 'driver_purchase_invoice' ? Math.round(input.invoiceTotal * 100) : null,
+      type === 'driver_purchase_invoice' ? input.driverName.trim() : '',
+      type === 'driver_purchase_invoice' ? input.invoiceNumber.trim() : '',
+      type === 'driver_purchase_invoice' ? input.invoiceDate : null, actor.id);
     const caseId = Number(created.lastInsertRowid);
     const insertLine = db().prepare(`INSERT INTO purchase_shortage_case_lines
       (case_id,purchase_order_line_id,qty_milli,received_before_milli) VALUES (?,?,?,?)`);
@@ -103,12 +108,12 @@ export function createShortageCase(orderId, input, actor, ip) {
 }
 
 export function reviewShortageCase(orderId, caseId, input, actor, ip) {
-  if (!hasPermission(actor, 'PURCHASE_ORDER', 'approve')) throw forbidden('Chỉ người có quyền duyệt đơn mua mới được duyệt phương án xử lý thiếu.');
+  if (!hasPermission(actor, 'PURCHASE_ORDER', 'approve')) throw forbidden('Chỉ người được công ty phân quyền duyệt xử lý thiếu mới được duyệt hồ sơ.');
   return db().transaction(() => {
     const row = db().prepare(caseSelect + ' WHERE c.id=? AND c.purchase_order_id=?').get(caseId, orderId);
     if (!row) throw notFound('Không tìm thấy đề nghị xử lý thiếu hàng.');
     if (row.created_by === actor.id) throw ruleViolation('SHORTAGE_SELF_REVIEW', 'Người lập đề nghị không được tự duyệt phương án xử lý thiếu.');
-    if (row.status !== 'awaiting_approval' || !['close_shortage', 'emergency_purchase'].includes(row.resolution_type)) {
+    if (row.status !== 'awaiting_approval' || !['close_shortage', 'emergency_purchase', 'driver_purchase_invoice'].includes(row.resolution_type)) {
       throw ruleViolation('SHORTAGE_REVIEW_STATE', 'Đề nghị này không ở trạng thái chờ duyệt.');
     }
     const po = getPurchaseOrder(orderId, actor);
@@ -148,19 +153,33 @@ export function completeShortageCase(orderId, caseId, input, actor, ip) {
       if (lines.some((line) => line.received_base_qty_milli - line.received_before_milli < line.qty_milli)) {
         throw ruleViolation('SHORTAGE_BACKORDER_UNRECEIVED', 'Chưa ghi nhận đủ lượng giao bù trên phiếu nhập đã ghi sổ.');
       }
-    } else if (row.resolution_type === 'emergency_purchase' && row.status === 'approved') {
-      if (!input.replacementOrderNo?.trim()) throw ruleViolation('SHORTAGE_REPLACEMENT_PO', 'Nhập mã đơn mua bù đã được duyệt.');
-      const linked = db().prepare('SELECT id,status FROM purchase_orders WHERE doc_no=?').get(input.replacementOrderNo.trim());
-      if (!linked || linked.id === orderId || linked.status !== 'approved') {
-        throw ruleViolation('SHORTAGE_REPLACEMENT_PO', 'Chọn đơn mua bù khác đơn gốc và đã được duyệt.');
+    } else if (row.resolution_type === 'driver_purchase_invoice' && row.status === 'approved') {
+      if (!input.receiptDocNo?.trim()) throw ruleViolation('SHORTAGE_RECEIPT_REQUIRED', 'Nhập số phiếu nhập kho đã ghi sổ cho hàng lái xe mua trực tiếp.');
+      const receipt = db().prepare(`SELECT id,warehouse_id,note FROM inventory_documents
+        WHERE doc_no=? AND doc_type='NK' AND reason='other' AND status='posted'`).get(input.receiptDocNo.trim());
+      if (!receipt) throw ruleViolation('SHORTAGE_RECEIPT_INVALID', 'Chỉ liên kết được phiếu nhập Khác đã ghi sổ.');
+      if (!String(receipt.note ?? '').includes(row.invoice_number)) {
+        throw ruleViolation('SHORTAGE_RECEIPT_INVOICE', 'Diễn giải phiếu nhập phải có số hóa đơn của hồ sơ mua trực tiếp.');
+      }
+      const previousWarehouses = db().prepare(`SELECT DISTINCT warehouse_id FROM inventory_documents
+        WHERE source_type='DMH' AND source_id=? AND doc_type='NK' AND reason='purchase' AND status='posted'`).pluck().all(orderId);
+      if (previousWarehouses.length && !previousWarehouses.includes(receipt.warehouse_id)) {
+        throw ruleViolation('SHORTAGE_RECEIPT_WAREHOUSE', 'Phiếu nhập trực tiếp phải vào cùng kho đã nhận các đợt của đơn mua gốc.');
       }
       const needed = db().prepare(`SELECT l.item_id AS itemId,SUM(cl.qty_milli) AS qty FROM purchase_shortage_case_lines cl
         JOIN purchase_order_lines l ON l.id=cl.purchase_order_line_id WHERE cl.case_id=? GROUP BY l.item_id`).all(caseId);
-      const replacementLines = new Map(db().prepare(`SELECT item_id,SUM(base_qty_milli) AS qty FROM purchase_order_lines
-        WHERE order_id=? GROUP BY item_id`).all(linked.id).map((line) => [line.item_id, line.qty]));
-      if (needed.some((line) => (replacementLines.get(line.itemId) ?? 0) < line.qty)) {
-        throw ruleViolation('SHORTAGE_REPLACEMENT_LINES', 'Đơn mua bù đã duyệt chưa có đủ mặt hàng và số lượng của đề nghị.');
+      const actual = new Map(db().prepare(`SELECT item_id AS itemId,SUM(base_qty_milli) AS qty
+        FROM inventory_document_lines WHERE document_id=? GROUP BY item_id`).all(receipt.id).map((line) => [line.itemId, line]));
+      if (actual.size !== needed.length || needed.some((line) => (actual.get(line.itemId)?.qty ?? 0) !== line.qty)) {
+        throw ruleViolation('SHORTAGE_RECEIPT_QTY', 'Các mặt hàng và số lượng trên phiếu nhập phải khớp chính xác với hồ sơ hàng thiếu.');
       }
+      db().prepare(`UPDATE purchase_shortage_cases SET status='completed',receipt_document_id=?,decision_note=?,updated_at=${now} WHERE id=?`)
+        .run(receipt.id, input.note, caseId);
+    } else if (row.resolution_type === 'emergency_purchase' && row.status === 'approved') {
+      // Legacy records keep their old completion path for audit compatibility.
+      if (!input.replacementOrderNo?.trim()) throw ruleViolation('SHORTAGE_REPLACEMENT_PO', 'Hồ sơ mua bù cũ cần số đơn mua thay thế đã duyệt.');
+      const linked = db().prepare('SELECT id,status FROM purchase_orders WHERE doc_no=?').get(input.replacementOrderNo.trim());
+      if (!linked || linked.id === orderId || linked.status !== 'approved') throw ruleViolation('SHORTAGE_REPLACEMENT_PO', 'Đơn mua thay thế cũ phải khác đơn gốc và đã duyệt.');
       db().prepare(`UPDATE purchase_shortage_cases SET status='completed',replacement_order_id=?,decision_note=?,updated_at=${now} WHERE id=?`)
         .run(linked.id, input.note, caseId);
     } else {

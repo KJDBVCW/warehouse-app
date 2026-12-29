@@ -761,14 +761,12 @@ describe('GĐ4.3 – Lệnh sản xuất (LSX) trọn vòng, vượt định m�
     expect(po.materials.find((m) => m.itemId === ids.resin).bomBaseQty).toBe(100);
     expect(po.materials.find((m) => m.itemId === ids.color).bomBaseQty).toBe(5);
 
-    // 2. Mặc định approval_configs cho PRODUCTION_ORDER để trống → duyệt phải báo APPROVAL_NOT_CONFIGURED
-    const sub1 = await prodUser.post(`/api/production-orders/${po.id}/submit`).send({ version: po.version });
-    expect(sub1.status).toBe(200);
-    const unconfigured = await prodApprover.post(`/api/production-orders/${po.id}/approve`).send({ version: sub1.body.data.version });
+    // 2. Mặc định approval_configs cho PRODUCTION_ORDER để trống → gửi duyệt phải báo APPROVAL_NOT_CONFIGURED
+    const unconfigured = await prodUser.post(`/api/production-orders/${po.id}/submit`).send({ version: po.version });
     expect(unconfigured.status).toBe(422);
     expect(unconfigured.body.error.code).toBe('APPROVAL_NOT_CONFIGURED');
 
-    // 3. Cấu hình duyệt LSX: Cấp 1 = PRODUCTION, Cấp 2 = BOD
+    // 3. Cấu hình duyệt LSX: Cấp 1 = PRODUCTION, Cấp 2 = BOD rồi gửi duyệt
     const cfgRes = await admin.put('/api/approval-configs').send({
       items: [
         { docType: 'PRODUCTION_ORDER', level: 1, roleId: ids.roleProd },
@@ -776,6 +774,8 @@ describe('GĐ4.3 – Lệnh sản xuất (LSX) trọn vòng, vượt định m�
       ],
     });
     expect(cfgRes.status).toBe(200);
+    const sub1 = await prodUser.post(`/api/production-orders/${po.id}/submit`).send({ version: po.version });
+    expect(sub1.status).toBe(200);
 
     // ADMIN không được duyệt, người lập không được tự duyệt
     expect((await prodUser.post(`/api/production-orders/${po.id}/approve`).send({ version: sub1.body.data.version })).status).toBe(422);

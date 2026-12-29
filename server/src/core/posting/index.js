@@ -2,6 +2,11 @@ import { getDb } from '../../db/connection.js';
 import { ruleViolation, notFound } from '../errors/index.js';
 import { fromMilli } from '../qty.js';
 import { writeAudit } from '../audit.js';
+import {
+  appendCostAdjustEvents,
+  appendPostLedgerEvent,
+  appendUnpostReversalEvents,
+} from '../ledgerHashChain.js';
 import { assertNewPurchaseLot } from '../incomingQuality.js';
 import { heldByOtherDemand, localDay } from '../reservations.js';
 import { assertMaterialPurchaseWarehouse } from '../materialPurchaseScope.js';
@@ -590,7 +595,7 @@ function validateLinesAtPosting(doc, lines, effectivePostingDate) {
 }
 
 function insertLedgerRow(entry) {
-  db()
+  const { lastInsertRowid } = db()
     .prepare(
       `INSERT INTO stock_ledger
         (posting_date, period_ym, document_id, line_id, warehouse_id, bin_id, item_id, lot_id,
@@ -613,6 +618,11 @@ function insertLedgerRow(entry) {
       entry.valueOut ?? 0,
       entry.costSource,
     );
+  appendPostLedgerEvent(
+    Number(lastInsertRowid),
+    { userId: entry.actorUserId ?? null, reason: entry.eventReason ?? 'Ghi sổ chứng từ' },
+    db(),
+  );
 }
 
 /** G4: Ghi sổ vận chuyển riêng (`in_transit_ledger`) — không ghi dòng ảo vào thẻ kho kho thật. */
@@ -1254,6 +1264,35 @@ export function syncPurchaseOrderReceiptStatus(poId) {
   db().prepare('UPDATE purchase_orders SET receipt_status = ? WHERE id = ?').run(receiptStatus, poId);
 }
 
+function syncSupplierBackorderCases(poId, { userId, ip, postedDocNo = '', unpostedDocNo = '' } = {}) {
+  if (!poId) return;
+  const cases = db().prepare(`SELECT * FROM purchase_shortage_cases
+    WHERE purchase_order_id=? AND resolution_type='supplier_backorder'
+      AND status IN ('waiting_supplier','completed') ORDER BY id`).all(poId);
+  const linesByCase = db().prepare(`SELECT cl.qty_milli,cl.received_before_milli,l.received_base_qty_milli
+    FROM purchase_shortage_case_lines cl JOIN purchase_order_lines l ON l.id=cl.purchase_order_line_id
+    WHERE cl.case_id=?`);
+  const update = db().prepare(`UPDATE purchase_shortage_cases SET status=?,decision_note=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?`);
+  for (const row of cases) {
+    const lines = linesByCase.all(row.id);
+    const receivedInFull = lines.length > 0 && lines.every((line) =>
+      line.received_base_qty_milli - line.received_before_milli >= line.qty_milli);
+    if (row.status === 'waiting_supplier' && receivedInFull && postedDocNo) {
+      const note = `Tự hoàn tất khi ghi sổ phiếu NK ${postedDocNo}; đã nhận đủ lượng giao bù.`;
+      update.run('completed', note, row.id);
+      const after = db().prepare('SELECT * FROM purchase_shortage_cases WHERE id=?').get(row.id);
+      writeAudit({ userId, ip, action: 'PURCHASE_SHORTAGE_COMPLETE', entity: 'purchase_orders', entityId: poId,
+        before: row, after });
+    } else if (row.status === 'completed' && !receivedInFull && unpostedDocNo) {
+      const note = `Tự mở lại sau khi bỏ ghi sổ phiếu NK ${unpostedDocNo}; lượng giao bù chưa đủ.`;
+      update.run('waiting_supplier', note, row.id);
+      const after = db().prepare('SELECT * FROM purchase_shortage_cases WHERE id=?').get(row.id);
+      writeAudit({ userId, ip, action: 'PURCHASE_SHORTAGE_REOPEN', entity: 'purchase_orders', entityId: poId,
+        before: row, after });
+    }
+  }
+}
+
 /**
  * GĐ5 – Đồng bộ trạng thái giao của Đơn bán hàng (DBH) theo các phiếu XK `sales` ĐÃ GHI SỔ.
  * Gọi trong cùng transaction khi ghi sổ hoặc bỏ ghi sổ XK `sales`.
@@ -1790,6 +1829,9 @@ export function postInventoryDocument(docId, { userId, ip, skipStocktakeId = nul
     syncProductionOrderMaterials(doc.source_id);
   } else if (doc.source_type === 'DMH' && doc.source_id && doc.doc_type === 'NK' && doc.reason === 'purchase') {
     syncPurchaseOrderReceiptStatus(doc.source_id);
+    syncSupplierBackorderCases(doc.source_id, {
+      userId: userId ?? doc.posted_by ?? doc.updated_by ?? doc.created_by, ip, postedDocNo: doc.doc_no,
+    });
   } else if (doc.source_type === 'DBH' && doc.source_id && doc.doc_type === 'XK' && doc.reason === 'sales') {
     syncSalesOrderDeliveryStatus(doc.source_id);
   }
@@ -1819,10 +1861,10 @@ export function postInventoryDocument(docId, { userId, ip, skipStocktakeId = nul
 /**
  * Bỏ ghi sổ chứng từ kho (quyết định T2, A1, TV3, G1, G3, G4, BR-CK1, BR-K1):
  */
-export function unpostInventoryDocument(docId, { userId, reason = '' } = {}) {
+export function unpostInventoryDocument(docId, { userId, reason = '', ip = null } = {}) {
   assertNoCostingInProgress();
   const doc = db()
-    .prepare('SELECT id, doc_date, posting_date, doc_type, reason, transfer_status, source_type, source_id, posting_count FROM inventory_documents WHERE id = ?')
+    .prepare('SELECT id, doc_no, doc_date, posting_date, doc_type, reason, transfer_status, source_type, source_id, posting_count, created_by FROM inventory_documents WHERE id = ?')
     .get(docId);
   if (!doc) throw notFound('Không tìm thấy chứng từ kho.');
   if (db().prepare(`SELECT 1 FROM delivery_trip_docs td JOIN delivery_trips t ON t.id=td.trip_id
@@ -2039,6 +2081,12 @@ export function unpostInventoryDocument(docId, { userId, reason = '' } = {}) {
     adjustBalance(d.warehouseId, d.binId, d.itemId, d.lotId, d.delta);
   }
   db().prepare('DELETE FROM stock_ledger WHERE document_id = ?').run(docId);
+  // Giữ nguyên lịch sử sổ kho bất biến: không xóa sự kiện cũ và không niêm phong lại — ghi dòng đảo liên kết chứng từ gốc
+  appendUnpostReversalEvents(
+    entries,
+    { docId, docNo: doc.doc_no, userId: userId ?? doc.created_by, reason, ip },
+    db(),
+  );
 
   if (doc.doc_type === 'CK' && doc.reason === 'transfer') {
     db().prepare('UPDATE inventory_documents SET transfer_status = NULL WHERE id = ?').run(docId);
@@ -2047,6 +2095,9 @@ export function unpostInventoryDocument(docId, { userId, reason = '' } = {}) {
     syncProductionOrderMaterials(doc.source_id);
   } else if (doc.source_type === 'DMH' && doc.source_id && doc.doc_type === 'NK' && doc.reason === 'purchase') {
     syncPurchaseOrderReceiptStatus(doc.source_id);
+    syncSupplierBackorderCases(doc.source_id, {
+      userId: userId ?? doc.created_by, ip, unpostedDocNo: doc.doc_no,
+    });
   } else if (doc.source_type === 'DBH' && doc.source_id && doc.doc_type === 'XK' && doc.reason === 'sales') {
     syncSalesOrderDeliveryStatus(doc.source_id);
   }
@@ -2084,14 +2135,34 @@ export function rebuildStockBalances() {
  * GĐ6: Service ghi sổ duy nhất cập nhật đơn giá & giá trị trên `stock_ledger`, `in_transit_ledger`
  * và `inventory_document_lines` sau khi tính giá bình quân cuối kỳ (gọi bên trong transaction tính giá).
  */
-export function applyCostingLedgerUpdates({ ledgerUpdates = [], transitUpdates = [], docLineUpdates = [] }) {
+export function applyCostingLedgerUpdates({ ledgerUpdates = [], transitUpdates = [], docLineUpdates = [], meta = {} }) {
+  const selectBefore = db().prepare('SELECT * FROM stock_ledger WHERE id = ?');
   const updLedger = db().prepare(
     `UPDATE stock_ledger
      SET unit_cost = ?, value_in = ?, value_out = ?, cost_source = ?
      WHERE id = ?`,
   );
+  const changedRows = [];
   for (const u of ledgerUpdates) {
-    updLedger.run(u.unitCost, u.valueIn, u.valueOut, u.costSource ?? 'costing', u.id);
+    const before = selectBefore.get(u.id);
+    const nextSource = u.costSource ?? 'costing';
+    updLedger.run(u.unitCost, u.valueIn, u.valueOut, nextSource, u.id);
+    if (
+      before &&
+      (before.unit_cost !== u.unitCost ||
+        before.value_in !== u.valueIn ||
+        before.value_out !== u.valueOut ||
+        before.cost_source !== nextSource)
+    ) {
+      changedRows.push({
+        before,
+        after: { unitCost: u.unitCost, valueIn: u.valueIn, valueOut: u.valueOut, costSource: nextSource },
+      });
+    }
+  }
+  // Giữ nguyên lịch sử sổ kho bất biến: không sửa đè sự kiện cũ — nối sự kiện COST_ADJUST ghi rõ trước/sau + hash cũ/mới
+  if (changedRows.length > 0) {
+    appendCostAdjustEvents(changedRows, meta, db());
   }
 
   const updTransit = db().prepare(

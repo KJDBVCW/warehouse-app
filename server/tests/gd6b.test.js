@@ -39,7 +39,9 @@ function snapshotServerData() {
     for (const ent of fs.readdirSync(p, { withFileTypes: true })) {
       const full = path.join(p, ent.name);
       if (ent.isDirectory()) walk(full);
-      else list.push(`${path.relative(dir, full)}:${fs.statSync(full).size}`);
+      else if (!/\.sqlite-(wal|shm|journal)$/i.test(ent.name)) {
+        list.push(`${path.relative(dir, full)}:${fs.statSync(full).size}`);
+      }
     }
   };
   walk(dir);

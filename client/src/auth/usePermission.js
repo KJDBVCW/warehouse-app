@@ -8,7 +8,7 @@ export function useCan() {
   const can = (functionCode, action = 'view') => !!user && (user.isAdmin || set.has(`${functionCode}:${action}`));
   const canViewModule = (moduleKey) => {
     const m = MODULES.find((x) => x.key === moduleKey);
-    return !!m && m.functions.some((code) => can(code, 'view'));
+    return !!m && (m.functions.some((code) => can(code, 'view')) || m.additionalAccess?.(can) === true);
   };
   return { can, canViewModule };
 }

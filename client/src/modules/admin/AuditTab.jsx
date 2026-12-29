@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Card, DatePicker, Select, Space, Table, Typography } from 'antd';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Alert, App, Button, Card, DatePicker, Input, Modal, Select, Space, Table, Tag, Typography, Upload } from 'antd';
+import { CheckCircleOutlined, DownloadOutlined, SafetyCertificateOutlined, UploadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { adminApi } from '../../api/admin.js';
 import { useCan } from '../../auth/usePermission.js';
+import AuditDiffView from '../../components/AuditDiffView.jsx';
 
 export const AUDIT_ACTION_LABELS = {
+  TEXT_ENCODING_CORRECTION: 'Hiệu chỉnh văn bản',
   LOGIN: 'Đăng nhập',
   LOGIN_FAILED: 'Đăng nhập sai',
   LOGIN_LOCKED: 'Đăng nhập khi bị khóa',
@@ -19,6 +22,8 @@ export const AUDIT_ACTION_LABELS = {
   COMPANY_UPDATE: 'Sửa thông tin doanh nghiệp',
   BACKUP_CREATE: 'Sao lưu dữ liệu',
   BACKUP_RESTORE: 'Phục hồi dữ liệu',
+  COMPLETE_BACKUP_CREATE: 'Tạo gói sao lưu đầy đủ',
+  COMPLETE_BACKUP_REHEARSE: 'Diễn tập phục hồi gói sao lưu',
   FACTORY_EXCEL_PREVIEW: 'Tải lên sơ đồ mặt bằng (xem trước)',
   FACTORY_EXCEL_REJECTED: 'Sơ đồ mặt bằng Excel bị từ chối',
   FACTORY_EXCEL_APPLY: 'Áp dụng sơ đồ mặt bằng từ Excel',
@@ -43,6 +48,10 @@ export const AUDIT_ACTION_LABELS = {
   RECEIPT_TEMPLATE_SAVE: 'Lưu mẫu phiếu nhập',
   OPS_DELIVERY_CANCEL: 'Hủy chuyến giao hàng',
   OPS_DELIVERY_EXPORT: 'Xuất báo cáo giao nhận hàng',
+  LEDGER_CHAIN_APPEND: 'Ghi nhận sự kiện sổ kho bất biến',
+  LEDGER_INTEGRITY_VERIFY: 'Kiểm tra toàn vẹn sổ kho (Hash Chain)',
+  LEDGER_CHECKPOINT_CREATE: 'Xuất checkpoint hash sổ kho',
+  LEDGER_CHECKPOINT_VERIFY: 'Đối chiếu checkpoint sổ kho',
 };
 
 const label = (a) => AUDIT_ACTION_LABELS[a] ?? a;
@@ -66,10 +75,20 @@ function JsonBlock({ title, json }) {
 }
 
 export default function AuditTab() {
+  const { message } = App.useApp();
+  const qc = useQueryClient();
   const { can } = useCan();
   const [filters, setFilters] = useState({ page: 1, pageSize: 20 });
+  const [integrity, setIntegrity] = useState(null);
+  const [checkingIntegrity, setCheckingIntegrity] = useState(false);
+  const [cpModalOpen, setCpModalOpen] = useState(false);
+  const [cpType, setCpType] = useState('shift_end');
+  const [cpReason, setCpReason] = useState('');
+  const [cpBusy, setCpBusy] = useState(false);
+  const [cpResult, setCpResult] = useState(null);
   const logs = useQuery({ queryKey: ['audit-logs', filters], queryFn: () => adminApi.auditLogs(filters) });
   const actions = useQuery({ queryKey: ['audit-actions'], queryFn: adminApi.auditActions });
+  const checkpointsQ = useQuery({ queryKey: ['ledger-checkpoints'], queryFn: adminApi.listLedgerCheckpoints });
   const users = useQuery({
     queryKey: ['users', 'all-for-filter'],
     queryFn: () => adminApi.listUsers({ pageSize: 200 }),
@@ -78,8 +97,232 @@ export default function AuditTab() {
 
   const setFilter = (patch) => setFilters((f) => ({ ...f, ...patch, page: 1 }));
 
+  const downloadCheckpointJson = (cp) => {
+    const blob = new Blob([JSON.stringify(cp, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${cp.checkpointId}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const checkIntegrity = async () => {
+    setCheckingIntegrity(true);
+    try {
+      const data = await adminApi.stockLedgerIntegrity();
+      setIntegrity(data);
+      qc.invalidateQueries({ queryKey: ['audit-logs'] });
+    } catch (err) {
+      setIntegrity({ valid: false, error: err.message });
+    } finally {
+      setCheckingIntegrity(false);
+    }
+  };
+
+  const createCheckpoint = async () => {
+    if (!cpReason.trim()) {
+      message.warning('Nhập lý do xuất checkpoint.');
+      return;
+    }
+    setCpBusy(true);
+    try {
+      const created = await adminApi.createLedgerCheckpoint({
+        checkpointType: cpType,
+        reason: cpReason.trim(),
+      });
+      message.success(`Đã xuất checkpoint ${created.checkpointId} (head_seq=${created.headSeq}).`);
+      downloadCheckpointJson(created);
+      setCpReason('');
+      setCpModalOpen(false);
+      qc.invalidateQueries({ queryKey: ['ledger-checkpoints'] });
+      qc.invalidateQueries({ queryKey: ['audit-logs'] });
+    } catch (err) {
+      message.error(err.message);
+    } finally {
+      setCpBusy(false);
+    }
+  };
+
+  const verifyCheckpointById = async (checkpointId) => {
+    setCpBusy(true);
+    try {
+      const data = await adminApi.verifyLedgerCheckpoint({ checkpointId });
+      setCpResult(data);
+      qc.invalidateQueries({ queryKey: ['audit-logs'] });
+    } catch (err) {
+      setCpResult({ valid: false, error: err.message });
+    } finally {
+      setCpBusy(false);
+    }
+  };
+
+  const verifyUploadedCheckpoint = async (file) => {
+    setCpBusy(true);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const data = await adminApi.verifyLedgerCheckpoint({ checkpoint: parsed });
+      setCpResult(data);
+      qc.invalidateQueries({ queryKey: ['audit-logs'] });
+    } catch (err) {
+      setCpResult({ valid: false, error: err.message || 'Tệp checkpoint JSON không hợp lệ.' });
+    } finally {
+      setCpBusy(false);
+    }
+    return false;
+  };
+
   return (
-    <Card title="Nhật ký thao tác">
+    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+      <Card
+        size="small"
+        title="Toàn vẹn sổ kho (Hash Chain) & Đối chiếu Checkpoint độc lập"
+        extra={
+          <Space wrap>
+            <Button icon={<SafetyCertificateOutlined />} loading={checkingIntegrity} onClick={checkIntegrity}>
+              Kiểm tra toàn vẹn sổ kho
+            </Button>
+            <Button icon={<DownloadOutlined />} onClick={() => setCpModalOpen(true)}>
+              Xuất Checkpoint cuối ca / ngày
+            </Button>
+            <Upload accept=".json,application/json" showUploadList={false} beforeUpload={verifyUploadedCheckpoint}>
+              <Button icon={<UploadOutlined />} loading={cpBusy}>
+                Đối chiếu tệp Checkpoint (.json)
+              </Button>
+            </Upload>
+          </Space>
+        }
+      >
+        {integrity && (
+          <Alert
+            showIcon
+            closable
+            onClose={() => setIntegrity(null)}
+            style={{ marginBottom: 12 }}
+            type={integrity.valid ? 'success' : 'error'}
+            message={
+              integrity.error
+                ? `Lỗi kiểm tra: ${integrity.error}`
+                : integrity.valid
+                  ? `Sổ kho toàn vẹn: ${integrity.totalEvents} sự kiện đã xác minh (head_seq=${integrity.headSeq}, head_hash=${integrity.headHash?.slice(0, 16)}…).`
+                  : `Phát hiện ${integrity.issues?.length ?? 0} bất thường toàn vẹn trên sổ kho!`
+            }
+            description={
+              !integrity.valid && integrity.issues?.length ? (
+                <ul style={{ margin: 0, paddingLeft: 18 }}>
+                  {integrity.issues.slice(0, 10).map((issue, idx) => (
+                    <li key={idx}>
+                      <strong>{issue.type}</strong>: {issue.message}
+                    </li>
+                  ))}
+                </ul>
+              ) : null
+            }
+          />
+        )}
+        {cpResult && (
+          <Alert
+            showIcon
+            closable
+            onClose={() => setCpResult(null)}
+            style={{ marginBottom: 12 }}
+            type={cpResult.valid ? 'success' : 'error'}
+            message={
+              cpResult.error
+                ? `Lỗi đối chiếu checkpoint: ${cpResult.error}`
+                : cpResult.valid
+                  ? `Đối chiếu Checkpoint ${cpResult.checkpointId ?? ''} KHỚP: mốc seq=${cpResult.checkpointHeadSeq} nguyên vẹn (phát sinh mới sau mốc: ${cpResult.newEventsSinceCheckpoint} sự kiện).`
+                  : `Đối chiếu Checkpoint ${cpResult.checkpointId ?? ''} LỆCH — phát hiện ${cpResult.issues?.length ?? 0} bất thường!`
+            }
+            description={
+              !cpResult.valid && cpResult.issues?.length ? (
+                <ul style={{ margin: 0, paddingLeft: 18 }}>
+                  {cpResult.issues.slice(0, 10).map((issue, idx) => (
+                    <li key={idx}>
+                      <strong>{issue.type}</strong>: {issue.message}
+                    </li>
+                  ))}
+                </ul>
+              ) : null
+            }
+          />
+        )}
+        <Table
+          rowKey="checkpointId"
+          size="small"
+          pagination={{ pageSize: 5 }}
+          loading={checkpointsQ.isLoading}
+          dataSource={checkpointsQ.data ?? []}
+          locale={{ emptyText: 'Chưa có checkpoint độc lập nào được xuất ngoài SQLite.' }}
+          columns={[
+            { title: 'Mã Checkpoint', dataIndex: 'checkpointId', width: 230 },
+            {
+              title: 'Loại mốc',
+              dataIndex: 'checkpointType',
+              width: 120,
+              render: (v) => (
+                <Tag color={v === 'period_lock' ? 'blue' : 'default'}>
+                  {v === 'period_lock' ? 'Khóa kỳ' : v === 'day_end' ? 'Cuối ngày' : v === 'shift_end' ? 'Cuối ca' : 'Thủ công'}
+                </Tag>
+              ),
+            },
+            { title: 'Thời điểm', dataIndex: 'createdAt', width: 155, render: (v) => (v ? dayjs(v).format('DD/MM/YYYY HH:mm') : '—') },
+            { title: 'Mốc seq', dataIndex: 'headSeq', width: 85, align: 'right' },
+            { title: 'Head Hash', dataIndex: 'headHash', width: 150, render: (v) => (v ? <code>{v.slice(0, 16)}…</code> : '—') },
+            { title: 'Lý do', dataIndex: 'reason', ellipsis: true },
+            {
+              title: 'Thao tác',
+              key: 'act',
+              width: 180,
+              render: (_, r) => (
+                <Space size="small">
+                  <Button size="small" icon={<CheckCircleOutlined />} loading={cpBusy} onClick={() => verifyCheckpointById(r.checkpointId)}>
+                    Đối chiếu
+                  </Button>
+                  <Button size="small" icon={<DownloadOutlined />} onClick={() => downloadCheckpointJson(r)}>
+                    Tải JSON
+                  </Button>
+                </Space>
+              ),
+            },
+          ]}
+        />
+      </Card>
+
+      <Modal
+        title="Xuất Checkpoint hash sổ kho độc lập"
+        open={cpModalOpen}
+        onCancel={() => setCpModalOpen(false)}
+        onOk={createCheckpoint}
+        confirmLoading={cpBusy}
+        okText="Xuất & tải tệp JSON"
+        cancelText="Đóng"
+      >
+        <Space direction="vertical" style={{ width: '100%' }}>
+          <Typography.Text type="secondary">
+            Tệp checkpoint sẽ được lưu riêng ngoài tệp SQLite ở chế độ chỉ đọc và tải về bản sao JSON để lưu trữ độc lập (kế toán/kiểm toán).
+          </Typography.Text>
+          <Select
+            style={{ width: '100%' }}
+            value={cpType}
+            onChange={setCpType}
+            options={[
+              { value: 'shift_end', label: 'Cuối ca làm việc' },
+              { value: 'day_end', label: 'Cuối ngày' },
+              { value: 'manual', label: 'Kiểm tra đột xuất / bàn giao' },
+            ]}
+          />
+          <Input.TextArea
+            rows={3}
+            placeholder="Nhập lý do / tên ca (VD: Chốt ca chiều 29/12/2026 kho NVL)"
+            value={cpReason}
+            onChange={(e) => setCpReason(e.target.value)}
+          />
+        </Space>
+      </Modal>
+
+      <Card title="Nhật ký thao tác">
       <Space wrap style={{ marginBottom: 16 }}>
         {can('SYS_USER', 'view') && (
           <Select
@@ -124,12 +367,7 @@ export default function AuditTab() {
         ]}
         expandable={{
           rowExpandable: (r) => !!(r.beforeJson || r.afterJson),
-          expandedRowRender: (r) => (
-            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-              <JsonBlock title="Trước" json={r.beforeJson} />
-              <JsonBlock title="Sau" json={r.afterJson} />
-            </div>
-          ),
+          expandedRowRender: (r) => <AuditDiffView beforeJson={r.beforeJson} afterJson={r.afterJson} />,
         }}
         pagination={{
           current: filters.page,
@@ -139,6 +377,7 @@ export default function AuditTab() {
           onChange: (page, pageSize) => setFilters((f) => ({ ...f, page, pageSize })),
         }}
       />
-    </Card>
+      </Card>
+    </Space>
   );
 }

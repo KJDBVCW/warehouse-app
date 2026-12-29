@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,8 +10,11 @@ import { badRequest, notFound, AppError } from './errors/index.js';
 
 const NAME_RE = /^warehouse-\d{8}-\d{6}(-[a-z0-9-]+)?\.sqlite$/;
 
-// Database trong bộ nhớ (chỉ dùng khi kiểm thử): sao lưu vào thư mục tạm, không đụng dữ liệu thật.
-const memoryBackupDir = path.join(os.tmpdir(), `warehouse-test-backups-${process.pid}`);
+// Database trong bộ nhớ (chỉ dùng khi kiểm thử): sao lưu vào thư mục tạm riêng từng worker, không đụng dữ liệu thật.
+const memoryBackupDir = path.join(
+  os.tmpdir(),
+  `warehouse-test-backups-${process.pid}-${crypto.randomBytes(4).toString('hex')}`,
+);
 let activeBackups = 0;
 let restoring = false;
 

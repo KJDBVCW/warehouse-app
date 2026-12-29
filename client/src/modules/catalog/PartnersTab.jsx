@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, Checkbox, Col, Form, Input, Modal, Row, Select, Space, Table, Tag } from 'antd';
 import { EditOutlined, PlusOutlined } from '@ant-design/icons';
@@ -7,9 +8,16 @@ import { useCan } from '../../auth/usePermission.js';
 import { StatusTag, useSave, useStatusToggle } from '../../components/catalog.jsx';
 
 export default function PartnersTab() {
+  const [params] = useSearchParams();
+  const requestedRole = params.get('role');
+  const initialRole = ['customer', 'supplier'].includes(requestedRole) ? requestedRole : undefined;
+  return <PartnerList key={initialRole ?? 'all'} initialRole={initialRole} />;
+}
+
+function PartnerList({ initialRole }) {
   const { can } = useCan();
   const queryClient = useQueryClient();
-  const [filters, setFilters] = useState({ page: 1, pageSize: 20 });
+  const [filters, setFilters] = useState({ page: 1, pageSize: 20, role: initialRole });
   const partners = useQuery({ queryKey: ['partners', filters], queryFn: () => catalogApi.partners(filters) });
   const [editing, setEditing] = useState(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['partners'] });
@@ -17,11 +25,12 @@ export default function PartnersTab() {
   const setFilter = (p) => setFilters((f) => ({ ...f, ...p, page: 1 }));
 
   return (
-    <Card title="Khách hàng, nhà cung cấp"
-      extra={can('CAT_PARTNER', 'create') && <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing({})}>Thêm đối tác</Button>}>
+    <Card title={filters.role === 'customer' ? 'Khách hàng' : filters.role === 'supplier' ? 'Nhà cung cấp' : 'Khách hàng, nhà cung cấp'}
+      extra={can('CAT_PARTNER', 'create') && <Button type="primary" icon={<PlusOutlined />}
+        onClick={() => setEditing({ isCustomer: filters.role === 'customer', isSupplier: filters.role === 'supplier' })}>Thêm đối tác</Button>}>
       <Space wrap style={{ marginBottom: 12 }}>
         <Input.Search allowClear placeholder="Tìm mã, tên" style={{ width: 240 }} onSearch={(q) => setFilter({ q })} />
-        <Select allowClear placeholder="Vai trò" style={{ width: 170 }}
+        <Select allowClear placeholder="Vai trò" style={{ width: 170 }} value={filters.role}
           options={[{ value: 'customer', label: 'Khách hàng' }, { value: 'supplier', label: 'Nhà cung cấp' }]} onChange={(role) => setFilter({ role })} />
       </Space>
       <Table rowKey="id" size="small" loading={partners.isLoading} dataSource={partners.data?.data ?? []}

@@ -59,6 +59,7 @@ import { catalogApi, LABELS } from '../../api/catalog.js';
 import { useCan } from '../../auth/usePermission.js';
 import { fmtQty } from '../../components/catalog.jsx';
 import WarehouseOpsFlowView from './WarehouseOpsFlowView.jsx';
+import LocationOnboardingBanner from './LocationOnboardingBanner.jsx';
 import WarehouseFloorMap, { hasWarehouseGeometry, warehouseMapExample } from './WarehouseFloorMap.jsx';
 import FactorySiteMap, { factorySiteExample } from './FactorySiteMap.jsx';
 
@@ -90,31 +91,37 @@ export default function WarehouseLayoutTab() {
   };
   if (!selectedWhId || params.get('view') === 'site') {
     return (
-      <FactorySitePlanLevel1
-        overview={overview}
-        canUpload={can('CAT_WAREHOUSE', 'update')}
-        canViewReport={can('REPORT', 'view')}
-        onSelectWarehouse={selectWarehouse}
-      />
+      <>
+        <LocationOnboardingBanner activeStep={3} />
+        <FactorySitePlanLevel1
+          overview={overview}
+          canUpload={can('CAT_WAREHOUSE', 'update')}
+          canViewReport={can('REPORT', 'view')}
+          onSelectWarehouse={selectWarehouse}
+        />
+      </>
     );
   }
 
   return (
-    <WarehouseFloorPlanLevel2
-      key={selectedWhId}
-      warehouseId={selectedWhId}
-      warehouses={warehouses}
-      onSelectWarehouse={selectWarehouse}
-      selectedRackId={selectedRackId}
-      selectedBinId={selectedBinId}
-      onBack={() => {
-        setSelectedRackId(null);
-        setSelectedBinId(null);
-        setParams({ view: 'site' });
-      }}
-      onSelectRack={(rkId) => setSelectedRackId(rkId)}
-      onSelectBin={(bid) => setSelectedBinId(bid)}
-    />
+    <>
+      <LocationOnboardingBanner activeStep={3} />
+      <WarehouseFloorPlanLevel2
+        key={selectedWhId}
+        warehouseId={selectedWhId}
+        warehouses={warehouses}
+        onSelectWarehouse={selectWarehouse}
+        selectedRackId={selectedRackId}
+        selectedBinId={selectedBinId}
+        onBack={() => {
+          setSelectedRackId(null);
+          setSelectedBinId(null);
+          setParams({ view: 'site' });
+        }}
+        onSelectRack={(rkId) => setSelectedRackId(rkId)}
+        onSelectBin={(bid) => setSelectedBinId(bid)}
+      />
+    </>
   );
 }
 

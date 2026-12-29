@@ -10,6 +10,8 @@ import { writeAudit } from './audit.js';
 import { backupDir } from './backup.js';
 import { badRequest, notFound, ruleViolation } from './errors/index.js';
 import { itemImageDir } from './itemImagePath.js';
+import { verifyStockLedgerHashChain } from './ledgerHashChain.js';
+import { listLedgerCheckpoints, verifyAgainstCheckpoint } from './ledgerCheckpoints.js';
 
 const packagePattern = /^warehouse-full-[0-9]{8}T[0-9]{6}-[a-f0-9]{8}$/;
 const safeFilename = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -161,9 +163,45 @@ function verifyDatabase(db) {
   if (differences) {
     throw ruleViolation('BACKUP_STOCK_MISMATCH', 'Sổ kho và tồn theo ô/lô của bản phục hồi thử có chênh lệch.');
   }
-  const tables = ['stock_ledger', 'stock_balances', 'stocktakes', 'incoming_quality_checks',
+  const tables = ['stock_ledger', 'stock_ledger_events', 'stock_balances', 'stocktakes', 'incoming_quality_checks',
     'warehouse_tasks', 'cycle_count_plans', 'stock_reservations', 'material_purchase_drafts'];
-  return Object.fromEntries(tables.map((table) => [table, db.prepare(`SELECT COUNT(*) FROM ${table}`).pluck().get()]));
+  const tableCounts = Object.fromEntries(tables.map((table) => [table, db.prepare(`SELECT COUNT(*) FROM ${table}`).pluck().get()]));
+
+  const chain = verifyStockLedgerHashChain(db);
+  if (!chain.valid) {
+    throw ruleViolation('BACKUP_HASH_CHAIN_INVALID', 'Chuỗi hash sổ kho trong bản phục hồi thử không hợp lệ.');
+  }
+
+  const diskCheckpoints = listLedgerCheckpoints(getDb());
+  const applicable = diskCheckpoints.filter((cp) => cp.fileIntact && Number(cp.headSeq ?? 0) <= chain.headSeq);
+  let latestVerifiedId = null;
+  for (const cp of applicable) {
+    const check = verifyAgainstCheckpoint(cp, null, null, db);
+    if (!check.valid) {
+      throw ruleViolation(
+        'BACKUP_CHECKPOINT_MISMATCH',
+        `Bản phục hồi thử không khớp checkpoint độc lập ${cp.checkpointId}.`,
+      );
+    }
+    if (!latestVerifiedId) latestVerifiedId = cp.checkpointId;
+  }
+
+  return {
+    tables: tableCounts,
+    hashChain: {
+      valid: chain.valid,
+      totalEvents: chain.totalEvents,
+      activeLedgerRows: chain.activeLedgerRows,
+      headSeq: chain.headSeq,
+      headHash: chain.headHash,
+      merkleRoot: chain.merkleRoot,
+    },
+    checkpoints: {
+      totalOnDisk: diskCheckpoints.length,
+      verifiedCount: applicable.length,
+      latestVerifiedId,
+    },
+  };
 }
 
 function copyVerified(dir, temp, relative, record) {
@@ -210,8 +248,16 @@ export function rehearseCompleteBackup(name, actor, ip) {
       db.close();
     }
   });
-  const result = { name, rehearsal, directory: path.join(rehearsalRoot(), rehearsal),
-    verifiedAt: new Date().toISOString(), fileCount: files.size - 1, tables: checked };
+  const result = {
+    name,
+    rehearsal,
+    directory: path.join(rehearsalRoot(), rehearsal),
+    verifiedAt: new Date().toISOString(),
+    fileCount: files.size - 1,
+    tables: checked.tables,
+    hashChain: checked.hashChain,
+    checkpoints: checked.checkpoints,
+  };
   const marker = path.join(dir, resultName);
   const stagedMarker = path.join(dir, `.${rehearsal}.json`);
   fs.writeFileSync(stagedMarker, JSON.stringify(result), { flag: 'wx' });

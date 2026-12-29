@@ -321,6 +321,7 @@ export const APPROVAL_ACTION_LABELS = {
 };
 
 export const AUDIT_ACTION_LABELS = {
+  TEXT_ENCODING_CORRECTION: { label: 'Hiệu chỉnh văn bản', color: 'purple' },
   DOC_CREATE: { label: 'Lập phiếu', color: 'blue' },
   DOC_UPDATE: { label: 'Sửa phiếu', color: 'cyan' },
   DOC_SUBMIT: { label: 'Gửi duyệt', color: 'gold' },

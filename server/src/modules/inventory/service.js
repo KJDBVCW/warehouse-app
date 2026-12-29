@@ -3,6 +3,7 @@ import { getDb } from '../../db/connection.js';
 import { getNumberSetting } from '../../core/settings.js';
 import { forbidden, notFound, ruleViolation } from '../../core/errors/index.js';
 import { writeAudit } from '../../core/audit.js';
+import { applyJsonTextCorrections, getTextCorrections } from '../../core/textCorrections.js';
 import { assertNewPurchaseLot } from '../../core/incomingQuality.js';
 import { assertMaterialPurchaseWarehouse } from '../../core/materialPurchaseScope.js';
 import { nextDocNumber } from '../../core/numbering.js';
@@ -2184,7 +2185,7 @@ export function unpostInventoryDoc(id, { version, comment }, actor, ip) {
     version,
     comment,
     ip,
-    onUnpost: (reason) => unpostInventoryDocument(doc.id, { userId: actor.id, reason }),
+    onUnpost: (reason) => unpostInventoryDocument(doc.id, { userId: actor.id, reason, ip }),
   });
   return getDocument(id, actor);
 }
@@ -2211,8 +2212,9 @@ export function getDocumentHistory(id, actor) {
     )
     .all(id)
     .map((r) => {
-      const before = r.before_json ? JSON.parse(r.before_json) : null;
-      const after = r.after_json ? JSON.parse(r.after_json) : null;
+      const textCorrections = getTextCorrections('audit_logs', r.id);
+      const before = applyJsonTextCorrections(r.before_json ? JSON.parse(r.before_json) : null, textCorrections, 'before_json');
+      const after = applyJsonTextCorrections(r.after_json ? JSON.parse(r.after_json) : null, textCorrections, 'after_json');
       return {
         id: r.id,
         occurredAt: r.occurredAt,
@@ -2221,7 +2223,9 @@ export function getDocumentHistory(id, actor) {
         username: r.username,
         action: r.action,
         ip: r.ip,
-        comment: after?.comment ?? '',
+        comment: after?.comment ?? (r.action === 'TEXT_ENCODING_CORRECTION'
+          ? `${after?.fieldPath ?? 'Văn bản'}: ${after?.text ?? ''}`
+          : ''),
         version: after?.version ?? before?.version ?? null,
         before,
         after,
@@ -2246,7 +2250,11 @@ export function getDocumentHistory(id, actor) {
       postedBy: r.postedBy,
       postedByName: r.postedByName,
       docVersion: r.docVersion,
-      snapshot: JSON.parse(r.snapshot_json),
+      snapshot: applyJsonTextCorrections(
+        JSON.parse(r.snapshot_json),
+        getTextCorrections('document_posting_snapshots', r.id),
+        'snapshot_json',
+      ),
     }));
 
   const archivedLedgers = db()

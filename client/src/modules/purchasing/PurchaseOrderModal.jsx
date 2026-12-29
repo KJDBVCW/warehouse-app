@@ -303,7 +303,7 @@ export default function PurchaseOrderModal({ orderId, open, onClose, onChanged }
   const onConfirmReason = async () => {
     const txt = reasonModal.text.trim();
     if (!txt) {
-      message.error('Bắt buộc nhập lý do (BR-D2).');
+      message.error('Bắt buộc nhập lý do.');
       return;
     }
     let res;

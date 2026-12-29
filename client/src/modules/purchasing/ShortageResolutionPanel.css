@@ -1,0 +1,23 @@
+.shortage-resolution-option:not(.shortage-resolution-option-disabled) {
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.shortage-resolution-option:not(.shortage-resolution-option-disabled):hover,
+.shortage-resolution-option:not(.shortage-resolution-option-disabled):focus-visible {
+  background: #f0f9eb;
+  border-color: #95de64;
+  box-shadow: 0 0 0 2px rgb(82 196 26 / 12%);
+}
+
+.shortage-resolution-option:not(.shortage-resolution-option-disabled):hover .ant-card-head,
+.shortage-resolution-option:not(.shortage-resolution-option-disabled):hover .ant-card-body,
+.shortage-resolution-option:not(.shortage-resolution-option-disabled):focus-visible .ant-card-head,
+.shortage-resolution-option:not(.shortage-resolution-option-disabled):focus-visible .ant-card-body {
+  background: transparent;
+}
+
+.shortage-resolution-option-disabled {
+  cursor: not-allowed;
+  color: rgb(0 0 0 / 45%);
+}

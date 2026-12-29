@@ -40,10 +40,11 @@ export default function ApprovalTab() {
   const changes = draft.flatMap((row) => {
     const original = configs.data?.find((item) => item.docType === row.docType);
     if (!original) return [];
-    const activeLevels = row.mode === 'both' ? [1, 2] : row.mode === 'level1' ? [1] : [2];
-    const items = activeLevels.flatMap((level) => row[`l${level}`] === original[`level${level}`].roleId ? [] : [
-      { docType: row.docType, level, roleId: row[`l${level}`] },
-    ]);
+    const savedLevels = row.mode === 'both' ? [1, 2] : row.mode === 'level1' ? [1] : [2];
+    const items = savedLevels.flatMap((level) => {
+      const roleId = row[`l${level}`];
+      return roleId === original[`level${level}`].roleId ? [] : [{ docType: row.docType, level, roleId }];
+    });
     const mode = row.mode === original.mode ? null : { docType: row.docType, mode: row.mode };
     return items.length || mode ? [{ items, mode }] : [];
   });
@@ -70,10 +71,10 @@ export default function ApprovalTab() {
       disabled={!editable}
       aria-label={`${row.name} – Vai trò duyệt cấp ${level}`}
       style={{ width: '100%' }}
-      placeholder={<Typography.Text type="secondary">Để trống – chưa chốt</Typography.Text>}
+      placeholder="Để trống – chưa chốt cấp duyệt"
       value={row[`l${level}`] ?? undefined}
-      options={roleOptions}
-      onChange={(v) => set(row.docType, `l${level}`, v)}
+      options={[{ value: '__unconfigured__', label: 'Để trống – chưa chốt cấp duyệt' }, ...roleOptions]}
+      onChange={(v) => set(row.docType, `l${level}`, v === '__unconfigured__' ? null : v)}
     />
   );
 
@@ -93,18 +94,18 @@ export default function ApprovalTab() {
         showIcon
         style={{ marginBottom: 16 }}
         message="Cấp duyệt cuối hoàn tất duyệt và tự ghi sổ với phiếu kho. Lựa chọn cấp duyệt áp dụng từ lần gửi duyệt tiếp theo."
-        description="Người lập hoặc sửa phiếu không được duyệt. Khi chọn cả hai cấp, mỗi cấp cần một người duyệt khác nhau. Biên bản kiểm kê hai vòng theo luồng phê duyệt riêng."
+        description="Chọn số cấp duyệt ở cột Cấp áp dụng; tại từng vai trò cấp 1/cấp 2, chọn “Để trống – chưa chốt cấp duyệt” nếu doanh nghiệp chưa chỉ định người duyệt. Chứng từ không thể gửi duyệt nếu thiếu vai trò ở cấp đang áp dụng. Người lập hoặc sửa phiếu không được duyệt. Khi chọn cả hai cấp, mỗi cấp cần một người duyệt khác nhau. Biên bản kiểm kê hai vòng theo luồng phê duyệt riêng."
       />
       <Table
         rowKey="docType"
         size="small"
         loading={configs.isLoading}
         pagination={false}
-        scroll={{ x: 760 }}
+        scroll={{ x: 830 }}
         dataSource={draft}
         columns={[
           { title: 'Loại chứng từ', dataIndex: 'name', width: 260 },
-          { title: 'Cấp áp dụng', key: 'mode', width: 170, render: (_, row) => (
+          { title: 'Cấp áp dụng', key: 'mode', width: 240, render: (_, row) => (
             <Select disabled={!editable} aria-label={`${row.name} – Cấp áp dụng`} style={{ width: '100%' }}
               options={modeOptions} value={row.mode} onChange={(mode) => set(row.docType, 'mode', mode)} />
           ) },

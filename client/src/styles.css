@@ -11,7 +11,26 @@ body {
 
 /* Thanh menu bên trái màu sáng */
 .app-sider {
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  height: 100vh;
+  height: 100dvh;
   border-right: 1px solid #e4ecee;
+}
+
+.app-sider .ant-layout-sider-children {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.app-module-nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
 }
 
 .app-sider .ant-layout-sider-trigger {
@@ -25,6 +44,7 @@ body {
 
 .app-logo {
   height: 56px;
+  flex: 0 0 56px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -38,6 +58,10 @@ body {
 }
 
 .app-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 16px;

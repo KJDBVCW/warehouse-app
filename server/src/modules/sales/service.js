@@ -169,7 +169,7 @@ function computeStockWarnings(lines, refDate) {
         requestedBaseQty: fromMilli(g.requestedMilli),
         availableQty: fromMilli(availMilli),
         shortageQty: fromMilli(g.requestedMilli - availMilli),
-        message: `Mặt hàng "${g.itemCode}": đặt ${fromMilli(g.requestedMilli)} ${g.baseUnitCode}, tồn khả dụng hiện có ${fromMilli(availMilli)} ${g.baseUnitCode} (thiếu ${fromMilli(g.requestedMilli - availMilli)} ${g.baseUnitCode}). Đơn vẫn được lưu (không giữ hàng – BR05).`,
+        message: `Mặt hàng "${g.itemCode}": đặt ${fromMilli(g.requestedMilli)} ${g.baseUnitCode}, tồn khả dụng hiện có ${fromMilli(availMilli)} ${g.baseUnitCode} (thiếu ${fromMilli(g.requestedMilli - availMilli)} ${g.baseUnitCode}). Đơn vẫn được lưu và không tự động giữ hàng (nếu cần giữ hàng cho đơn, thao tác tại Kho → Giữ hàng).`,
       });
     }
   }

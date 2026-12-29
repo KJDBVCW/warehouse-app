@@ -201,7 +201,7 @@ export default function ProductionOrderModal({ orderId, open, onClose, onChanged
       reject: { title: `Từ chối duyệt ${order.docNo}`, desc: 'Lệnh sẽ về trạng thái Nháp. Bắt buộc nhập lý do từ chối:' },
       cancel: { title: `Hủy lệnh sản xuất ${order.docNo}`, desc: 'Lệnh sẽ bị hủy vĩnh viễn. Bắt buộc nhập lý do hủy:' },
       close: {
-        title: `Đóng lệnh sản xuất ${order.docNo} (BR16)`,
+        title: `Đóng lệnh sản xuất ${order.docNo}`,
         desc: 'Sau khi đóng sẽ không thể lập thêm phiếu xuất NVL, nhập thành phẩm, nhập phế liệu hay trả NVL cho lệnh này. Ghi chú đóng lệnh (tùy chọn):',
       },
     };

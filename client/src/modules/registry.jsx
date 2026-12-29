@@ -3,37 +3,28 @@ import {
   AppstoreOutlined,
   ShoppingCartOutlined,
   ShopOutlined,
-  FileTextOutlined,
+  ToolOutlined,
   HomeOutlined,
   DatabaseOutlined,
   ProfileOutlined,
   BarChartOutlined,
   SettingOutlined,
 } from '@ant-design/icons';
+import { canViewTradeReport } from './reports/reportLinks.js';
 
 /**
- * 10 phân hệ theo SRS mục 3.
+ * Thứ tự phân hệ trên thanh điều hướng.
  * `functions`: mã chức năng thuộc phân hệ; có quyền Xem ít nhất một mã thì thấy phân hệ trên menu.
  * `phase`: giai đoạn sẽ xây (kế hoạch triển khai mục 3).
  */
 export const MODULES = [
-  { key: 'dashboard', path: '/dashboard', label: 'Dashboard – Tổng quan', icon: <DashboardOutlined />, phase: 'GĐ7', functions: ['DASHBOARD', 'WH_CHART'] },
+  { key: 'dashboard', path: '/dashboard', label: 'Tổng quan', icon: <DashboardOutlined />, phase: 'GĐ7', functions: ['DASHBOARD', 'WH_CHART'] },
   {
     key: 'catalog',
     path: '/catalog',
-    label: 'Hàng hóa và kho',
+    label: 'Dữ liệu kho và đối tác',
     icon: <AppstoreOutlined />,
     functions: ['CAT_WAREHOUSE', 'CAT_ITEM', 'CAT_UNIT', 'CAT_BOM', 'CAT_PARTNER', 'CAT_LOT', 'LOT_QUALITY'],
-  },
-  { key: 'purchasing', path: '/purchasing', label: 'Mua hàng', icon: <ShoppingCartOutlined />, phase: 'GĐ5', functions: ['PURCHASE_ORDER'] },
-  { key: 'sales', path: '/sales', label: 'Bán hàng', icon: <ShopOutlined />, phase: 'GĐ5', functions: ['SALES_ORDER'] },
-  { key: 'invoices', path: '/invoices', label: 'Hóa đơn', icon: <FileTextOutlined />, phase: 'GĐ5', functions: ['INVOICE'] },
-  {
-    key: 'warehouse',
-    path: '/warehouse',
-    label: 'Kho',
-    icon: <HomeOutlined />,
-    functions: ['INV_RECEIPT', 'INV_ISSUE', 'INV_TRANSFER', 'INV_ASSEMBLY', 'PRODUCTION_ORDER', 'STOCKTAKE', 'COSTING', 'WH_CHART', 'WH_TASK', 'CYCLE_COUNT', 'LOT_RECALL', 'STOCK_RESERVATION', 'MATERIAL_PLAN'],
   },
   {
     key: 'opening-balance',
@@ -42,8 +33,22 @@ export const MODULES = [
     icon: <DatabaseOutlined />,
     functions: ['OPENING_BALANCE'],
   },
+  { key: 'purchasing', path: '/purchasing', label: 'Mua hàng', icon: <ShoppingCartOutlined />, phase: 'GĐ5', functions: ['PURCHASE_ORDER'] },
+  { key: 'sales', path: '/sales', label: 'Bán hàng', icon: <ShopOutlined />, phase: 'GĐ5', functions: ['SALES_ORDER'] },
+  {
+    key: 'warehouse',
+    path: '/warehouse',
+    label: 'Kho',
+    icon: <HomeOutlined />,
+    functions: ['INV_RECEIPT', 'INV_ISSUE', 'INV_TRANSFER', 'INV_ASSEMBLY', 'PRODUCTION_ORDER', 'STOCKTAKE', 'COSTING', 'WH_CHART', 'WH_TASK', 'CYCLE_COUNT', 'LOT_RECALL', 'STOCK_RESERVATION', 'MATERIAL_PLAN', 'STOCK_CARD', 'CAT_WAREHOUSE'],
+  },
+  { key: 'tools', path: '/tools', label: 'Công cụ dụng cụ', icon: <ToolOutlined />, functions: ['TOOL_REGISTER'] },
   { key: 'general', path: '/general', label: 'Tổng hợp', icon: <ProfileOutlined />, functions: ['DOC_SEARCH', 'PERIOD_LOCK'] },
-  { key: 'reports', path: '/reports', label: 'Báo cáo', icon: <BarChartOutlined />, phase: 'GĐ6', functions: ['REPORT', 'STOCK_CARD'] },
+  {
+    key: 'reports', path: '/reports', label: 'Báo cáo', icon: <BarChartOutlined />,
+    functions: ['REPORT', 'STOCK_CARD', 'TOOL_REGISTER', 'PRODUCTION_COST'],
+    additionalAccess: (can) => canViewTradeReport(can, 'PURCHASE_ORDER') || canViewTradeReport(can, 'SALES_ORDER'),
+  },
   {
     key: 'admin',
     path: '/admin',
@@ -73,4 +78,5 @@ export const WAREHOUSE_TABS = [
   { key: 'material-needs', label: 'Đề nghị mua NVL', fn: 'MATERIAL_PLAN' },
   { key: 'control', label: 'Kiểm soát & Bàn giao', phase: 'GĐ10', fn: 'CAT_WAREHOUSE' },
   { key: 'costing', label: 'Tính giá xuất kho', fn: 'COSTING' },
+  { key: 'stock-card', label: 'Sổ chi tiết vật tư', fn: 'STOCK_CARD' },
 ];

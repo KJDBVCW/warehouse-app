@@ -244,17 +244,12 @@ describe('GĐ5-1: Đơn mua hàng (DMH) – duyệt 2 cấp, không tự cấu h
     expect(otherSubmit.status).toBe(422);
     expect(otherSubmit.body.error.code).toBe('BR-D7_NOT_CREATOR');
 
-    // Gửi duyệt
-    const sub = await buyer.post(`/api/purchase-orders/${po.id}/submit`).send({ version: po.version });
-    expect(sub.status).toBe(200);
-    expect(sub.body.data.status).toBe('pending_l1');
-
-    // Chưa cấu hình người duyệt DMH → APPROVAL_NOT_CONFIGURED
-    const noCfg = await buyer2.post(`/api/purchase-orders/${po.id}/approve`).send({ version: sub.body.data.version });
+    // Chưa cấu hình người duyệt DMH → gửi duyệt bị chặn APPROVAL_NOT_CONFIGURED
+    const noCfg = await buyer.post(`/api/purchase-orders/${po.id}/submit`).send({ version: po.version });
     expect(noCfg.status).toBe(422);
     expect(noCfg.body.error.code).toBe('APPROVAL_NOT_CONFIGURED');
 
-    // Cấu hình duyệt 2 cấp cho PURCHASE_ORDER (Cấp 1 = BUYER_G5, Cấp 2 = BOD)
+    // Cấu hình duyệt 2 cấp cho PURCHASE_ORDER (Cấp 1 = BUYER_G5, Cấp 2 = BOD) rồi gửi duyệt
     const cfgRes = await admin.put('/api/approval-configs').send({
       items: [
         { docType: 'PURCHASE_ORDER', level: 1, roleId: ids.roleBuyer },
@@ -262,6 +257,10 @@ describe('GĐ5-1: Đơn mua hàng (DMH) – duyệt 2 cấp, không tự cấu h
       ],
     });
     expect(cfgRes.status).toBe(200);
+
+    const sub = await buyer.post(`/api/purchase-orders/${po.id}/submit`).send({ version: po.version });
+    expect(sub.status).toBe(200);
+    expect(sub.body.data.status).toBe('pending_l1');
 
     // ADMIN không được duyệt (dù có vai trò PURCHASER)
     const admApp = await adminWithApprove.post(`/api/purchase-orders/${po.id}/approve`).send({ version: sub.body.data.version });
@@ -636,19 +635,19 @@ describe('GĐ5-3: Đơn bán (DBH – BR05 cảnh báo tồn), Xuất bán (FEFO
     ids.so1Line1 = so.lines[0].id;
     ids.so1Line2 = so.lines[1].id;
 
-    // Gửi duyệt: chưa cấu hình → APPROVAL_NOT_CONFIGURED
-    const sub = (await seller.post(`/api/sales-orders/${so.id}/submit`).send({ version: so.version })).body.data;
-    const noCfg = await bod.post(`/api/sales-orders/${so.id}/approve`).send({ version: sub.version });
+    // Gửi duyệt: chưa cấu hình → chặn ngay ở bước submit bằng APPROVAL_NOT_CONFIGURED
+    const noCfg = await seller.post(`/api/sales-orders/${so.id}/submit`).send({ version: so.version });
     expect(noCfg.status).toBe(422);
     expect(noCfg.body.error.code).toBe('APPROVAL_NOT_CONFIGURED');
 
-    // Cấu hình duyệt 2 cấp cho SALES_ORDER (Cấp 1 = STOREKEEPER, Cấp 2 = BOD)
+    // Cấu hình duyệt 2 cấp cho SALES_ORDER (Cấp 1 = STOREKEEPER, Cấp 2 = BOD) rồi gửi duyệt
     await admin.put('/api/approval-configs').send({
       items: [
         { docType: 'SALES_ORDER', level: 1, roleId: ids.roleKeeper },
         { docType: 'SALES_ORDER', level: 2, roleId: ids.roleBod },
       ],
-    });
+    }).expect(200);
+    const sub = (await seller.post(`/api/sales-orders/${so.id}/submit`).send({ version: so.version }).expect(200)).body.data;
 
     const l1 = (await keeper.post(`/api/sales-orders/${so.id}/approve`).send({ version: sub.version })).body.data;
     expect(l1.status).toBe('pending_l2');
@@ -1383,7 +1382,7 @@ it('Mẫu phiếu nhập dùng chung chỉ do quản trị quản lý và bảo 
   expect((await staff.get(route).expect(200)).body.data).toEqual([]);
 });
 
-it('Ghi nhận thiếu hàng mua: chờ giao bù, duyệt đóng phần còn thiếu và mua bù bằng đơn riêng', async () => {
+it('Ghi nhận thiếu hàng mua: chờ giao bù hoặc lái xe mua trực tiếp, duyệt hóa đơn và nhập kho không cần đơn mới', async () => {
   const day = '2026-12-01';
   await admin.put('/api/approval-configs').send({ items: [
     { docType: 'PURCHASE_ORDER', level: 1, roleId: ids.roleBuyer },
@@ -1404,28 +1403,6 @@ it('Ghi nhận thiếu hàng mua: chờ giao bù, duyệt đóng phần còn thi
     lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty, binId: ids.bin1, unitCost: 1000, sourceLineId: order.lines[0].id }],
   });
 
-  const closeOrder = await createApprovedOrder(10, 'Đơn thử đề nghị đóng phần giao thiếu');
-  await receive(closeOrder, 4, 'Nhận lần đầu 4/10');
-  const closeCase = (await staff.post(closeOrder.url + '/shortage-cases').send({
-    resolutionType: 'close_shortage', dueDate: day, responsibleName: 'Ngân', reason: 'Nhà cung cấp xác nhận dừng giao phần còn lại.',
-    evidenceReference: 'BB-THIEU-01', lines: [{ lineId: closeOrder.lines[0].id, qty: 6 }],
-  }).expect(201)).body.data;
-  expect(closeCase.status).toBe('awaiting_approval');
-  const blockedReceipt = await staff.post('/api/inventory-documents').send({
-    docType: 'NK', docDate: day, reason: 'purchase', warehouseId: ids.wh1, partnerId: ids.ncc1,
-    sourceType: 'DMH', sourceId: closeOrder.id, lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 6,
-      binId: ids.bin1, unitCost: 1000, sourceLineId: closeOrder.lines[0].id }],
-  }).expect(422);
-  expect(blockedReceipt.body.error.code).toBe('BR09_EXCEED_SOURCE_REMAINING');
-  await staff.post(`${closeOrder.url}/shortage-cases/${closeCase.id}/review`).send({ decision: 'approve', decisionNote: 'Đã đối chiếu biên bản hai bên.' }).expect(403);
-  const closed = (await buyer2.post(`${closeOrder.url}/shortage-cases/${closeCase.id}/review`)
-    .send({ decision: 'approve', decisionNote: 'Đã xác minh biên bản đồng ý dừng.' }).expect(200)).body.data.case;
-  expect(closed.status).toBe('approved');
-  const closedOrder = (await buyer.get(closeOrder.url).expect(200)).body.data;
-  expect(closedOrder.receiptStatus).toBe('closed_short');
-  expect(closedOrder.lines[0]).toMatchObject({ receivedBaseQty: 4, closedBaseQty: 6 });
-  expect((await buyer.get(closeOrder.url + '/remaining').expect(200)).body.data.lines).toHaveLength(0);
-
   const backorder = await createApprovedOrder(10, 'Đơn thử chờ giao bù');
   await receive(backorder, 4, 'Nhận lần đầu 4/10');
   const waiting = (await staff.post(backorder.url + '/shortage-cases').send({
@@ -1436,19 +1413,35 @@ it('Ghi nhận thiếu hàng mua: chờ giao bù, duyệt đóng phần còn thi
   expect(waiting.status).toBe('waiting_supplier');
   await staff.post(`${backorder.url}/shortage-cases/${waiting.id}/complete`).send({ note: 'Chưa nhận bù.' }).expect(422);
   await receive(backorder, 6, 'Giao bù theo cam kết');
-  const done = (await staff.post(`${backorder.url}/shortage-cases/${waiting.id}/complete`).send({ note: 'Đã đối chiếu phiếu nhập giao bù.' }).expect(200)).body.data;
+  // Ghi sổ đủ lượng giao bù tự động hoàn tất hồ sơ giao bù
+  const casesAfterBackorder = (await staff.get(`${backorder.url}/shortage-cases`).expect(200)).body.data;
+  const done = casesAfterBackorder.find((c) => c.id === waiting.id);
   expect(done.status).toBe('completed');
+  await staff.post(`${backorder.url}/shortage-cases/${waiting.id}/complete`).send({ note: 'Đã hoàn tất tự động.' }).expect(422);
 
-  const emergency = await createApprovedOrder(5, 'Đơn thử mua bù khẩn cấp');
-  await receive(emergency, 2, 'Nhận lần đầu 2/5');
-  const urgent = (await staff.post(emergency.url + '/shortage-cases').send({
-    resolutionType: 'emergency_purchase', dueDate: day, responsibleName: 'Linh', reason: 'Cần hàng cho kế hoạch sản xuất.',
-    evidenceReference: 'BAO-GIA-MUA-BU-02', estimatedTotal: 3000,
-    lines: [{ lineId: emergency.lines[0].id, qty: 3 }],
+  const direct = await createApprovedOrder(5, 'Nhận hàng thiếu, lái xe mua trực tiếp theo hóa đơn');
+  await receive(direct, 2, 'Nhận lần đầu 2/5');
+  const directCase = (await staff.post(direct.url + '/shortage-cases').send({
+    resolutionType: 'driver_purchase_invoice', dueDate: day, responsibleName: 'Linh',
+    driverName: 'Nguyễn Văn Lái', invoiceNumber: 'HD-BU-02', invoiceDate: day, invoiceTotal: 3000,
+    reason: 'Lái xe mua trực tiếp 3 cái để bù lượng giao thiếu.',
+    lines: [{ lineId: direct.lines[0].id, qty: 3 }],
   }).expect(201)).body.data;
-  await buyer2.post(`${emergency.url}/shortage-cases/${urgent.id}/review`).send({ decision: 'approve', decisionNote: 'Duyệt hạn mức mua bù.' }).expect(200);
-  const replacement = await createApprovedOrder(3, 'Đơn mua bù theo hồ sơ ' + urgent.id);
-  const completed = (await staff.post(`${emergency.url}/shortage-cases/${urgent.id}/complete`)
-    .send({ note: 'Đã tạo đơn mua riêng.', replacementOrderNo: replacement.docNo }).expect(200)).body.data;
-  expect(completed).toMatchObject({ status: 'completed', replacementOrderId: replacement.id });
+  expect(directCase).toMatchObject({ status: 'awaiting_approval', driverName: 'Nguyễn Văn Lái', invoiceNumber: 'HD-BU-02', estimatedTotal: 3000 });
+  await staff.post(`${direct.url}/shortage-cases/${directCase.id}/review`)
+    .send({ decision: 'approve', decisionNote: 'Người lập không có quyền duyệt.' }).expect(403);
+  const approvedInvoice = (await buyer2.post(`${direct.url}/shortage-cases/${directCase.id}/review`)
+    .send({ decision: 'approve', decisionNote: 'Đã đối chiếu hóa đơn lái xe mua trực tiếp.' }).expect(200)).body.data.case;
+  expect(approvedInvoice.status).toBe('approved');
+  expect((await buyer.get(direct.url).expect(200)).body.data.receiptStatus).toBe('closed_short');
+
+  const directReceipt = await createAndPostInvDoc(staff, keeper, accountant, {
+    docType: 'NK', docDate: day, reason: 'other', warehouseId: ids.wh1,
+    note: 'Nhập hàng lái xe mua trực tiếp theo hóa đơn HD-BU-02',
+    lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 3, binId: ids.bin1, unitCost: 1000 }],
+  });
+  await staff.post(`${direct.url}/shortage-cases/${directCase.id}/complete`)
+    .send({ note: 'Đã đối chiếu hóa đơn và hàng thực nhận.', receiptDocNo: directReceipt.docNo }).expect(200);
+  const completedDirect = (await buyer.get(direct.url + '/shortage-cases').expect(200)).body.data.find((row) => row.id === directCase.id);
+  expect(completedDirect).toMatchObject({ status: 'completed', receiptDocumentNo: directReceipt.docNo });
 });

@@ -1,6 +1,7 @@
 import { getDb } from '../db/connection.js';
 import { badRequest, notFound, ruleViolation } from './errors/index.js';
 import { writeAudit } from './audit.js';
+import { createLedgerCheckpoint } from './ledgerCheckpoints.js';
 import { isCalendarDate } from './calendarDate.js';
 import { assertNoCostingInProgress } from './posting/index.js';
 
@@ -158,6 +159,7 @@ export function lockPeriod(periodId, actor, ip) {
     costingStatus: raw.costing_status,
   };
 
+  let checkpoint = null;
   db.transaction(() => {
     db.prepare(`UPDATE periods SET lock_status = 'locked', locked_at = ${NOW}, locked_by = ? WHERE id = ?`).run(
       actor.id,
@@ -177,9 +179,21 @@ export function lockPeriod(periodId, actor, ip) {
       },
       ip,
     });
+    const cp = createLedgerCheckpoint(
+      {
+        checkpointType: 'period_lock',
+        label: `Khóa sổ kỳ ${pad2(raw.month)}/${raw.year}`,
+        periodYm: `${raw.year}-${pad2(raw.month)}`,
+        reason: `Tự động xuất mốc hash khi khóa sổ kỳ ${pad2(raw.month)}/${raw.year}`,
+      },
+      actor,
+      ip,
+      db,
+    );
+    checkpoint = cp.checkpoint;
   })();
 
-  return getPeriodById(periodId);
+  return { ...getPeriodById(periodId), checkpoint };
 }
 
 /**

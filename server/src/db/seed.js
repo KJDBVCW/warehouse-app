@@ -31,10 +31,15 @@ export function runSeed(db, { adminPassword = '' } = {}) {
   const insertApproval = db.prepare(
     'INSERT OR IGNORE INTO approval_configs (doc_type, level, role_id) VALUES (?, ?, ?)',
   );
+  const insertApprovalMode = db.prepare('INSERT OR IGNORE INTO approval_modes (doc_type, mode) VALUES (?, ?)');
   db.transaction(() => {
     for (const t of APPROVAL_DOC_TYPES) {
       insertApproval.run(t.code, 1, roleId(t.defaults[0]));
       insertApproval.run(t.code, 2, roleId(t.defaults[1]));
+      const mode = t.defaults[0] && t.defaults[1]
+        ? 'both'
+        : t.defaults[0] ? 'level1' : t.defaults[1] ? 'level2' : 'both';
+      insertApprovalMode.run(t.code, mode);
     }
   })();
 

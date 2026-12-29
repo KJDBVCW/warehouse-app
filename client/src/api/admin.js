@@ -39,6 +39,10 @@ export const adminApi = {
 
   auditLogs: (params) => listFetch(`/audit-logs${qs(params)}`),
   auditActions: () => apiFetch('/audit-logs/actions'),
+  stockLedgerIntegrity: (params) => apiFetch(`/audit-logs/stock-ledger-integrity${qs(params)}`),
+  listLedgerCheckpoints: () => apiFetch('/audit-logs/ledger-checkpoints'),
+  createLedgerCheckpoint: (body) => apiFetch('/audit-logs/ledger-checkpoints', { method: 'POST', body }),
+  verifyLedgerCheckpoint: (body) => apiFetch('/audit-logs/ledger-checkpoints/verify', { method: 'POST', body }),
 
   company: () => apiFetch('/company-info'),
   saveCompany: (body) => apiFetch('/company-info', { method: 'PUT', body }),

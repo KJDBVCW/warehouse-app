@@ -31,7 +31,7 @@ import dayjs from 'dayjs';
 import { TRIP_STATUS_META, operationsApi } from '../../api/operations.js';
 import { useWarehouses } from '../../components/catalog.jsx';
 
-export default function DeliveryTripsTab() {
+export default function DeliveryTripsTab({ createOnly = false, onClose }) {
   const { message } = App.useApp();
   const queryClient = useQueryClient();
   const [params] = useSearchParams();
@@ -44,7 +44,7 @@ export default function DeliveryTripsTab() {
   const [exporting, setExporting] = useState(false);
 
   const [createModal, setCreateModal] = useState({
-    open: false,
+    open: createOnly,
     warehouseId: undefined,
     plannedDate: dayjs(),
     plannedTime: '08:30',
@@ -75,6 +75,7 @@ export default function DeliveryTripsTab() {
   const reportQ = useQuery({
     queryKey: ['ops-delivery-report', warehouseId, statusFilter, selectedTrip],
     queryFn: () => operationsApi.deliveryReport({ warehouseId, status: statusFilter, tripId: selectedTrip || undefined }),
+    enabled: !createOnly,
   });
 
   const availableIssuesQ = useQuery({
@@ -111,6 +112,7 @@ export default function DeliveryTripsTab() {
       });
       message.success(`Đã tạo chuyến giao hàng ${res.docNo} (${res.docs.length} phiếu xuất).`);
       setCreateModal((p) => ({ ...p, open: false, driverName: '', driverPhone: '', vehiclePlate: '', inventoryDocIds: [], note: '' }));
+      if (createOnly) onClose?.();
       reportQ.refetch();
     } catch (err) {
       message.error(err.message);
@@ -179,7 +181,7 @@ export default function DeliveryTripsTab() {
 
   return (
     <>
-      <Card title="Giao nhận hàng">
+      {!createOnly && <Card title="Giao nhận hàng">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
         <Space wrap>
           <Select allowClear placeholder="Tất cả kho" style={{ width: 200 }} options={whOptions} value={warehouseId} onChange={setWarehouseId} />
@@ -306,13 +308,13 @@ export default function DeliveryTripsTab() {
             },
           ]}
         />
-      </Card>
+      </Card>}
 
       {/* Modal tạo chuyến giao hàng */}
       <Modal
         open={createModal.open}
         title="Tạo chuyến giao hàng (gom phiếu xuất kho đã ghi sổ)"
-        onCancel={() => setCreateModal((p) => ({ ...p, open: false }))}
+        onCancel={() => createOnly ? onClose?.() : setCreateModal((p) => ({ ...p, open: false }))}
         onOk={onCreateTrip}
         confirmLoading={busy}
         okText="Tạo chuyến giao"

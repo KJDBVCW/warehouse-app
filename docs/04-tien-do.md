@@ -1,5 +1,82 @@
 # Nhật ký tiến độ
 
+## GĐ37 – Thống nhất trạng thái tồn kho, đồng bộ tài liệu rà soát, kiểm thử biến thể giao nhận & sản xuất nhựa, QC/COA, OSHA và bộ KPI (29/12/2026, Gemini, nhánh `gd36-tinh-gon-phan-he-kho`)
+
+### Đã làm
+- **Thống nhất 5 trạng thái tồn kho & đồng bộ BR05:** Cập nhật `docs/01-srs.md` (BR05 và mục 9), `server/src/modules/inventory/suggestions.js` (`GET /api/stock/available` trả thêm `summary: { physicalQty, unavailableQty, reservedQty, availableQty, inTransitQty }` và `reservedQty`/`availableQty` từng dòng), `server/src/modules/sales/service.js` và `client/src/modules/sales/SalesOrderModal.jsx` để tách rõ đơn bán hàng không tự giữ hàng và giữ hàng chủ động có hạn tại `Kho → Giữ hàng`.
+- **Cập nhật tài liệu đánh giá & checklist rà soát (GĐ32–GĐ37):** Cập nhật `docs/review/danh-gia-ca-mau-nghiep-vu-kho.md` và `docs/review/checklist-ra-soat-nghiep-vu-kho.md` khớp với quy trình giao thiếu NCC đã chốt (chỉ còn 2 phương án: chờ giao bù hoặc lái xe mua trực tiếp + trình hóa đơn duyệt, bỏ nhắc đề nghị đóng thiếu/dung sai tự đóng PO), bổ sung định nghĩa 5 trạng thái tồn kho và chốt bộ **5 KPI điều hành kho thống nhất** (độ chính xác tồn theo ô/lô, tỷ lệ sai soạn, thời gian nhận–cất, tỷ lệ QC lỗi, OTIF) kèm nguồn dữ liệu và nguyên tắc chỉ công bố khi có dữ liệu tương ứng.
+- **Hiển thị tiêu chí QC & liên kết bằng chứng/COA:** Cập nhật `client/src/modules/catalog/IncomingQualityTab.jsx` bổ sung cột **Tiêu chí áp dụng** và **Bằng chứng / COA** (tự nhận diện URL để mở trực tiếp); giữ nguyên nguyên tắc không tự đặt quy tắc lấy mẫu khi chưa có chuẩn chất lượng doanh nghiệp.
+- **Cảnh báo cấu hình ngưỡng an toàn OSHA:** Cập nhật `client/src/modules/warehouse/WarehouseControlTab.jsx` giữ trống ngưỡng tải trọng tầng kệ, chiều cao xếp tối đa và lối xe nâng, kèm cảnh báo cấu hình rõ ràng theo khuyến nghị OSHA cho đến khi có hồ sơ kệ và khảo sát thực tế.
+- **Kiểm thử tự động lặp lại cho biến thể giao nhận, điều chỉnh và sản xuất nhựa (`server/tests/gd37_variants_and_plastic_traceability.test.js`, 3 ca):**
+  1. Kiểm chứng 5 trạng thái tồn kho thống nhất (lô đạt, lô chờ QC, giữ hàng chủ động, chuyển kho 2 bước đang vận chuyển) và nhận hàng nhiều đợt theo 1 đơn mua (`DMH`).
+  2. Kiểm chứng hàng hỏng khóa lô (`damage-reports`), xe giao trễ (`issue`), khách nhận thiếu (22/30 kg) xử lý 2 hướng nhập trả (`sales_return`) & xuất bù (`reship_issue`), chặn vượt lượng thiếu (`422`) và chứng từ điều chỉnh liên kết chứng từ gốc (`adjustedDocumentId`).
+  3. Kiểm chứng biến thể sản xuất nhựa trong phạm vi kho: trộn 2 lô NVL gốc + dùng lại nhựa nghiền tái chế (kho `recycling`) + cấp thêm/thay thế vật tư có lý do vượt định mức (`overBomReason`) + nhập thành phẩm nhiều đợt dở dang (lệnh giữ trạng thái `approved`) + truy xuất thu hồi 2 chiều từ cả 3 lô nguồn ra lô thành phẩm (`/api/lot-recall-impact`) + đóng lệnh và kiểm tra tổng hợp chênh lệch (`variance.summary`).
+
+- **Diễn tập phục hồi bản triển khai xác minh toàn vẹn đầy đủ:**
+  - Nâng cấp `server/src/core/completeBackup.js` (`rehearseCompleteBackup`) xác minh thêm chuỗi hash sổ kho (`verifyStockLedgerHashChain`) và đối chiếu khớp các checkpoint độc lập ngoài SQLite (`verifyAgainstCheckpoint`) bên cạnh `integrity_check`, khóa ngoại, checksum SHA-256 tệp đính kèm và đối chiếu `stock_balances` ↔ `stock_ledger`.
+  - Bổ sung công cụ chạy diễn tập phục hồi độc lập `server/scripts/rehearse-restore.js` (không ảnh hưởng CSDL đang chạy) và đã diễn tập thành công trên gói `warehouse-full-20261202T190617-1188b64b` (khớp 6/6 tệp đính kèm, 12 dòng số dư, 24 dòng sổ kho, `hashChain.valid = true`, khớp checkpoint `CP-shift_end-20261229112553-438e51`).
+  - Lập bộ hồ sơ bàn giao chốt thí điểm 5 phần tại `docs/yeu-cau/ho-so-chot-thi-diem-va-ban-giao.md` (chốt dữ liệu thật & phân quyền, kịch bản thu minh chứng UAT đầu–cuối, kết quả diễn tập phục hồi, bảng chốt 6 câu hỏi còn mở không tự đặt mặc định mới, ma trận RACI xử lý 6 nhóm ngoại lệ).
+
+### Kiểm thử tự động
+- `server/tests/gd37_variants_and_plastic_traceability.test.js` (4/4 ca đạt, gồm ca diễn tập phục hồi gói sao lưu đầy đủ có xác minh tệp đính kèm, số dư, sổ kho, hash chain và checkpoint độc lập).
+
+## GĐ36 – Tinh gọn phân hệ theo đúng phạm vi Kho và Kế toán kho (29/12/2026, Gemini, nhánh `gd36-tinh-gon-phan-he-kho`)
+
+### Đã làm
+- Chốt lại phạm vi giao diện, route API và ma trận quyền theo hướng tập trung vào **Quản lý tập trung, Điều hành kho và phần giao thoa trực tiếp của Kế toán kho**:
+  - **Giữ lại:** 10 phân hệ kho cốt lõi (`Tổng quan`, `Dữ liệu kho và đối tác`, `Số dư ban đầu` chỉ tồn kho `DK`, `Mua hàng` kèm hợp đồng/báo giá, `Bán hàng`, `Hóa đơn`, `Kho`, `Tổng hợp`, `Báo cáo` kèm báo cáo CCDC & Chi phí NVL theo lệnh SX, `Quản trị hệ thống`) và phân hệ **Công cụ dụng cụ** (`/tools`).
+  - **Gỡ khỏi menu, route client, route server và ma trận quyền:** `Tiền mặt` (`/cash`), `Tiền gửi ngân hàng & Khế ước vay` (`/bank`), `Tài sản cố định` (`/assets`), `Thuế / Khai thuế XML` (`/tax`), `Giá thành` nhập tay (`/production-cost`), `Danh mục kế toán mở rộng` (`/directory`), tab `Báo cáo tài chính` trong Báo cáo và màn `Số dư kế toán/ngân hàng` trong Số dư ban đầu.
+  - Giữ nguyên các file migration đã áp dụng để không ảnh hưởng lịch sử nâng cấp của cơ sở dữ liệu SQLite hiện có.
+- Đồng bộ lại mục 1 và mục 3 của `docs/01-srs.md` cho khớp với phạm vi đã chốt.
+- Bổ sung **Sổ sự kiện sổ kho bất biến (`stock_ledger_events`) & Hash Chain** (`053_stock_ledger_hash_chain.sql`, `054_immutable_ledger_events_and_checkpoints.sql`, `server/src/core/ledgerHashChain.js`): không xóa/sửa đè dòng đã ghi sổ và không niêm phong lại mất dấu vết; bỏ ghi sổ tạo dòng đảo (`UNPOST_REVERSAL`), tính giá lại tạo sự kiện điều chỉnh giá (`COST_ADJUST`), ghi đầy đủ người thao tác, thời điểm, lý do, trước/sau và hash chain cũ/mới vào `stock_ledger_events` và `audit_logs`.
+- Bổ sung **Checkpoint độc lập ngoài SQLite** (`server/src/core/ledgerCheckpoints.js`): xuất mốc hash + Merkle Root cuối ca/ngày (`POST /api/audit-logs/ledger-checkpoints`) và tự động khi khóa kỳ (`lockPeriod`), lưu tệp JSON chỉ đọc ngoài SQLite; thêm màn hình đối chiếu checkpoint (từ danh sách hoặc tải lên tệp JSON) tại `Quản trị hệ thống → Nhật ký thao tác`.
+- Nâng cấp kiểm thử lặp lại trên dữ liệu mẫu `server/tests/gd36_e2e_hash_chain.test.js` (3/3 ca đạt): luồng đầu cuối, bỏ ghi sổ & tính giá hợp lệ, checkpoint cuối ca & khóa kỳ, và 7 ca thử giả mạo/sửa sau checkpoint có ghi dấu thao tác thật trong `audit_logs`.
+- Cập nhật hồ sơ đánh giá điều kiện phát hiện và giới hạn cơ chế tại `docs/review/kiem-thu-luong-kho-va-hash-chain.md`.
+
+## Rà soát và hiệu chỉnh dữ liệu văn bản ca 03/12/2026 (Codex)
+
+- Rà toàn bộ cột văn bản trong Local và đối chiếu nhật ký theo ngày Việt Nam. Phát hiện dấu `?` thay chữ trong một ca gồm DMH2026-00005, NK2026-00009, hồ sơ giao bù, hai ý kiến duyệt và tên tài khoản thử; các phiếu 01/12 và 30/11 không có mẫu lỗi này.
+- Nguyên nhân: chuỗi gửi qua API trong ca tạo dữ liệu đã chứa dấu `?`; test tự động trong `gd5.test.js` dùng chuỗi UTF-8 trong tệp và không gặp lỗi.
+- Hiệu chỉnh 6 trường dữ liệu hiện hành và tạo 14 bản hiệu chỉnh hiển thị cho lịch sử duyệt, nhật ký thao tác và ảnh chụp ghi sổ. Mỗi sửa đổi có nhật ký trước/sau; bản gốc trong nhật ký bất biến được giữ nguyên. Không đổi số lượng, giá, trạng thái hay bút toán.
+- Tạo bản sao lưu đầy đủ trước khi hiệu chỉnh. Đã kiểm tra API đọc đơn, phiếu nhập, lịch sử duyệt, lịch sử ghi sổ và hồ sơ giao bù; nội dung hiện hiển thị tiếng Việt đúng.
+- Chưa chạy bộ test hoặc build.
+
+## Chặn văn bản có dấu hiệu mất ký tự trước khi lưu (03/12/2026, Codex)
+
+- Thêm kiểm tra tập trung cho các trường văn bản nghiệp vụ trong request ghi API. Chặn dấu `?` nằm giữa chữ hoặc nhiều dấu `?` liên tiếp, trả lỗi chỉ rõ trường để người dùng nhập lại.
+- Không tự thay thế hoặc đoán dấu tiếng Việt vì ký tự gốc đã mất thì không thể khôi phục chắc chắn.
+- Dữ liệu cũ trong ca DMH2026-00005/NK2026-00009 vẫn giữ nguyên để bảo toàn chứng từ đã ghi sổ và nhật ký; lịch sử cho thấy ký tự `?` đã nằm sẵn trong nội dung lúc tạo. Phần văn bản cũ cần được hiệu chỉnh có lưu vết riêng, không thể xử lý như lỗi font giao diện.
+- Chưa chạy test/build.
+
+## Chuyển trạng thái chưa chốt vào vai trò từng cấp duyệt (03/12/2026, Codex)
+
+- Điều chỉnh theo xác nhận: “Để trống – chưa chốt cấp duyệt” là lựa chọn trong vai trò cấp 1/cấp 2; cột Cấp áp dụng chỉ còn số cấp (1, 2 hoặc cả hai).
+- Cho phép lưu vai trò `NULL` ở từng cấp; gửi duyệt vẫn bị chặn nếu cấp đang áp dụng chưa có vai trò.
+- Migration 038 đổi các chế độ `unconfigured` hiện có thành hai cấp với vai trò rỗng, giữ nguyên trạng thái chưa chốt ở từng cấp.
+- Chưa chạy test/build.
+
+## Chỉnh thẻ phương án giao thiếu và hiển thị lý do (03/12/2026, Codex)
+
+- Khóa chọn phương án khi đơn mua chưa duyệt hoặc chưa nhận một phần; điều kiện được kiểm tra cả lúc mở biểu mẫu.
+- Bỏ nút “Chọn phương án”; bấm toàn thẻ để mở biểu mẫu, hover/focus dùng nền xanh lá nhạt. Thẻ không khả dụng hiển thị điều kiện cần đáp ứng.
+- Lý do cũ chứa dấu `?` được thay bằng câu hiển thị dễ đọc ở giao diện; không sửa nội dung hay mã tham chiếu đã lưu.
+- Chưa chạy test/build.
+
+## Bổ sung cấu hình “Để trống – chưa chốt cấp duyệt” (03/12/2026, Codex)
+
+### Đã làm
+- Thêm chế độ chưa chốt cho mọi loại chứng từ có cấu hình duyệt; khi chọn sẽ xóa hai vai trò cấp duyệt và ghi nhật ký thay đổi.
+- Chặn gửi duyệt với lỗi `APPROVAL_NOT_CONFIGURED` cho đến khi chọn cấp và vai trò. Các chứng từ đã gửi tiếp tục dùng chế độ được lưu tại lần gửi.
+- Migration 037 mở rộng `approval_modes`, suy ra chế độ ban đầu từ vai trò cấu hình; loại chứng từ không có vai trò được chuyển thành chưa chốt. Seed đặt chế độ ban đầu phù hợp với vai trò mặc định.
+- Cập nhật SRS, thiết kế dữ liệu và nội dung GĐ25.
+
+### Chưa làm / giới hạn
+- Chưa chạy kiểm thử tự động hoặc build trong lượt này.
+
+### Cách kiểm tra thủ công
+- Quản trị hệ thống → Cấu hình duyệt: mở từng loại chứng từ, chọn “Để trống – chưa chốt cấp duyệt”, lưu, tải lại và xác nhận hai vai trò trống.
+- Tạo chứng từ thuộc loại chưa chốt và gửi duyệt; xác nhận hệ thống chặn gửi. Chọn cấp và vai trò hợp lệ rồi gửi lại.
+
 ## GĐ35 – Khởi tạo tồn đầu kỳ theo nguyên tắc cutover WMS (02/12/2026, Codex)
 
 ### Đã làm
@@ -35,7 +112,7 @@ Mẫu:
 ### Đã làm
 - Lập checklist đối chiếu 8 khâu nghiệp vụ kho tại `docs/review/checklist-ra-soat-nghiep-vu-kho.md`.
 - Migration `034_business_rules_and_security_policy.sql` + `server/src/core/settings.js` + `GET/PUT /api/settings` (có ghi nhật ký cùng giao dịch).
-- **Khâu 1 (PO):** Thêm `underdelivery_tolerance_pct` (hệ thống mặc định 5% và ghi đè theo mặt hàng), trả `shortagePct`, `withinUnderdeliveryTolerance`, `closeSuggestion` và hiển thị gợi ý đóng trên `ShortageResolutionPanel.jsx` (vẫn duyệt đóng tay theo GĐ32).
+- **Khâu 1 (PO):** Thêm `underdelivery_tolerance_pct` (mặc định 5%, có thể ghi đè theo mặt hàng), trả `shortagePct`, `withinUnderdeliveryTolerance`, `closeSuggestion`. Theo quy trình được chốt sau đó, không hiển thị hoặc tạo phương án đóng thiếu; chỉ có giao bù hoặc lái xe mua trực tiếp.
 - **Khâu 2 (Lô/hạn dùng):** Thêm `GET /api/stock/lots/suggest-code` (`LOT-YYYYMMDD-XXXX`) và `GET /api/stock/lots/expiring` (mặc định 30 ngày hoặc `expiry_warning_days` theo mặt hàng).
 - **Khâu 4–5 (Giao thiếu & Sản xuất):** Thêm `POST /api/ops/delivery-trips/:id/shortage-resolutions` tạo phiếu nháp `NK` (`sales_return`) / `XK` (`reship_issue`) liên kết từ dòng khách nhận thiếu và chặn vượt lượng thiếu; bổ sung `production_over_issue_tolerance_pct` (mặc định 5%) trong `checkOverBomForProductionIssue` và `summary` tỷ lệ hoàn thành/phế phẩm/vượt dung sai trong `getProductionOrderVariance`.
 - **Khâu 7 (01-VT / 02-VT):** Tự điền `docQty` ("SL theo chứng từ") từ `DMH` / `DBH` / `LSX` liên kết; phiếu độc lập để trống; giữ trống TK Nợ/Có.
@@ -52,7 +129,7 @@ Mẫu:
 - Không có (5 quy tắc Nhóm B đã được chủ dự án chốt trước khi triển khai).
 
 ### Cách kiểm tra thủ công
-- Mở đơn mua đã nhận một phần (thiếu ≤ 5%) để xem banner gợi ý đóng thiếu; mở hộp thoại đổi mật khẩu thử mật khẩu yếu để xác minh thông báo; thử đăng nhập sai 5 lần liên tiếp để xác minh khóa tạm 15 phút.
+- Mở đơn mua đã nhận một phần để xác nhận màn hình chỉ có hai hướng xử lý thiếu; mở hộp thoại đổi mật khẩu thử mật khẩu yếu và thử đăng nhập sai 5 lần để xác minh các kiểm soát tương ứng.
 
 ### Kiểm thử tự động (số ca, file)
 - Thêm 5 ca mới trong `server/tests/gd34_business_rules.test.js`, cập nhật mật khẩu mạnh trong `server/tests/auth.test.js`.
@@ -79,25 +156,26 @@ Mẫu:
 ## GĐ32 – Xử lý nhà cung cấp giao thiếu (02/12/2026, Codex, nhánh gd31-close-short-delivery)
 
 ### Đã làm
-- Thêm hồ sơ cho ba hướng: chờ giao bù, đề nghị đóng phần thiếu, mua bù khẩn cấp. Lượng nhận thực tế tiếp tục lấy từ phiếu nhập và không được tự sửa bởi hồ sơ xử lý.
-- Yêu cầu đóng/mua bù cần người khác người lập duyệt; khi duyệt, lượng đó được khóa trên đơn mua gốc để ngăn nhận trùng. Yêu cầu mua bù phải liên kết đơn mua riêng đã duyệt đủ mặt hàng/lượng; hàng chỉ vào tồn qua phiếu nhập riêng.
+- Theo quy trình được chủ dự án làm rõ ngày 02/12/2026, giữ hai hướng: chờ nhà cung cấp giao bù hoặc lái xe mua trực tiếp lượng thiếu và nộp hóa đơn cho vai trò được công ty phân quyền duyệt (thường là người mua hàng, không mặc định giám đốc).
+- Hồ sơ mua trực tiếp lưu lái xe, số/ngày hóa đơn và tổng tiền đã trả. Người duyệt khác người lập; duyệt sẽ khóa lượng thiếu trên đơn gốc để tránh nhận trùng. Không tạo đơn mua mới; hàng chỉ tăng tồn qua phiếu nhập lý do Khác, khớp hóa đơn và liên kết vào hồ sơ.
 - Giao bù chỉ hoàn tất khi phiếu nhập ghi sổ đủ lượng theo dõi. Mỗi bước có nhật ký thao tác.
-- Thêm migration 032, API, bảng theo dõi trên chi tiết đơn mua và ca kiểm thử trong gd5.test.js. Quy tắc được mô tả tại docs/yeu-cau/gd32-xu-ly-nha-cung-cap-giao-thieu.md.
+- Thêm migration 032, API, bảng theo dõi trên chi tiết đơn mua và ca kiểm thử trong gd5.test.js. Migration 036 mở rộng loại hồ sơ và lưu người lái xe, hóa đơn và phiếu nhập, đồng thời giữ nguyên các dòng lịch sử cũ.
 - Cập nhật hiển thị sau khi mở web: thẻ theo dõi nay xuất hiện trong chi tiết mọi đơn mua, kể cả đơn chưa duyệt hoặc đã đóng, để lịch sử xử lý luôn truy cập được. Nút tạo hồ sơ hiển thị nhưng chỉ mở khi đơn đã duyệt và đã ghi sổ nhận một phần; trạng thái chưa đủ điều kiện được giải thích ngay trên thẻ. Lịch sử không có thao tác xóa.
+- Luôn hiển thị riêng hai lựa chọn trên thẻ đơn: chờ nhà cung cấp giao bù hoặc lái xe mua trực tiếp và trình hóa đơn; mỗi lựa chọn có giải thích ngắn và mở đúng biểu mẫu. Các lựa chọn vẫn bị khóa cho đến khi đơn được duyệt và đã ghi nhận nhận hàng một phần.
+- Phiếu NK giao bù đợt tiếp theo gắn đúng đơn mua gốc; khi ghi sổ đủ lượng, hệ thống tự cập nhật đơn sang **Đã nhận đủ** và tự hoàn tất hồ sơ giao bù. Nếu bỏ ghi sổ làm lượng nhận giảm dưới mức cam kết, hệ thống mở lại hồ sơ và ghi nhật ký trong cùng giao dịch.
 
 ### Chưa làm / để giai đoạn sau
-- Không tự tạo đơn mua bù, hóa đơn, thanh toán hoặc hoàn ứng; nhân viên mua hàng tạo đơn mua riêng theo quy trình hiện có rồi liên kết mã đơn.
-- Chưa chạy migration trên dữ liệu Local 5173 hoặc dữ liệu đang vận hành.
+- Không quản lý thanh toán hoặc hoàn ứng; lái xe trả trực tiếp và nộp hóa đơn. Kho xác nhận hàng qua phiếu nhập, còn quyền duyệt được công ty gán trong ma trận quyền.
+- Migration 036 đã được áp dụng trên cơ sở dữ liệu Local 5173; giao diện module được máy chủ phát hành thành công. Ca nghiệp vụ tự động chưa được chạy lại sau thay đổi.
 
 ### Quyết định đã thống nhất
-- Theo phương án đã được chủ dự án đồng ý: duyệt đóng thiếu và duyệt mua bù khóa đúng lượng được chấp thuận trên đơn mua gốc; số nhận đã ghi sổ giữ nguyên. Mua bù là một đơn mua riêng, hàng chỉ tăng tồn qua phiếu nhập riêng. Hóa đơn/hoàn ứng tài xế vẫn theo quy trình mua hàng và kế toán.
+- Duyệt mua trực tiếp khóa đúng lượng còn thiếu trên đơn nhà cung cấp; phiếu nhập lý do Khác được liên kết và đối chiếu mặt hàng, số lượng, số hóa đơn. Tổng tiền hóa đơn lưu riêng với giá trị nhập kho để xử lý khác biệt thuế. Giao bù tiếp tục nhập theo đơn gốc; không có nhánh đóng thiếu hoặc tạo đơn mua thay thế.
 
 ### Kiểm tra thủ công
-- Mở chi tiết đơn mua ở các trạng thái Nháp/Chờ duyệt/Đã duyệt/Đã nhận/Đã đóng → xác nhận thẻ luôn có mặt, lý do khóa nút rõ ràng và lịch sử cũ vẫn xem được. Với đơn đã duyệt, ghi sổ phiếu nhập thực nhận một phần → ghi nhận phương án → duyệt/từ chối hoặc nhận giao bù → kiểm tra lịch sử, lượng còn mở và phiếu nhập riêng.
+- Mở chi tiết đơn mua ở các trạng thái Nháp/Chờ duyệt/Đã duyệt/Đã nhận/Đã đóng → xác nhận thẻ luôn có mặt, hai lựa chọn đúng quy trình và lịch sử cũ vẫn xem được. Với đơn đã duyệt, ghi sổ phiếu nhập thực nhận một phần → thử giao bù và mua trực tiếp → duyệt/từ chối hóa đơn → nhập hàng lý do Khác, gắn số hóa đơn → kiểm tra ngăn nhận trùng, tồn và lịch sử.
 
 ### Kiểm thử tự động
-- Ca GĐ32 đạt khi chạy riêng và đạt trong lượt chạy toàn bộ: chờ giao bù, duyệt đóng phần thiếu, chặn nhận trùng, tách đơn mua bù và nhận hàng qua phiếu riêng.
-- `npm run build -w client` đạt. `npm test -w server` đạt 183/183 ca trên 20 tệp; các ca bán hàng, hóa đơn và FEFO đều đạt. Test FEFO dùng bộ lô độc lập để không bị tồn dư từ ca trước và không phụ thuộc ngày hiện tại.
+- Kết quả 183/183 ca ở trên là lần chạy trước khi quy trình được sửa lại ngày 02/12/2026. Ca kiểm thử GĐ32 đã được cập nhật cho hóa đơn mua trực tiếp và phiếu nhập Khác; cần chạy lại sau khi phần sửa hoàn tất.
 
 ## GĐ31 – Chuyển lô cách ly sang Kho hủy
 
@@ -1085,3 +1163,91 @@ Quyết định tự đưa ra: số dư đầu kỳ có trong cấu hình duyệ
 ## GĐ0 – Khung dự án (24/11/2026, Claude, commit 8f33ca0)
 
 Khung client/server, SQLite + migration, đăng nhập JWT cookie, 9 vai trò, menu 10 phân hệ, ô quét QR. Dùng `bcryptjs` thay `bcrypt` để không cần build trên Windows; `better-sqlite3` 12.x để có bản dựng sẵn cho Node 24.
+
+
+## UTF-8 test coverage (03/12/2026)
+
+- Added server/tests/utf8_business_data.test.js with correctly encoded Vietnamese data through warehouse, zone, bin, unit, item, receipt, purchase order, and sales order create/read workflows.
+- Added a guard case confirming damaged text is rejected before persistence.
+- The four new cases pass against an in-memory database; no Local records were created or changed.
+- This validates representative UTF-8 transport; existing module suites continue to cover their business workflows.
+
+## Mở rộng phân hệ theo danh sách 13 mục (03/12/2026)
+
+- Menu nghiệp vụ theo thứ tự Tổng quan, Danh mục, Số dư ban đầu, Tiền mặt, Tiền gửi (ngân hàng), Mua hàng, Bán hàng, Kho, Công cụ dụng cụ, Tài sản cố định, Thuế, Giá thành và Tổng hợp. Quản trị hệ thống nằm sau dãy nghiệp vụ. Đường dẫn Hóa đơn và Báo cáo vẫn dùng được từ Thuế và Tổng hợp.
+- Tiền mặt và Tiền gửi có quỹ/tài khoản, số dư đầu kỳ, thu chi và đối chiếu. Hồ sơ nháp cần người có quyền xác nhận khác người lập. Xác nhận kiểm kê hoặc sao kê lưu số dư theo sổ để đối chiếu, không tự điều chỉnh số dư. Phiếu tiền là sổ theo dõi nội bộ và chưa đồng bộ với các đợt thanh toán đơn bán.
+- Công cụ dụng cụ và Tài sản cố định có ghi tăng, điều chuyển, kiểm kê, ghi giảm và lịch sử từng mã. Giá trị ban đầu phục vụ tra cứu. Phân bổ CCDC, khấu hao và bút toán sổ cái cần cơ chế kế toán riêng.
+- Thuế tổng hợp thuế trên hóa đơn còn hiệu lực theo ngày hóa đơn và chiều giao dịch. Đây là bảng kê nội bộ. Giá thành tập hợp số liệu xuất vật liệu, trả vật liệu và nhập thành phẩm đã ghi sổ theo lệnh sản xuất. Chưa tập hợp nhân công, chi phí chung và dở dang.
+- Migration `040_operational_registers.sql` thêm bảng riêng cho các sổ theo dõi. Quản trị có quyền vào các trang mới. Các vai trò khác nhận quyền qua ma trận quyền.
+- Cách kiểm tra thủ công: mở từng mục theo thứ tự trên. Tạo số dư quỹ nháp, xác nhận bằng người khác, ghi các khoản thu chi và lập kiểm kê. Đối chiếu chênh lệch với số dư thực tế. Ghi tăng một công cụ, điều chuyển, kiểm kê và mở lịch sử bằng mã hồ sơ. Đối chiếu bảng kê Thuế với Hóa đơn và chi phí NVL với phiếu xuất/nhập liên kết lệnh sản xuất.
+
+### Hóa đơn và sổ chi tiết trên từng phân hệ
+
+- Mua hàng có tab Nhận hóa đơn mua vào. Bán hàng có tab Hóa đơn bán ra và Thu tiền theo đơn bán. Hai danh sách hóa đơn dùng chung chứng từ và giữ đúng chiều khi lọc lại hoặc xuất Excel.
+- Icon lập chứng từ trên sơ đồ Mua hàng, Bán hàng, Kho, Tiền mặt, Tiền gửi, CCDC và TSCĐ mở biểu mẫu tương ứng ngay tại trang Quy trình. Biểu mẫu hóa đơn khóa chiều mua hoặc bán. Điều chuyển, kiểm kê và ghi giảm cho chọn hồ sơ đang sử dụng trong biểu mẫu. Sổ và báo cáo mở màn hình tra cứu.
+- Sổ chi tiết Mua hàng và Bán hàng hiện từng phát sinh nhập, xuất và trả lại đã ghi sổ. Lọc theo thời gian, đối tác, quyền kho và quyền xem loại chứng từ. Có thể mở lại phiếu nguồn. Giá trị hiển thị là giá trị trên sổ kho.
+- Kho mở được sổ chi tiết vật tư dùng cùng nguồn Thẻ kho. Sổ chi tiết thu chi hiển thị số dư sau mỗi phát sinh đã xác nhận. CCDC và TSCĐ giữ lịch sử theo từng mã hồ sơ.
+- Các mục theo ảnh còn thiếu: báo giá, hồ sơ hợp đồng mua/bán, giảm giá, công nợ chi tiết và thu/chi trực tiếp theo từng hóa đơn, dự báo dòng tiền và khế ước vay, phân bổ CCDC, khấu hao và đánh giá lại TSCĐ, lập tờ khai thuế, giá thành đầy đủ và báo cáo tài chính. Các phát sinh kho và thu tiền theo đơn không thay thế các nghiệp vụ này.
+
+### Bổ sung hồ sơ thương mại và dự báo dòng tiền
+
+- Trang Quy trình của Mua hàng và Bán hàng mở trực tiếp biểu mẫu hợp đồng và giảm giá. Bán hàng có thêm biểu mẫu báo giá với khách hàng, mặt hàng, đơn giá, số lượng, thuế suất và thời hạn hiệu lực. Các hồ sơ có sổ riêng, trạng thái và nhật ký.
+- Người có quyền duyệt và khác người lập xác nhận hồ sơ. Báo giá còn hiệu lực chuyển một lần thành đơn bán nháp, giữ liên kết nguồn. Hợp đồng đã xác nhận có thể gắn các đơn đã duyệt cùng đối tác và trong thời hạn.
+- Hồ sơ giảm giá mua và bán cần hóa đơn còn hiệu lực cùng chiều. Tổng mức đã được xác nhận không vượt số tiền hóa đơn. Sổ lưu đề nghị và lý do. Nghiệp vụ điều chỉnh hóa đơn và hạch toán giá trị vẫn cần xử lý ở hệ thống kế toán.
+- Tiền mặt và Tiền gửi có dự báo theo quỹ/tài khoản và ngày. Số dư dự kiến lấy số dư đã xác nhận trước khoảng thời gian, các khoản đã xác nhận và phiếu thu chi nháp trong kỳ. Công thức giả định phiếu nháp được xác nhận đúng ngày ghi trên phiếu.
+- Còn thiếu thanh toán và công nợ theo từng hóa đơn, kế toán doanh thu, khế ước vay, phân bổ CCDC, khấu hao/đánh giá lại TSCĐ, tờ khai thuế, giá thành đầy đủ và báo cáo tài chính.
+
+### Phân hệ Báo cáo và báo cáo tài chính nội bộ
+
+- Báo cáo là mục riêng ngay dưới Tổng hợp. Các báo cáo kho và đường dẫn cũ tiếp tục hoạt động. Tab Báo cáo tài chính dùng quyền xem, lập và xuất riêng.
+- Mỗi bộ gồm tình hình tài chính đầu/cuối kỳ, kết quả kinh doanh và lưu chuyển tiền tệ trực tiếp. Người lập chọn ngày đầu/cuối kỳ, khai số hiệu nguồn và nhập số liệu bằng VND từ bộ sổ đã đối chiếu. Hệ thống tự cộng các chỉ tiêu tổng hợp, kiểm tra cân đối và đối chiếu tiền cuối kỳ trước khi lưu.
+- Mỗi lần lập lưu một phiên bản có người lập, thời điểm và nguồn số liệu. Bộ báo cáo có bản Excel ba trang tính và bản in A4 có thể lưu PDF từ trình duyệt.
+- Phạm vi là báo cáo nội bộ. Dữ liệu đầu vào được cung cấp từ bên ngoài vì đồ án chưa có sổ cái. Bộ này chưa có thuyết minh, lưu chuyển gián tiếp, số so sánh cho kết quả kinh doanh và lưu chuyển tiền tệ hoặc biểu mẫu nộp theo chế độ kế toán.
+
+### Trang nhập số dư ban đầu theo nhóm nghiệp vụ
+
+- Trang chính có 10 ô theo mẫu chủ dự án. Tồn kho mở phiếu DK và nhập Excel hiện có, đồng thời giữ đường dẫn trực tiếp đến chứng từ. Ngân hàng mở sổ đã lọc riêng số dư đầu kỳ.
+- Tám nhóm kế toán còn lại có biểu mẫu nhập, danh sách lọc theo ngày và xem chi tiết. Hệ thống kiểm tra trùng mã trong cùng nhóm và ngày đầu kỳ, kiểm tra giá trị còn lại và ghi nhật ký khi lập hoặc hủy. Hủy bắt buộc lý do.
+- Các hồ sơ kế toán mở đầu phục vụ đối chiếu. Chúng không sinh bút toán sổ cái, không tự cập nhật báo cáo tài chính và không ghi nhận trùng vào sổ tài sản đang vận hành.
+
+### Rà soát phân hệ theo ảnh giao diện nghiệp vụ
+
+| Phân hệ | Đã bố trí hoặc bổ sung | Chênh lệch nghiệp vụ với ảnh |
+| --- | --- | --- |
+| Tổng quan | Dashboard chỉ số và điều hành kho | Chưa tổng hợp chỉ số tài chính toàn doanh nghiệp |
+| Danh mục | Nhóm vật tư, đối tác và cấu trúc kho. Các địa chỉ cũ của sơ đồ, POG, QC, lô và QR chuyển sang Kho | Chưa có hệ thống tài khoản kế toán, danh mục phòng ban và nhân viên nghiệp vụ |
+| Số dư ban đầu | Mười nhóm, giữ phiếu tồn và số dư ngân hàng | Hồ sơ mở đầu kế toán chưa sinh bút toán |
+| Tiền mặt | Quy trình thu, chi, kiểm kê quỹ; tab Kiểm kê; dự báo; bảng kê số dư từng ngày, nhật ký thu/chi và sổ chi tiết từ chứng từ xác nhận | Chưa có nghiệp vụ ngoại tệ và sổ kế toán chính thức |
+| Tiền gửi | Thu, chi tiền; đối chiếu theo số dư sao kê; dự báo; khế ước đi vay gắn báo có/báo nợ đã xác nhận, theo dõi gốc và lãi/phí; báo cáo ngân hàng | Chưa có khế ước cho vay, lịch trả theo kỳ và nhập dữ liệu sao kê tự động |
+| Mua hàng | Hợp đồng, đơn mua, nhập mua, trả hàng, nhận hóa đơn, giảm giá và sổ từ phiếu kho | Còn thanh toán theo hóa đơn, công nợ phải trả và bút toán giảm giá |
+| Bán hàng | Báo giá chuyển đơn, hợp đồng, xuất và trả hàng, hóa đơn, thu tiền theo đơn, giảm giá và sổ từ phiếu kho | Còn ghi nhận doanh thu, công nợ phải thu, thu tiền theo hóa đơn và lãi lỗ theo đơn |
+| Kho | Quy trình nhập, xuất, chuyển, sản xuất, lắp ráp và kiểm kê; bổ sung các màn hình vận hành chuyển từ Danh mục | Chưa đối chiếu số với sổ cái |
+| CCDC | Ghi tăng, điều chuyển, kiểm kê, ghi giảm, hồ sơ số dư và báo cáo theo bộ phận | Chưa có phân bổ định kỳ và đối chiếu sổ cái |
+| TSCĐ | Ghi tăng, điều chuyển, kiểm kê, ghi giảm, hồ sơ số dư và báo cáo theo bộ phận | Chưa có khấu hao, đánh giá lại và xử lý tài sản thuê |
+| Thuế | Bảng kê hóa đơn GTGT theo kỳ | Chưa lập hoặc đối chiếu tờ khai |
+| Giá thành | Sơ đồ thao tác và đối chiếu NVL theo lệnh sản xuất | Chưa tập hợp nhân công, chi phí chung, dở dang hoặc phân bổ giá thành |
+| Tổng hợp và Báo cáo | Quy trình tra cứu, khóa kỳ, báo cáo kho và báo cáo tài chính nội bộ | Chưa có nhật ký chung, sổ cái, kết chuyển lãi lỗ và báo cáo tài chính theo chế độ kế toán |
+
+- Thanh phân hệ cuộn độc lập với vùng nội dung. Logo và thanh tìm kiếm trên cùng giữ vị trí khi cuộn.
+- Tổng hợp có Quy trình, Tra cứu chứng từ và Kỳ và khóa sổ. Các báo cáo mở từ phân hệ Báo cáo riêng. Địa chỉ Báo cáo cũ trong Tổng hợp tự chuyển đến Báo cáo.
+- Danh mục mới là trang tra cứu chung có tìm theo tên và nhóm, chỉ hiển thị những mục người dùng có quyền xem. Trang cũ đổi tên thành Dữ liệu kho và đối tác và tiếp tục dùng đường dẫn cũ.
+- Khôi phục giao diện tab của Dữ liệu kho và đối tác, ưu tiên mở Sơ đồ kho khi có quyền. Các đường dẫn tạm dưới Kho của Sơ đồ, POG, QR, Lô và Kiểm tra chất lượng chuyển về đường dẫn tab cũ, giữ tham số của kho và ô.
+- Tiền mặt hiển thị Quy trình, Thu, chi tiền và Báo cáo. Danh sách báo cáo ở cột bên phải sơ đồ cũng dùng trong tab Báo cáo. Kiểm kê mở từ sơ đồ hoặc Thu, chi tiền. Dự báo dòng tiền nằm trong danh sách báo cáo.
+- Tiền gửi dùng cùng bố cục ba tab. Đối chiếu ngân hàng mở từ sơ đồ hoặc Thu, chi tiền. Dự báo và tổng hợp khế ước đi vay nằm trong Báo cáo. Các địa chỉ tab cũ vẫn mở đúng chức năng.
+- CCDC có sơ đồ sáu nghiệp vụ mở biểu mẫu trực tiếp, cột báo cáo và tab riêng cho Sổ theo dõi, Quản lý và Chi phí trả trước. Kế hoạch phân bổ dùng số tháng do người dùng chọn. Mỗi kỳ phân bổ một lần theo thứ tự, chia giá trị còn lại cho số kỳ còn lại và cộng phần làm tròn vào các kỳ sau. Điều chỉnh, lập kế hoạch và ghi phân bổ lưu nhật ký. Báo cáo chi phí theo dõi nội bộ; dữ liệu chưa được chuyển vào sổ cái hoặc đồng bộ với các hồ sơ chi phí đầu kỳ.
+- TSCĐ có sơ đồ mở bảy biểu mẫu, các tab nghiệp vụ và cột báo cáo. Sổ tài sản hiện hình thức sở hữu, nguyên giá, khấu hao lũy kế và giá trị còn lại, với thẻ lịch sử từng tài sản. Kế hoạch theo dõi khấu hao đường thẳng theo tháng, có giá trị thu hồi và khấu hao đã có. Đánh giá lại lưu giá trị do người dùng cung cấp, chứng từ và kế hoạch kế tiếp; chuyển quyền sở hữu giữ số hợp đồng thuê và lịch sử. Báo cáo năm lấy các kỳ đã ghi. Các nghiệp vụ chưa ghi bút toán, chưa đối chiếu sổ cái và chưa nhập tự động dữ liệu TSCĐ đầu kỳ.
+- Tiền mặt và Tiền gửi mở biểu mẫu từ sơ đồ khi có quyền lập, kể cả trước khi khai báo quỹ hoặc tài khoản. Có thể tạo và chọn tài khoản ngay trong biểu mẫu. Tab Báo cáo mặc định mở danh sách loại báo cáo; các mục bên phải sơ đồ vẫn mở thẳng báo cáo tương ứng.
+- Rà soát lại thao tác trên sơ đồ. CCDC và TSCĐ mở biểu mẫu nghiệp vụ trực tiếp, đồng thời có thể lập kế hoạch phân bổ hoặc khấu hao ngay từ biểu mẫu đang mở. Giá thành mở mẫu lệnh sản xuất, xuất nguyên vật liệu, nhập thành phẩm và tính giá xuất kho. Tổng hợp mở ngăn thao tác kỳ và khóa sổ. Các mục tra cứu và báo cáo giữ đường dẫn xem số liệu.
+- Bổ sung đủ 29 đầu mục theo ảnh đối chiếu tại Danh mục, cùng các lối tắt đã có. Khách hàng và nhà cung cấp dùng chung dữ liệu đối tác với bộ lọc vai trò riêng. Vật tư, Kho, Nhóm vật tư, Đơn vị tính và Tài khoản ngân hàng mở đúng danh sách hiện có.
+- Hai mươi hai đầu mục mới có danh sách, biểu mẫu thêm/sửa và chuyển trạng thái có lý do. Quyền được cấu hình ở Quản trị hệ thống. Mỗi thay đổi ghi cùng lúc với nhật ký có dữ liệu trước, sau và phiên bản. Kiểm tra thủ công bằng cách vào Danh mục, mở Nhân viên, thêm một bản ghi, kiểm tra tên có dấu và thử ngừng theo dõi rồi dùng lại.
+- Quyết định triển khai hiện tại. Danh mục mới lưu thông tin tham chiếu do doanh nghiệp khai báo. Các biểu thuế để trống ban đầu. Liên kết tự động với sổ cái, kê khai thuế, bảng lương hoặc chứng từ kho cần xác định quy tắc riêng.
+- Sửa lối vào Số dư tài khoản ngân hàng. Mở trực tiếp danh sách số dư đầu kỳ trong Số dư ban đầu, dùng lại hồ sơ ngân hàng hiện có, chọn tài khoản và lập hồ sơ theo quyền. Đường dẫn cũ từ Tiền gửi chuyển về màn hình này.
+- Tập trung báo cáo Tiền mặt, Tiền gửi, CCDC, TSCĐ, Thuế, sổ chi tiết mua bán và chi phí nguyên vật liệu theo lệnh tại phân hệ Báo cáo. Các lối tắt Quy trình và đường dẫn tab báo cáo cũ mở đúng nhóm hoặc mẫu tại Báo cáo. Giữ hồ sơ nghiệp vụ, sổ vận hành và quyền dữ liệu hiện có. Quản lý khế ước ở Thu, chi tiền và bảng tổng hợp khế ước ở Báo cáo.
+- Thêm màn hình Khai thuế với hồ sơ nháp GTGT và TNCN theo tháng/quý, quyết toán TNCN và TNDN theo năm. Kỳ được tính từ tháng/quý/năm do người dùng chọn. Chặn trùng kỳ và chồng lấn trong cùng mẫu, kiểm soát quyền, lưu lịch sử thêm/sửa/hủy và lý do hủy. Tờ khai dùng số tổng hợp nhập tay để đối chiếu nội bộ, chưa có biểu mẫu nộp eTax. Bỏ lối vào Hóa đơn khỏi Thuế, giữ chức năng hóa đơn ở Mua hàng/Bán hàng và bảng kê tại Báo cáo.
+- Thu gọn Giá thành còn Tính giá thành thành phẩm và Kết chuyển chi phí. Giá thành bình quân tính từ các khoản đã đối chiếu của một thành phẩm trong cùng kỳ hoặc lệnh, bằng dở dang đầu kỳ cộng phát sinh trừ dở dang cuối kỳ rồi chia sản lượng hoàn thành. Kết chuyển hiển thị số liệu xem trước theo kết quả vừa tính. Hai tab chưa lưu kỳ tính, ghi bút toán hoặc cập nhật giá sổ kho. Báo cáo nguyên vật liệu theo lệnh vẫn mở tại Báo cáo, Tính giá xuất kho mở tại Kho.
+- Rà soát hồ sơ theo nhóm và ghi các điểm đã đủ hoặc còn chờ vào [bảng rà soát biểu mẫu nghiệp vụ](review/ra-soat-bieu-mau-nghiep-vu.md). Bổ sung khai báo tài khoản ngân hàng, quỹ và hệ thống tài khoản tham chiếu. Hồ sơ ngân hàng cũ có thể bổ sung theo quyền và có nhật ký. Phiếu thu/chi và báo có/báo nợ được bổ sung đối tượng, địa chỉ, số chứng từ gốc và phần xem chi tiết có số tiền bằng chữ.
+- Bỏ cột Báo cáo khỏi Quy trình Tiền mặt, Tiền gửi, CCDC và TSCĐ. Bỏ các lối tắt sổ chi tiết, tồn theo vị trí, tuổi tồn và NXT khỏi Quy trình Mua hàng/Bán hàng. Báo cáo mở tại phân hệ Báo cáo và các địa chỉ cũ tiếp tục chuyển hướng.
+- Bỏ nút chuyển sang ảnh bị trùng trong tab Webcam. Quét ảnh bằng tab Quét từ tệp ảnh QR.
+- Thay nhập tay các chỉ tiêu thuế rút gọn bằng lưu XML gốc được kết xuất từ HTKK hoặc tải từ cổng Thuế điện tử. Phạm vi gồm 01/GTGT, 05/KK-TNCN, 05/QTT-TNCN và 03/TNDN theo nhóm kỳ đã có. Hệ thống đối chiếu mã mẫu, loại kỳ, mốc ngày, mã số thuế đã khai báo, lần khai và lưu nguyên byte cùng SHA-256. Hồ sơ cũ tra cứu riêng, giữ nguyên dữ liệu. Hệ thống lưu hồ sơ, chưa xác thực chữ ký, kiểm tra đầy đủ phụ lục theo trường hợp hay nộp thay. Xác định phiên bản mẫu tại HTKK theo kỳ và lộ trình của cơ quan thuế, theo Điều 99–100 và tài liệu đính chính. [Thông tư 89/2026/TT-BTC và đính chính](https://vanban.chinhphu.vn/?docid=218974&pageid=27160)
+- Ghi dữ liệu mẫu UTF-8 qua API Local 5173 với mã `MAU261203` cho các phân hệ mới. Đã xác minh số dư, chênh lệch, khế ước, phân bổ, khấu hao, hóa đơn và hồ sơ thuế, báo cáo tài chính, trạng thái tài khoản xác nhận. Mã chứng từ, kỳ xem báo cáo và thông số ca Giá thành ở [hồ sơ mẫu](review/du-lieu-mau-phan-he-bo-sung.md).
+- Thêm **Lập tờ khai** ngay tại Thuế. Nhập theo nhóm chỉ tiêu của 01/GTGT tháng/quý, 05/KK-TNCN quý, 05/QTT-TNCN và 03/TNDN năm. Bản nháp lưu dữ liệu đã nhập và số tổng hợp do máy chủ tính, có phiên bản sửa, lý do hủy và Excel đối chiếu. Bản nháp và XML gốc có thể cùng tồn tại cho một kỳ. Phụ lục đang ở mức ghi chú đối chiếu. Tệp XML nộp thuế và các phụ lục chính thức vẫn lập trên HTKK.

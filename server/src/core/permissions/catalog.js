@@ -21,6 +21,8 @@ const SOURCE_DOC_ACTIONS = ['view', 'create', 'update', 'cancel', 'approve', 'pr
 const INV_DOC_ACTIONS = ['view', 'create', 'update', 'cancel', 'approve', 'unpost', 'print', 'export'];
 
 export const FUNCTIONS = [
+  { code: 'TOOL_REGISTER', module: 'tools', name: 'Sổ công cụ dụng cụ', actions: ['view', 'create', 'update'] },
+  { code: 'PRODUCTION_COST', module: 'reports', name: 'Chi phí vật liệu theo lệnh sản xuất', actions: ['view'] },
   { code: 'DASHBOARD', module: 'dashboard', name: 'Dashboard tổng quan', actions: ['view'] },
 
   { code: 'CAT_WAREHOUSE', module: 'catalog', name: 'Kho, khu, ô', actions: [...CATALOG_ACTIONS, 'print'] },

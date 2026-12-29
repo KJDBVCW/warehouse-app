@@ -82,7 +82,7 @@ export function PaymentStatusTag({ status }) {
   return <Tag color={s.color}>{s.label}</Tag>;
 }
 
-export default function InvoiceModal({ invoiceId, open, onClose, onChanged, initialValues = null }) {
+export default function InvoiceModal({ invoiceId, open, onClose, onChanged, initialValues = null, fixedDirection }) {
   const { message } = App.useApp();
   const { user } = useAuth();
   const { can } = useCan();
@@ -311,7 +311,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
   const onConfirmReason = async () => {
     const txt = reasonModal.text.trim();
     if (!txt) {
-      message.error('Bắt buộc nhập lý do (BR-D2).');
+      message.error('Bắt buộc nhập lý do.');
       return;
     }
     setBusy(true);
@@ -506,7 +506,7 @@ export default function InvoiceModal({ invoiceId, open, onClose, onChanged, init
               <Form.Item name="direction" className="warehouse-voucher-reference"
                 rules={[{ required: true, message: 'Chọn loại hóa đơn.' }]}>
                 <Select aria-label="Loại hóa đơn" placeholder="Chọn loại hóa đơn"
-                  disabled={!editing || (inv?.linkedDocuments?.length ?? 0) > 0}
+                  disabled={!!fixedDirection || !editing || (inv?.linkedDocuments?.length ?? 0) > 0}
                   onChange={() => form.setFieldValue('partnerId', undefined)}
                   options={[
                     { value: 'purchase', label: 'Hóa đơn mua vào' },

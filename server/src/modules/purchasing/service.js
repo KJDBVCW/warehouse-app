@@ -24,6 +24,7 @@ import {
   listRemovedEntityAttachmentsForDoc,
 } from '../../core/attachments.js';
 import { attachReferencesToRows } from '../documents/references.js';
+import { applyJsonTextCorrections, getTextCorrections } from '../../core/textCorrections.js';
 
 const db = () => getDb();
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -614,8 +615,9 @@ export function getPurchaseOrderHistory(id, actor) {
     )
     .all(id)
     .map((r) => {
-      const before = r.before_json ? JSON.parse(r.before_json) : null;
-      const after = r.after_json ? JSON.parse(r.after_json) : null;
+      const textCorrections = getTextCorrections('audit_logs', r.id);
+      const before = applyJsonTextCorrections(r.before_json ? JSON.parse(r.before_json) : null, textCorrections, 'before_json');
+      const after = applyJsonTextCorrections(r.after_json ? JSON.parse(r.after_json) : null, textCorrections, 'after_json');
       return {
         id: r.id,
         occurredAt: r.occurredAt,
@@ -624,7 +626,9 @@ export function getPurchaseOrderHistory(id, actor) {
         username: r.username,
         action: r.action,
         ip: r.ip,
-        comment: after?.comment ?? '',
+        comment: after?.comment ?? (r.action === 'TEXT_ENCODING_CORRECTION'
+          ? `${after?.fieldPath ?? 'Văn bản'}: ${after?.text ?? ''}`
+          : ''),
         version: after?.version ?? before?.version ?? null,
         before,
         after,

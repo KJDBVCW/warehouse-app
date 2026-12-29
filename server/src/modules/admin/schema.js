@@ -77,6 +77,16 @@ export const approvalConfigSchema = z.object({
   })).max(100).default([]),
 }).refine(({ items, modes }) => items.length > 0 || modes.length > 0, 'Chọn ít nhất một loại chứng từ để cập nhật.');
 
+export const textEncodingCorrectionSchema = z.object({
+  reason: z.string().trim().min(10).max(500),
+  items: z.array(z.object({
+    entity: z.enum(['users', 'purchase_orders', 'purchase_order_lines', 'inventory_documents', 'inventory_document_lines', 'purchase_shortage_cases', 'approval_histories', 'audit_logs', 'document_posting_snapshots']),
+    entityId: z.number().int().positive(),
+    fieldPath: z.string().min(1).max(100),
+    correctedText: z.string().min(1).max(2000),
+  })).min(1).max(100),
+});
+
 export const auditQuery = z.object({
   userId: z.coerce.number().int().positive().optional(),
   action: z.string().optional(),

@@ -36,6 +36,7 @@ import { PACK_TYPE_LABELS, layoutApi } from '../../api/layout.js';
 import { catalogApi } from '../../api/catalog.js';
 import { useCan } from '../../auth/usePermission.js';
 import { fmtQty, useWarehouses } from '../../components/catalog.jsx';
+import LocationOnboardingBanner from './LocationOnboardingBanner.jsx';
 import PogWorklist from './PogWorklist.jsx';
 import InventoryDocModal from '../warehouse/InventoryDocModal.jsx';
 
@@ -354,30 +355,13 @@ export default function PogOpsTab() {
           </Space>
         </div>
 
-        <div style={{ padding: '10px 14px', background: '#fafcfd', border: '1px solid #edf3f4', borderRadius: 8, marginBottom: 14 }}>
-          <Steps
-            size="small"
-            current={matrixRows.length > 0 ? (kpi.openTasks > 0 || kpi.wrongCount > 0 ? 3 : 2) : itemsWithPackCount > 0 ? 1 : 0}
-            items={[
-              {
-                title: '1. Chuẩn hóa kiện hàng',
-                description: `${itemsWithPackCount}/${allItems.length} mã đã có quy cách`,
-              },
-              {
-                title: '2. Gán Hàng vào Ô (POG)',
-                description: `${binsWithPogCount}/${totalBinsInMatrixWh} ô kho chọn đã gán`,
-              },
-              {
-                title: '3. Tự kiểm soát Nhập/Xuất',
-                description: 'Tự lọc ô đúng POG & chặn quá tải',
-              },
-              {
-                title: '4. Bổ sung & Xử lý lệch',
-                description: `${kpi.openTasks} việc bổ sung · ${kpi.wrongCount} sai ô`,
-              },
-            ]}
-          />
-        </div>
+        <LocationOnboardingBanner
+          activeStep={2}
+          summary={{
+            missingPackCount: itemsMissingPackCount,
+            pogText: `Đã chuẩn hóa ${itemsWithPackCount}/${allItems.length} mã hàng · ${binsWithPogCount}/${totalBinsInMatrixWh} ô kho chọn đã gán POG · ${kpi.openTasks} việc bổ sung · ${kpi.wrongCount} sai ô.`,
+          }}
+        />
 
         <Tabs
           activeKey={activeTab}
@@ -397,11 +381,11 @@ export default function PogOpsTab() {
                     <Alert
                       type="warning"
                       showIcon
-                      message={`Có ${itemsMissingPackCount} mặt hàng chưa khai báo quy cách đóng gói (loại kiện, SL/kiện, kích thước)`}
-                      description="Để phần mềm tự tính sức chứa tối đa (kiện) và áp quy hoạch POG chính xác, hãy khai báo quy cách đóng gói cho mặt hàng trước khi gán vào ô."
+                      closable
+                      message={`Còn ${itemsMissingPackCount} mặt hàng chưa khai báo quy cách đóng gói (cần để tính sức chứa kiện khi gán POG)`}
                       action={
-                        <Button size="small" onClick={() => navigate('/catalog/items')}>
-                          Mở Vật tư hàng hóa
+                        <Button size="small" type="primary" onClick={() => navigate('/catalog/items?missingPack=1')}>
+                          Lọc & khai báo ngay
                         </Button>
                       }
                     />
@@ -785,10 +769,10 @@ export default function PogOpsTab() {
             <Alert
               type="error"
               showIcon
-              message="Mặt hàng này chưa khai báo quy cách đóng gói (BR-PG0)"
+              message="Mặt hàng này chưa khai báo quy cách đóng gói"
               description="Hãy vào tab Vật tư hàng hóa → Sửa mặt hàng này để nhập loại kiện, số lượng mỗi kiện và kích thước (Dài × Rộng × Cao) trước khi gán POG."
               action={
-                <Button size="small" onClick={() => navigate('/catalog/items')}>
+                <Button size="small" onClick={() => navigate(`/catalog/items?missingPack=1&open=${selectedAssignItem.id}`)}>
                   Khai báo ngay
                 </Button>
               }

@@ -6,6 +6,7 @@ import { DownloadOutlined, EyeOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { AUDIT_ACTION_LABELS, fmtMoney, inventoryApi } from '../../api/inventory.js';
 import { fmtQty } from '../../components/catalog.jsx';
+import AuditDiffView from '../../components/AuditDiffView.jsx';
 
 /** TV7 – Màn hình "Lịch sử chứng từ" trong phiếu (chỉ đọc – TV8). */
 export default function DocumentHistoryTab({ doc }) {
@@ -206,42 +207,7 @@ export default function DocumentHistoryTab({ doc }) {
         footer={<Button onClick={() => setDiffRow(null)}>Đóng</Button>}
         onCancel={() => setDiffRow(null)}
       >
-        {diffRow && (
-          <Row gutter={12}>
-            <Col span={12}>
-              <Typography.Text strong>Trước khi thay đổi</Typography.Text>
-              <pre
-                style={{
-                  maxHeight: 420,
-                  overflow: 'auto',
-                  background: '#fafafa',
-                  border: '1px solid #f0f0f0',
-                  padding: 10,
-                  fontSize: 12,
-                  marginTop: 6,
-                }}
-              >
-                {diffRow.before ? JSON.stringify(diffRow.before, null, 2) : '(Không có)'}
-              </pre>
-            </Col>
-            <Col span={12}>
-              <Typography.Text strong>Sau khi thay đổi</Typography.Text>
-              <pre
-                style={{
-                  maxHeight: 420,
-                  overflow: 'auto',
-                  background: '#f6ffed',
-                  border: '1px solid #b7eb8f',
-                  padding: 10,
-                  fontSize: 12,
-                  marginTop: 6,
-                }}
-              >
-                {diffRow.after ? JSON.stringify(diffRow.after, null, 2) : '(Không có)'}
-              </pre>
-            </Col>
-          </Row>
-        )}
+        {diffRow && <AuditDiffView beforeJson={diffRow.before} afterJson={diffRow.after} />}
       </Modal>
     </div>
   );

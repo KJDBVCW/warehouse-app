@@ -84,7 +84,7 @@ function CompanyCard({ editable }) {
 const formatSize = (b) => (b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(b / 1024)} KB`);
 const formatTime = (value) => value ? dayjs(value).format('DD/MM/YYYY HH:mm') : '—';
 const tableLabels = {
-  stock_ledger: 'Dòng sổ kho', stock_balances: 'Dòng tồn theo vị trí', stocktakes: 'Phiếu kiểm kê',
+  stock_ledger: 'Dòng sổ kho', stock_ledger_events: 'Sự kiện sổ kho bất biến', stock_balances: 'Dòng tồn theo vị trí', stocktakes: 'Phiếu kiểm kê',
   incoming_quality_checks: 'Hồ sơ QC', warehouse_tasks: 'Việc kho', cycle_count_plans: 'Lịch luân phiên',
   stock_reservations: 'Lượt giữ hàng', material_purchase_drafts: 'Đơn mua từ đề nghị NVL',
 };
@@ -95,13 +95,32 @@ function CompleteBackupCard({ runnable }) {
   const [busy, setBusy] = useState(false);
   const query = useQuery({ queryKey: ['complete-backups'], queryFn: adminApi.completeBackups });
   function showResult(result) {
-    modal.success({ title: 'Phục hồi thử thành công', width: 620, content: <Space direction="vertical">
-      <Typography.Text>SQLite, tệp và tồn theo ô/lô đã được kiểm tra trong thư mục riêng.</Typography.Text>
-      <Typography.Text copyable style={{ overflowWrap: 'anywhere' }}>{result.directory}</Typography.Text>
-      <Descriptions size="small" column={2} items={[
-        { key: 'files', label: 'Tệp đã kiểm tra', children: result.fileCount },
-        ...Object.entries(result.tables).map(([key, value]) => ({ key, label: tableLabels[key] ?? key, children: value })),
-      ]} />
+    const items = [
+      { key: 'files', label: 'Tệp đính kèm đã kiểm tra', children: result.fileCount },
+      ...Object.entries(result.tables ?? {}).map(([key, value]) => ({ key, label: tableLabels[key] ?? key, children: value })),
+    ];
+    if (result.hashChain) {
+      items.push({
+        key: 'hashChain',
+        label: 'Chuỗi hash sổ kho',
+        children: result.hashChain.valid
+          ? <Tag color="green">Hợp lệ · mốc #{result.hashChain.headSeq}</Tag>
+          : <Tag color="red">Không hợp lệ</Tag>,
+      });
+    }
+    if (result.checkpoints) {
+      items.push({
+        key: 'checkpoints',
+        label: 'Checkpoint độc lập',
+        children: result.checkpoints.verifiedCount > 0
+          ? <Tag color="blue">Khớp {result.checkpoints.verifiedCount}/{result.checkpoints.totalOnDisk} · {result.checkpoints.latestVerifiedId}</Tag>
+          : <Tag>Chưa có mốc đối chiếu</Tag>,
+      });
+    }
+    modal.success({ title: 'Diễn tập phục hồi thành công', width: 660, content: <Space direction="vertical" style={{ width: '100%' }}>
+      <Typography.Text>SQLite, tệp đính kèm, số dư tồn, sổ kho, chuỗi hash và checkpoint độc lập đã được xác minh trong môi trường tách biệt.</Typography.Text>
+      {result.directory && <Typography.Text copyable style={{ overflowWrap: 'anywhere' }}>{result.directory}</Typography.Text>}
+      <Descriptions size="small" column={2} items={items} />
     </Space> });
   }
   async function run(action, onSuccess) {

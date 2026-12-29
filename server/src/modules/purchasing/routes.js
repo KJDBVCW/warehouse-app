@@ -39,13 +39,16 @@ router.get('/purchase-orders/:id/remaining', (req, res) => {
 });
 
 const shortageInput = z.object({
-  resolutionType: z.enum(['supplier_backorder', 'close_shortage', 'emergency_purchase']),
+  resolutionType: z.enum(['supplier_backorder', 'driver_purchase_invoice']),
   dueDate: calendarDate,
   responsibleName: z.string().trim().min(2).max(160),
   reason: z.string().trim().min(3).max(800),
   evidenceReference: z.string().trim().max(250).optional().default(''),
   supplierCommitmentDate: calendarDate.optional(),
-  estimatedTotal: z.number().positive().max(10000000000).optional(),
+  driverName: z.string().trim().min(2).max(160).optional(),
+  invoiceNumber: z.string().trim().min(1).max(120).optional(),
+  invoiceDate: calendarDate.optional(),
+  invoiceTotal: z.number().positive().max(10000000000).optional(),
   lines: z.array(z.object({ lineId: z.number().int().positive(), qty: z.number().positive().max(1000000000)
     .refine((value) => Math.abs(value * 1000 - Math.round(value * 1000)) < 0.0001) })).min(1).max(500),
 });
@@ -60,7 +63,8 @@ router.post('/purchase-orders/:id/shortage-cases/:caseId/review', (req, res) => 
   res.json({ data: shortage.reviewShortageCase(idOf(req), idOf(req, 'caseId'), input, req.user, req.ip) });
 });
 router.post('/purchase-orders/:id/shortage-cases/:caseId/complete', (req, res) => {
-  const input = z.object({ note: z.string().trim().min(3).max(500), replacementOrderNo: z.string().trim().max(40).optional() }).parse(req.body);
+  const input = z.object({ note: z.string().trim().min(3).max(500), receiptDocNo: z.string().trim().max(40).optional(),
+    replacementOrderNo: z.string().trim().max(40).optional() }).parse(req.body);
   res.json({ data: shortage.completeShortageCase(idOf(req), idOf(req, 'caseId'), input, req.user, req.ip) });
 });
 

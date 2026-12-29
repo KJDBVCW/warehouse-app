@@ -82,6 +82,7 @@ function calculateSingleMonth({
   warehouseIds,
   prevMonthCarriedMap,
   maxIterations,
+  auditMeta,
 }) {
   const { year, month, start: mStart, end: mEnd, ym } = monthInfo;
   const basisEnd = toDate < mEnd ? toDate : mEnd;
@@ -918,6 +919,7 @@ function calculateSingleMonth({
     ledgerUpdates,
     transitUpdates,
     docLineUpdates: [...docLineUpdateMap.values()],
+    meta: auditMeta ?? {},
   });
 
   // 6. Tính tổng hợp `period_item_costs` cho tháng ym & kết chuyển làm tồn đầu cho tháng sau
@@ -1178,6 +1180,12 @@ export async function runCosting(input, actor, ip, { maxIterations = DEFAULT_MAX
           warehouseIds,
           prevMonthCarriedMap: prevCarried,
           maxIterations,
+          auditMeta: {
+            runId,
+            userId: actor.id,
+            ip,
+            reason: `Tính giá bình quân cuối kỳ ${pad2(mInfo.month)}/${mInfo.year} (lần #${runId})`,
+          },
         });
 
         if (res.iterationsUsed > maxIterAcrossMonths) maxIterAcrossMonths = res.iterationsUsed;

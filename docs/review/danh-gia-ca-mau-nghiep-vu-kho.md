@@ -1,7 +1,7 @@
 # Đánh giá nghiệp vụ kho từ hồ sơ ca dữ liệu mẫu
 
-Ngày rà soát: 02/12/2026
-Phạm vi: mã nguồn `main`, nhật ký tiến độ và hồ sơ UAT/Local đã ghi trong [`thi-diem-kho-nvl.md`](../yeu-cau/thi-diem-kho-nvl.md), gồm ca GĐ9, GĐ13 và lần kiểm tra trực tiếp Local 5173 ngày 30/11/2026.
+Ngày rà soát: 29/12/2026
+Phạm vi: mã nguồn nhánh `gd36-tinh-gon-phan-he-kho` (cập nhật đến GĐ37), nhật ký tiến độ và hồ sơ UAT/Local đã ghi trong [`thi-diem-kho-nvl.md`](../yeu-cau/thi-diem-kho-nvl.md), [`kiem-thu-luong-kho-va-hash-chain.md`](kiem-thu-luong-kho-va-hash-chain.md), cùng các bộ kiểm thử lặp lại GĐ9, GĐ13, GĐ36, GĐ37 và lần kiểm tra trực tiếp Local 5173 ngày 30/11/2026.
 
 ## Kết luận sử dụng trong khóa luận
 
@@ -43,19 +43,45 @@ Các kết quả dưới đây là **kiểm thử nghiệp vụ trên dữ liệ
 
 Do đó, hồ sơ hiện hỗ trợ **đánh giá chức năng bằng kịch bản kiểm thử**, chưa chứng minh hiệu quả kinh tế hoặc mức giảm thất thoát ngoài thực tế.
 
-## Khoảng cách nghiệp vụ và mức xử lý đến GĐ33
+## Định nghĩa 5 trạng thái tồn kho thống nhất (đồng bộ BR05 – GĐ37)
 
-| Mức ưu tiên | Khoảng cách | Đã triển khai trong phần mềm | Phần còn để nghiệm thu hoặc cấu hình thực tế |
+Để tránh mâu thuẫn giữa quy tắc đơn bán hàng (`BR05`) và chức năng giữ hàng chủ động (`STOCK_RESERVATION`), toàn bộ SRS (`docs/01-srs.md`), API (`GET /api/stock/available`), màn hình và báo cáo thống nhất 5 trạng thái tồn kho sau tại cùng một thời điểm:
+
+| Trạng thái tồn | Trường API (`summary`) | Định nghĩa và nguồn dữ liệu |
+| --- | --- | --- |
+| **Tồn thực tế** | `physicalQty` | Tổng số lượng đang hiện hữu trong kho theo `stock_balances` / `stock_ledger` (bao gồm cả lô đạt, lô chờ QC, lô khóa và lô hết hạn). |
+| **Tồn cách ly / chờ QC / khóa / hết hạn** | `unavailableQty` | Phần của tồn thực tế chưa được phép xuất bán/sản xuất do lô ở trạng thái `quarantine`, `failed`, `locked` hoặc đã quá hạn sử dụng (`exp_date < ngày hiện tại`). |
+| **Tồn đã giữ** | `reservedQty` | Phần tồn đạt điều kiện xuất nhưng đang được giữ chủ động có thời hạn theo chứng từ trong `stock_reservations` (`status = 'active'`). Đơn bán hàng (`DBH`) **không tự động giữ hàng** (`BR05`); việc giữ hàng được thực hiện chủ động tại phân hệ `Kho → Giữ hàng`. |
+| **Tồn khả dụng** | `availableQty` | Lượng sẵn sàng xuất ngay: `max(0, Tồn thực tế − Tồn cách ly/khóa/hết hạn − Tồn đã giữ)`. |
+| **Hàng đang vận chuyển** | `inTransitQty` | Lượng đã xuất khỏi kho nguồn trong chuyển kho 2 bước nhưng kho đích chưa xác nhận nhận (`in_transit_ledger` đang mở); không tính vào tồn thực tế của kho đích cho đến khi hoàn tất bước nhận. |
+
+## Khoảng cách nghiệp vụ và mức xử lý đến GĐ37
+
+| Mức ưu tiên | Khoảng cách | Đã triển khai trong phần mềm (đến GĐ37) | Phần còn để nghiệm thu hoặc cấu hình thực tế |
 | --- | --- | --- | --- |
-| Cao | Chưa có ca nghiệm thu tại kho thật | Không thể khép bằng lập trình. Các ca GĐ9, GĐ13 và Local 5173 hiện là kiểm thử trên dữ liệu mẫu/tài khoản thử. | Cần thủ kho xác nhận, số đo thao tác thật và đối chiếu sổ doanh nghiệp. Giữ ngoài kết luận đánh giá chức năng cho đến khi có hồ sơ thực địa. |
-| Cao | Ngoại lệ tại cửa nhận/giao | GĐ13 tách ghi sổ, rời kho và thực nhận; có giao thiếu. GĐ31 xử lý lô cách ly chuyển hủy. GĐ32 theo dõi giao bù, đóng thiếu và mua bù bằng đơn riêng. | Chưa chứng minh đủ các tình huống xe trễ, thừa/hỏng, hàng chờ, nhận/giao nhiều lần và chứng từ điều chỉnh theo quy trình công ty. Ca thực tế cần xác nhận quyền, trạng thái và biểu mẫu. |
-| Cao | Bố trí và an toàn kho | GĐ6B, GĐ10, GĐ21–22 có sơ đồ, sức chứa cơ bản và checklist. GĐ33 bổ sung người phụ trách, hạn và trạng thái đóng hành động khắc phục an toàn. | Chưa có dữ liệu tải trọng từng tầng kệ, giới hạn xếp chồng, hàng tương kỵ hoặc đo khoảng trống xe nâng. Cần hồ sơ thiết bị và khảo sát mặt bằng để cấu hình ngưỡng an toàn. |
-| Trung bình–cao | Chỉ số điều hành | Có báo cáo tồn/tuổi hàng, báo cáo giao đúng hạn và GĐ33 thêm tỷ lệ QC theo lô nhà cung cấp/tháng. Dashboard đã ghi rõ phần trăm ô có hàng là tỷ lệ đếm vị trí, không phải tải trọng. | Chưa có một bộ KPI thống nhất gồm độ chính xác tồn, sai soạn, thời gian nhận–cất, tỷ lệ giao đủ/đúng hạn và mức sử dụng sức chứa vật lý. Cần chốt định nghĩa, kỳ đo và nguồn dữ liệu trước khi báo cáo. |
-| Trung bình | QC nhà cung cấp | GĐ9 lưu kết quả đạt/không đạt, tiêu chí, nhận xét và mã tham chiếu bằng chứng. GĐ33 tổng hợp tỷ lệ lỗi theo số lô đã có kết luận. | Chưa có tiêu chí lấy mẫu theo mặt hàng, quản lý tệp COA và hành động khắc phục nhà cung cấp. Không tự đặt chuẩn lấy mẫu vì phải theo quy cách chất lượng doanh nghiệp. |
-| Trung bình | Tích hợp và thiết bị | Đã có QR qua webcam/tệp ảnh, nhập mã bằng bàn phím/đầu đọc USB và in nhãn PDF. | ERP/MES, cân điện tử, máy quét theo giao thức riêng, máy in trực tiếp và cảm biến cần thiết bị/API thật để tích hợp, kiểm tra; tạm để ngoài phần lập trình hiện tại. |
-| Phạm vi | Thanh toán đơn hàng | GĐ12 có lịch thanh toán nhiều đợt và chặn điều phối khi chưa đủ điều kiện giao. | Chưa nối nguồn tài chính làm nguồn sự thật. Khi doanh nghiệp có hệ thống tài chính, kho nên nhận trạng thái được phép giao từ đó, tránh ghi nhận khoản thu trùng ở hai phân hệ. |
+| Cao | Chưa có ca nghiệm thu tại kho thật | Không thể khép bằng lập trình. Các ca GĐ9, GĐ13, GĐ36, GĐ37 và Local 5173 hiện là kiểm thử trên dữ liệu mẫu/tài khoản thử. | Cần thủ kho xác nhận, số đo thao tác thật và đối chiếu sổ doanh nghiệp. Giữ ngoài kết luận đánh giá chức năng cho đến khi có hồ sơ thực địa. |
+| Cao | Quy tắc giữ hàng và khái niệm tồn kho | GĐ37 đã thống nhất 5 trạng thái tồn kho (`physicalQty`, `unavailableQty`, `reservedQty`, `availableQty`, `inTransitQty`), đồng bộ `BR05` trên SRS, API `GET /api/stock/available` và cảnh báo đơn bán hàng. | Khi vận hành thực tế cần chốt ai được quyền tạo/hủy giữ hàng (`STOCK_RESERVATION`) và thời hạn giữ tối đa theo chính sách kinh doanh. |
+| Cao | Ngoại lệ tại cửa nhận/giao và điều chỉnh | GĐ13 tách ghi sổ, rời kho và thực nhận; GĐ31 xử lý lô cách ly chuyển hủy; GĐ32 chốt quy trình giao thiếu NCC gồm **2 phương án duy nhất** (chờ NCC giao bù hoặc lái xe mua trực tiếp + trình hóa đơn duyệt, nhập bằng phiếu `NK` Khác, không tự đóng thiếu và không tạo đơn mua mới); GĐ34 thêm xử lý khách nhận thiếu (`sales_return` / `reship_issue`); GĐ37 bổ sung kiểm thử lặp lại (`gd37_variants_and_plastic_traceability.test.js`) cho nhận nhiều đợt, hàng hỏng khóa lô, xe trễ, khách nhận thiếu 2 hướng và chứng từ điều chỉnh liên kết chứng từ gốc (`adjustedDocumentId`). | Ca thực tế cần xác nhận quyền, thời hạn xử lý ngoại lệ và biểu mẫu ký nhận của doanh nghiệp. |
+| Cao | Tính toàn vẹn sổ kho & phạm vi phân hệ | GĐ36 tinh gọn 6 phân hệ kế toán thuần ngoài phạm vi kho; bổ sung sổ sự kiện sổ kho bất biến (`stock_ledger_events`, hash chain SHA-256 + Merkle Root, dòng đảo `UNPOST_REVERSAL`, sự kiện `COST_ADJUST`) và checkpoint đọc-chỉ ngoài SQLite kèm màn hình đối chiếu và kiểm thử giả mạo (`gd36_e2e_hash_chain.test.js`). | Khi triển khai thực tế cần lưu bản sao checkpoint sang kho lưu trữ/máy chủ tách quyền với máy chủ ứng dụng. |
+| Trung bình–cao | QC nhà cung cấp & bằng chứng COA | GĐ9 lưu kết quả đạt/không đạt, tiêu chí, nhận xét và mã tham chiếu; GĐ33 tổng hợp tỷ lệ lỗi theo lô; GĐ37 hiển thị rõ **Tiêu chí áp dụng** và **Bằng chứng / COA** (mở trực tiếp liên kết nếu là URL) trên màn hình QC đầu vào. | Chưa cấu hình quy tắc lấy mẫu (AQL/số lượng mẫu) theo từng mặt hàng và hành động khắc phục NCC; chỉ cấu hình sau khi có tiêu chuẩn chất lượng chính thức của doanh nghiệp. |
+| Trung bình | Biến thể sản xuất nhựa (phạm vi kho) | GĐ37 đã bổ sung kiểm thử lặp lại cho trộn nhiều lô NVL gốc, dùng lại nhựa nghiền tái chế (kho `recycling`), cấp thêm/thay thế NVL có lý do vượt định mức (`overBomReason`), nhập thành phẩm nhiều đợt khi lệnh vẫn mở (sản xuất dở dang) và truy xuất thu hồi lô 2 chiều. | Giữ trong phạm vi quản lý kho và truy xuất lô; không mở rộng thành MRP/MES hoặc tính giá thành sản xuất đầy đủ khi chưa chốt phạm vi. |
+| Trung bình | Bố trí và an toàn kho (OSHA) | GĐ6B, GĐ10, GĐ21–22 có sơ đồ, POG tinh gọn kèm hướng dẫn 3 bước cho người mới, sức chứa cơ bản và checklist; GĐ33 bổ sung theo dõi đóng hành động khắc phục; GĐ37 giữ trống các ngưỡng tải trọng tầng kệ, chiều cao xếp tối đa và lối xe nâng kèm cảnh báo cấu hình rõ ràng theo khuyến nghị OSHA. | Không tự đặt số tải trọng giả định; cần hồ sơ kỹ thuật kệ và khảo sát mặt bằng thực tế trước khi nhập ngưỡng. |
+| Trung bình | Bộ KPI điều hành kho thống nhất | Đã có báo cáo tồn/tuổi hàng, giao đúng hạn, tỷ lệ QC lỗi và chốt bộ định nghĩa 5 KPI thống nhất bên dưới (kèm công thức và nguồn dữ liệu). | Chỉ công bố chỉ số khi có dữ liệu kiểm thử hoặc đo thực địa đủ phạm vi; không dùng số liệu ca mẫu đơn lẻ để kết luận hiệu suất toàn kho. |
+| Trung bình | Tích hợp thiết bị và thanh toán | Đã có QR qua webcam/tệp ảnh, nhập mã USB, in nhãn PDF và đối chiếu lịch thanh toán đơn hàng. | ERP/MES, cân điện tử, máy in trực tiếp, cảm biến nhiệt ẩm và nguồn tài chính làm nguồn sự thật cho trạng thái thanh toán nằm ngoài phạm vi lập trình hiện tại. |
 
-**Phạm vi đã làm ở GĐ33:** báo cáo tỷ lệ QC lỗi theo hồ sơ hiện có, theo dõi và đóng hành động khắc phục trong checklist an toàn, sửa cách diễn đạt KPI ô có hàng. **Không đánh dấu nghiệm thu tại kho thật** và không xem các phần trống cần chuẩn doanh nghiệp là đã hoàn tất.
+**Phạm vi đã hoàn thiện từ GĐ33 đến GĐ37:** tinh gọn đúng phạm vi kho & kế toán kho, sổ sự kiện sổ kho bất biến + checkpoint ngoài SQLite, thống nhất 5 trạng thái tồn kho & `BR05`, hiển thị tiêu chí QC + liên kết COA, cảnh báo cấu hình ngưỡng an toàn OSHA, kiểm thử lặp lại các biến thể giao nhận/điều chỉnh và sản xuất nhựa, chốt bộ định nghĩa KPI thống nhất. **Không đánh dấu nghiệm thu tại kho thật** và không xem các phần trống cần chuẩn doanh nghiệp là đã hoàn tất.
+
+## Bộ KPI điều hành kho thống nhất
+
+Chỉ công bố kết quả cho từng KPI khi có bộ dữ liệu kiểm thử định kỳ hoặc số đo thực địa tương ứng (ghi rõ kỳ đo, phạm vi kho và nguồn dữ liệu).
+
+| STT | Tên KPI | Công thức định nghĩa | Nguồn dữ liệu trong hệ thống | Quy tắc công bố / Giới hạn |
+| :-: | --- | --- | --- | --- |
+| 1 | **Độ chính xác tồn theo ô/lô** (*Inventory Accuracy*) | `(Số dòng ô/lô khớp sổ không chênh lệch / Tổng số dòng ô/lô được kiểm kê trong kỳ) × 100%` | `stocktakes`, `stocktake_lines` (kết quả đối chiếu sau vòng 2 / xác minh trên cùng mốc cắt tồn) | Phải ghi rõ số lượng ô/lô kiểm kê và kỳ kiểm kê; không gọi kết quả kiểm 1 lô đơn lẻ là độ chính xác toàn kho. |
+| 2 | **Tỷ lệ sai soạn** (*Picking Error Rate*) | `(Số dòng xuất/giao phát sinh sai mã hàng, sai lô hoặc sai số lượng so với phiếu xuất / Tổng số dòng đã soạn xuất trong kỳ) × 100%` | `delivery_receipt_lines` (chênh lệch thực nhận), `delivery_shortage_resolutions`, phiếu điều chỉnh `inventory_documents.adjusted_document_id` có nguyên nhân sai soạn | Chỉ tính lỗi phát sinh từ khâu soạn/giao kho; tách riêng với hư hỏng do vận chuyển hoặc khách đổi ý. |
+| 3 | **Thời gian nhận–cất** (*Dock-to-Stock Time*) | `Trung bình (Thời điểm ghi sổ phiếu chuyển vào ô cất − Thời điểm ghi nhận hàng đến/lập phiếu nhập lô)` (đơn vị: giờ) | `inventory_documents` (`NK` → `incoming_quality_checks` → `CK` nội bộ / chuyển vị trí cất hàng) và `audit_logs` | Đo trên mẫu thực địa hoặc nhật ký vận hành thật; thời gian chạy script kiểm thử tự động không đại diện cho thời gian thao tác thực tế. |
+| 4 | **Tỷ lệ QC không đạt** (*Incoming QC Defect Rate*) | `(Số lô kết luận không đạt / Tổng số lô đã có kết luận QC trong kỳ) × 100%` | `incoming_quality_checks` (báo cáo tỷ lệ QC lỗi theo nhà cung cấp / tháng – GĐ33) | Chỉ tính trên các lô đã có kết luận (`passed` / `failed`), không gộp lô đang chờ kiểm (`quarantine`). |
+| 5 | **Tỷ lệ giao đủ & đúng hạn** (*OTIF – On-Time In-Full*) | `(Số chuyến/đơn giao đúng hẹn hoặc trước hẹn VÀ khách xác nhận nhận đủ 100% số lượng / Tổng số chuyến/đơn hoàn tất giao trong kỳ) × 100%` | `delivery_trips`, `delivery_trip_documents`, `delivery_receipts`, `delivery_receipt_lines` | Phải thỏa đồng thời 2 điều kiện **đúng hạn** (không có sự cố `issue` trễ hẹn) và **đủ số lượng** (`received_qty >= shipped_qty`). |
 
 ## Đối chiếu nguyên tắc nghiệp vụ kho
 

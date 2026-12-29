@@ -12,13 +12,12 @@ function DiagramNode({ node, onSelect }) {
 
   return (
     <Tooltip title={tip}>
-      <div
-        role="button"
+      <button
+        type="button"
         tabIndex={active ? 0 : -1}
         aria-disabled={!active}
         className="process-node"
         onClick={() => active && onSelect?.(node)}
-        onKeyDown={(e) => active && e.key === 'Enter' && onSelect?.(node)}
         style={{
           position: 'absolute',
           left: node.x,
@@ -29,9 +28,13 @@ function DiagramNode({ node, onSelect }) {
           cursor: active ? 'pointer' : 'not-allowed',
           opacity: active ? 1 : 0.5,
           userSelect: 'none',
+          background: 'none',
+          border: 0,
+          padding: 0,
+          font: 'inherit',
         }}
       >
-        <div
+        <span
           className="process-tile"
           style={{
             width: 56,
@@ -49,9 +52,9 @@ function DiagramNode({ node, onSelect }) {
           }}
         >
           <Icon />
-        </div>
+        </span>
         <Typography.Text style={{ textAlign: 'center', lineHeight: 1.3 }}>{node.label}</Typography.Text>
-      </div>
+      </button>
     </Tooltip>
   );
 }

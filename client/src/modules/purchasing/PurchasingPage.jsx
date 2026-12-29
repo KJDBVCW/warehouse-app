@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { App, Input, Modal, Typography } from 'antd';
 import {
   AppstoreOutlined,
-  BarChartOutlined,
   CheckOutlined,
   CloseOutlined,
   EditOutlined,
-  EnvironmentOutlined,
   FileDoneOutlined,
   HistoryOutlined,
   ImportOutlined,
@@ -28,8 +26,12 @@ import DocumentListShell from '../../components/DocumentListShell.jsx';
 import ProcessDiagram from '../../components/ProcessDiagram.jsx';
 import ReferenceLinks from '../../components/ReferenceLinks.jsx';
 import ScrollableModuleTabs from '../../components/ScrollableModuleTabs.jsx';
-import { DocStatusTag } from '../warehouse/InventoryDocModal.jsx';
+import InventoryDocModal, { DocStatusTag } from '../warehouse/InventoryDocModal.jsx';
 import InventoryDocTab from '../warehouse/InventoryDocTab.jsx';
+import InvoicesPage from '../invoices/InvoicesPage.jsx';
+import InvoiceModal from '../invoices/InvoiceModal.jsx';
+import { reportPath } from '../reports/reportLinks.js';
+import { CommercialForm, CommercialRegister, commercialLabel } from '../commercial/CommercialForms.jsx';
 import PurchaseOrderModal, { ReceiptStatusTag } from './PurchaseOrderModal.jsx';
 
 /**
@@ -43,11 +45,11 @@ export default function PurchasingPage() {
   const { user } = useAuth();
   const { can } = useCan();
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'process');
   const [modalOpen, setModalOpen] = useState(false);
+  const [processForm, setProcessForm] = useState(null);
   const [openId, setOpenId] = useState(null);
   const [reloadToken, setReloadToken] = useState(0);
   const [reasonAction, setReasonAction] = useState({ open: false, action: null, row: null, title: '', desc: '', text: '' });
@@ -248,27 +250,30 @@ export default function PurchasingPage() {
 
   const canReceipts = can('PURCHASE_ORDER', 'view') && can('INV_RECEIPT', 'view');
   const canReturns = can('PURCHASE_ORDER', 'view') && can('INV_ISSUE', 'view');
+  const commercialKinds = ['contract', 'discount'];
+  const canUseCommercial = (kind, action) => can('PURCHASE_ORDER', action) && (kind !== 'discount' || can('INVOICE'));
 
   const processNodes = [
-    { key: 'dmh', label: 'Đơn mua hàng', Icon: ShoppingCartOutlined, x: 140, y: 92, tick: 'up', allowed: can('PURCHASE_ORDER', 'view'), actionHint: 'Mở danh sách Đơn mua hàng' },
-    { key: 'receipt', label: 'Nhận hàng hóa, vật tư', Icon: ImportOutlined, x: 350, y: 92, tick: 'up', allowed: canReceipts, actionHint: 'Mở tab Nhập mua hàng' },
-    { key: 'inv-in', label: 'Đối chiếu hóa đơn mua', Icon: FileDoneOutlined, x: 560, y: 92, tick: 'up', allowed: can('INVOICE', 'view'), actionHint: 'Xem hóa đơn mua vào và phiếu nhập liên quan' },
-    { key: 'return', label: 'Trả lại hàng mua', Icon: RollbackOutlined, x: 350, y: 278, tick: 'down', allowed: canReturns, actionHint: 'Mở tab Trả lại hàng mua' },
+    { key: 'dmh', label: 'Đơn mua hàng', Icon: ShoppingCartOutlined, x: 140, y: 92, tick: 'up', allowed: can('PURCHASE_ORDER', 'create'), actionHint: 'Lập đơn mua hàng' },
+    { key: 'receipt', label: 'Nhận hàng hóa, vật tư', Icon: ImportOutlined, x: 350, y: 92, tick: 'up', allowed: can('INV_RECEIPT', 'create'), actionHint: 'Lập phiếu nhập mua' },
+    { key: 'inv-in', label: 'Nhận hóa đơn', Icon: FileDoneOutlined, x: 560, y: 92, tick: 'up', allowed: can('INVOICE', 'create'), actionHint: 'Nhập hóa đơn mua vào' },
+    { key: 'return', label: 'Trả lại hàng mua', Icon: RollbackOutlined, x: 350, y: 278, tick: 'down', allowed: can('INV_ISSUE', 'create'), actionHint: 'Lập phiếu trả lại hàng mua' },
+    { key: 'contract', label: commercialLabel('purchase', 'contract'), Icon: FileDoneOutlined, x: 140, y: 278, tick: 'down', allowed: canUseCommercial('contract', 'create') },
+    { key: 'discount', label: commercialLabel('purchase', 'discount'), Icon: FileDoneOutlined, x: 560, y: 278, tick: 'down', allowed: canUseCommercial('discount', 'create') },
   ];
 
   const processShortcuts = [
     { key: 'ncc', label: 'Nhà cung cấp', Icon: TeamOutlined, to: '/catalog/partners', allowed: can('CAT_PARTNER', 'view') },
     { key: 'items', label: 'Hàng hóa, vật tư', Icon: AppstoreOutlined, to: '/catalog/items', allowed: can('CAT_ITEM', 'view') },
-    { key: 'loc', label: 'Tồn theo vị trí', Icon: EnvironmentOutlined, to: '/reports?tab=by-location', allowed: can('REPORT', 'view') },
-    { key: 'nxt', label: 'Báo cáo NXT', Icon: BarChartOutlined, to: '/reports?tab=nxt', allowed: can('REPORT', 'view') },
     { key: 'cfg', label: 'Cấu hình duyệt', Icon: SettingOutlined, to: '/admin/approval', allowed: can('SYS_APPROVAL_CONFIG', 'view') },
   ];
 
   const onSelectProcessNode = (node) => {
-    if (node.key === 'dmh') setActiveTab('po');
-    else if (node.key === 'receipt') setActiveTab('purchase-receipts');
-    else if (node.key === 'return') setActiveTab('purchase-returns');
-    else if (node.key === 'inv-in') navigate('/invoices?direction=purchase');
+    if (node.key === 'dmh') openPo(null);
+    else if (node.key === 'receipt') setProcessForm({ docType: 'NK', reason: 'purchase' });
+    else if (node.key === 'return') setProcessForm({ docType: 'XK', reason: 'supplier_return' });
+    else if (node.key === 'inv-in') setProcessForm({ docType: 'invoice' });
+    else if (commercialKinds.includes(node.key)) setProcessForm({ docType: 'commercial', kind: node.key });
   };
 
   const tabItems = [
@@ -279,7 +284,7 @@ export default function PurchasingPage() {
         <ProcessDiagram
           title="NGHIỆP VỤ MUA HÀNG"
           nodes={processNodes}
-          width={700}
+          width={720}
           shortcuts={processShortcuts}
           onSelectNode={onSelectProcessNode}
         />
@@ -360,11 +365,33 @@ export default function PurchasingPage() {
     });
   }
 
+  if (can('INVOICE')) tabItems.push({
+    key: 'purchase-invoices', label: 'Nhận hóa đơn',
+    children: <InvoicesPage fixedDirection="purchase" title="Nhận hóa đơn" />,
+  });
+  for (const kind of commercialKinds.filter((key) => canUseCommercial(key, 'view'))) tabItems.push({
+    key: kind, label: commercialLabel('purchase', kind), children: <CommercialRegister key={kind} direction="purchase" kind={kind} />,
+  });
+
+  if (searchParams.get('tab') === 'detail') return <Navigate replace to={reportPath('purchasing')} />;
   return (
     <>
       <ScrollableModuleTabs activeKey={activeTab} onChange={setActiveTab} items={tabItems} />
 
       <PurchaseOrderModal orderId={openId} open={modalOpen} onClose={() => setModalOpen(false)} onChanged={triggerReload} />
+      {processForm?.docType === 'commercial' ? (
+        <CommercialForm direction="purchase" kind={processForm.kind} onClose={() => setProcessForm(null)} />
+      ) : processForm?.docType === 'invoice' ? (
+        <InvoiceModal open fixedDirection="purchase" initialValues={{ direction: 'purchase' }}
+          onClose={() => setProcessForm(null)} onChanged={() => qc.invalidateQueries({ queryKey: ['invoices'] })} />
+      ) : processForm && (
+        <InventoryDocModal open docType={processForm.docType} viewMode="purchasing" initialValues={{ reason: processForm.reason }}
+          onClose={() => setProcessForm(null)} onChanged={() => {
+            qc.invalidateQueries({ queryKey: ['inv-docs'] });
+            qc.invalidateQueries({ queryKey: ['registers'] });
+            triggerReload();
+          }} />
+      )}
 
       <Modal
         open={reasonAction.open}

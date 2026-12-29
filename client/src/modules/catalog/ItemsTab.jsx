@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  App, Button, Card, Checkbox, Col, Drawer, Empty, Form, Image, Input, InputNumber, Modal, Row, Select, Space, Table, Tabs, Tag, Tree, Typography, Upload,
+  Alert, App, Button, Card, Checkbox, Col, Drawer, Empty, Form, Image, Input, InputNumber, Modal, Row, Select, Space, Table, Tabs, Tag, Tree, Typography, Upload,
 } from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined, PrinterOutlined, UploadOutlined } from '@ant-design/icons';
 import { catalogApi, LABELS, toOptions } from '../../api/catalog.js';
@@ -15,14 +15,23 @@ export default function ItemsTab() {
   const { message } = App.useApp();
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
+  const groupsOnly = params.get('view') === 'groups';
+  const missingPackOnly = params.get('missingPack') === '1';
   const groups = useGroups();
   const [filters, setFilters] = useState({ page: 1, pageSize: 20 });
-  const items = useQuery({ queryKey: ['items', filters], queryFn: () => catalogApi.items(filters) });
+  const queryFilters = missingPackOnly ? { ...filters, status: 'active', page: 1, pageSize: 200 } : filters;
+  const items = useQuery({ queryKey: ['items', queryFilters], queryFn: () => catalogApi.items(queryFilters), enabled: !groupsOnly });
   const [editGroup, setEditGroup] = useState(null);
   const [openItemId, setOpenItemId] = useState(Number(params.get('open')) || null);
   const [creating, setCreating] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [selected, setSelected] = useState([]);
+
+  const hasPack = (r) => !!(r.packType && r.packQty > 0 && r.packLengthCm > 0 && r.packWidthCm > 0 && r.packHeightCm > 0);
+  const tableRows = useMemo(() => {
+    const raw = items.data?.data ?? [];
+    return missingPackOnly ? raw.filter((r) => !hasPack(r)) : raw;
+  }, [items.data, missingPackOnly]);
 
   useEffect(() => {
     const id = Number(params.get('open'));
@@ -64,18 +73,36 @@ export default function ItemsTab() {
     { title: 'ĐVT', dataIndex: 'baseUnitCode', width: 70 },
     { title: 'Lô', dataIndex: 'lotTracked', width: 60, align: 'center', render: (v) => (v ? <Tag color="purple">Lô</Tag> : '') },
     { title: 'Tồn min / max', key: 'mm', width: 130, render: (_, r) => (r.minStock !== null || r.maxStock !== null ? `${fmtQty(r.minStock)} / ${fmtQty(r.maxStock)}` : '') },
+    {
+      title: 'Quy cách POG',
+      key: 'pack',
+      width: 170,
+      render: (_, r) =>
+        hasPack(r) ? (
+          <Tag color="green">Đủ quy cách</Tag>
+        ) : (
+          <Space size={4}>
+            <Tag color="orange">Thiếu quy cách</Tag>
+            {can('CAT_ITEM', 'update') && (
+              <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setOpenItemId(r.id)}>
+                Khai báo
+              </Button>
+            )}
+          </Space>
+        ),
+    },
     { title: 'Trạng thái', dataIndex: 'status', width: 120, render: (s) => <StatusTag status={s} /> },
   ];
 
   return (
     <Row gutter={16}>
-      <Col xs={24} lg={6}>
+      <Col xs={24} lg={groupsOnly ? 24 : 6}>
         <Card
-          title="Nhóm vật tư"
+          title={groupsOnly ? 'Nhóm vật tư, hàng hóa, dịch vụ' : 'Nhóm vật tư'}
           extra={
             <Space size={4}>
-              {can('CAT_ITEM', 'create') && <Button size="small" icon={<PlusOutlined />} onClick={() => setEditGroup({ parentId: filters.groupId ?? null })} />}
-              {can('CAT_ITEM', 'update') && selectedGroup && <Button size="small" icon={<EditOutlined />} onClick={() => setEditGroup(selectedGroup)} />}
+              {can('CAT_ITEM', 'create') && <Button size="small" aria-label="Thêm nhóm" icon={<PlusOutlined />} onClick={() => setEditGroup({ parentId: filters.groupId ?? null })} />}
+              {can('CAT_ITEM', 'update') && selectedGroup && <Button size="small" aria-label="Sửa nhóm" icon={<EditOutlined />} onClick={() => setEditGroup(selectedGroup)} />}
             </Space>
           }
         >
@@ -89,7 +116,7 @@ export default function ItemsTab() {
           />
         </Card>
       </Col>
-      <Col xs={24} lg={18}>
+      {!groupsOnly && <Col xs={24} lg={18}>
         <Card
           title={selectedGroup ? `Vật tư hàng hóa – nhóm ${selectedGroup.name}` : 'Vật tư hàng hóa'}
           extra={
@@ -99,6 +126,20 @@ export default function ItemsTab() {
             </Space>
           }
         >
+          {missingPackOnly && (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 12 }}
+              message={`Đang lọc ${tableRows.length} mặt hàng chưa khai báo quy cách đóng gói (POG)`}
+              description="Bấm nút Khai báo ở từng dòng, kéo xuống mục Quy cách đóng gói (Loại kiện, SL/kiện, Dài × Rộng × Cao) rồi bấm Lưu."
+              action={
+                <Button size="small" onClick={() => setParams({})}>
+                  Xem tất cả mặt hàng
+                </Button>
+              }
+            />
+          )}
           <Space wrap style={{ marginBottom: 12 }}>
             <Input.Search allowClear placeholder="Tìm mã, tên hàng" style={{ width: 240 }} onSearch={(q) => setFilter({ q })} />
             <Select allowClear placeholder="Loại" style={{ width: 170 }} options={toOptions(LABELS.itemType)} onChange={(itemType) => setFilter({ itemType })} />
@@ -110,19 +151,23 @@ export default function ItemsTab() {
             size="small"
             loading={items.isLoading}
             columns={columns}
-            scroll={{ x: 1100 }}
-            dataSource={items.data?.data ?? []}
-            pagination={{
-              current: filters.page,
-              pageSize: filters.pageSize,
-              total: items.data?.total ?? 0,
-              showSizeChanger: true,
-              showTotal: (t) => `${t} mặt hàng`,
-              onChange: (page, pageSize) => setFilters((f) => ({ ...f, page, pageSize })),
-            }}
+            scroll={{ x: 1220 }}
+            dataSource={tableRows}
+            pagination={
+              missingPackOnly
+                ? { pageSize: 20, showTotal: (t) => `${t} mặt hàng thiếu quy cách` }
+                : {
+                    current: filters.page,
+                    pageSize: filters.pageSize,
+                    total: items.data?.total ?? 0,
+                    showSizeChanger: true,
+                    showTotal: (t) => `${t} mặt hàng`,
+                    onChange: (page, pageSize) => setFilters((f) => ({ ...f, page, pageSize })),
+                  }
+            }
           />
         </Card>
-      </Col>
+      </Col>}
       {editGroup && <GroupModal group={editGroup} groups={groups.data ?? []} onClose={() => setEditGroup(null)} onSaved={refresh} onToggle={(g) => toggle(catalogApi.group, g, `nhóm ${g.code}`)} />}
       {(creating || openItemId) && (
         <ItemDrawer
@@ -231,7 +276,7 @@ function ItemGeneralForm({ item, onSaved }) {
         <Col span={8}><Form.Item name="groupId" label="Nhóm"><Select allowClear showSearch optionFilterProp="label" placeholder="Chọn nhóm vật tư" options={activeOptions(groups.data)} /></Form.Item></Col>
         <Col span={8}>
           <Form.Item name="baseUnitId" label="Đơn vị tính chính" rules={[{ required: true, message: 'Chọn đơn vị.' }]}
-            extra={locked ? 'Đã có phát sinh, không đổi được (BR12).' : undefined}>
+            extra={locked ? 'Đã có phát sinh, không đổi được đơn vị tính chính.' : undefined}>
             <Select showSearch optionFilterProp="label" placeholder="Chọn ĐVT cơ bản" disabled={locked} options={activeOptions(units.data)} />
           </Form.Item>
         </Col>

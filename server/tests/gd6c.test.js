@@ -34,6 +34,7 @@ function snapshotServerData() {
     fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
       const full = path.join(dir, e.name);
       if (e.isDirectory()) return walk(full);
+      if (/\.sqlite-(wal|shm|journal)$/i.test(e.name)) return [];
       const st = fs.statSync(full);
       return [`${path.relative(dataDir, full)}:${st.size}:${st.mtimeMs}`];
     });

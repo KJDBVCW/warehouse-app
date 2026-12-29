@@ -3,6 +3,7 @@ import { getNumberSetting } from '../../core/settings.js';
 import { notFound } from '../../core/errors/index.js';
 import { fromMilli, toMilli } from '../../core/qty.js';
 import { allowedWarehouseIds, assertWarehouseAccess } from '../../core/warehouseScope.js';
+import { activeReservations } from '../../core/reservations.js';
 import { ALLOW_NON_AVAILABLE_LOT_REASONS } from '../../core/posting/index.js';
 import { evaluateStorageCondition } from '../../core/storageConditions.js';
 import {
@@ -598,9 +599,73 @@ export function getAvailableStock({ itemId, warehouseId, binId, lotId }, user) {
     .all(...params);
 
   const totalQtyMilli = rows.reduce((s, r) => s + r.qty_milli, 0);
-  return {
-    totalQty: fromMilli(totalQtyMilli),
-    byBinLot: rows.map((r) => ({
+  const allowed = warehouseId ? [warehouseId] : allowedWarehouseIds(user);
+
+  // Tồn đã giữ chủ động theo khóa (kho, ô, mặt hàng, lô)
+  const reservedByKey = new Map();
+  const hasResTable = !!db()
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'stock_reservations'")
+    .get();
+  if (hasResTable) {
+    const resRows = activeReservations({
+      ...(warehouseId ? { warehouseId } : {}),
+      ...(itemId ? { itemId } : {}),
+      ...(binId ? { binId } : {}),
+      ...(lotId ? { lotId } : {}),
+    });
+    const allowedSet = allowed === null ? null : new Set(allowed);
+    for (const r of resRows) {
+      if (allowedSet && !allowedSet.has(r.warehouse_id)) continue;
+      const k = `${r.warehouse_id}|${r.bin_id}|${r.item_id}|${r.lot_id ?? 0}`;
+      reservedByKey.set(k, (reservedByKey.get(k) ?? 0) + Number(r.remaining_milli || 0));
+    }
+  }
+
+  // Hàng đang vận chuyển (in_transit_ledger) trong phạm vi lọc
+  let inTransitMilli = 0;
+  const hasTransitTable = !!db()
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'in_transit_ledger'")
+    .get();
+  if (hasTransitTable && !binId) {
+    const tWhere = [];
+    const tParams = [];
+    if (warehouseId) {
+      tWhere.push('(from_warehouse_id = ? OR to_warehouse_id = ?)');
+      tParams.push(warehouseId, warehouseId);
+    } else if (allowed !== null) {
+      const ph = allowed.map(() => '?').join(',') || 'NULL';
+      tWhere.push(`(from_warehouse_id IN (${ph}) OR to_warehouse_id IN (${ph}))`);
+      tParams.push(...allowed, ...allowed);
+    }
+    if (itemId) {
+      tWhere.push('item_id = ?');
+      tParams.push(itemId);
+    }
+    if (lotId) {
+      tWhere.push('lot_id = ?');
+      tParams.push(lotId);
+    }
+    const tSql = `SELECT COALESCE(SUM(qty_in_milli - qty_out_milli), 0) FROM in_transit_ledger${
+      tWhere.length ? ` WHERE ${tWhere.join(' AND ')}` : ''
+    }`;
+    inTransitMilli = Math.max(0, Number(db().prepare(tSql).pluck().get(...tParams) ?? 0));
+  }
+
+  let unavailableMilli = 0;
+  let reservedTotalMilli = 0;
+  let availableTotalMilli = 0;
+
+  const byBinLot = rows.map((r) => {
+    const isExpired = r.lot_status === 'expired' || (!!r.exp_date && r.exp_date < curDate);
+    const isUnavailable = isExpired || r.lot_status === 'quarantine' || r.lot_status === 'locked';
+    const k = `${r.warehouse_id}|${r.bin_id}|${r.item_id}|${r.lot_id ?? 0}`;
+    const resMilli = isUnavailable ? 0 : Math.min(r.qty_milli, reservedByKey.get(k) ?? 0);
+    const availMilli = isUnavailable ? 0 : Math.max(0, r.qty_milli - resMilli);
+    if (isUnavailable) unavailableMilli += r.qty_milli;
+    reservedTotalMilli += resMilli;
+    availableTotalMilli += availMilli;
+
+    return {
       warehouseId: r.warehouse_id,
       warehouseCode: r.warehouse_code,
       warehouseName: r.warehouse_name,
@@ -615,9 +680,23 @@ export function getAvailableStock({ itemId, warehouseId, binId, lotId }, user) {
       lotNo: r.lot_no,
       expDate: r.exp_date,
       lotStatus: r.lot_status,
-      isExpired: r.lot_status === 'expired' || (!!r.exp_date && r.exp_date < curDate),
+      isExpired,
       qty: fromMilli(r.qty_milli),
-    })),
+      reservedQty: fromMilli(resMilli),
+      availableQty: fromMilli(availMilli),
+    };
+  });
+
+  return {
+    totalQty: fromMilli(totalQtyMilli),
+    summary: {
+      physicalQty: fromMilli(totalQtyMilli),
+      unavailableQty: fromMilli(unavailableMilli),
+      reservedQty: fromMilli(reservedTotalMilli),
+      availableQty: fromMilli(availableTotalMilli),
+      inTransitQty: fromMilli(inTransitMilli),
+    },
+    byBinLot,
   };
 }
 

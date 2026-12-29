@@ -18,22 +18,27 @@ import {
   Typography,
 } from 'antd';
 import {
+  AppstoreOutlined,
   CameraOutlined,
   DownloadOutlined,
+  EnvironmentOutlined,
+  FileTextOutlined,
+  InboxOutlined,
   PrinterOutlined,
   QrcodeOutlined,
   ReloadOutlined,
+  TagOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { qrApi } from '../../api/qr.js';
 import QrScannerModal from '../../components/QrScannerModal.jsx';
 
 const ENTITY_OPTIONS = [
-  { value: 'bin', label: 'Ô vị trí (LOC:)' },
-  { value: 'rack', label: 'Kệ kho (RCK:)' },
-  { value: 'item', label: 'Mặt hàng (ITM:)' },
-  { value: 'lot', label: 'Lô hàng (LOT:)' },
-  { value: 'document', label: 'Chứng từ kho (DOC:)' },
+  { value: 'bin', label: 'Ô vị trí trong kho' },
+  { value: 'rack', label: 'Kệ kho' },
+  { value: 'item', label: 'Vật tư / hàng hóa' },
+  { value: 'lot', label: 'Lô hàng' },
+  { value: 'document', label: 'Chứng từ kho' },
 ];
 
 const SOURCE_TAGS = {
@@ -116,7 +121,7 @@ export default function QrToolsTab() {
         docKind: first.docKind,
         errorCorrectionLevel: ecLevel,
       });
-      message.success(`Đã tải ảnh QR mẫu: ${fileName}. Bạn có thể kéo thả tệp này vào tab "Quét từ tệp ảnh QR" để kiểm thử ngay.`);
+      message.success(`Đã tải ảnh tem QR: ${fileName}.`);
     } catch (err) {
       message.error(err?.message || 'Không tải được ảnh QR.');
     } finally {
@@ -141,142 +146,186 @@ export default function QrToolsTab() {
 
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      <Row gutter={[16, 16]}>
-        <Col xs={24} lg={10}>
-          <Card title="Quét mã QR trên máy tính / laptop">
-            <Alert
-              type="info"
-              showIcon
-              style={{ marginBottom: 12 }}
-              message="Hoạt động trọn vẹn không cần điện thoại"
-              description="Hỗ trợ cả Webcam laptop (chế độ chính), giải mã từ tệp ảnh .png/.jpg (dự phòng khi webcam mờ hoặc PC không có camera), máy quét USB cầm tay và nhập mã thủ công."
-            />
-            <Button type="primary" size="large" icon={<QrcodeOutlined />} block onClick={() => setScannerOpen(true)}>
-              Mở khung quét QR (Webcam / Tệp ảnh)
-            </Button>
-            <Divider style={{ margin: '14px 0' }} />
-            <Typography.Text strong>Quy ước mã QR ngắn gọn tối ưu cho Webcam:</Typography.Text>
-            <Space direction="vertical" size={6} style={{ width: '100%', marginTop: 8 }}>
-              {[
-                { color: 'blue', code: 'LOC:<kho>/<ô>', desc: 'Ô vị trí trong kho' },
-                { color: 'cyan', code: 'RCK:<kho>/<kệ>', desc: 'Kệ kho' },
-                { color: 'green', code: 'ITM:<mã hàng>', desc: 'Vật tư / hàng hóa' },
-                { color: 'purple', code: 'LOT:<mã hàng>/<lô>', desc: 'Lô hàng theo HSD' },
-                { color: 'geekblue', code: 'DOC:<số phiếu>', desc: 'Phiếu kho / Đơn / Lệnh / Kiểm kê' },
-              ].map((row) => (
-                <div key={row.code} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
-                  <Tag color={row.color} style={{ margin: 0, fontFamily: 'monospace', minWidth: 148 }}>
-                    {row.code}
-                  </Tag>
-                  <Typography.Text type="secondary">{row.desc}</Typography.Text>
-                </div>
-              ))}
-            </Space>
-          </Card>
-        </Col>
+      <Card size="small">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+          <div>
+            <Typography.Text strong style={{ fontSize: 15, display: 'block' }}>
+              Quét mã QR tra cứu nhanh
+            </Typography.Text>
+            <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+              Quét bằng camera, chọn ảnh tem QR hoặc dùng máy quét USB để mở nhanh vị trí, kệ, vật tư, lô hàng và chứng từ.
+            </Typography.Text>
+          </div>
+          <Button type="primary" size="large" icon={<QrcodeOutlined />} onClick={() => setScannerOpen(true)}>
+            Mở khung quét QR
+          </Button>
+        </div>
+      </Card>
 
-        <Col xs={24} lg={14}>
-          <Card title="Tạo & tải ảnh QR mẫu (khổ lớn ≥ 6 × 6 cm)">
-            <Row gutter={[16, 12]} align="middle">
-              <Col xs={24} md={15}>
-                <Space direction="vertical" style={{ width: '100%' }} size={10}>
-                  <Select placeholder="Chọn đối tượng cần tạo mã QR"
-                    style={{ width: '100%' }}
-                    value={entityType}
-                    options={ENTITY_OPTIONS}
-                    onChange={(v) => {
-                      setEntityType(v);
+      <Card title="Tạo & in tem QR (khổ lớn ≥ 6 × 6 cm)">
+        <Row gutter={[20, 16]} align="top">
+          <Col xs={24} lg={8}>
+            <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
+              1. Chọn loại tem cần tạo
+            </Typography.Text>
+            <div style={{ display: 'grid', gap: 8 }}>
+              {[
+                { key: 'bin', icon: <EnvironmentOutlined />, color: '#1677ff', bg: '#e6f4ff', title: 'Ô vị trí trong kho', desc: 'Dán tại ô lưu trữ, ô sàn, ô nhận hàng' },
+                { key: 'rack', icon: <AppstoreOutlined />, color: '#08979c', bg: '#e6fffb', title: 'Kệ kho', desc: 'Dán đầu dãy kệ để mở nhanh sơ đồ kệ' },
+                { key: 'item', icon: <InboxOutlined />, color: '#389e0d', bg: '#f6ffed', title: 'Vật tư / hàng hóa', desc: 'Dán trên bao bì, thùng hoặc bảng mã hàng' },
+                { key: 'lot', icon: <TagOutlined />, color: '#722ed1', bg: '#f9f0ff', title: 'Lô hàng', desc: 'Dán theo lô nhập để theo dõi QC và hạn dùng' },
+                { key: 'document', icon: <FileTextOutlined />, color: '#2f54eb', bg: '#f0f5ff', title: 'Chứng từ kho', desc: 'In kèm phiếu nhập, xuất, chuyển, lệnh SX, kiểm kê' },
+              ].map((row) => {
+                const active = entityType === row.key;
+                return (
+                  <div
+                    key={row.key}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      setEntityType(row.key);
                       setSelectedIds([]);
                     }}
-                  />
-
-                  <div>
-                    <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
-                      Độ bền mã QR (tỷ lệ bẩn/trầy mà vẫn quét được):
-                    </Typography.Text>
-                    <Radio.Group title="Chọn độ bền mã QR (tỷ lệ bẩn/trầy mà vẫn quét được)" value={ecLevel} onChange={(e) => setEcLevel(e.target.value)} size="small">
-                      <Tooltip title="Khuyên dùng cho Webcam laptop, ảnh trên màn hình và phiếu in A4 – chấm thưa, bắt nét nhanh nhất.">
-                        <Radio.Button value="M">M – Quét nhanh (chịu bẩn 15%)</Radio.Button>
-                      </Tooltip>
-                      <Tooltip title="Khuyên dùng khi in tem khổ lớn dán ngoài kệ/ô kho nhựa dễ bám bụi, trầy xước.">
-                        <Radio.Button value="Q">Q – Dán kệ bền (chịu bẩn 25%)</Radio.Button>
-                      </Tooltip>
-                    </Radio.Group>
-                  </div>
-
-                  <Select
-                    mode="multiple"
-                    allowClear
-                    showSearch
-                    filterOption={false}
-                    onSearch={setTargetSearch}
-                    loading={targetsQ.isLoading}
-                    style={{ width: '100%' }}
-                    placeholder="Chọn một hoặc nhiều đối tượng trong phạm vi quyền để tạo ảnh/tem QR..."
-                    value={selectedIds}
-                    onChange={setSelectedIds}
-                    options={targets.map((t) => ({ value: t.id, label: `${t.label} — ${t.qrText}` }))}
-                    maxTagCount={3}
-                  />
-
-                  <Space wrap>
-                    <Button
-                      type="primary"
-                      icon={<DownloadOutlined />}
-                      disabled={!selectedItems.length}
-                      loading={busy}
-                      onClick={handleDownloadPng}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setEntityType(row.key);
+                        setSelectedIds([]);
+                      }
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      cursor: 'pointer',
+                      border: `1px solid ${active ? row.color : '#f0f0f0'}`,
+                      background: active ? row.bg : '#fafafa',
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 30,
+                        height: 30,
+                        borderRadius: 6,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        background: row.bg,
+                        color: row.color,
+                        fontSize: 15,
+                        flexShrink: 0,
+                      }}
                     >
-                      Tải ảnh PNG mẫu
-                    </Button>
-                    <Button
-                      icon={<PrinterOutlined />}
-                      disabled={!selectedItems.length}
-                      loading={busy}
-                      onClick={handlePrintSheet}
-                    >
-                      In tờ PDF khổ lớn ({selectedItems.length} tem, 6×6 cm)
-                    </Button>
-                  </Space>
-                </Space>
-              </Col>
-
-              <Col xs={24} md={9} style={{ textAlign: 'center' }}>
-                <div
-                  style={{
-                    border: previewUrl ? '1.5px solid #91caff' : '1px dashed #d9d9d9',
-                    borderRadius: 10,
-                    padding: 12,
-                    minHeight: 196,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    background: previewUrl ? '#ffffff' : '#fafafa',
-                    boxShadow: previewUrl ? '0 2px 8px rgba(0,0,0,0.05)' : 'none',
-                  }}
-                >
-                  {previewUrl ? (
-                    <>
-                      <Tag color="blue" style={{ marginBottom: 6 }}>
-                        Mức {ecLevel === 'Q' ? 'Q (25%)' : 'M (15%)'}
-                      </Tag>
-                      <img src={previewUrl} alt="Xem trước mã QR" style={{ width: 136, height: 136 }} />
-                      <Typography.Text strong code style={{ marginTop: 6, fontSize: 12 }}>
-                        {previewText}
+                      {row.icon}
+                    </span>
+                    <div style={{ lineHeight: 1.35 }}>
+                      <div style={{ fontWeight: 600, fontSize: 13 }}>{row.title}</div>
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        {row.desc}
                       </Typography.Text>
-                    </>
-                  ) : (
-                    <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
-                      Chọn đối tượng bên trái để xem trước mẫu tem QR
-                    </Typography.Text>
-                  )}
-                </div>
-              </Col>
-            </Row>
-          </Card>
-        </Col>
-      </Row>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </Col>
+
+          <Col xs={24} lg={10}>
+            <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
+              2. Chọn đối tượng & xuất tem
+            </Typography.Text>
+            <Space direction="vertical" style={{ width: '100%' }} size={12}>
+              <div>
+                <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
+                  Độ bền mã QR (tỷ lệ bẩn/trầy mà vẫn quét được):
+                </Typography.Text>
+                <Radio.Group title="Chọn độ bền mã QR (tỷ lệ bẩn/trầy mà vẫn quét được)" value={ecLevel} onChange={(e) => setEcLevel(e.target.value)} size="small">
+                  <Tooltip title="Khuyên dùng cho camera laptop, ảnh trên màn hình và phiếu in A4 – chấm thưa, bắt nét nhanh nhất.">
+                    <Radio.Button value="M">M – Quét nhanh (chịu bẩn 15%)</Radio.Button>
+                  </Tooltip>
+                  <Tooltip title="Khuyên dùng khi in tem khổ lớn dán ngoài kệ/ô kho nhựa dễ bám bụi, trầy xước.">
+                    <Radio.Button value="Q">Q – Dán kệ bền (chịu bẩn 25%)</Radio.Button>
+                  </Tooltip>
+                </Radio.Group>
+              </div>
+
+              <Select
+                mode="multiple"
+                allowClear
+                showSearch
+                filterOption={false}
+                onSearch={setTargetSearch}
+                loading={targetsQ.isLoading}
+                style={{ width: '100%' }}
+                placeholder="Chọn một hoặc nhiều đối tượng cần tạo tem QR..."
+                value={selectedIds}
+                onChange={setSelectedIds}
+                options={targets.map((t) => ({ value: t.id, label: `${t.label} — ${t.qrText}` }))}
+                maxTagCount={3}
+              />
+
+              <Space wrap>
+                <Button
+                  type="primary"
+                  icon={<DownloadOutlined />}
+                  disabled={!selectedItems.length}
+                  loading={busy}
+                  onClick={handleDownloadPng}
+                >
+                  Tải ảnh PNG
+                </Button>
+                <Button
+                  icon={<PrinterOutlined />}
+                  disabled={!selectedItems.length}
+                  loading={busy}
+                  onClick={handlePrintSheet}
+                >
+                  In tờ PDF khổ lớn ({selectedItems.length} tem, 6×6 cm)
+                </Button>
+              </Space>
+            </Space>
+          </Col>
+
+          <Col xs={24} lg={6} style={{ textAlign: 'center' }}>
+            <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
+              3. Xem trước tem QR
+            </Typography.Text>
+            <div
+              style={{
+                border: previewUrl ? '1.5px solid #91caff' : '1px dashed #d9d9d9',
+                borderRadius: 10,
+                padding: 12,
+                minHeight: 196,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                background: previewUrl ? '#ffffff' : '#fafafa',
+                boxShadow: previewUrl ? '0 2px 8px rgba(0,0,0,0.05)' : 'none',
+              }}
+            >
+              {previewUrl ? (
+                <>
+                  <Tag color="blue" style={{ marginBottom: 6 }}>
+                    Mức {ecLevel === 'Q' ? 'Q (25%)' : 'M (15%)'}
+                  </Tag>
+                  <img src={previewUrl} alt="Xem trước mã QR" style={{ width: 136, height: 136 }} />
+                  <Typography.Text strong code style={{ marginTop: 6, fontSize: 12 }}>
+                    {previewText}
+                  </Typography.Text>
+                </>
+              ) : (
+                <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
+                  Chọn đối tượng để xem trước tem QR
+                </Typography.Text>
+              )}
+            </div>
+          </Col>
+        </Row>
+      </Card>
 
       <Card
         title="Lịch sử quét mã QR"

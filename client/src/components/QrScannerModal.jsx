@@ -26,6 +26,7 @@ import {
   UploadOutlined,
 } from '@ant-design/icons';
 import { qrApi } from '../api/qr.js';
+import { useCan } from '../auth/usePermission.js';
 import { useReferenceModal } from './ReferenceModalHost.jsx';
 
 const TYPE_META = {
@@ -33,14 +34,65 @@ const TYPE_META = {
   rack: { label: 'Kệ kho', color: 'cyan' },
   item: { label: 'Mặt hàng', color: 'green' },
   lot: { label: 'Lô hàng', color: 'purple' },
+  pallet: { label: 'Pallet', color: 'gold' },
   document: { label: 'Chứng từ', color: 'geekblue' },
 };
 
+const BIN_STATUS_TAG = {
+  active: { label: 'Đang hoạt động', color: 'green' },
+  locked: { label: 'Đang khóa', color: 'orange' },
+  inactive: { label: 'Ngừng theo dõi', color: 'default' },
+};
+
+const ZONE_TYPE_LABEL = {
+  receiving: 'Khu nhận hàng',
+  storage: 'Khu lưu trữ',
+  quarantine: 'Khu cách ly / chờ kiểm',
+  shipping: 'Khu xuất hàng',
+  scrap: 'Khu phế liệu',
+};
+
+const LOT_STATUS_TAG = {
+  available: { label: 'Khả dụng', color: 'green' },
+  quarantine: { label: 'Cách ly / Chờ QC', color: 'orange' },
+  locked: { label: 'Đang khóa', color: 'red' },
+  expired: { label: 'Hết hạn', color: 'red' },
+};
+
+const QC_STATUS_TAG = {
+  pending: { label: 'Chờ kiểm tra QC', color: 'orange' },
+  passed: { label: 'QC Đạt', color: 'green' },
+  failed: { label: 'QC Không đạt', color: 'red' },
+};
+
+const DOC_STATUS_TAG = {
+  draft: { label: 'Nháp', color: 'default' },
+  pending_l1: { label: 'Chờ duyệt cấp 1', color: 'gold' },
+  pending_l2: { label: 'Chờ duyệt cấp 2', color: 'orange' },
+  posted: { label: 'Đã ghi sổ', color: 'green' },
+  approved: { label: 'Đã duyệt', color: 'green' },
+  closed: { label: 'Đã đóng', color: 'blue' },
+  counting: { label: 'Đang kiểm kê', color: 'processing' },
+  cancelled: { label: 'Đã hủy', color: 'red' },
+};
+
+const DOC_APPROVE_FN = {
+  NK: 'INV_RECEIPT',
+  XK: 'INV_ISSUE',
+  CK: 'INV_TRANSFER',
+  LR: 'INV_ASSEMBLY',
+  DK: 'OPENING_BALANCE',
+  DMH: 'PURCHASE_ORDER',
+  DBH: 'SALES_ORDER',
+  LSX: 'PRODUCTION_ORDER',
+  KK: 'STOCKTAKE',
+};
+
 const SOURCE_LABEL = {
-  webcam: 'Webcam laptop',
-  image: 'Tệp ảnh QR',
+  webcam: 'Camera',
+  image: 'Từ ảnh',
   usb: 'Máy quét USB',
-  manual: 'Nhập / dán mã',
+  manual: 'Nhập tay',
 };
 
 /**
@@ -55,12 +107,13 @@ export default function QrScannerModal({
   mode = 'lookup', // 'lookup' | 'pick'
   contextType = 'lookup',
   contextId = null,
-  title = 'Quét mã QR (Webcam & Tệp ảnh)',
-  hint = 'Đưa mã QR vào khung Webcam máy tính, hoặc chuyển sang tab "Tệp ảnh QR" để chọn ảnh .png/.jpg.',
+  title = 'Quét mã QR',
+  hint = 'Quét bằng camera, chọn ảnh tem QR hoặc nhập mã cần tra cứu.',
   onResolved = null,
 }) {
   const { message } = App.useApp();
   const navigate = useNavigate();
+  const { can } = useCan();
   const { openReference } = useReferenceModal();
 
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -286,6 +339,18 @@ export default function QrScannerModal({
 
   const meta = result ? TYPE_META[result.type] ?? { label: result.type, color: 'default' } : null;
 
+  // Các nút nghiệp vụ chỉ hiện khi người dùng có đúng quyền và đối tượng ở đúng bước xử lý
+  const canInspectLotQc =
+    mode === 'lookup' &&
+    result?.type === 'lot' &&
+    result.detail?.qc?.status === 'pending' &&
+    can('LOT_QUALITY', 'approve');
+  const canReviewPendingDoc =
+    mode === 'lookup' &&
+    result?.type === 'document' &&
+    ['pending_l1', 'pending_l2'].includes(result.detail?.status) &&
+    can(DOC_APPROVE_FN[result.detail?.docKind] ?? 'INV_RECEIPT', 'approve');
+
   return (
     <Modal
       open={open}
@@ -301,7 +366,7 @@ export default function QrScannerModal({
       }
       width={680}
       footer={
-        <Space>
+        <Space wrap>
           <Button
             onClick={async () => {
               await stopWebcam();
@@ -310,9 +375,31 @@ export default function QrScannerModal({
           >
             Đóng
           </Button>
+          {canInspectLotQc && (
+            <Button
+              onClick={async () => {
+                await stopWebcam();
+                onClose?.();
+                navigate('/catalog/incoming-quality');
+              }}
+            >
+              Kiểm tra QC lô
+            </Button>
+          )}
+          {canReviewPendingDoc && (
+            <Button
+              onClick={async () => {
+                await stopWebcam();
+                onClose?.();
+                navigate('/approvals');
+              }}
+            >
+              Đi tới chờ duyệt
+            </Button>
+          )}
           {result && (
             <Button type="primary" icon={<CheckCircleOutlined />} onClick={handleOpenTarget}>
-              {mode === 'pick' ? 'Áp dụng vào phiếu' : result.type === 'document' ? 'Mở chứng từ' : 'Đi tới trang chi tiết'}
+              {mode === 'pick' ? 'Áp dụng vào phiếu' : result.type === 'document' ? 'Mở chứng từ' : 'Mở chi tiết'}
             </Button>
           )}
         </Space>
@@ -333,7 +420,7 @@ export default function QrScannerModal({
             setManualCode(e.target.value);
           }}
           onPressEnter={handleManualSubmit}
-          placeholder="Quét bằng máy USB hoặc nhập mã (VD: LOC:K-NVL/A-01-01, ITM:PP-25, DOC:NK2026-00001)..."
+          placeholder="Quét bằng máy USB hoặc nhập mã vị trí, vật tư, lô, số phiếu..."
           allowClear
         />
         <Button type="primary" icon={<SearchOutlined />} loading={resolving} onClick={handleManualSubmit}>
@@ -349,14 +436,14 @@ export default function QrScannerModal({
             key: 'webcam',
             label: (
               <span>
-                <CameraOutlined /> Quét bằng Webcam
+                <CameraOutlined /> Camera
               </span>
             ),
             children: (
               <div>
                 <Space wrap style={{ marginBottom: 10 }}>
                   {cameras.length > 1 && (
-                    <Select placeholder="Chọn camera để quét QR"
+                    <Select placeholder="Chọn camera"
                       style={{ minWidth: 240 }}
                       value={selectedCameraId}
                       options={cameras.map((c, idx) => ({ value: c.id, label: c.label || `Camera ${idx + 1}` }))}
@@ -368,16 +455,13 @@ export default function QrScannerModal({
                   )}
                   {!cameraRunning ? (
                     <Button type="primary" icon={<CameraOutlined />} loading={cameraBusy} onClick={() => startWebcam()}>
-                      Bật Webcam quét QR
+                      Bật camera
                     </Button>
                   ) : (
                     <Button danger icon={<StopOutlined />} onClick={stopWebcam}>
-                      Tắt Webcam
+                      Tắt camera
                     </Button>
                   )}
-                  <Button icon={<PictureOutlined />} onClick={() => setActiveTab('image')}>
-                    Dùng tệp ảnh QR
-                  </Button>
                 </Space>
 
                 {cameraError && (
@@ -386,11 +470,6 @@ export default function QrScannerModal({
                     showIcon
                     style={{ marginBottom: 10 }}
                     message={cameraError}
-                    action={
-                      <Button size="small" onClick={() => setActiveTab('image')}>
-                        Chọn ảnh QR
-                      </Button>
-                    }
                   />
                 )}
 
@@ -410,7 +489,7 @@ export default function QrScannerModal({
                   {!cameraRunning && (
                     <div style={{ padding: '36px 16px', textAlign: 'center' }}>
                       <Typography.Text type="secondary">
-                        Bấm <b>"Bật Webcam quét QR"</b> rồi đưa mã QR (khổ ≥ 5×5 cm) vào khung hình. Camera sẽ tự tắt ngay khi quét xong.
+                        Bấm <b>Bật camera</b> rồi đưa tem QR vào khung hình. Camera sẽ tự tắt ngay khi quét xong.
                       </Typography.Text>
                     </div>
                   )}
@@ -422,7 +501,7 @@ export default function QrScannerModal({
             key: 'image',
             label: (
               <span>
-                <PictureOutlined /> Quét từ tệp ảnh QR
+                <PictureOutlined /> Chọn từ ảnh
               </span>
             ),
             children: (
@@ -437,27 +516,36 @@ export default function QrScannerModal({
                   <p className="ant-upload-drag-icon">
                     <UploadOutlined />
                   </p>
-                  <p className="ant-upload-text">Bấm chọn hoặc kéo thả tệp ảnh chứa mã QR (.png, .jpg, .webp)</p>
-                  <p className="ant-upload-hint">
-                    Giải mã thật trực tiếp trên trình duyệt — dùng thay thế khi PC không có webcam hoặc ảnh in bị mờ.
-                  </p>
+                  <p className="ant-upload-text">Chọn hoặc kéo thả ảnh tem QR vào đây</p>
+                  <p className="ant-upload-hint">Hỗ trợ tệp PNG, JPG, WEBP</p>
                 </Upload.Dragger>
 
                 {/* Vùng DOM ẩn cho Html5Qrcode.scanFile */}
                 <div id={fileRegionId} style={{ display: 'none' }} />
 
                 {imagePreviewUrl && (
-                  <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginTop: 12 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      gap: 12,
+                      alignItems: 'center',
+                      marginTop: 12,
+                      padding: 10,
+                      border: '1px solid #f0f0f0',
+                      borderRadius: 8,
+                      background: '#fafafa',
+                    }}
+                  >
                     <img
                       src={imagePreviewUrl}
-                      alt="Ảnh QR đã chọn"
-                      style={{ width: 96, height: 96, objectFit: 'contain', border: '1px solid #d9d9d9', borderRadius: 6, background: '#fff' }}
+                      alt="Ảnh tem QR đã chọn"
+                      style={{ width: 72, height: 72, objectFit: 'contain', border: '1px solid #e5e7eb', borderRadius: 6, background: '#fff' }}
                     />
                     <div>
-                      <Typography.Text strong>Ảnh đã nạp</Typography.Text>
+                      <Typography.Text strong>Ảnh tem đã chọn</Typography.Text>
                       {imageDecodedText && (
-                        <div>
-                          <Typography.Text type="secondary">Chuỗi giải mã: </Typography.Text>
+                        <div style={{ marginTop: 2 }}>
+                          <Typography.Text type="secondary">Mã đọc được: </Typography.Text>
                           <Typography.Text code>{imageDecodedText}</Typography.Text>
                         </div>
                       )}
@@ -482,14 +570,196 @@ export default function QrScannerModal({
             <Tag>{SOURCE_LABEL[result.source] ?? result.source}</Tag>
           </Space>
           <Descriptions size="small" column={1}>
-            <Descriptions.Item label="Mã chuẩn">{result.normalizedCode}</Descriptions.Item>
-            <Descriptions.Item label="Thông tin">{result.subtitle}</Descriptions.Item>
+            <Descriptions.Item label="Mã tem">{result.normalizedCode}</Descriptions.Item>
+
             {result.type === 'bin' && (
-              <Descriptions.Item label="Hàng trong ô">
-                {result.detail?.stock?.length
-                  ? result.detail.stock.map((s) => `${s.itemCode}${s.lotNo ? ` (lô ${s.lotNo})` : ''}: ${s.qty} ${s.unitCode}`).join('; ')
-                  : 'Ô đang trống'}
+              <>
+                <Descriptions.Item label="Trạng thái ô">
+                  <Space size={6} wrap>
+                    <Tag color={BIN_STATUS_TAG[result.detail?.status]?.color ?? 'default'}>
+                      {BIN_STATUS_TAG[result.detail?.status]?.label ?? result.detail?.status ?? '—'}
+                    </Tag>
+                    {result.detail?.zoneType && (
+                      <Typography.Text type="secondary">
+                        {ZONE_TYPE_LABEL[result.detail.zoneType] ?? result.detail.zoneType}
+                      </Typography.Text>
+                    )}
+                  </Space>
+                </Descriptions.Item>
+                <Descriptions.Item label="Vị trí">{result.subtitle}</Descriptions.Item>
+                <Descriptions.Item label="Sức chứa">
+                  {result.detail?.capacity
+                    ? `${result.detail.capacity.qty} ${result.detail.capacity.unit}`
+                    : 'Chưa khai báo giới hạn'}
+                  {' · '}
+                  {result.detail?.allowMixedItems ? 'Cho phép trộn mặt hàng' : 'Không trộn mặt hàng'}
+                </Descriptions.Item>
+                <Descriptions.Item label="Tồn theo hàng / lô">
+                  {result.detail?.stock?.length ? (
+                    <Space direction="vertical" size={2}>
+                      {result.detail.stock.map((s, idx) => (
+                        <span key={`${s.itemId}-${s.lotId ?? idx}`}>
+                          <b>{s.itemCode}</b>
+                          {s.lotNo ? ` · Lô ${s.lotNo}` : ''}
+                          {s.expDate ? ` (HSD ${s.expDate})` : ''}: {s.qty} {s.unitCode}
+                        </span>
+                      ))}
+                    </Space>
+                  ) : (
+                    'Ô đang trống'
+                  )}
+                </Descriptions.Item>
+                <Descriptions.Item label="Chứng từ gần nhất">
+                  {result.detail?.latestDocument ? (
+                    <Space size={6}>
+                      <Button
+                        type="link"
+                        size="small"
+                        style={{ padding: 0, height: 'auto' }}
+                        onClick={() => {
+                          onClose?.();
+                          openReference({
+                            type: result.detail.latestDocument.docKind,
+                            id: result.detail.latestDocument.docId,
+                            canOpen: true,
+                          });
+                        }}
+                      >
+                        {result.detail.latestDocument.docNo}
+                      </Button>
+                      <Typography.Text type="secondary">
+                        ({result.detail.latestDocument.postingDate})
+                      </Typography.Text>
+                    </Space>
+                  ) : (
+                    'Chưa có phát sinh ghi sổ'
+                  )}
+                </Descriptions.Item>
+              </>
+            )}
+
+            {result.type === 'rack' && (
+              <>
+                <Descriptions.Item label="Trạng thái kệ">
+                  <Tag color={BIN_STATUS_TAG[result.detail?.status]?.color ?? 'default'}>
+                    {BIN_STATUS_TAG[result.detail?.status]?.label ?? result.detail?.status ?? '—'}
+                  </Tag>
+                </Descriptions.Item>
+                <Descriptions.Item label="Vị trí">{result.subtitle}</Descriptions.Item>
+                <Descriptions.Item label="Số ô hoạt động">{result.detail?.binCount ?? 0} ô</Descriptions.Item>
+              </>
+            )}
+
+            {result.type === 'item' && (
+              <>
+                <Descriptions.Item label="Trạng thái">
+                  <Tag color={result.detail?.status === 'active' ? 'green' : 'default'}>
+                    {result.detail?.status === 'active' ? 'Đang theo dõi' : 'Ngừng theo dõi'}
+                  </Tag>
+                </Descriptions.Item>
+                <Descriptions.Item label="Quy cách quản lý">
+                  ĐVT: <b>{result.detail?.baseUnitCode}</b>
+                  {result.detail?.groupName ? ` · Nhóm: ${result.detail.groupName}` : ''}
+                  {result.detail?.lotTracked ? ' · Quản lý lô / HSD' : ''}
+                  {result.detail?.incomingQuality ? ' · Kiểm tra QC đầu vào' : ''}
+                </Descriptions.Item>
+                <Descriptions.Item label="Tồn theo kho">
+                  {result.detail?.byWarehouse?.length
+                    ? result.detail.byWarehouse.map((w) => `${w.warehouseCode}: ${w.qty} ${result.detail.baseUnitCode}`).join(' · ')
+                    : `0 ${result.detail?.baseUnitCode ?? ''}`}
+                </Descriptions.Item>
+              </>
+            )}
+
+            {result.type === 'lot' && (
+              <>
+                <Descriptions.Item label="Mặt hàng">
+                  {result.detail?.itemCode} – {result.detail?.itemName}
+                </Descriptions.Item>
+                <Descriptions.Item label="Trạng thái lô">
+                  <Tag color={LOT_STATUS_TAG[result.detail?.status]?.color ?? 'default'}>
+                    {LOT_STATUS_TAG[result.detail?.status]?.label ?? result.detail?.status ?? '—'}
+                  </Tag>
+                </Descriptions.Item>
+                <Descriptions.Item label="Trạng thái QC">
+                  {result.detail?.qc ? (
+                    <Space size={6} wrap>
+                      <Tag color={QC_STATUS_TAG[result.detail.qc.status]?.color ?? 'default'}>
+                        {QC_STATUS_TAG[result.detail.qc.status]?.label ?? result.detail.qc.status}
+                      </Tag>
+                      {result.detail.qc.evidenceRef && (
+                        <Typography.Text type="secondary">Hồ sơ: {result.detail.qc.evidenceRef}</Typography.Text>
+                      )}
+                      {result.detail.qc.receiptDocNo && (
+                        <Typography.Text type="secondary">({result.detail.qc.receiptDocNo})</Typography.Text>
+                      )}
+                    </Space>
+                  ) : result.detail?.incomingQuality ? (
+                    <Tag color="orange">Chờ lập hồ sơ QC</Tag>
+                  ) : (
+                    'Không yêu cầu QC đầu vào'
+                  )}
+                </Descriptions.Item>
+                {(result.detail?.expDate || result.detail?.mfgDate || result.detail?.lotTracked) && (
+                  <Descriptions.Item label="Hạn sử dụng">
+                    <Typography.Text type={result.detail?.isExpired ? 'danger' : undefined} strong={result.detail?.isExpired}>
+                      {result.detail?.expDate || 'Không có hạn dùng'}
+                    </Typography.Text>
+                    {result.detail?.mfgDate ? ` (NSX: ${result.detail.mfgDate})` : ''}
+                  </Descriptions.Item>
+                )}
+                <Descriptions.Item label="Tồn theo vị trí">
+                  {result.detail?.bins?.length
+                    ? result.detail.bins
+                        .map((b) => `${b.warehouseCode}/${b.binCode}: ${b.qty} ${result.detail.baseUnitCode}`)
+                        .join(' · ')
+                    : `0 ${result.detail?.baseUnitCode ?? ''}`}
+                </Descriptions.Item>
+              </>
+            )}
+
+            {result.type === 'pallet' && (
+              <Descriptions.Item label="Hàng / lô trên pallet">
+                {result.detail?.items?.length
+                  ? result.detail.items.map((it) => `${it.itemCode}${it.lotNo ? ` (lô ${it.lotNo})` : ''}: ${it.qty}`).join(' · ')
+                  : 'Chưa có dữ liệu hàng trên pallet'}
               </Descriptions.Item>
+            )}
+
+            {result.type === 'document' && (
+              <>
+                <Descriptions.Item label="Trạng thái">
+                  <Tag color={DOC_STATUS_TAG[result.detail?.status]?.color ?? 'default'}>
+                    {DOC_STATUS_TAG[result.detail?.status]?.label ?? result.detail?.status ?? '—'}
+                  </Tag>
+                </Descriptions.Item>
+                <Descriptions.Item label="Thông tin">
+                  {result.detail?.warehouseCode
+                    ? `Kho ${result.detail.warehouseCode}${result.detail.destWarehouseCode ? ` → ${result.detail.destWarehouseCode}` : ''} · Ngày ${result.detail.postingDate ?? result.detail.docDate}`
+                    : result.subtitle}
+                </Descriptions.Item>
+                <Descriptions.Item label="Chứng từ nguồn">
+                  {result.detail?.sourceDocument ? (
+                    <Button
+                      type="link"
+                      size="small"
+                      style={{ padding: 0, height: 'auto' }}
+                      onClick={() => {
+                        onClose?.();
+                        openReference({
+                          type: result.detail.sourceDocument.docKind,
+                          id: result.detail.sourceDocument.docId,
+                          canOpen: true,
+                        });
+                      }}
+                    >
+                      {result.detail.sourceDocument.docNo}
+                    </Button>
+                  ) : (
+                    'Không liên kết chứng từ nguồn'
+                  )}
+                </Descriptions.Item>
+              </>
             )}
           </Descriptions>
           {result.warnings?.length > 0 && (

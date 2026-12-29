@@ -1,4 +1,5 @@
 import { getDb } from '../../db/connection.js';
+import { applyJsonTextCorrections, getTextCorrections } from '../../core/textCorrections.js';
 import { normalizeUsername, usernameWithoutAccents } from '../../core/username.js';
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -211,7 +212,17 @@ export function listAuditLogs({ userId, action, entity, from, to }, { limit, off
        FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id ${w}
        ORDER BY a.id DESC LIMIT ? OFFSET ?`,
     )
-    .all(...params, limit, offset);
+    .all(...params, limit, offset)
+    .map((row) => {
+      const corrections = getTextCorrections('audit_logs', row.id);
+      const before = row.beforeJson ? JSON.parse(row.beforeJson) : null;
+      const after = row.afterJson ? JSON.parse(row.afterJson) : null;
+      return {
+        ...row,
+        beforeJson: before ? JSON.stringify(applyJsonTextCorrections(before, corrections, 'before_json')) : row.beforeJson,
+        afterJson: after ? JSON.stringify(applyJsonTextCorrections(after, corrections, 'after_json')) : row.afterJson,
+      };
+    });
   return { rows, total };
 }
 

@@ -1057,7 +1057,7 @@ export default function InventoryDocModal({
   const openReasonAction = (action) => {
     const map = {
       reject: {
-        title: `Từ chối duyệt ${doc.docNo} (BR-D2)`,
+        title: `Từ chối duyệt ${doc.docNo}`,
         desc: 'Phiếu sẽ quay về trạng thái Nháp. Bắt buộc nhập lý do từ chối:',
       },
       cancel: {
@@ -1075,7 +1075,7 @@ export default function InventoryDocModal({
   const onConfirmReasonAction = async () => {
     const reason = reasonModal.text.trim();
     if (!reason) {
-      message.error('Bắt buộc nhập lý do (BR-D2).');
+      message.error('Bắt buộc nhập lý do.');
       return;
     }
     const { action, attachment } = reasonModal;
@@ -1286,7 +1286,7 @@ export default function InventoryDocModal({
       },
     },
     {
-      title: 'Lô (BR-L1)',
+      title: 'Lô hàng',
       receiptField: 'lot',
       receiptSource: 'standard',
       width: 205,

@@ -1,25 +1,43 @@
 import { useState } from 'react';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Card, DatePicker, Input, Modal, Space, Table, Tag, Typography } from 'antd';
-import { LockOutlined, UnlockOutlined } from '@ant-design/icons';
+import { Alert, App, Button, Card, DatePicker, Drawer, Input, Modal, Space, Table, Tag, Typography } from 'antd';
+import { FileSearchOutlined, LockOutlined, UnlockOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { adminApi } from '../../api/admin.js';
 import { useCan } from '../../auth/usePermission.js';
 import ScrollableModuleTabs from '../../components/ScrollableModuleTabs.jsx';
 import DocumentSearchTab from './DocumentSearchTab.jsx';
+import ProcessDiagram from '../../components/ProcessDiagram.jsx';
 
 const TABS = [
+  { key: 'process', label: 'Quy trình', render: () => <GeneralProcess /> },
   { key: 'documents', label: 'Tra cứu chứng từ', fn: 'DOC_SEARCH', render: () => <DocumentSearchTab /> },
   { key: 'periods', label: 'Kỳ và khóa sổ', fn: 'PERIOD_LOCK', render: () => <PeriodsTab /> },
 ];
+
+function GeneralProcess() {
+  const { can } = useCan();
+  const navigate = useNavigate();
+  const [periodsOpen, setPeriodsOpen] = useState(false);
+  const nodes = [
+    { key: 'documents', label: 'Tra cứu chứng từ', Icon: FileSearchOutlined, allowed: can('DOC_SEARCH'), open: () => navigate('/general/documents') },
+    { key: 'periods', label: 'Kỳ và khóa sổ', Icon: LockOutlined, allowed: can('PERIOD_LOCK'), open: () => setPeriodsOpen(true) },
+  ].map((node, index) => ({ ...node, x: 112 + index * 180, y: index % 2 ? 226 : 72, tick: index % 2 ? 'down' : 'up' }));
+  return <>
+    <ProcessDiagram title="Nghiệp vụ tổng hợp" nodes={nodes} width={440} height={300} axisY={150} onSelectNode={(node) => node.open()} />
+    {periodsOpen && <Drawer open title="Kỳ và khóa sổ" width="min(1000px, 100vw)" onClose={() => setPeriodsOpen(false)}>
+      <PeriodsTab />
+    </Drawer>}
+  </>;
+}
 
 export default function GeneralPage() {
   const { tab } = useParams();
   const { search } = useLocation();
   const navigate = useNavigate();
   const { can } = useCan();
-  const tabs = TABS.filter((t) => can(t.fn, 'view'));
+  const tabs = TABS.filter((t) => !t.fn || can(t.fn, 'view'));
   if (tab === 'documents-quick' && can('DOC_SEARCH', 'view')) {
     return <Navigate to={{ pathname: '/general/documents', search }} replace />;
   }
@@ -80,7 +98,7 @@ function PeriodsTab() {
   const onConfirmUnlock = async () => {
     const reason = unlockState.reason.trim();
     if (!reason) {
-      message.error('Bắt buộc nhập lý do mở khóa sổ (BR-D2).');
+      message.error('Bắt buộc nhập lý do mở khóa sổ.');
       return;
     }
     const p = unlockState.period;

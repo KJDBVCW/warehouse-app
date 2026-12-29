@@ -28,14 +28,14 @@ import InventoryDocModal from '../warehouse/InventoryDocModal.jsx';
 import InvoiceModal, { InvoiceStatusTag, PaymentStatusTag, ReconciliationTag } from './InvoiceModal.jsx';
 
 /** MH13 – Hóa đơn & đối chiếu chứng từ kho theo khung danh sách chung GĐ6C. */
-export default function InvoicesPage() {
+export default function InvoicesPage({ fixedDirection, title = 'Hóa đơn' }) {
   const { message } = App.useApp();
   const { user } = useAuth();
   const { can } = useCan();
   const qc = useQueryClient();
   const [params] = useSearchParams();
   const requestedDirection = params.get('direction');
-  const direction = ['purchase', 'sales'].includes(requestedDirection) ? requestedDirection : undefined;
+  const direction = fixedDirection ?? (['purchase', 'sales'].includes(requestedDirection) ? requestedDirection : undefined);
 
   const [tab, setTab] = useState('list');
   const [modalOpen, setModalOpen] = useState(false);
@@ -61,7 +61,7 @@ export default function InvoicesPage() {
   const refreshAll = () => {
     setReloadToken((n) => n + 1);
     qc.invalidateQueries({ queryKey: ['invoices'] });
-    unmatchedQ.refetch();
+    qc.invalidateQueries({ queryKey: ['invoices-unmatched'] });
   };
 
   const onConfirmCancel = async () => {
@@ -193,12 +193,7 @@ export default function InvoicesPage() {
     return items;
   };
 
-  return (
-    <>
-      <ScrollableModuleTabs
-        activeKey={tab}
-        onChange={setTab}
-        items={[
+  const items = [
           {
             key: 'list',
             label: 'Danh sách hóa đơn',
@@ -206,8 +201,9 @@ export default function InvoicesPage() {
               <DocumentListShell
                 key={direction ?? 'all'}
                 screenKey="HD"
-                title="Hóa đơn"
-                defaultExtraFilters={direction ? { direction } : undefined}
+                title={title}
+                defaultExtraFilters={!fixedDirection && direction ? { direction } : undefined}
+                fixedFilters={fixedDirection ? { direction: fixedDirection } : undefined}
                 queryKeyBase="invoices"
                 fetchList={(params) => {
                   const { from, to, ...rest } = params;
@@ -220,16 +216,16 @@ export default function InvoicesPage() {
                 summaryAmountColKey="grandTotal"
                 statusOptions={Object.entries(INVOICE_STATUS).map(([value, m]) => ({ value, label: m.label }))}
                 showWarehouseFilter={false}
-                partnerFilterRole="all"
+                partnerFilterRole={fixedDirection ? (fixedDirection === 'purchase' ? 'supplier' : 'customer') : 'all'}
                 extraFilterDefs={[
-                  {
+                  ...(!fixedDirection ? [{
                     key: 'direction',
                     label: 'Chiều hóa đơn',
                     options: [
                       { value: 'purchase', label: 'Mua vào' },
                       { value: 'sales', label: 'Bán ra' },
                     ],
-                  },
+                  }] : []),
                   {
                     key: 'reconciliationStatus',
                     label: 'Đối chiếu',
@@ -237,12 +233,12 @@ export default function InvoicesPage() {
                   },
                 ]}
                 canCreate={can('INVOICE', 'create')}
-                createLabel="Thêm"
+                createLabel={fixedDirection ? title : 'Thêm'}
                 onCreateDefault={() => openInvoice(null, { direction: direction ?? 'purchase' })}
-                createMenuItems={[
+                createMenuItems={!fixedDirection ? [
                   { key: 'purchase', label: 'Hóa đơn mua vào', onClick: () => openInvoice(null, { direction: 'purchase' }) },
                   { key: 'sales', label: 'Hóa đơn bán ra', onClick: () => openInvoice(null, { direction: 'sales' }) },
-                ]}
+                ] : undefined}
                 onOpenRow={(row) => openInvoice(row.id)}
                 buildRowMenuItems={buildRowMenu}
                 reloadToken={reloadToken}
@@ -357,12 +353,16 @@ export default function InvoicesPage() {
               </Card>
             ),
           },
-        ]}
-      />
+  ];
+
+  return (
+    <>
+      {fixedDirection ? items[0].children : <ScrollableModuleTabs activeKey={tab} onChange={setTab} items={items} />}
 
       <InvoiceModal
         invoiceId={openId}
         initialValues={initialInvoice}
+        fixedDirection={fixedDirection}
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         onChanged={refreshAll}

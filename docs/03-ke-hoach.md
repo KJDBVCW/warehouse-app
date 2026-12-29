@@ -41,14 +41,14 @@ Làm từng giai đoạn; mỗi giai đoạn kết thúc bằng một bản ch�
 | 22 | Sơ đồ tổng quan khuôn viên nhà máy | Mở minh họa mặc định, chuyển sang bản đang áp dụng để vào kho thực tế. Định vị kho, khai báo khu nhận/xuất và văn phòng trên Excel theo quyền, đối chiếu bản xem trước trước khi áp dụng. | Đã kiểm tra trên Local 5173 và kiểm thử vòng tải lên, áp dụng, tải về trên cơ sở dữ liệu kiểm thử |
 | 23 | Tên đăng nhập theo họ tên không dấu | Gợi ý và lưu tên đăng nhập không dấu, bảo toàn mật khẩu và họ tên, chặn trùng sau chuẩn hóa. | Đã kiểm tra trên Local 5173 |
 | 24 | Chỉnh sửa thông tin vai trò | Người được cấp quyền đổi tên và mô tả. Bảo toàn mã, người dùng, quyền và cấp duyệt. Ghi nhật ký trước và sau. | Đã kiểm tra trên Local 5173 |
-| 25 | Cấu hình cấp duyệt theo loại chứng từ | Chọn riêng cấp 1, riêng cấp 2 hoặc cả hai. Phiếu giữ số cấp theo lần gửi duyệt. Cấp cuối ghi sổ đúng một lần. | Triển khai và kiểm thử trên Local 5173 |
+| 25 | Cấu hình cấp duyệt theo loại chứng từ | Chọn để trống/chưa chốt, riêng cấp 1, riêng cấp 2 hoặc cả hai. Chưa chốt thì không gửi duyệt được. Phiếu giữ số cấp theo lần gửi duyệt. Cấp cuối ghi sổ đúng một lần. | Đã có ba chế độ; bổ sung lựa chọn chưa chốt |
 | 26 | Hồ sơ kiểm thử kho và điều hướng | Dữ liệu lưu được ở các màn vận hành. Một lối vào Thẻ kho và nút Kiểm kê luân phiên trong Kiểm kê. | [KT26-1201 trên Local 5173](review/gd26-kiem-thu-du-lieu-kho.md) |
 | 27 | Vị trí nút Sửa vai trò | Sửa vai trò từ khung danh sách. Lưu quyền từ ma trận. | Kiểm tra trên Local 5173 |
 | 28 | Thứ tự tab phân hệ Kho | Quy trình đứng đầu và mở mặc định. Điều hành ca vẫn mở được từ tab thứ hai. | Kiểm tra trên Local 5173 |
 | 29 | Đầu phiếu kho và tra chứng từ nguồn | Tra số hoặc nhập tham chiếu cạnh loại nghiệp vụ ở phiếu nhập, xuất, chuyển, lắp ráp/tháo dỡ và số dư đầu kỳ. | Kiểm tra trên Local 5173 |
 | 30 | Đồng nhất biểu mẫu chứng từ | Menu Hóa đơn, đầu phiếu nhập nhất quán, bánh răng và mẫu riêng cho từng loại chứng từ. | Đã kiểm tra trên Local 5173 |
 | 31 | Chuyển lô cách ly từ Kho xử lý sang Kho hủy | Chứng từ gốc khớp lô. Quyền nhận được kiểm tra. Nhận thiếu tạo một biên bản và không nhận lặp. | Đã triển khai |
-| 32 | Theo dõi nhà cung cấp giao thiếu | Chờ giao bù, đề nghị đóng phần thiếu và mua bù khẩn cấp; lưu người phụ trách, hạn và chứng từ. Duyệt đóng/mua bù không thay đổi lượng đã nhận; hàng mua bù dùng đơn mua riêng. | Đã lập trình; server 183/183 ca đạt |
+| 32 | Theo dõi nhà cung cấp giao thiếu | Chờ giao bù hoặc lái xe mua trực tiếp lượng thiếu, nộp hóa đơn cho vai trò được phân quyền duyệt; nhận hàng qua phiếu nhập riêng, không lập đơn mua mới. | Đang cập nhật theo quy trình nghiệp vụ đã chốt |
 | 33 | KPI QC nhà cung cấp và đóng khắc phục an toàn | Tổng hợp tỷ lệ QC từ hồ sơ đã kết luận; checklist an toàn có người phụ trách, hạn, trạng thái và kết quả đóng. | Đã lập trình; KPI và trạng thái cần đối chiếu dữ liệu doanh nghiệp |
 
 ## GĐ12 – Điều hành soạn hàng và bàn giao

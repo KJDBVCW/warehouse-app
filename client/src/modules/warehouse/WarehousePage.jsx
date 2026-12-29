@@ -15,6 +15,7 @@ import { RecallTab, ReservationsTab, MaterialNeedsTab } from './StockDecisions.j
 import DeliveryTripsTab from './DeliveryTripsTab.jsx';
 import WarehouseControlTab from './WarehouseControlTab.jsx';
 import ShiftBoardTab from './ShiftBoardTab.jsx';
+import StockCardTab from '../general/StockCardTab.jsx';
 
 const TAB_RENDERERS = {
   'shift-board': () => <ShiftBoardTab />,
@@ -31,6 +32,7 @@ const TAB_RENDERERS = {
   'material-needs': () => <MaterialNeedsTab />,
   control: () => <WarehouseControlTab />,
   costing: () => <CostingTab />,
+  'stock-card': () => <StockCardTab />,
 };
 
 /** Phân hệ Kho: thanh tab ngang như giao diện mẫu. Chỉ hiện tab người dùng được xem. */

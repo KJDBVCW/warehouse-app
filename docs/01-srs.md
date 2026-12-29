@@ -9,18 +9,19 @@ Bản chốt ngày 24/11/2026. Nguồn gốc: các buổi làm rõ yêu cầu gi
 **Mục tiêu:** quản lý tập trung dữ liệu hàng hóa và kho; quản lý quy trình nhập, xuất, chuyển kho, kiểm kê; theo dõi số lượng và giá trị tồn theo lô và vị trí; báo cáo phục vụ điều hành kho.
 
 **Trong phạm vi**
-- Nghiệp vụ kho: nhập, xuất, chuyển kho 2 bước, kiểm kê, tính giá xuất kho, lệnh sản xuất (ở góc độ kho), lắp ráp/tháo dỡ.
+- Nghiệp vụ kho: nhập, xuất, chuyển kho 2 bước, kiểm kê, tính giá xuất kho, lệnh sản xuất (ở góc độ kho và tổng hợp chi phí NVL theo lệnh), lắp ráp/tháo dỡ.
 - Danh mục: kho, khu, ô, vật tư hàng hóa, đơn vị tính và quy đổi, định mức nguyên vật liệu, lô, khách hàng, nhà cung cấp, mã QR.
-- Mua hàng và bán hàng ở mức sinh chứng từ kho.
-- Hóa đơn: chỉ ghi nhận thông tin, có VAT.
-- Số dư đầu kỳ, Dashboard, báo cáo, phân quyền, nhật ký thao tác, duyệt 2 cấp.
+- Mua hàng và bán hàng ở mức đơn mua/đơn bán, hợp đồng/báo giá liên kết và sinh chứng từ kho.
+- Hóa đơn: chỉ ghi nhận thông tin, có VAT, đối chiếu với phiếu kho.
+- Công cụ dụng cụ (CCDC) phục vụ quản lý dụng cụ, pallet, cân, xe đẩy và phân bổ tại kho/xưởng.
+- Số dư đầu kỳ (tồn kho `DK`), Dashboard, báo cáo, phân quyền, nhật ký thao tác, duyệt theo cấu hình cấp duyệt.
 
 **Ngoài phạm vi**
-- Kế toán kho (tài khoản, bút toán): **để sau**.
-- Công nợ, thu chi, ngân hàng.
-- Phát hành hóa đơn điện tử.
-- Hoạch định sản xuất (MRP), tính giá thành sản phẩm.
-- Phân hệ kiểm tra chất lượng (QC). Lô chỉ có trạng thái, chuyển bằng tay.
+- Kế toán tổng hợp (tài khoản, bút toán, báo cáo tài chính).
+- Quỹ tiền mặt, tiền gửi ngân hàng, khế ước đi vay, công nợ phải thu/phải trả.
+- Tài sản cố định (khấu hao, đánh giá lại).
+- Kê khai thuế điện tử (GTGT, TNCN, TNDN) và phát hành hóa đơn điện tử.
+- Hoạch định sản xuất (MRP), tính giá thành sản phẩm đầy đủ.
 - Chi nhánh (doanh nghiệp một pháp nhân).
 
 **Công nghệ:** JavaScript, ReactJS, Vite / Node.js, Express.js / SQLite, better-sqlite3.
@@ -56,8 +57,9 @@ Bản chốt ngày 24/11/2026. Nguồn gốc: các buổi làm rõ yêu cầu gi
 | 6 | Kho (trung tâm) | Tab: Quy trình, Biểu đồ (chỉ cho kho, lọc theo kho), Nhập kho, Xuất kho, Chuyển kho, Lệnh sản xuất, Lắp ráp/tháo dỡ, Kiểm kê, Tính giá xuất kho. **Tiện ích và Tùy chọn: để trống.** |
 | 7 | Số dư ban đầu | Tồn đầu kỳ theo kho, ô, mặt hàng, lô (SL + giá trị), nhập từ Excel, khóa khi đã có phát sinh |
 | 8 | Tổng hợp | Tra cứu chứng từ, thẻ kho, khóa sổ / kết chuyển kỳ |
-| 9 | Báo cáo | 01-VT, 02-VT, thẻ kho S12-DN, nhập-xuất-tồn; xuất Excel (.xlsx), PDF, in |
+| 9 | Báo cáo | 01-VT, 02-VT, thẻ kho S12-DN, nhập-xuất-tồn, tồn theo vị trí, tuổi tồn, báo cáo CCDC, mua/bán, chi phí NVL theo lệnh SX; xuất Excel (.xlsx), PDF, in |
 | 10 | Quản trị hệ thống | Người dùng, vai trò, phân quyền theo chức năng và theo kho, nhật ký, sao lưu/phục hồi |
+| 11 | Công cụ dụng cụ | Theo dõi CCDC kho/xưởng (pallet, cân, xe đẩy...), điều chuyển, kiểm kê, phân bổ và ghi giảm |
 
 **Nhập từ Excel:** danh mục vật tư, danh sách ô, số dư đầu kỳ (theo lô và ô), kết quả kiểm kê.
 
@@ -105,11 +107,11 @@ Giai đoạn 1 chỉ làm **bình quân gia quyền cuối kỳ**, có lựa ch�
 - Giá nhập thành phẩm / phế liệu từ sản xuất: **không tính giá thành**; lấy **giá kế hoạch** trên mặt hàng, sửa tay được; phế liệu giá kế hoạch hoặc 0.
 - Vận hành: tự sao lưu file SQLite trước khi chạy; khóa ghi sổ trong lúc chạy; chứng từ sửa sau lần tính giá thì kỳ chuyển "cần tính lại"; chuyển kho vòng (A→B, B→A cùng tháng) tính theo thứ tự phụ thuộc, gặp vòng thì lặp đến khi hội tụ; phiếu điều chỉnh kiểm kê phải ghi sổ trước khi tính giá; chỉ khóa sổ được kỳ đã tính giá và không ở trạng thái "cần tính lại".
 
-## 7. Duyệt 2 cấp
+## 7. Cấu hình cấp duyệt
 
-Mọi chứng từ luôn duyệt 2 cấp, **không có ngưỡng giá trị**. Duyệt xong cấp 2 thì hệ thống **tự ghi sổ**.
+Mỗi loại chứng từ được chọn một trong ba chế độ: chỉ cấp 1, chỉ cấp 2, hoặc cấp 1 và cấp 2. Vai trò của từng cấp được cấu hình độc lập; có thể để trống vai trò cấp 1 hoặc cấp 2 với trạng thái **“Để trống – chưa chốt cấp duyệt”**. Không thể gửi duyệt nếu thiếu vai trò ở cấp đang áp dụng. Không có ngưỡng giá trị. Cấp duyệt cuối hoàn tất phê duyệt và tự ghi sổ khi chứng từ có ghi sổ.
 
-Vòng đời: `Nháp → Chờ duyệt cấp 1 → Chờ duyệt cấp 2 → Đã ghi sổ`; từ chối ở cấp nào cũng về Nháp (bắt buộc lý do); `Nháp → Hủy`; `Đã ghi sổ → Bỏ ghi sổ → Nháp` (phải duyệt lại từ cấp 1). Tồn kho chỉ thay đổi ở trạng thái Đã ghi sổ.
+Vòng đời tùy chế độ: `Nháp → Chờ duyệt cấp 1 → Đã ghi sổ`, `Nháp → Chờ duyệt cấp 2 → Đã ghi sổ`, hoặc `Nháp → Chờ duyệt cấp 1 → Chờ duyệt cấp 2 → Đã ghi sổ`. Từ chối ở cấp nào cũng về Nháp (bắt buộc lý do); `Nháp → Hủy`; `Đã ghi sổ → Bỏ ghi sổ → Nháp` (phải gửi duyệt lại theo cấu hình lúc gửi mới). Tồn kho chỉ thay đổi ở trạng thái Đã ghi sổ.
 
 | Chứng từ | Người lập | Duyệt cấp 1 | Duyệt cấp 2 |
 | --- | --- | --- | --- |
@@ -125,7 +127,7 @@ Vòng đời: `Nháp → Chờ duyệt cấp 1 → Chờ duyệt cấp 2 → Đ�
 | Số dư đầu kỳ | Kế toán kho | *(để trống)* | *(để trống)* |
 | Tính giá, khóa sổ | Kế toán kho | Không duyệt | Không duyệt |
 
-Người duyệt theo vai trò, cấu hình được tại Quản trị → Cấu hình duyệt (bảng `approval_configs`).
+Người duyệt theo vai trò, cấu hình được tại Quản trị → Cấu hình duyệt (`approval_configs` lưu vai trò từng cấp; `approval_modes` lưu chế độ). Vai trò để trống được lưu là `NULL`; nếu đó là cấp đang áp dụng, hệ thống chặn gửi duyệt bằng lỗi `APPROVAL_NOT_CONFIGURED`.
 
 | Mã | Quy tắc duyệt |
 | --- | --- |
@@ -146,7 +148,7 @@ Người duyệt theo vai trò, cấu hình được tại Quản trị → Cấ
 | BR02 | Tồn tính theo đơn vị tính chính; SL theo đơn vị phụ quy đổi tự động |
 | BR03 | Không cho xuất âm kho (`BR03_NEGATIVE_STOCK`): chặn cứng cả khi lưu, gửi duyệt, ghi sổ phiếu xuất và khi bỏ ghi sổ phiếu nhập/đầu kỳ nếu tồn lũy kế bị âm tại bất kỳ ngày nào từ ngày chứng từ trở về sau (trong cùng ngày: nhập trước, xuất sau) |
 | BR04 | Tồn theo ô và theo lô cộng lại phải bằng tồn của kho |
-| BR05 | Không giữ hàng. Chỉ cảnh báo tồn khả dụng ở đơn bán; phiếu xuất kho chặn cứng vượt tồn theo BR03 |
+| BR05 | **Định nghĩa 5 trạng thái tồn thống nhất:** (1) *Tồn thực tế* (`stock_balances`), (2) *Tồn cách ly/chờ QC/khóa/hết hạn* (`quarantine`/`locked`/`expired`), (3) *Tồn đã giữ* (giữ chủ động có thời hạn tại màn **Giữ hàng – `STOCK_RESERVATION`** cho `DBH`/`LSX` đã duyệt), (4) *Tồn khả dụng* = Tồn thực tế − Tồn cách ly/khóa/hết hạn − Tồn đã giữ, (5) *Hàng đang vận chuyển* (`in_transit_ledger`, tách khỏi tồn kho hai đầu). Đơn bán (`DBH`) không tự động giữ hàng khi lập đơn (chỉ cảnh báo nếu vượt tồn khả dụng); phiếu xuất kho chặn cứng vượt tồn thực tế (BR03) và chặn xuất vào phần tồn đã giữ cho nhu cầu khác (`STOCK_RESERVED`) |
 | BR06 | Số chứng từ tự sinh, duy nhất, có tiền tố theo loại (NK, XK, CK, LSX, LR, KK, DK, DMH, DBH) |
 | BR07 | Không sửa hoặc xóa chứng từ đã ghi sổ. Phải bỏ ghi trước, có ghi nhật ký và lưu bản cũ dòng sổ kho sang bảng lưu trữ (`stock_ledger_archives`). Đính kèm trên phiếu đã ghi sổ chỉ được thêm, không được xóa (`BR07_POSTED_ATTACHMENT_IMMUTABLE`). Mọi thao tác sửa/gửi duyệt/duyệt/từ chối/hủy/bỏ ghi sổ đều bắt buộc gửi kèm `version` |
 | BR08 | Không lập, sửa, duyệt hay ghi sổ chứng từ có ngày hạch toán trong kỳ đã khóa (`BR08_PERIOD_LOCKED`) |
@@ -184,7 +186,7 @@ Người duyệt theo vai trò, cấu hình được tại Quản trị → Cấ
 | Xuất âm | Không cho phép |
 | Chuyển kho | 2 bước; nhận thiếu/thừa tạo biên bản chênh lệch |
 | Kỳ | Tháng; năm tài chính = năm dương lịch |
-| Giữ hàng | Không; chỉ cảnh báo tồn khả dụng |
+| Giữ hàng | Đơn bán không tự động giữ hàng; hỗ trợ giữ hàng chủ động có thời hạn theo kho/ô/lô tại màn Giữ hàng (`STOCK_RESERVATION`) |
 | Phế liệu | Kho phế liệu riêng; phế liệu nghiền lại được xuất làm NVL |
 | Lắp ráp/tháo dỡ | Đóng bộ / combo, tách bộ khi bán lẻ |
 | Hóa đơn | Chỉ ghi nhận thông tin, có VAT |

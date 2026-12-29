@@ -30,7 +30,7 @@ export default function MainLayout() {
   const pendingCount = pendingQ.data?.length ?? 0;
 
   const activeMod = MODULES.find((m) => location.pathname.startsWith(m.path));
-  const selected = activeMod?.key;
+  const selected = activeMod?.parent ?? activeMod?.key;
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
@@ -39,13 +39,15 @@ export default function MainLayout() {
           <HomeOutlined style={{ fontSize: 20 }} />
           {!collapsed && <span>Quản lý kho</span>}
         </div>
-        <Menu
-          theme="light"
-          mode="inline"
-          selectedKeys={selected ? [selected] : []}
-          items={MODULES.filter((m) => canViewModule(m.key)).map((m) => ({ key: m.key, icon: m.icon, label: m.label }))}
-          onClick={({ key }) => navigate(MODULES.find((m) => m.key === key).path)}
-        />
+        <nav className="app-module-nav" aria-label="Phân hệ">
+          <Menu
+            theme="light"
+            mode="inline"
+            selectedKeys={selected ? [selected] : []}
+            items={MODULES.filter((m) => !m.parent && canViewModule(m.key)).map((m) => ({ key: m.key, icon: m.icon, label: m.label }))}
+            onClick={({ key }) => navigate(MODULES.find((m) => m.key === key).path)}
+          />
+        </nav>
       </Sider>
       <Layout>
         <Header className="app-header">

@@ -1693,10 +1693,8 @@ describe('số dư đầu kỳ (MH26, DK): Excel, TV6 (lưu file gốc), A3, B1 
     // A3: Lô LO-DK-01 CHƯA được tạo khi mới nhập Excel (nháp)
     expect(db.prepare("SELECT COUNT(*) FROM lots WHERE lot_no = 'LO-DK-01'").pluck().get()).toBe(0);
 
-    const sub = (await accountant.post(`/api/inventory-documents/${dkId}/submit`).send({ version: dk.version })).body.data;
-    expect(sub.status).toBe('pending_l1');
-
-    const noCfg = await keeper.post(`/api/inventory-documents/${dkId}/approve`).send({ version: sub.version });
+    // Chưa cấu hình vai trò duyệt OPENING_BALANCE → chặn ngay bước gửi duyệt
+    const noCfg = await accountant.post(`/api/inventory-documents/${dkId}/submit`).send({ version: dk.version });
     expect(noCfg.status).toBe(422);
     expect(noCfg.body.error.code).toBe('APPROVAL_NOT_CONFIGURED');
 
@@ -1705,7 +1703,10 @@ describe('số dư đầu kỳ (MH26, DK): Excel, TV6 (lưu file gốc), A3, B1 
         { docType: 'OPENING_BALANCE', level: 1, roleId: roleId('STOREKEEPER') },
         { docType: 'OPENING_BALANCE', level: 2, roleId: roleId('BOD') },
       ],
-    });
+    }).expect(200);
+
+    const sub = (await accountant.post(`/api/inventory-documents/${dkId}/submit`).send({ version: dk.version }).expect(200)).body.data;
+    expect(sub.status).toBe('pending_l1');
 
     const l1 = (await keeper.post(`/api/inventory-documents/${dkId}/approve`).send({ version: sub.version })).body.data;
     expect(l1.status).toBe('pending_l2');
@@ -1721,17 +1722,33 @@ describe('số dư đầu kỳ (MH26, DK): Excel, TV6 (lưu file gốc), A3, B1 
   });
 
   it('B6: kho đã có NK/XK đã ghi sổ thì chặn lập mới, sửa, gửi duyệt, bỏ ghi sổ DK và chặn nhập Excel đầu kỳ (BR-OB1_WAREHOUSE_HAS_TRANSACTIONS)', async () => {
+    // Tạo kho riêng K-DK2 để lập phiếu DK nháp trước khi có phát sinh (tôn trọng quy tắc 1 phiếu DK/kho của GĐ35)
+    const whDk2 = (await admin.post('/api/warehouses').send({ code: 'K-DK2', name: 'Kho thử B6', type: 'goods' }).expect(201)).body.data.id;
+    const zoneDk2 = (await admin.post('/api/zones').send({ warehouseId: whDk2, code: 'Z-DK2', name: 'Khu DK2', type: 'storage' }).expect(201)).body.data.id;
+    const binDk2 = (await admin.post('/api/bins').send({ zoneId: zoneDk2, code: 'DK2-01' }).expect(201)).body.data.id;
+    db.prepare(
+      'INSERT OR IGNORE INTO user_warehouses (user_id, warehouse_id) SELECT user_id, ? FROM user_warehouses WHERE warehouse_id = ?',
+    ).run(whDk2, ids.whDk);
+
     const dkDraft = (
       await accountant.post('/api/inventory-documents').send({
         docType: 'DK',
         docDate: '2026-01-01',
         reason: 'opening',
-        warehouseId: ids.whDk,
+        warehouseId: whDk2,
         note: 'Phiếu DK nháp lập trước khi có phát sinh',
-        lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 10, binId: ids.binDk, unitCost: 12000 }],
-      })
+        lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 10, binId: binDk2, unitCost: 12000 }],
+      }).expect(201)
     ).body.data;
 
+    await postDocFlow(staff, keeper, accountant, {
+      docType: 'NK',
+      docDate: '2026-01-05',
+      reason: 'other',
+      warehouseId: whDk2,
+      note: 'Phát sinh nhập kho đầu tiên tại K-DK2',
+      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 5, binId: binDk2, unitCost: 12000 }],
+    });
     await postDocFlow(staff, keeper, accountant, {
       docType: 'NK',
       docDate: '2026-01-05',
@@ -1745,9 +1762,9 @@ describe('số dư đầu kỳ (MH26, DK): Excel, TV6 (lưu file gốc), A3, B1 
       docType: 'DK',
       docDate: '2026-01-01',
       reason: 'opening',
-      warehouseId: ids.whDk,
+      warehouseId: whDk2,
       note: 'Thử lập DK sau phát sinh',
-      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 5, binId: ids.binDk, unitCost: 12000 }],
+      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 5, binId: binDk2, unitCost: 12000 }],
     });
     expect(createBlocked.status).toBe(422);
     expect(createBlocked.body.error.code).toBe('BR-OB1_WAREHOUSE_HAS_TRANSACTIONS');
@@ -1756,10 +1773,10 @@ describe('số dư đầu kỳ (MH26, DK): Excel, TV6 (lưu file gốc), A3, B1 
       docType: 'DK',
       docDate: '2026-01-01',
       reason: 'opening',
-      warehouseId: ids.whDk,
+      warehouseId: whDk2,
       note: 'Thử sửa DK sau phát sinh',
       version: dkDraft.version,
-      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 15, binId: ids.binDk, unitCost: 12000 }],
+      lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 15, binId: binDk2, unitCost: 12000 }],
     });
     expect(updateBlocked.status).toBe(422);
     expect(updateBlocked.body.error.code).toBe('BR-OB1_WAREHOUSE_HAS_TRANSACTIONS');
@@ -1801,10 +1818,22 @@ describe('cấp duyệt theo loại chứng từ', () => {
     const approval = (agent, doc) => agent.post(`/api/inventory-documents/${doc.id}/approve`).send({ version: doc.version });
     const postings = (doc) => db.prepare('SELECT COUNT(*) FROM stock_ledger WHERE document_id = ?').pluck().get(doc.id);
 
-    const missingRole = await admin.put('/api/approval-configs').send({
+    // Migration 038 cho phép lưu vai trò cấp duyệt = null ("Để trống – chưa chốt") và chặn ở bước gửi duyệt
+    await admin.put('/api/approval-configs').send({
       modes: [{ docType, mode: 'level1' }], items: [{ docType, level: 1, roleId: null }],
-    }).expect(422);
-    expect(missingRole.body.error.code).toBe('INVALID_APPROVAL_CONFIG');
+    }).expect(200);
+    const draftForBlank = (await staff.post('/api/inventory-documents').send({
+      docType: 'NK', docDate: '2026-07-01', reason: 'other', warehouseId: ids.wh1,
+      note: 'Thử gửi khi cấp 1 để trống', lines: [{ itemId: ids.itemPlain, unitId: ids.cai, qty: 1, binId: ids.binSame, unitCost: 12000 }],
+    }).expect(201)).body.data;
+    const blockedBlank = await staff.post(`/api/inventory-documents/${draftForBlank.id}/submit`)
+      .send({ version: draftForBlank.version }).expect(422);
+    expect(blockedBlank.body.error.code).toBe('APPROVAL_NOT_CONFIGURED');
+
+    // Khôi phục lại vai trò cấp 1 và chế độ 2 cấp
+    await admin.put('/api/approval-configs').send({
+      modes: [{ docType, mode: 'both' }], items: [{ docType, level: 1, roleId: roleId('STOREKEEPER') }],
+    }).expect(200);
     const originalPlan = (await admin.get('/api/approval-configs')).body.data.find((row) => row.docType === docType);
     expect(originalPlan.mode).toBe('both');
     expect(originalPlan.level1.roleId).toBe(roleId('STOREKEEPER'));

@@ -395,7 +395,7 @@ Trong **Kho → Chuyển kho**, chọn Kho xử lý làm kho đi và Kho hủy l
 
 ## Phạm vi GĐ32 – Theo dõi nhà cung cấp giao thiếu
 
-Theo dõi phương án giao bù, đề nghị đóng phần còn thiếu và mua bù khẩn cấp trên đơn mua. Lượng thực nhận vẫn lấy từ phiếu nhập; yêu cầu đóng/mua bù phải được người có quyền duyệt. Hàng mua bù đi qua đơn mua và phiếu nhập riêng. Chi tiết: docs/yeu-cau/gd32-xu-ly-nha-cung-cap-giao-thieu.md.
+Theo dõi hai phương án: nhà cung cấp giao bù hoặc lái xe mua trực tiếp lượng thiếu và nộp hóa đơn để người được phân quyền duyệt. Phiếu NK giao bù đợt sau gắn đơn mua gốc; khi nhận đủ, đơn và hồ sơ giao bù tự hoàn tất. Không lập đơn mua mới; hàng lái xe mua chỉ tăng tồn qua phiếu nhập kho gắn với hồ sơ. Chi tiết: docs/yeu-cau/gd32-xu-ly-nha-cung-cap-giao-thieu.md.
 
 ## Phạm vi GĐ33 – Chỉ số QC và khắc phục an toàn
 

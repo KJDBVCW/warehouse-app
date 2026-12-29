@@ -79,6 +79,19 @@ export default function IncomingQualityTab() {
           ? <Link to={`/warehouse/receipts?open=${row.documentId}`}>{row.docNo}</Link> : row.docNo}
           <br />{row.warehouseCode} · {row.supplierName || '—'}</> },
         { title: 'Kết quả', render: (_, row) => <Tag color={statuses[row.status].color}>{statuses[row.status].label}</Tag> },
+        { title: 'Tiêu chí áp dụng', dataIndex: 'criteria', ellipsis: true, render: (v) => v || '—' },
+        {
+          title: 'Bằng chứng / COA',
+          dataIndex: 'evidenceRef',
+          width: 170,
+          ellipsis: true,
+          render: (v) =>
+            v && /^https?:\/\//i.test(v) ? (
+              <a href={v} target="_blank" rel="noreferrer">{v}</a>
+            ) : (
+              v || '—'
+            ),
+        },
         { title: 'Người kiểm', dataIndex: 'inspector' },
         { title: 'Hồ sơ', render: (_, row) => (row.status !== 'pending' || can('LOT_QUALITY', 'approve')) &&
           <Button size="small" onClick={() => setSelected(row)}>{row.status === 'pending' ? 'Ghi kết quả' : 'Xem kết quả'}</Button> },
@@ -89,16 +102,32 @@ export default function IncomingQualityTab() {
         <Form.Item name="status" label="Kết luận" rules={[{ required: true, message: 'Chọn kết luận kiểm tra.' }]}>
           <Radio.Group title="Chọn kết luận" options={[{ label: 'Đạt', value: 'passed' }, { label: 'Không đạt', value: 'failed' }]} />
         </Form.Item>
-        <Form.Item name="criteria" label="Tiêu chí kiểm tra" rules={required}><Input.TextArea placeholder="Nhập tiêu chí kiểm tra" maxLength={500} /></Form.Item>
+        <Form.Item
+          name="criteria"
+          label="Tiêu chí áp dụng cho lô"
+          extra="Ghi rõ tiêu chí kiểm tra áp dụng cho lô này (quy tắc lấy mẫu sẽ cấu hình khi có chuẩn chất lượng doanh nghiệp)."
+          rules={required}
+        >
+          <Input.TextArea placeholder="VD: Độ ẩm ≤ 0,1%, ngoại quan bao nguyên vẹn, khớp mã lô COA" maxLength={500} />
+        </Form.Item>
         <Form.Item name="resultNote" label="Kết quả đo hoặc nhận xét" rules={required}><Input.TextArea placeholder="Nhập kết quả đo hoặc nhận xét" maxLength={1000} /></Form.Item>
-        <Form.Item name="evidenceRef" label="Mã biên bản hoặc chứng nhận chất lượng"><Input placeholder="Nhập mã biên bản hoặc chứng nhận chất lượng" maxLength={300} /></Form.Item>
+        <Form.Item name="evidenceRef" label="Mã biên bản, COA hoặc liên kết bằng chứng (URL)"><Input placeholder="VD: COA-2026-015 hoặc https://..." maxLength={300} /></Form.Item>
         <Button type="primary" htmlType="submit" loading={save.isPending}>Lưu kết quả kiểm tra</Button>
       </Form> : <Space direction="vertical">
         <Tag color={statuses[selected.status].color}>{statuses[selected.status].label}</Tag>
         <Typography.Text>{selected.inspector} · {selected.inspectedAt ? new Date(selected.inspectedAt).toLocaleString('vi-VN') : '—'}</Typography.Text>
-        <Typography.Paragraph><strong>Tiêu chí kiểm tra</strong><br />{selected.criteria}</Typography.Paragraph>
+        <Typography.Paragraph><strong>Tiêu chí áp dụng cho lô</strong><br />{selected.criteria}</Typography.Paragraph>
         <Typography.Paragraph><strong>Kết quả</strong><br />{selected.resultNote}</Typography.Paragraph>
-        {selected.evidenceRef && <Typography.Text>Mã hồ sơ {selected.evidenceRef}</Typography.Text>}
+        {selected.evidenceRef && (
+          <Typography.Text>
+            <strong>Bằng chứng / COA: </strong>
+            {/^https?:\/\//i.test(selected.evidenceRef) ? (
+              <a href={selected.evidenceRef} target="_blank" rel="noreferrer">{selected.evidenceRef}</a>
+            ) : (
+              selected.evidenceRef
+            )}
+          </Typography.Text>
+        )}
       </Space>}
     </Modal>}
   </Card>;

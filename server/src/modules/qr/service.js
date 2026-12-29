@@ -127,10 +127,34 @@ function stockRowsForBin(binId) {
     }));
 }
 
+function latestDocumentForBin(binId) {
+  const row = db()
+    .prepare(
+      `SELECT d.id, d.doc_type, d.doc_no, d.posting_date, d.status, d.reason
+       FROM stock_ledger sl
+       JOIN inventory_documents d ON d.id = sl.document_id
+       WHERE sl.bin_id = ?
+       ORDER BY sl.posting_date DESC, sl.id DESC
+       LIMIT 1`,
+    )
+    .get(binId);
+  if (!row) return null;
+  return {
+    docKind: row.doc_type,
+    docId: row.id,
+    docNo: row.doc_no,
+    postingDate: row.posting_date,
+    status: row.status,
+    reason: row.reason,
+  };
+}
+
 function resolveBinByCodes(whCode, binCode, actor) {
   const row = db()
     .prepare(
-      `SELECT b.id, b.code, b.status, b.warehouse_id, b.zone_id, b.rack_id, b.level_no, b.bay_no,
+      `SELECT b.id, b.code, b.status, b.bin_type, b.capacity_milli, b.capacity_unit,
+              b.allow_mixed_items, b.allow_mixed_lots,
+              b.warehouse_id, b.zone_id, b.rack_id, b.level_no, b.bay_no,
               w.code AS warehouse_code, w.name AS warehouse_name,
               z.code AS zone_code, z.name AS zone_name, z.type AS zone_type,
               rk.code AS rack_code
@@ -152,6 +176,7 @@ function resolveBinByCodes(whCode, binCode, actor) {
     };
   }
   const stock = stockRowsForBin(row.id);
+  const latestDocument = latestDocumentForBin(row.id);
   const warnings = [];
   if (row.status === 'locked') warnings.push('Ô đang bị khóa.');
   if (row.status === 'inactive') warnings.push('Ô đã ngừng theo dõi.');
@@ -169,7 +194,11 @@ function resolveBinByCodes(whCode, binCode, actor) {
     detail: {
       binId: row.id,
       binCode: row.code,
+      binType: row.bin_type,
       status: row.status,
+      capacity: row.capacity_milli ? { qty: fromMilli(row.capacity_milli), unit: row.capacity_unit } : null,
+      allowMixedItems: !!row.allow_mixed_items,
+      allowMixedLots: !!row.allow_mixed_lots,
       warehouseId: row.warehouse_id,
       warehouseCode: row.warehouse_code,
       warehouseName: row.warehouse_name,
@@ -181,6 +210,7 @@ function resolveBinByCodes(whCode, binCode, actor) {
       rackCode: row.rack_code ?? null,
       levelNo: row.level_no ?? null,
       bayNo: row.bay_no ?? null,
+      latestDocument,
       stock,
     },
   };
@@ -241,7 +271,8 @@ function resolveRackByCodes(whCode, rackCode, actor) {
 function resolveItemByCode(itemCode, actor) {
   const row = db()
     .prepare(
-      `SELECT i.id, i.code, i.name, i.item_type, i.base_unit_id, i.lot_tracked, i.status, i.default_warehouse_id,
+      `SELECT i.id, i.code, i.name, i.item_type, i.base_unit_id, i.lot_tracked, i.incoming_quality,
+              i.status, i.default_warehouse_id,
               u.code AS base_unit_code, u.name AS base_unit_name, g.name AS group_name
        FROM items i
        JOIN units u ON u.id = i.base_unit_id
@@ -270,7 +301,9 @@ function resolveItemByCode(itemCode, actor) {
       itemType: row.item_type,
       baseUnitId: row.base_unit_id,
       baseUnitCode: row.base_unit_code,
+      groupName: row.group_name ?? null,
       lotTracked: !!row.lot_tracked,
+      incomingQuality: !!row.incoming_quality,
       status: row.status,
       totalQty: stock.totalQty,
       byWarehouse: stock.byWarehouse,
@@ -282,7 +315,8 @@ function resolveLotByCodes(itemCode, lotNo, actor) {
   const row = db()
     .prepare(
       `SELECT lt.id, lt.item_id, lt.lot_no, lt.mfg_date, lt.exp_date, lt.status,
-              i.code AS item_code, i.name AS item_name, i.base_unit_id, u.code AS base_unit_code
+              i.code AS item_code, i.name AS item_name, i.base_unit_id, i.lot_tracked, i.incoming_quality,
+              u.code AS base_unit_code
        FROM lots lt
        JOIN items i ON i.id = lt.item_id
        JOIN units u ON u.id = i.base_unit_id
@@ -309,6 +343,14 @@ function resolveLotByCodes(itemCode, lotNo, actor) {
       binCode: b.bin_code,
       qty: fromMilli(b.qty_milli),
     }));
+  const qcRow = db()
+    .prepare(
+      `SELECT q.status, q.evidence_ref, q.result_note, q.inspected_at, q.document_id, d.doc_no AS receipt_doc_no
+       FROM incoming_quality_checks q
+       LEFT JOIN inventory_documents d ON d.id = q.document_id
+       WHERE q.lot_id = ?`,
+    )
+    .get(row.id);
   const totalQty = Number(bins.reduce((s, b) => s + b.qty, 0).toFixed(3));
   const today = todayYmd();
   const isExpired = row.status === 'expired' || !!(row.exp_date && row.exp_date < today);
@@ -335,14 +377,51 @@ function resolveLotByCodes(itemCode, lotNo, actor) {
       itemName: row.item_name,
       baseUnitId: row.base_unit_id,
       baseUnitCode: row.base_unit_code,
+      lotTracked: !!row.lot_tracked,
+      incomingQuality: !!row.incoming_quality,
       mfgDate: row.mfg_date ?? null,
       expDate: row.exp_date ?? null,
       status: row.status,
       isExpired,
+      qc: qcRow
+        ? {
+            status: qcRow.status,
+            evidenceRef: qcRow.evidence_ref ?? null,
+            resultNote: qcRow.result_note ?? null,
+            inspectedAt: qcRow.inspected_at ?? null,
+            receiptDocId: qcRow.document_id ?? null,
+            receiptDocNo: qcRow.receipt_doc_no ?? null,
+          }
+        : null,
       totalQty,
       bins,
     },
   };
+}
+
+function resolveSourceDocument(sourceType, sourceId) {
+  if (!sourceType || !sourceId) return null;
+  if (sourceType === 'DMH') {
+    const r = db().prepare('SELECT id, doc_no, status FROM purchase_orders WHERE id = ?').get(sourceId);
+    return r ? { docKind: 'DMH', docId: r.id, docNo: r.doc_no, status: r.status } : null;
+  }
+  if (sourceType === 'DBH') {
+    const r = db().prepare('SELECT id, doc_no, status FROM sales_orders WHERE id = ?').get(sourceId);
+    return r ? { docKind: 'DBH', docId: r.id, docNo: r.doc_no, status: r.status } : null;
+  }
+  if (sourceType === 'LSX') {
+    const r = db().prepare('SELECT id, doc_no, status FROM production_orders WHERE id = ?').get(sourceId);
+    return r ? { docKind: 'LSX', docId: r.id, docNo: r.doc_no, status: r.status } : null;
+  }
+  if (sourceType === 'KK') {
+    const r = db().prepare('SELECT id, doc_no, status FROM stocktakes WHERE id = ?').get(sourceId);
+    return r ? { docKind: 'KK', docId: r.id, docNo: r.doc_no, status: r.status } : null;
+  }
+  if (['NK', 'XK', 'CK', 'LR', 'DK'].includes(sourceType)) {
+    const r = db().prepare('SELECT id, doc_type, doc_no, status FROM inventory_documents WHERE id = ?').get(sourceId);
+    return r ? { docKind: r.doc_type, docId: r.id, docNo: r.doc_no, status: r.status } : null;
+  }
+  return null;
 }
 
 function resolveDocumentByNo(docNo, actor) {
@@ -350,6 +429,7 @@ function resolveDocumentByNo(docNo, actor) {
   const inv = db()
     .prepare(
       `SELECT d.id, d.doc_type, d.doc_no, d.doc_date, d.posting_date, d.reason, d.status,
+              d.source_type, d.source_id,
               d.warehouse_id, d.dest_warehouse_id, w.code AS warehouse_code, dw.code AS dest_warehouse_code
        FROM inventory_documents d
        JOIN warehouses w ON w.id = d.warehouse_id
@@ -380,6 +460,7 @@ function resolveDocumentByNo(docNo, actor) {
         message: 'Bạn không có quyền truy cập kho của chứng từ này (BR17).',
       };
     }
+    const sourceDocument = resolveSourceDocument(inv.source_type, inv.source_id);
     return {
       found: true,
       type: 'document',
@@ -403,6 +484,7 @@ function resolveDocumentByNo(docNo, actor) {
         warehouseCode: inv.warehouse_code,
         destWarehouseId: inv.dest_warehouse_id ?? null,
         destWarehouseCode: inv.dest_warehouse_code ?? null,
+        sourceDocument,
       },
     };
   }

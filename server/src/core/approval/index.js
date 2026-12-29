@@ -4,6 +4,7 @@ import { writeAudit } from '../audit.js';
 import { assertPeriodOpen } from '../periods.js';
 import { assertWarehouseAccess } from '../warehouseScope.js';
 import { isAdmin } from '../permissions/index.js';
+import { getTextCorrection } from '../textCorrections.js';
 
 /**
  * Máy trạng thái duyệt chứng từ dùng chung (BR-D1…BR-D8, A2, B2, B3, TV1, TV2).
@@ -15,6 +16,7 @@ import { isAdmin } from '../permissions/index.js';
 const db = () => getDb();
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 export const DEFAULT_APPROVAL_MODE = 'both';
+const LEGACY_APPROVAL_MODE = 'both';
 export const APPROVAL_LEVELS = Object.freeze({ level1: [1], level2: [2], both: [1, 2] });
 
 const periodDateOf = (doc) => doc.posting_date ?? doc.doc_date;
@@ -57,7 +59,7 @@ export function getApprovalMode(approvalDocType, docId, status) {
   }
   return db().prepare(
     "SELECT approval_mode FROM approval_histories WHERE doc_type = ? AND doc_id = ? AND action = 'submit' ORDER BY id DESC LIMIT 1",
-  ).pluck().get(approvalDocType, docId) ?? DEFAULT_APPROVAL_MODE;
+  ).pluck().get(approvalDocType, docId) ?? LEGACY_APPROVAL_MODE;
 }
 
 export function getCurrentCycleL1ApproverId(approvalDocType, docId) {
@@ -115,7 +117,11 @@ export function getApprovalHistory(approvalDocType, docId) {
        WHERE h.doc_type = ? AND h.doc_id = ?
        ORDER BY h.id ASC`,
     )
-    .all(approvalDocType, docId);
+    .all(approvalDocType, docId)
+    .map((row) => ({
+      ...row,
+      comment: getTextCorrection('approval_histories', row.id, 'comment') ?? row.comment,
+    }));
 }
 
 function userRoleCodes(user) {
@@ -185,13 +191,11 @@ export function submitDocument({
   validateBeforeSubmit?.();
 
   db().transaction(() => {
-    const mode = db().prepare('SELECT mode FROM approval_modes WHERE doc_type = ?').pluck().get(approvalDocType);
-    const approvalMode = mode ?? DEFAULT_APPROVAL_MODE;
-    if (mode) {
-      for (const level of APPROVAL_LEVELS[mode]) {
-        if (!getApprovalRole(approvalDocType, level).roleId) {
-          throw ruleViolation('APPROVAL_NOT_CONFIGURED', `Chưa cấu hình vai trò duyệt cấp ${level} cho loại chứng từ này.`);
-        }
+    const approvalMode = db().prepare('SELECT mode FROM approval_modes WHERE doc_type = ?').pluck().get(approvalDocType)
+      ?? DEFAULT_APPROVAL_MODE;
+    for (const level of APPROVAL_LEVELS[approvalMode]) {
+      if (!getApprovalRole(approvalDocType, level).roleId) {
+        throw ruleViolation('APPROVAL_NOT_CONFIGURED', `Chưa cấu hình vai trò duyệt cấp ${level} cho loại chứng từ này.`);
       }
     }
     const nextStatus = approvalMode === 'level2' ? 'pending_l2' : 'pending_l1';

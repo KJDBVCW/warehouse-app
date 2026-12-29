@@ -1,9 +1,9 @@
 import bcrypt from 'bcryptjs';
 import { getDb } from '../../db/connection.js';
-import { conflict, notFound, ruleViolation } from '../../core/errors/index.js';
+import { conflict, forbidden, notFound, ruleViolation } from '../../core/errors/index.js';
 import { writeAudit } from '../../core/audit.js';
 import { APPROVAL_DOC_TYPES } from '../../core/permissions/catalog.js';
-import { ADMIN_ROLE } from '../../core/permissions/index.js';
+import { ADMIN_ROLE, isAdmin } from '../../core/permissions/index.js';
 import { APPROVAL_LEVELS, DEFAULT_APPROVAL_MODE } from '../../core/approval/index.js';
 import * as repo from './repository.js';
 
@@ -127,22 +127,88 @@ export function setApprovalConfigs({ items, modes }, actor, ip) {
 
   return tx(() => {
     const before = getApprovalConfigs();
+    const changedTypes = new Set([...items, ...modes].map(({ docType }) => docType));
     items.forEach((it) => repo.setApprovalConfig(it.docType, it.level, it.roleId, actor.id));
     modes.forEach(({ docType, mode }) => repo.setApprovalMode(docType, mode));
     const after = getApprovalConfigs();
     const savedModes = repo.listApprovalModes();
-    const changedTypes = new Set([...items, ...modes].map(({ docType }) => docType));
     for (const row of after) {
       if (!changedTypes.has(row.docType) || !savedModes.has(row.docType)) continue;
-      for (const level of APPROVAL_LEVELS[row.mode]) {
+      for (const level of APPROVAL_LEVELS[row.mode] ?? []) {
         const role = row[`level${level}`];
-        if (!role.roleId || repo.getRole(role.roleId)?.code === ADMIN_ROLE) {
+        if (role.roleId && repo.getRole(role.roleId)?.code === ADMIN_ROLE) {
           throw ruleViolation('INVALID_APPROVAL_CONFIG', `${row.name}: chọn vai trò có thể duyệt ở cấp ${level}.`);
         }
       }
     }
     writeAudit({ userId: actor.id, action: 'APPROVAL_CONFIG_UPDATE', entity: 'approval_configs', before, after, ip });
     return after;
+  });
+}
+
+const TEXT_CORRECTION_FIELDS = Object.freeze({
+  users: { full_name: 'full_name' },
+  purchase_orders: { note: 'note' },
+  purchase_order_lines: { note: 'note' },
+  inventory_documents: { note: 'note' },
+  inventory_document_lines: { note: 'note' },
+  purchase_shortage_cases: { reason: 'reason' },
+  approval_histories: { comment: 'comment' },
+});
+const SUSPECTED_TEXT_LOSS = /\?{2,}|(?<=\p{L})\?(?=\p{L})/u;
+
+function readJsonPath(value, path) {
+  return path.split('.').reduce((current, part) => current?.[Array.isArray(current) ? Number(part) : part], value);
+}
+
+export function correctTextEncoding({ items, reason }, actor, ip) {
+  if (!isAdmin(actor)) throw forbidden('Chỉ quản trị hệ thống được hiệu chỉnh văn bản có lỗi mã hóa.');
+  const db = getDb();
+  return tx(() => {
+    const results = items.map((item) => {
+      let originalText;
+      let update;
+      const directColumn = TEXT_CORRECTION_FIELDS[item.entity]?.[item.fieldPath];
+      if (directColumn) {
+        const row = db.prepare(`SELECT "${directColumn}" AS value FROM "${item.entity}" WHERE id = ?`).get(item.entityId);
+        originalText = row?.value;
+        update = () => db.prepare(`UPDATE "${item.entity}" SET "${directColumn}" = ? WHERE id = ?`).run(item.correctedText, item.entityId);
+      } else if (item.entity === 'audit_logs' && /^(before_json|after_json)(\.[A-Za-z0-9_]+)+(\.\d+)?(\.[A-Za-z0-9_]+)*$/.test(item.fieldPath)) {
+        const row = db.prepare('SELECT before_json AS beforeJson, after_json AS afterJson FROM audit_logs WHERE id = ?').get(item.entityId);
+        const root = item.fieldPath.startsWith('before_json.') ? 'before_json' : 'after_json';
+        const source = root === 'before_json' ? row?.beforeJson : row?.afterJson;
+        const parsed = source ? JSON.parse(source) : null;
+        originalText = readJsonPath(parsed, item.fieldPath.slice(root.length + 1));
+      } else if (item.entity === 'document_posting_snapshots' && item.fieldPath.startsWith('snapshot_json.')) {
+        const row = db.prepare('SELECT snapshot_json AS value FROM document_posting_snapshots WHERE id = ?').get(item.entityId);
+        const parsed = row?.value ? JSON.parse(row.value) : null;
+        originalText = readJsonPath(parsed, item.fieldPath.slice('snapshot_json.'.length));
+      } else {
+        throw ruleViolation('TEXT_CORRECTION_TARGET_INVALID', 'Trường văn bản không thuộc danh sách được hiệu chỉnh.');
+      }
+      if (typeof originalText !== 'string' || !SUSPECTED_TEXT_LOSS.test(originalText)) {
+        throw ruleViolation('TEXT_CORRECTION_SOURCE_VALID', 'Nội dung gốc không có dấu hiệu bị thay ký tự hoặc đã được hiệu chỉnh.');
+      }
+      if (SUSPECTED_TEXT_LOSS.test(item.correctedText)) {
+        throw ruleViolation('TEXT_CORRECTION_VALUE_INVALID', 'Nội dung hiệu chỉnh vẫn có dấu hiệu mất ký tự.');
+      }
+      if (update) update();
+      const correctionId = Number(db.prepare(`
+        INSERT INTO text_corrections (entity,entity_id,field_path,original_text,corrected_text,reason,created_by)
+        VALUES (?,?,?,?,?,?,?)
+      `).run(item.entity, item.entityId, item.fieldPath, originalText, item.correctedText, reason, actor.id).lastInsertRowid);
+      writeAudit({
+        userId: actor.id,
+        action: 'TEXT_ENCODING_CORRECTION',
+        entity: item.entity,
+        entityId: item.entityId,
+        before: { fieldPath: item.fieldPath, text: originalText },
+        after: { fieldPath: item.fieldPath, text: item.correctedText, correctionId, reason },
+        ip,
+      });
+      return { correctionId, entity: item.entity, entityId: item.entityId, fieldPath: item.fieldPath, text: item.correctedText };
+    });
+    return results;
   });
 }
 

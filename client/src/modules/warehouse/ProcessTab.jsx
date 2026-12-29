@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Card, Tooltip, Typography } from 'antd';
+import { Card, Drawer, Tooltip, Typography } from 'antd';
 import {
   AppstoreAddOutlined,
   AuditOutlined,
@@ -19,6 +19,7 @@ import { useCan } from '../../auth/usePermission.js';
 import InventoryDocModal from './InventoryDocModal.jsx';
 import ProductionOrderModal from './ProductionOrderModal.jsx';
 import StocktakeModal from './StocktakeModal.jsx';
+import CostingTab from './CostingTab.jsx';
 
 /**
  * MH14 – Trang Quy trình: sơ đồ nghiệp vụ kho dạng trục (không đánh số bước).
@@ -154,7 +155,7 @@ export default function ProcessTab() {
                 key={n.key}
                 node={n}
                 allowed={!n.phaseLocked && can(n.fn, n.action ?? 'create')}
-                onOpen={(k) => (k === 'COSTING' ? navigate('/warehouse/costing') : setOpenKey(k))}
+                onOpen={setOpenKey}
               />
             ))}
           </div>
@@ -201,6 +202,9 @@ export default function ProcessTab() {
       )}
       {openKey === 'LSX' && <ProductionOrderModal orderId={null} open onClose={() => setOpenKey(null)} />}
       {openKey === 'KK' && <StocktakeModal stocktakeId={null} open onClose={() => setOpenKey(null)} />}
+      {openKey === 'COSTING' && <Drawer title="Tính giá xuất kho" open width="min(1100px, 100vw)" onClose={() => setOpenKey(null)}>
+        <CostingTab />
+      </Drawer>}
     </div>
   );
 }

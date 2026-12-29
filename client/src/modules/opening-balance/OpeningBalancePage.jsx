@@ -6,7 +6,7 @@ import { ImportModal } from '../../components/catalog.jsx';
 import { useCan } from '../../auth/usePermission.js';
 import InventoryDocTab from '../warehouse/InventoryDocTab.jsx';
 
-/** MH26 – Số dư ban đầu (loại DK): nhập tay hoặc từ Excel, duyệt 2 cấp theo cấu hình duyệt. */
+/** MH26 – Số dư ban đầu (loại DK): nhập tay hoặc từ Excel, duyệt theo cấu hình duyệt. */
 export default function OpeningBalancePage() {
   const { can } = useCan();
   const qc = useQueryClient();
@@ -16,6 +16,7 @@ export default function OpeningBalancePage() {
     <>
       <InventoryDocTab
         docType="DK"
+        title="Tồn kho vật tư, hàng hóa và CCDC đầu kỳ"
         headerAlert={
           <Alert
             type="info"
@@ -32,13 +33,15 @@ export default function OpeningBalancePage() {
           )
         }
       />
-      <ImportModal
-        template="opening-balance"
-        title="Nhập số dư đầu kỳ từ Excel"
-        open={importOpen}
-        onClose={() => setImportOpen(false)}
-        onDone={() => qc.invalidateQueries({ queryKey: ['inv-docs'] })}
-      />
+      {can('OPENING_BALANCE', 'import') && (
+        <ImportModal
+          template="opening-balance"
+          title="Nhập số dư đầu kỳ từ Excel"
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          onDone={() => qc.invalidateQueries({ queryKey: ['inv-docs'] })}
+        />
+      )}
     </>
   );
 }

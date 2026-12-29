@@ -103,6 +103,7 @@ export default function DocumentListShell({
   extraFilterDefs = [], // [{ key, label, options: [{ value, label }] }]
   defaultExtraFilters,
   extraExportFilters = {},
+  fixedFilters,
   canCreate = false,
   createLabel = 'Thêm',
   onCreateDefault,
@@ -181,9 +182,10 @@ export default function DocumentListShell({
       sortBy,
       sortDir,
       ...extraFilters,
+      ...fixedFilters,
     };
     return out;
-  }, [page, pageSize, resolvedDate.from, resolvedDate.to, filters, q, sortBy, sortDir, extraFilters]);
+  }, [page, pageSize, resolvedDate.from, resolvedDate.to, filters, q, sortBy, sortDir, extraFilters, fixedFilters]);
 
   // Danh mục phục vụ bộ lọc
   const warehousesQ = useQuery({
