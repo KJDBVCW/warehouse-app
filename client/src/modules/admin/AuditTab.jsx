@@ -131,7 +131,7 @@ export default function AuditTab() {
         checkpointType: cpType,
         reason: cpReason.trim(),
       });
-      message.success(`Đã xuất checkpoint ${created.checkpointId} (head_seq=${created.headSeq}).`);
+      message.success(`Đã tạo mốc đối chiếu ${created.checkpointId} (tại phát sinh thứ ${created.headSeq}).`);
       downloadCheckpointJson(created);
       setCpReason('');
       setCpModalOpen(false);
@@ -177,18 +177,18 @@ export default function AuditTab() {
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
       <Card
         size="small"
-        title="Toàn vẹn sổ kho (Hash Chain) & Đối chiếu Checkpoint độc lập"
+        title="Kiểm tra toàn vẹn sổ kho & Đối chiếu mốc niêm phong (Checkpoint)"
         extra={
           <Space wrap>
             <Button icon={<SafetyCertificateOutlined />} loading={checkingIntegrity} onClick={checkIntegrity}>
               Kiểm tra toàn vẹn sổ kho
             </Button>
             <Button icon={<DownloadOutlined />} onClick={() => setCpModalOpen(true)}>
-              Xuất Checkpoint cuối ca / ngày
+              Xuất mốc cuối ca / ngày
             </Button>
             <Upload accept=".json,application/json" showUploadList={false} beforeUpload={verifyUploadedCheckpoint}>
               <Button icon={<UploadOutlined />} loading={cpBusy}>
-                Đối chiếu tệp Checkpoint (.json)
+                Đối chiếu tệp mốc đã lưu
               </Button>
             </Upload>
           </Space>
@@ -205,7 +205,7 @@ export default function AuditTab() {
               integrity.error
                 ? `Lỗi kiểm tra: ${integrity.error}`
                 : integrity.valid
-                  ? `Sổ kho toàn vẹn: ${integrity.totalEvents} sự kiện đã xác minh (head_seq=${integrity.headSeq}, head_hash=${integrity.headHash?.slice(0, 16)}…).`
+                  ? `Sổ kho toàn vẹn: đã xác minh đủ ${integrity.totalEvents} phát sinh ghi sổ (không có dấu hiệu sửa hoặc xóa).`
                   : `Phát hiện ${integrity.issues?.length ?? 0} bất thường toàn vẹn trên sổ kho!`
             }
             description={
@@ -230,10 +230,10 @@ export default function AuditTab() {
             type={cpResult.valid ? 'success' : 'error'}
             message={
               cpResult.error
-                ? `Lỗi đối chiếu checkpoint: ${cpResult.error}`
+                ? `Lỗi đối chiếu mốc: ${cpResult.error}`
                 : cpResult.valid
-                  ? `Đối chiếu Checkpoint ${cpResult.checkpointId ?? ''} KHỚP: mốc seq=${cpResult.checkpointHeadSeq} nguyên vẹn (phát sinh mới sau mốc: ${cpResult.newEventsSinceCheckpoint} sự kiện).`
-                  : `Đối chiếu Checkpoint ${cpResult.checkpointId ?? ''} LỆCH — phát hiện ${cpResult.issues?.length ?? 0} bất thường!`
+                  ? `Đối chiếu mốc ${cpResult.checkpointId ?? ''} KHỚP: toàn bộ ${cpResult.checkpointHeadSeq} phát sinh đến thời điểm chốt đều nguyên vẹn (có thêm ${cpResult.newEventsSinceCheckpoint} phát sinh mới sau mốc).`
+                  : `Đối chiếu mốc ${cpResult.checkpointId ?? ''} LỆCH — phát hiện ${cpResult.issues?.length ?? 0} bất thường!`
             }
             description={
               !cpResult.valid && cpResult.issues?.length ? (
@@ -254,9 +254,9 @@ export default function AuditTab() {
           pagination={{ pageSize: 5 }}
           loading={checkpointsQ.isLoading}
           dataSource={checkpointsQ.data ?? []}
-          locale={{ emptyText: 'Chưa có checkpoint độc lập nào được xuất ngoài SQLite.' }}
+          locale={{ emptyText: 'Chưa có mốc đối chiếu nào được tạo.' }}
           columns={[
-            { title: 'Mã Checkpoint', dataIndex: 'checkpointId', width: 230 },
+            { title: 'Mã mốc đối chiếu', dataIndex: 'checkpointId', width: 230 },
             {
               title: 'Loại mốc',
               dataIndex: 'checkpointType',
@@ -268,8 +268,8 @@ export default function AuditTab() {
               ),
             },
             { title: 'Thời điểm', dataIndex: 'createdAt', width: 155, render: (v) => (v ? dayjs(v).format('DD/MM/YYYY HH:mm') : '—') },
-            { title: 'Mốc seq', dataIndex: 'headSeq', width: 85, align: 'right' },
-            { title: 'Head Hash', dataIndex: 'headHash', width: 150, render: (v) => (v ? <code>{v.slice(0, 16)}…</code> : '—') },
+            { title: 'Số phát sinh', dataIndex: 'headSeq', width: 100, align: 'right' },
+            { title: 'Mã niêm phong', dataIndex: 'headHash', width: 150, render: (v) => (v ? `${v.slice(0, 12)}…` : '—') },
             { title: 'Lý do', dataIndex: 'reason', ellipsis: true },
             {
               title: 'Thao tác',

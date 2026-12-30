@@ -1,0 +1,253 @@
+<mxfile host="app.diagrams.net" agent="Antigravity">
+  <diagram id="arch-togaf" name="2. Khung kien truc phan tang (TOGAF)">
+    <mxGraphModel dx="733" dy="353" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1360" pageHeight="950" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="arch-togaf-outer" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#CBD5E1;strokeWidth=1.5;" value="" vertex="1">
+          <mxGeometry height="888" width="1320" x="20" y="16" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-title" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontStyle=1;fontSize=13.5;fontFamily=Times New Roman;fillColor=#1E3A5F;strokeColor=#1E3A5F;fontColor=#FFFFFF;" value="KHUNG KIẾN TRÚC TỔNG THỂ HỆ THỐNG QUẢN LÝ KHO SẢN XUẤT NHỰA&amp;nbsp;" vertex="1">
+          <mxGeometry height="36" width="1280" x="40" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-l1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#94A3B8;strokeWidth=1.2;" value="" vertex="1">
+          <mxGeometry height="62" width="1280" x="40" y="76" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-l1-lbl" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=10.5;fontFamily=Times New Roman;fontColor=#1E3A5F;" value="&lt;b&gt;Đối tượng sử dụng&lt;/b&gt;" vertex="1">
+          <mxGeometry height="18" width="140" x="48" y="80" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-act-0" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;fontStyle=1;fontFamily=Times New Roman;fillColor=#FFFFFF;strokeColor=#2B547E;fontColor=#0F172A;" value="Quản trị&lt;br/&gt;hệ thống" vertex="1">
+          <mxGeometry height="32" width="128" x="54" y="98" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-act-1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;fontStyle=1;fontFamily=Times New Roman;fillColor=#FFFFFF;strokeColor=#2B547E;fontColor=#0F172A;" value="NV Mua hàng" vertex="1">
+          <mxGeometry height="32" width="128" x="194" y="98" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-act-2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;fontStyle=1;fontFamily=Times New Roman;fillColor=#FFFFFF;strokeColor=#2B547E;fontColor=#0F172A;" value="NV Bán hàng" vertex="1">
+          <mxGeometry height="32" width="128" x="334" y="98" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-act-3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;fontStyle=1;fontFamily=Times New Roman;fillColor=#FFFFFF;strokeColor=#2B547E;fontColor=#0F172A;" value="Nhân viên kho" vertex="1">
+          <mxGeometry height="32" width="128" x="474" y="98" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-act-4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;fontStyle=1;fontFamily=Times New Roman;fillColor=#FFFFFF;strokeColor=#2B547E;fontColor=#0F172A;" value="Thủ kho" vertex="1">
+          <mxGeometry height="32" width="128" x="614" y="98" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-act-5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;fontStyle=1;fontFamily=Times New Roman;fillColor=#FFFFFF;strokeColor=#2B547E;fontColor=#0F172A;" value="Hội đồng&lt;br/&gt;KK / QC" vertex="1">
+          <mxGeometry height="32" width="128" x="754" y="98" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-act-6" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;fontStyle=1;fontFamily=Times New Roman;fillColor=#FFFFFF;strokeColor=#2B547E;fontColor=#0F172A;" value="Bộ phận&lt;br/&gt;sản xuất" vertex="1">
+          <mxGeometry height="32" width="128" x="894" y="98" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-act-7" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;fontStyle=1;fontFamily=Times New Roman;fillColor=#FFFFFF;strokeColor=#2B547E;fontColor=#0F172A;" value="Kế toán kho" vertex="1">
+          <mxGeometry height="32" width="128" x="1034" y="98" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-act-8" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;fontStyle=1;fontFamily=Times New Roman;fillColor=#FFFFFF;strokeColor=#2B547E;fontColor=#0F172A;" value="Ban giám đốc" vertex="1">
+          <mxGeometry height="32" width="128" x="1174" y="98" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-l2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EFF6FF;strokeColor=#60A5FA;strokeWidth=1.2;dashed=1;" value="" vertex="1">
+          <mxGeometry height="62" width="1280" x="40" y="162" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-l2-lbl" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=10.5;fontFamily=Times New Roman;fontColor=#1D4ED8;" value="&lt;b&gt;Kênh truy cập &amp;amp; Thiết bị&lt;/b&gt;" vertex="1">
+          <mxGeometry height="18" width="170" x="48" y="166" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-ch-0" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;fontFamily=Times New Roman;fillColor=#FFFFFF;strokeColor=#3B82F6;fontColor=#0F172A;" value="Trình duyệt Web SPA (React, Vite, Ant Design)&lt;br/&gt;Giao diện 11 phân hệ, tải chậm React.lazy, phân quyền theo vai trò" vertex="1">
+          <mxGeometry height="34" width="380" x="54" y="184" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-ch-1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;fontFamily=Times New Roman;fillColor=#FFFFFF;strokeColor=#3B82F6;fontColor=#0F172A;" value="Thiết bị đọc mã QR (Webcam laptop, Tệp ảnh, Máy quét USB)&lt;br/&gt;Quét và đối chiếu mã Ô, Kệ, Vật tư, Lô hàng, Chứng từ" vertex="1">
+          <mxGeometry height="34" width="390" x="454" y="184" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-ch-2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;fontFamily=Times New Roman;fillColor=#FFFFFF;strokeColor=#3B82F6;fontColor=#0F172A;" value="Kênh trao đổi tệp nghiệp vụ (Excel &amp; PDF)&lt;br/&gt;Nhập sơ đồ kho và danh mục (.xlsx), in 01-VT, 02-VT, S12-DN, tem QR" vertex="1">
+          <mxGeometry height="34" width="440" x="864" y="184" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-right-box" parent="1" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fontSize=11;fontFamily=Times New Roman;fillColor=#EA580C;strokeColor=#C2410C;strokeWidth=1.5;fontColor=#FFFFFF;spacingTop=8;" value="&lt;b&gt;LƯU TRỮ ĐỘC LẬP&lt;br/&gt;&amp;amp; PHỤC HỒI&lt;/b&gt;" vertex="1">
+          <mxGeometry height="394" width="185" x="1135" y="250" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-rb-0" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#FFF7ED;strokeColor=#C2410C;fontColor=#0F172A;" value="&lt;b&gt;Checkpoint ngoài SQLite&lt;/b&gt;&lt;br/&gt;ledger-checkpoints/*.json&lt;br/&gt;Chỉ đọc (0o444)&lt;br/&gt;headSeq, headHash, Merkle" vertex="1">
+          <mxGeometry height="78" width="165" x="1145" y="300" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-rb-1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#FFF7ED;strokeColor=#C2410C;fontColor=#0F172A;" value="&lt;b&gt;Gói sao lưu đầy đủ&lt;/b&gt;&lt;br/&gt;backups/full/&lt;br/&gt;SQLite (VACUUM INTO)&lt;br/&gt;và uploads kèm SHA-256" vertex="1">
+          <mxGeometry height="84" width="165" x="1145" y="392" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-rb-2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#FFF7ED;strokeColor=#C2410C;fontColor=#0F172A;" value="&lt;b&gt;Diễn tập phục hồi 6 lớp&lt;/b&gt;&lt;br/&gt;rehearse-restore.js&lt;br/&gt;Kiểm tra toàn vẹn cô lập&lt;br/&gt;lưu last-rehearsal.json" vertex="1">
+          <mxGeometry height="82" width="165" x="1145" y="490" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-rb-3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#FFEDD5;strokeColor=#C2410C;fontColor=#0F172A;" value="&lt;b&gt;Đối chiếu công khai&lt;/b&gt;&lt;br/&gt;Màn hình Quản trị hệ thống" vertex="1">
+          <mxGeometry height="44" width="165" x="1145" y="586" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-grp-top1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fontSize=10.5;fontFamily=Times New Roman;fillColor=#F0F9FF;strokeColor=#0284C7;strokeWidth=1.4;dashed=1;fontColor=#0369A1;spacingTop=5;" value="&lt;b&gt;PHÂN HỆ KHO &amp;amp; VỊ TRÍ&lt;/b&gt;" vertex="1">
+          <mxGeometry height="128" width="520" x="40" y="250" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-t1-0" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#1D4ED8;strokeColor=#1E40AF;fontColor=#FFFFFF;" value="Nhập, Xuất kho&lt;br/&gt;(NK, XK, Bỏ ghi sổ)" vertex="1">
+          <mxGeometry height="40" width="160" x="52" y="278" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-t1-1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#1D4ED8;strokeColor=#1E40AF;fontColor=#FFFFFF;" value="Chuyển kho 2 bước (CK)&lt;br/&gt;và Sổ vận chuyển" vertex="1">
+          <mxGeometry height="40" width="160" x="220" y="278" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-t1-2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#1D4ED8;strokeColor=#1E40AF;fontColor=#FFFFFF;" value="Lắp ráp, Tháo dỡ (LR)&lt;br/&gt;và Tồn đầu kỳ (DK)" vertex="1">
+          <mxGeometry height="40" width="160" x="388" y="278" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-t1-3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#1D4ED8;strokeColor=#1E40AF;fontColor=#FFFFFF;" value="Sơ đồ kho Excel 4 cấp&lt;br/&gt;và Quy hoạch POG" vertex="1">
+          <mxGeometry height="40" width="160" x="52" y="326" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-t1-4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#1D4ED8;strokeColor=#1E40AF;fontColor=#FFFFFF;" value="Quét &amp; In tem mã QR&lt;br/&gt;(Webcam, Ảnh, PDF)" vertex="1">
+          <mxGeometry height="40" width="160" x="220" y="326" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-t1-5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#1D4ED8;strokeColor=#1E40AF;fontColor=#FFFFFF;" value="Việc kho, Bàn giao ca&lt;br/&gt;và Báo hỏng, An toàn" vertex="1">
+          <mxGeometry height="40" width="160" x="388" y="326" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-grp-top2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fontSize=10.5;fontFamily=Times New Roman;fillColor=#F0F9FF;strokeColor=#0284C7;strokeWidth=1.4;dashed=1;fontColor=#0369A1;spacingTop=5;" value="&lt;b&gt;PHÂN HỆ MUA HÀNG, BÁN HÀNG, QC &amp;amp; KIỂM KÊ&lt;/b&gt;" vertex="1">
+          <mxGeometry height="128" width="525" x="580" y="250" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-t2-0" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#1D4ED8;strokeColor=#1E40AF;fontColor=#FFFFFF;" value="Đơn mua hàng (DMH)&lt;br/&gt;và Xử lý NCC giao thiếu" vertex="1">
+          <mxGeometry height="40" width="162" x="592" y="278" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-t2-1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#1D4ED8;strokeColor=#1E40AF;fontColor=#FFFFFF;" value="Kiểm tra chất lượng (QC)&lt;br/&gt;Cách ly, Tiêu chí, COA" vertex="1">
+          <mxGeometry height="40" width="162" x="762" y="278" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-t2-2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#1D4ED8;strokeColor=#1E40AF;fontColor=#FFFFFF;" value="Kiểm kê mù 2 vòng (KK)&lt;br/&gt;Khóa phát sinh (BR-K1)" vertex="1">
+          <mxGeometry height="40" width="162" x="932" y="278" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-t2-3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#1D4ED8;strokeColor=#1E40AF;fontColor=#FFFFFF;" value="Đơn bán hàng (DBH)&lt;br/&gt;và Lịch thu tiền" vertex="1">
+          <mxGeometry height="40" width="162" x="592" y="326" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-t2-4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#1D4ED8;strokeColor=#1E40AF;fontColor=#FFFFFF;" value="Giữ hàng chủ động&lt;br/&gt;(5 trạng thái tồn kho)" vertex="1">
+          <mxGeometry height="40" width="162" x="762" y="326" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-t2-5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#1D4ED8;strokeColor=#1E40AF;fontColor=#FFFFFF;" value="Chuyến giao hàng&lt;br/&gt;và Xử lý khách nhận thiếu" vertex="1">
+          <mxGeometry height="40" width="162" x="932" y="326" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-bus" parent="1" style="shape=cylinder3;direction=south;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=14;fontSize=10.2;fontFamily=Times New Roman;fillColor=#FEF08A;strokeColor=#CA8A04;strokeWidth=2;fontColor=#0F172A;" value="&lt;b&gt;TRỤC LÕI GHI SỔ DUY NHẤT (Single Posting Core — 1 Transaction ACID)&lt;/b&gt;&lt;br/&gt;Duyệt 2 cấp (SoD), Chặn âm tồn (BR03), Khóa kỳ (BR08), Khóa kiểm kê (BR-K1), Khóa tính giá (BR-C3), Kiểm tra POG / QC / HSD và Nối chuỗi băm SHA-256" vertex="1">
+          <mxGeometry height="72" width="1065" x="40" y="408" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-grp-bot1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fontSize=10.5;fontFamily=Times New Roman;fillColor=#F0F9FF;strokeColor=#0284C7;strokeWidth=1.4;dashed=1;fontColor=#0369A1;spacingTop=5;" value="&lt;b&gt;PHÂN HỆ SẢN XUẤT NHỰA, DANH MỤC &amp;amp; CCDC&lt;/b&gt;" vertex="1">
+          <mxGeometry height="134" width="520" x="40" y="510" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-b1-0" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#0F766E;strokeColor=#115E59;fontColor=#FFFFFF;" value="Định mức NVL (BOM)&lt;br/&gt;và Đề nghị mua NVL" vertex="1">
+          <mxGeometry height="42" width="160" x="52" y="538" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-b1-1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#0F766E;strokeColor=#115E59;fontColor=#FFFFFF;" value="Lệnh sản xuất (LSX)&lt;br/&gt;Trộn lô và Nhựa nghiền" vertex="1">
+          <mxGeometry height="42" width="160" x="220" y="538" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-b1-2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#0F766E;strokeColor=#115E59;fontColor=#FFFFFF;" value="Truy xuất thu hồi lô&lt;br/&gt;(Đệ quy 2 chiều NVL–TP)" vertex="1">
+          <mxGeometry height="42" width="160" x="388" y="538" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-b1-3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#0F766E;strokeColor=#115E59;fontColor=#FFFFFF;" value="Vật tư, Quy cách kiện&lt;br/&gt;và Đơn vị tính (BR12)" vertex="1">
+          <mxGeometry height="42" width="160" x="52" y="590" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-b1-4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#0F766E;strokeColor=#115E59;fontColor=#FFFFFF;" value="Nhà cung cấp, Khách hàng&lt;br/&gt;và Lô, HSD (BR11)" vertex="1">
+          <mxGeometry height="42" width="160" x="220" y="590" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-b1-5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#0F766E;strokeColor=#115E59;fontColor=#FFFFFF;" value="Sổ Công cụ dụng cụ&lt;br/&gt;(CCDC kho và xưởng)" vertex="1">
+          <mxGeometry height="42" width="160" x="388" y="590" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-grp-bot2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fontSize=10.5;fontFamily=Times New Roman;fillColor=#F0F9FF;strokeColor=#0284C7;strokeWidth=1.4;dashed=1;fontColor=#0369A1;spacingTop=5;" value="&lt;b&gt;PHÂN HỆ HÓA ĐƠN, TÍNH GIÁ, KHÓA SỔ &amp;amp; BÁO CÁO&lt;/b&gt;" vertex="1">
+          <mxGeometry height="134" width="525" x="580" y="510" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-b2-0" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#0F766E;strokeColor=#115E59;fontColor=#FFFFFF;" value="Tính giá bình quân cuối kỳ&lt;br/&gt;(Lặp hội tụ chuyển kho)" vertex="1">
+          <mxGeometry height="42" width="162" x="592" y="538" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-b2-1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#0F766E;strokeColor=#115E59;fontColor=#FFFFFF;" value="Khóa sổ tuần tự theo tháng&lt;br/&gt;và Mở khóa kỳ gần nhất" vertex="1">
+          <mxGeometry height="42" width="162" x="762" y="538" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-b2-2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#0F766E;strokeColor=#115E59;fontColor=#FFFFFF;" value="Đối chiếu Hóa đơn&lt;br/&gt;(Khớp hoặc lệch phiếu kho)" vertex="1">
+          <mxGeometry height="42" width="162" x="932" y="538" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-b2-3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#0F766E;strokeColor=#115E59;fontColor=#FFFFFF;" value="Phiếu 01-VT, 02-VT&lt;br/&gt;và Thẻ kho S12-DN" vertex="1">
+          <mxGeometry height="42" width="162" x="592" y="590" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-b2-4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#0F766E;strokeColor=#115E59;fontColor=#FFFFFF;" value="Báo cáo Nhập–Xuất–Tồn&lt;br/&gt;và Tồn theo vị trí" vertex="1">
+          <mxGeometry height="42" width="162" x="762" y="590" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-b2-5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#0F766E;strokeColor=#115E59;fontColor=#FFFFFF;" value="Tổng quan, Tra cứu 2 chiều&lt;br/&gt;và 5 chỉ số KPI kho" vertex="1">
+          <mxGeometry height="42" width="162" x="932" y="590" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-l4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFBEB;strokeColor=#D97706;strokeWidth=1.3;" value="" vertex="1">
+          <mxGeometry height="72" width="1280" x="40" y="674" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-l4-lbl" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=10.5;fontFamily=Times New Roman;fontColor=#B45309;" value="&lt;b&gt;Tầng Dữ liệu &amp;amp; Hạ tầng kỹ thuật&lt;/b&gt;" vertex="1">
+          <mxGeometry height="18" width="210" x="48" y="678" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-inf-0" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#FFFFFF;strokeColor=#D97706;fontColor=#0F172A;" value="CSDL SQLite (better-sqlite3, WAL, ACID, 54 migrations)&lt;br/&gt;Lưu stock_ledger (nguồn sự thật), stock_balances và stock_ledger_events" vertex="1">
+          <mxGeometry height="40" width="430" x="54" y="698" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-inf-1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#FFFFFF;strokeColor=#D97706;fontColor=#0F172A;" value="Hệ thống tệp máy chủ (uploads/)&lt;br/&gt;Lưu chứng từ PDF, ảnh vật tư và kiểm tra định dạng tệp (magic bytes)" vertex="1">
+          <mxGeometry height="40" width="390" x="500" y="698" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-inf-2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#FFFFFF;strokeColor=#D97706;fontColor=#0F172A;" value="Hạ tầng triển khai ứng dụng (Node.js, Express, ES Modules)&lt;br/&gt;Chạy bản thí điểm Windows nội bộ và 199 ca kiểm thử tự động" vertex="1">
+          <mxGeometry height="40" width="400" x="906" y="698" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-sec-side" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;fontFamily=Times New Roman;fillColor=#16A34A;strokeColor=#15803D;fontColor=#FFFFFF;" value="&lt;b&gt;Kiểm soát&lt;br/&gt;rủi ro &amp;amp;&lt;br/&gt;Toàn vẹn&lt;/b&gt;" vertex="1">
+          <mxGeometry height="72" width="110" x="40" y="758" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-l5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F0FDF4;strokeColor=#16A34A;strokeWidth=1.3;" value="" vertex="1">
+          <mxGeometry height="72" width="1160" x="160" y="758" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-l5-lbl" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=10.5;fontFamily=Times New Roman;fontColor=#15803D;" value="&lt;b&gt;An toàn thông tin, Phân quyền &amp;amp; Truy vết kiểm toán&lt;/b&gt;" vertex="1">
+          <mxGeometry height="18" width="340" x="170" y="762" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-sec-0" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#1E40AF;strokeColor=#1E3A8A;fontColor=#FFFFFF;" value="Xác thực JWT (Cookie HttpOnly 8h)&lt;br/&gt;Khóa tạm 15 phút sau 5 lần nhập sai" vertex="1">
+          <mxGeometry height="40" width="270" x="172" y="782" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-sec-1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#1E40AF;strokeColor=#1E3A8A;fontColor=#FFFFFF;" value="Phân quyền RBAC &amp; Phạm vi kho (BR17)&lt;br/&gt;Kiểm tra quyền trên cả Client và API" vertex="1">
+          <mxGeometry height="40" width="270" x="454" y="782" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-sec-2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#1E40AF;strokeColor=#1E3A8A;fontColor=#FFFFFF;" value="Chuỗi Middleware kiểm soát đầu vào&lt;br/&gt;Zod Schema và chặn lỗi mã hóa UTF-8" vertex="1">
+          <mxGeometry height="40" width="270" x="736" y="782" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-sec-3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontFamily=Times New Roman;fillColor=#1E40AF;strokeColor=#1E3A8A;fontColor=#FFFFFF;" value="Nhật ký audit_logs (Trước–Sau tiếng Việt)&lt;br/&gt;Chuỗi băm SHA-256 và Merkle Root chống sửa" vertex="1">
+          <mxGeometry height="40" width="290" x="1018" y="782" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-l6" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EFF6FF;strokeColor=#1E3A5F;strokeWidth=1.2;" value="" vertex="1">
+          <mxGeometry height="54" width="1280" x="40" y="840" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-std-0" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontStyle=1;fontFamily=Times New Roman;fillColor=#334155;strokeColor=#1E293B;fontColor=#FFFFFF;" value="Thông tư 200/2014/TT-BTC&lt;br/&gt;(Mẫu 01-VT, 02-VT, S12-DN, NXT)" vertex="1">
+          <mxGeometry height="38" width="300" x="54" y="848" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-std-1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontStyle=1;fontFamily=Times New Roman;fillColor=#334155;strokeColor=#1E293B;fontColor=#FFFFFF;" value="Chuẩn định danh GS1&lt;br/&gt;(Mã hàng, Lô, HSD, Vị trí, Đơn vị)" vertex="1">
+          <mxGeometry height="38" width="300" x="370" y="848" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-std-2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontStyle=1;fontFamily=Times New Roman;fillColor=#334155;strokeColor=#1E293B;fontColor=#FFFFFF;" value="Khuyến nghị an toàn kho OSHA&lt;br/&gt;(Tải trọng kệ, lối đi, kiểm tra định kỳ)" vertex="1">
+          <mxGeometry height="38" width="300" x="686" y="848" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-std-3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=9.8;fontStyle=1;fontFamily=Times New Roman;fillColor=#334155;strokeColor=#1E293B;fontColor=#FFFFFF;" value="Bộ quy tắc nghiệp vụ chặt (SRS)&lt;br/&gt;Quy tắc BR01–BR17, POG, không xóa dấu vết" vertex="1">
+          <mxGeometry height="38" width="304" x="1002" y="848" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-e-0" edge="1" parent="1" source="arch-togaf-l1" style="edgeStyle=none;rounded=0;html=1;endArrow=classic;startArrow=classic;strokeColor=#1D4ED8;strokeWidth=1.8;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitDx=0;exitDy=0;entryDx=0;entryDy=0;" target="arch-togaf-l2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-e-1" edge="1" parent="1" source="arch-togaf-l2" style="edgeStyle=none;rounded=0;html=1;endArrow=classic;startArrow=classic;strokeColor=#1D4ED8;strokeWidth=1.8;exitX=0.2031;exitY=1;entryX=0.5;entryY=0;exitDx=0;exitDy=0;entryDx=0;entryDy=0;" target="arch-togaf-grp-top1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-e-2" edge="1" parent="1" source="arch-togaf-l2" style="edgeStyle=none;rounded=0;html=1;endArrow=classic;startArrow=classic;strokeColor=#1D4ED8;strokeWidth=1.8;exitX=0.6270;exitY=1;entryX=0.5;entryY=0;exitDx=0;exitDy=0;entryDx=0;entryDy=0;" target="arch-togaf-grp-top2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-e-3" edge="1" parent="1" source="arch-togaf-grp-top1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;startArrow=classic;strokeColor=#CA8A04;strokeWidth=1.8;exitX=0.5;exitY=1;entryX=0;entryY=0.7559;exitDx=0;exitDy=0;entryDx=0;entryDy=0;" target="arch-togaf-bus">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-e-4" edge="1" parent="1" source="arch-togaf-grp-top2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;startArrow=classic;strokeColor=#CA8A04;strokeWidth=1.8;exitX=0.5;exitY=1;entryX=0;entryY=0.2465;exitDx=0;exitDy=0;entryDx=0;entryDy=0;" target="arch-togaf-bus">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-e-5" edge="1" parent="1" source="arch-togaf-bus" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;startArrow=classic;strokeColor=#0F766E;strokeWidth=1.8;exitX=1;exitY=0.7559;entryX=0.5;entryY=0;exitDx=0;exitDy=0;entryDx=0;entryDy=0;" target="arch-togaf-grp-bot1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-e-6" edge="1" parent="1" source="arch-togaf-bus" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;startArrow=classic;strokeColor=#0F766E;strokeWidth=1.8;exitX=1;exitY=0.2465;entryX=0.5;entryY=0;exitDx=0;exitDy=0;entryDx=0;entryDy=0;" target="arch-togaf-grp-bot2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-e-7" edge="1" parent="1" source="arch-togaf-bus" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;startArrow=classic;strokeColor=#EA580C;strokeWidth=1.8;exitX=0.5;exitY=0;entryX=0;entryY=0.4924;exitDx=0;exitDy=0;entryDx=0;entryDy=0;" target="arch-togaf-right-box">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-e-8" edge="1" parent="1" source="arch-togaf-grp-bot1" style="edgeStyle=none;rounded=0;html=1;endArrow=classic;startArrow=classic;strokeColor=#D97706;strokeWidth=1.8;exitX=0.5;exitY=1;entryX=0.2031;entryY=0;exitDx=0;exitDy=0;entryDx=0;entryDy=0;" target="arch-togaf-l4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-e-9" edge="1" parent="1" source="arch-togaf-grp-bot2" style="edgeStyle=none;rounded=0;html=1;endArrow=classic;startArrow=classic;strokeColor=#D97706;strokeWidth=1.8;exitX=0.5;exitY=1;entryX=0.6270;entryY=0;exitDx=0;exitDy=0;entryDx=0;entryDy=0;" target="arch-togaf-l4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-e-10" edge="1" parent="1" source="arch-togaf-right-box" style="edgeStyle=none;rounded=0;html=1;endArrow=classic;startArrow=classic;strokeColor=#EA580C;strokeWidth=1.8;exitX=0.5;exitY=1;entryX=0.9277;entryY=0;exitDx=0;exitDy=0;entryDx=0;entryDy=0;" target="arch-togaf-l4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="arch-togaf-cap" parent="1" style="text;html=1;align=center;verticalAlign=middle;fontSize=11;fontFamily=Times New Roman;fontColor=#1E293B;" value="&lt;i&gt;Hình: Sơ đồ Khung kiến trúc tổng thể phân tầng Hệ thống Quản lý Kho sản xuất nhựa (tham khảo bố cục phân tầng TOGAF)&lt;/i&gt;" vertex="1">
+          <mxGeometry height="24" width="1280" x="40" y="910" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
